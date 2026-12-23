@@ -50,7 +50,7 @@ npm test
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser
 ```
 
-- `package.json` nombra la carpeta de Pi Roam de una Mac: `link-pi` la cambia por la de esta máquina, sin tocar archivos del repositorio. Repetilo después de cada `npm ci`.
+- `link-pi` cambia el Pi Roam que baja npm por el instalado en esta máquina, sin tocar archivos del repositorio. Repetilo después de cada `npm ci`.
 - La carpeta madre del clon no puede contener la instalación de Pi Roam. Pi construye el plugin tomando esa carpeta como raíz y rechaza sus propios archivos si están adentro (`a package's file, imported by path`). `link-pi` lo detecta.
 - `PI_ROAM_SHOTS` dice dónde van las capturas de `test:browser`.
 - `CAPTAINS=/ruta/a/pi-captains` suma a `test:browser` las pruebas dentro de un captain de verdad, y `PLUGINS_BESIDE` otros plugins al lado (carpetas separadas por `:`).
