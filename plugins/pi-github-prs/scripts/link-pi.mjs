@@ -1,5 +1,5 @@
-// Points the development dependency `@earendil-works/pi-roam` at the Pi Roam of this machine: package.json names the
-// folder of one Mac. Run after `npm ci`: npm run link-pi -- <a Pi Roam install, or its package's folder>
+// Points the development dependency `@earendil-works/pi-roam` at the Pi Roam of this machine, in place of
+// the one npm installs. Run after `npm ci`: npm run link-pi -- <a Pi Roam install, or its package's folder>
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
