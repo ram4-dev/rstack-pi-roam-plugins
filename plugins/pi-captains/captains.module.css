@@ -1,0 +1,394 @@
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
+}
+
+.label,
+.empty,
+.more {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.empty {
+	margin: 0;
+	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
+}
+
+.more {
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--rail-row-start, 0);
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.crew {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A captain shows in its own section: its place is left out of the tree while that section lists it. */
+[data-coding-rail]:has([data-captains="ready"]) [data-coding-places] li:has(> div > button [data-captain-icon]) {
+	display: none;
+}
+
+.make {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.field {
+	inline-size: 100%;
+}
+
+.screen {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/* The coding app insets a place's view below the window's title row. A captain's screen fills the main area as a session's
+ * does, its header in that row. */
+[data-coding-hosted]:has([data-captain-screen]) {
+	--hosted-gutter: 0px;
+
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-large));
+	margin-block-start: calc(-1 * (var(--semantic-dimension-space-padding-x-large) + var(--title-row-block-size, 0px)));
+	padding: 0;
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	margin-inline: var(--semantic-dimension-space-padding-x-small);
+	min-block-size: max(var(--title-row-block-size, 0px), var(--semantic-dimension-size-large));
+}
+
+/* The row drags a desktop app's window; its controls don't. */
+.bar button {
+	--app-region: no-drag;
+}
+
+.name {
+	margin: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-heading-app-6);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.end {
+	display: flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+/* The session's own header would say it all again. */
+.chat :has(> [data-coding-session-header]) {
+	display: none;
+}
+
+.chat [data-coding-session] {
+	gap: 0;
+	padding-block-start: 0;
+}
+
+.columns {
+	position: relative;
+	/* The panel leaves past the end edge. */
+	overflow-x: clip;
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.chat {
+	isolation: isolate;
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.waiting {
+	padding: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+}
+
+.panel {
+	flex: none;
+	inline-size: 22rem;
+	padding: 0 var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+@media (width < 48rem) {
+	.panel {
+		flex: 1;
+		min-inline-size: 0;
+		inline-size: auto;
+		border-inline-start: 0;
+	}
+}
+
+/* No box of its own: the panel and its edge stand in the columns; the pointer is in it while it is in either. */
+.area {
+	display: contents;
+}
+
+/* Looked at, or leaving: its room is the chat's, and it slides over it. */
+.panel:is([data-captain-side="peeking"], [data-captain-side="leaving"]) {
+	z-index: var(--semantic-number-layer-overlay);
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* Where the mouse finds a hidden panel, as wide as the sidebar's own edge. Above the panel coming in under the pointer. */
+.edge {
+	position: absolute;
+	z-index: calc(var(--semantic-number-layer-overlay) + 1);
+	inset-block: 0;
+	inset-inline-end: 0;
+	inline-size: 6px;
+	border: 0;
+	padding: 0;
+	background: transparent;
+}
+
+/* Once the panel is in its place the pointer is on it: its own scrollbar is there. */
+.area:has(> [data-captain-side="peeking"]:not([style*="transform"])) > .edge {
+	display: none;
+}
+
+/* The chat's scrollbar stands beside that edge, never under it. */
+.columns[data-away] [data-pane="transcript"] [data-transcript-scroller] {
+	margin-inline-end: 6px;
+}
+
+/* None where a finger works, nor over what else is open beside the chat or fills its place. */
+.columns:has([data-pane-body]:not([data-pane="transcript"])) > .area > .edge {
+	display: none;
+}
+
+@media not (hover: hover) {
+	.edge {
+		display: none;
+	}
+}
+
+/* An issue as big as the screen, over the chat. */
+.panel[data-whole] {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	inline-size: auto;
+	border-inline-start: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.issueBar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.issueSize {
+	margin-inline-start: auto;
+}
+
+.issueBody {
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+[data-whole] .issueBody {
+	max-inline-size: 48rem;
+	margin-inline: auto;
+}
+
+.issueTitle {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.issueHeading {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.issueSession {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.chips,
+.refs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.chips a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+/* A label of GitHub may be as long as a line. */
+.chips > * {
+	max-inline-size: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.refs,
+.comments {
+	flex-direction: column;
+	align-items: stretch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.comments > li {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.comments > li:last-child {
+	border-block-end: 0;
+}
+
+.problem {
+	display: block;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow-wrap: anywhere;
+}
+
+.after {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Wide tables and code scroll in place, never the panel. */
+.prose {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	overflow-x: auto;
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6) {
+	font: var(--semantic-typography-heading-app-6);
+}
+
+.clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
+}
+
+.text {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.icons {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-block-size: 50vh;
+	overflow-y: auto;
+}
+
+.pick {
+	display: grid;
+	place-items: center;
+	padding: 0;
+	block-size: 2.75rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.pick:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.pick[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.pick:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.pick:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+/* The icon in the make step's head, pressed to change it: it takes the place of the one the step draws, whole square. */
+.tile {
+	display: grid;
+	place-items: center;
+	inline-size: 2.25rem;
+	block-size: 2.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+:has(> .tile) > svg {
+	display: none;
+}
+
+:has(> .tile):not(.make) {
+	outline: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.tile:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.tile:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}

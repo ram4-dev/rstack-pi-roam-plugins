@@ -1,0 +1,41 @@
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { Account } from "./contract.ts";
+import { EnvelopeIcon } from "./icons.tsx";
+import styles from "./mail.module.css";
+import { messages } from "./messages.ts";
+import type { Trouble } from "./trouble.ts";
+
+export const MailIcon = () => <EnvelopeIcon data-mail-icon="" />;
+
+/** An account, the same everywhere: its letter, its colour and always its name. */
+export function AccountMark({ account, address }: { readonly account: Account; readonly address?: string }) {
+	return (
+		<span className={styles.account} data-hue={account.hue} data-mail-account={account.name}>
+			<span aria-hidden="true" className={styles.letter}>
+				{[...account.name][0]?.toUpperCase()}
+			</span>
+			<span className={styles.accountName}>{account.name}</span>
+			{address === undefined ? null : <span className={styles.accountAddress}>{address}</span>}
+		</span>
+	);
+}
+
+const WORDS = {
+	password: "tPassword",
+	imapOff: "tImapOff",
+	expired: "tExpired",
+	client: "tClient",
+	denied: "tDenied",
+	state: "tState",
+	network: "tNetwork",
+	host: "tHost",
+	notPublic: "tNotPublic",
+	certificate: "tCertificate",
+	refused: "tRefused",
+	server: "tServer",
+	vault: "tVault",
+} as const;
+export function useTrouble(): (trouble: Trouble, kind?: Account["kind"]) => string {
+	const { t } = useMessages(messages);
+	return (trouble, kind) => t(trouble === "password" && kind === "icloud" ? "tPasswordIcloud" : WORDS[trouble]);
+}

@@ -1,0 +1,1 @@
+{"name":"local.model-order","version":"0.1.0","title":"Modelos por fecha","description":"Los selectores de modelos ordenan del más nuevo al más viejo.","requires":["pi.providers"]}

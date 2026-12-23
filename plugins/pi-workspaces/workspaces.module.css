@@ -1,0 +1,385 @@
+/* After the foot Pi draws; as wide as the sidebar, never what makes it wide. */
+.slot {
+	flex: none;
+	align-self: stretch;
+	contain: inline-size;
+}
+
+/* The hub's row in Root's tree, with what is below it: each space is in the switcher, whose menu asks before it takes
+ * anything away; the row's would delete them all. */
+[data-coding-rail] [data-coding-places] li:has(> div [data-spaces-hub]) {
+	display: none;
+}
+
+/* In the main space, another one's rows (`main-only.ts`), and a list's label or note with them. */
+[data-coding-rail] li[data-spaces-row]:not([data-spaces-row="here"]),
+[data-coding-rail] [data-coding-pinned]:has(li[data-spaces-row]):not(:has(li[data-spaces-row="here"])) {
+	display: none;
+}
+
+[data-coding-archived]:has(li[data-spaces-row="elsewhere"]):not(
+		:has([data-coding-archived-row]:not([data-spaces-row]), li[data-spaces-row]:not([data-spaces-row="elsewhere"]))
+	)::before {
+	content: attr(data-spaces-nothing);
+	padding-inline: 50px 16px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The spaces: the sidebar's last row; collapsed, a column. */
+.switcher {
+	--touch: 32px;
+	--badge: 20px;
+
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-inline-size: 0;
+	padding: 4px 8px 0 16px;
+}
+
+.icon {
+	position: relative;
+	display: inline-flex;
+}
+
+.chips {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 3px 0;
+	list-style: none;
+}
+
+.chips > li {
+	flex: none;
+	min-inline-size: 0;
+}
+
+.chips > [data-current] {
+	flex: 0 1 auto;
+}
+
+.chip,
+.more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-inline-size: var(--touch);
+	block-size: var(--touch);
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	cursor: pointer;
+}
+
+.chip {
+	gap: 7px;
+	max-inline-size: 100%;
+	padding: 0 6px;
+}
+
+.chip[aria-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.more {
+	flex: none;
+	gap: 2px;
+	padding: 0 4px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.chip > svg,
+.more > svg {
+	flex: none;
+	inline-size: 18px;
+	block-size: 18px;
+}
+
+.chip:focus-visible,
+.more:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+@media (hover: hover) {
+	.chip:not([aria-current]):hover,
+	.more:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.name,
+.act {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	position: relative;
+	padding-inline-end: 6px;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.switcher[data-compact] {
+	flex-direction: column;
+	padding-inline: 0;
+}
+
+.switcher[data-compact] .chips {
+	flex: none;
+	flex-direction: column;
+}
+
+.badge {
+	--space-tint: #2f6fde;
+
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--badge, 20px);
+	block-size: var(--badge, 20px);
+	border-radius: 6px;
+	background: var(--space-tint);
+	color: #fff;
+}
+
+.badge > svg {
+	inline-size: 70%;
+	block-size: 70%;
+	color: #fff;
+}
+
+.badge[data-color="green"] {
+	--space-tint: #23804a;
+}
+
+.badge[data-color="amber"] {
+	--space-tint: #a8660a;
+}
+
+.badge[data-color="red"] {
+	--space-tint: #c93b33;
+}
+
+.badge[data-color="pink"] {
+	--space-tint: #bd3f7e;
+}
+
+.badge[data-color="violet"] {
+	--space-tint: #7152d0;
+}
+
+.badge[data-color="teal"] {
+	--space-tint: #117982;
+}
+
+.badge[data-color="gray"] {
+	--space-tint: #626a77;
+}
+
+/* What a space asks for: a "!", a number, a turning ring. */
+.status {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-inline-size: 13px;
+	block-size: 13px;
+	padding-inline: 2px;
+	border-radius: 7px;
+	color: #fff;
+	font: 700 10px / 1 var(--semantic-typography-ui-secondary-font-family, sans-serif);
+}
+
+.status[data-status="failed"] {
+	background: #b3261e;
+}
+
+.status[data-status="waiting"] {
+	background: #1f5fbf;
+}
+
+.status[data-status="working"] {
+	inline-size: 13px;
+	border: 2px solid var(--semantic-color-border-secondary);
+	border-block-start-color: var(--semantic-color-text-primary);
+	border-inline-end-color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+	animation: turn 1.4s linear infinite;
+}
+
+.icon > .status,
+.count > .status {
+	position: absolute;
+	inset-block-start: -6px;
+	inset-inline-end: -6px;
+	box-shadow: 0 0 0 1.5px var(--semantic-color-background-canvas);
+}
+
+@keyframes turn {
+	to {
+		rotate: 1turn;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.status[data-status="working"] {
+		animation: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.status {
+		border: 1px solid CanvasText;
+		color: CanvasText;
+	}
+}
+
+/* The menu. */
+.menu {
+	inline-size: 300px;
+	max-block-size: min(70vh, 640px);
+	overflow-y: auto;
+}
+
+.menu .danger {
+	color: var(--semantic-color-text-negative);
+}
+
+.act {
+	display: block;
+}
+
+.item {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.item small,
+.says {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.named {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-inline-size: 0;
+}
+
+.kind {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 20px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.trigger {
+	display: contents;
+}
+
+/* Fingers need more room than a pointer. */
+@media (width < 48rem) {
+	.switcher {
+		--touch: 44px;
+		--badge: 24px;
+	}
+}
+
+/* The sheets. */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding-block: 8px;
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.choices legend {
+	padding-block-end: 6px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choices button {
+	display: grid;
+	place-items: center;
+	inline-size: 44px;
+	block-size: 44px;
+	border: 2px solid transparent;
+	border-radius: 10px;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.choices button > svg {
+	inline-size: 20px;
+	block-size: 20px;
+}
+
+.choices button[aria-pressed="true"] {
+	border-color: var(--semantic-color-text-primary);
+}
+
+.choices button:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.bring {
+	margin: 0;
+	padding-inline-start: 20px;
+	overflow-wrap: anywhere;
+}
+
+.bring small {
+	display: block;
+	color: var(--semantic-color-text-negative);
+}
+
+/* A space's own screen. */
+.start {
+	flex: 1;
+	box-sizing: border-box;
+	min-block-size: 100%;
+	padding-block-start: 22vh;
+}
+
+/* Under the composer, as wide as it, in a phone's reading order. */
+.inside {
+	inline-size: 100%;
+	padding-block: 16px 24px;
+	text-align: start;
+}
+
+.overview {
+	max-inline-size: 480px;
+	margin: 12vh auto;
+	padding-inline: 16px;
+}

@@ -1,0 +1,428 @@
+/* The bar's entry, on the grid of the bar's own rows. */
+.entry {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline-end: var(--rail-row-end, 0);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+@media (width < 48rem) {
+	.entry {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+@media (hover: hover) {
+	.entry:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.entry[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.entry:has(> .entryLink:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.entryLink {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	align-self: stretch;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-inline-start: var(--rail-row-start, 0);
+	outline: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.entry[data-current] .entryLink {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.entryIcon {
+	display: flex;
+	flex: none;
+}
+
+.entryName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sign {
+	display: grid;
+	flex: none;
+	place-items: center;
+	box-sizing: border-box;
+	block-size: 1.125rem;
+	min-inline-size: 1.125rem;
+	margin-inline: auto var(--semantic-dimension-space-gap-x-small);
+	border: var(--semantic-dimension-border-width-small) solid currentcolor;
+	border-radius: 50%;
+	color: var(--semantic-color-text-negative);
+	font-size: 0.75rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.sign[data-automations-sign="waiting"] {
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* They show in their own section: left out of the tree while it is there. */
+[data-coding-rail]:has([data-automations-rail]) [data-coding-places] li:has(> div [data-automation-icon]) {
+	display: none;
+}
+
+/* The section: it fills the main area as a session does, its title in the window's title row. */
+[data-coding-hosted]:has([data-automations-board="desktop"]) {
+	--hosted-gutter: 0px;
+
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-large));
+	margin-block-start: calc(-1 * (var(--semantic-dimension-space-padding-x-large) + var(--title-row-block-size, 0px)));
+	padding: 0;
+}
+
+.board {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.title {
+	display: flex;
+	flex: none;
+	align-items: center;
+	box-sizing: border-box;
+	margin-inline: var(--semantic-dimension-space-padding-medium);
+	min-block-size: max(var(--title-row-block-size, 0px), var(--semantic-dimension-size-large));
+}
+
+.panes {
+	flex: 1;
+	min-block-size: 0;
+}
+
+.pane {
+	box-sizing: border-box;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large);
+	overflow-y: auto;
+}
+
+/* One automation reads as a page, not across the whole window. */
+.pane > :is(.detail, .form) {
+	max-inline-size: 44rem;
+	margin-inline: auto;
+}
+
+.phone,
+.main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.back {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.backTitle {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.finishedHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.fold {
+	display: flex;
+	transform: rotate(-90deg);
+}
+
+.fold[data-open] {
+	transform: none;
+}
+
+/* An answer's start: its paragraphs and lists as they are, no more of it than a few lines. */
+.prose {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+
+	max-inline-size: 100%;
+	max-block-size: 9rem;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	mask-image: linear-gradient(to bottom, #000 7rem, transparent 9rem);
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6) {
+	font: var(--semantic-typography-heading-app-6);
+}
+
+.heading,
+.detailName {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+	overflow-wrap: anywhere;
+}
+
+.empty,
+.muted {
+	color: var(--semantic-color-text-secondary);
+}
+
+.list,
+.runs,
+.next {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.list[data-off] {
+	opacity: 0.6;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible,
+.day:focus-visible,
+.link:focus-visible,
+.select:focus-visible,
+.native input:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.rowName {
+	overflow: hidden;
+	font: var(--semantic-typography-ui-primary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rowNext {
+	font-variant-numeric: tabular-nums;
+}
+
+.rowNext,
+.rowOwner {
+	text-align: end;
+}
+
+.rowWhen,
+.rowOwner {
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.detail,
+.form,
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.detailHead,
+.runHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.words {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.next {
+	font-variant-numeric: tabular-nums;
+}
+
+.next li {
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.run {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.link {
+	align-self: start;
+	color: var(--semantic-color-text-information);
+}
+
+.bad {
+	color: var(--semantic-color-text-negative);
+}
+
+.quote {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: 2px solid var(--semantic-color-border-secondary);
+	white-space: pre-wrap;
+}
+
+.problem {
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* The form. */
+.group {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.legend {
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+	padding: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.field,
+.kinds {
+	inline-size: 100%;
+}
+
+.days {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.day,
+.select,
+.native input {
+	box-sizing: border-box;
+	min-block-size: 2.5rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.day {
+	padding: 0;
+	cursor: pointer;
+}
+
+.day[aria-pressed="true"] {
+	border-color: currentcolor;
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.line {
+	display: flex;
+	align-items: end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.line:empty {
+	display: none;
+}
+
+.native {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.native input,
+.select {
+	inline-size: 100%;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.line > .select {
+	flex: 1;
+}
+
+.preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	font-variant-numeric: tabular-nums;
+}
+
+.actions {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.message {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+}

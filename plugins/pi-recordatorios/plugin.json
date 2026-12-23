@@ -1,0 +1,7 @@
+{
+	"name": "ram4.reminders",
+	"version": "0.1.0",
+	"title": "Recordatorios",
+	"description": "Le manda a una sesión un mensaje programado desde la terminal del servidor, para que su agente empiece a trabajar en esa fecha.",
+	"requires": ["pi.sessions"]
+}

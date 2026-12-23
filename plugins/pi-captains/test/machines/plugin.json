@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.test-machines",
+	"version": "0.0.1",
+	"title": "Test machines",
+	"description": "Machines a test makes: folders of this device behind connections that work, fail or hang.",
+	"requires": ["pi.environments"]
+}

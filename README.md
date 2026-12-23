@@ -1,0 +1,65 @@
+# rstack-pi-roam-plugins
+
+Los plugins de [Pi Roam](https://pi.dev/roam) que usamos para desarrollar con [rstack](https://github.com/ram4-dev/rstack): agentes que dirigen a otros, en qué máquina corre cada sesión, PRs, automatizaciones y la barra lateral.
+
+## Plugins
+
+Necesitan Pi Roam 1.10.0 o posterior.
+
+| Plugin | Qué hace |
+| --- | --- |
+| [Captains](plugins/pi-captains/README.md) | Agentes de larga vida que dirigen una tripulación de sesiones y siguen el trabajo como issues |
+| [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión. Lee la config de rstack |
+| [Automations](plugins/pi-automations/README.md) | Mensajes y sesiones que arrancan solos, a una hora o cada tanto |
+| [GitHub PRs](plugins/pi-github-prs/README.md) | Leer, revisar y mergear una PR al lado del chat |
+| [Harnesses](plugins/pi-antigravity/README.md) | Usar Claude Code, Codex, OpenCode o Antigravity en una sesión de Pi |
+| [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus captains y sesiones |
+| [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
+| [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
+| [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía |
+| [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
+| [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |
+
+En repos propios: [Mobile](https://github.com/ram4-dev/pi-roam-mobile) y [Dino](https://github.com/ram4-dev/dino-ranking).
+
+## Instalar
+
+Un plugin corre con acceso a todos los datos de tu Pi: instalá solo lo que vayas a usar.
+
+**Los que elijas**, desde un clon:
+
+```sh
+git clone https://github.com/ram4-dev/rstack-pi-roam-plugins
+cd rstack-pi-roam-plugins
+pi-roam plugin install ./plugins/pi-captains
+pi-roam plugin install ./plugins/pi-balancer
+```
+
+**Todos juntos:** `pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins`.
+
+- No hace falta `npm install`.
+- Captains, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
+- Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
+
+## Desarrollo
+
+Necesita Node 26.15.1 o posterior. Pi Roam no puede quedar dentro de la carpeta del repo, así que se enlaza el instalado:
+
+```sh
+cd plugins/pi-captains
+npm install --ignore-scripts
+rm -rf node_modules/@earendil-works
+ln -s "$(realpath ~/.local/share/pi/install/current/node_modules/@earendil-works)" node_modules/@earendil-works
+npm run check && npm test
+```
+
+- Los tests que juntan varios plugins usan las carpetas de al lado, y cada una necesita ese mismo enlace.
+- Los `upgrade.test.ts` de Automations y Mail comparan con commits anteriores a este repo: acá no corren.
+
+## Licencia
+
+[MIT](LICENSE). Lo que viene de otros conserva la suya:
+
+- el selector de modelos de Pi Roam, en [Harnesses](plugins/pi-antigravity/picker/LICENSE) y [Modelos por fecha](plugins/pi-model-order/LICENSE);
+- los íconos de [Lucide](plugins/pi-captains/lucide/LICENSE);
+- las [bibliotecas de Mail](plugins/pi-mail/vendor/LICENSES.txt).

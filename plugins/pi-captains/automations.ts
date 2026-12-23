@@ -1,0 +1,87 @@
+// The captains, as the Automations plugin needs them: who is captain where, and a crew session opened for one of them.
+
+import {
+	type Ctx,
+	contribute,
+	type FacetHost,
+	idOf,
+	type PiRoamPrincipal,
+	type SessionId,
+	ThingsList,
+	until,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { AutomationHosts } from "./automations.contract.ts";
+import { type Book, LogbookKind } from "./contract.ts";
+import { crewOf, nameOf } from "./logbook.ts";
+import { captainsPlugin } from "./plugin.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+/**
+ * The starts asked by this server's code, by their `call`: they get no brief (whoever asked sends the first message),
+ * and `full` says why there was no room. In memory: a start lives no longer than the server that runs it.
+ */
+export const asked = new Map<string, { full?: string }>();
+
+/** The nearest logbook seen from `at`, with its book. */
+async function bookAt(at: WorkspaceId, root: Root): Promise<{ thing: string; book: Book } | undefined> {
+	const { list } = await root.get(ThingsList, { workspace: at, kind: LogbookKind.name, from: "" });
+	const { rows } = await until(list, () => true, root);
+	const row = rows.at(-1);
+	if (row === undefined) return undefined;
+	const thing = idOf(LogbookKind, row)!;
+	const held = await root.get(LogbookKind.contract, { workspace: at, thing });
+	return { thing, book: await until(withTicks(held, "read")!.book, () => true, root) };
+}
+
+export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
+	contribute(host, captainsPlugin.id("automations"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(AutomationHosts, {
+			captainAt: async (place, root) => {
+				const found = await bookAt(place, root);
+				if (found === undefined || found.book.home !== place || found.book.captain === null) return null;
+				return { captain: found.book.captain, owner: found.book.owner, name: await nameOf(place, root) };
+			},
+			placeOf: async (session, root) => {
+				const book = (await bookAt(session, root))?.book;
+				return book?.captain === session ? book.home : null;
+			},
+			inCrew: async (place, session, root) => {
+				const book = (await bookAt(place, root))?.book;
+				if (book?.home !== place || book.captain === null) return false;
+				return (await crewOf(place, book.captain, root)).some((row) => row.workspace === session);
+			},
+			open: async ({ place, name, call }, root) => {
+				const found = await bookAt(place, root);
+				const captain = found?.book.captain as SessionId | null | undefined;
+				if (found === undefined || captain == null) throw new Error(`captains: no captain at ${place}`);
+				const note: { full?: string } = {};
+				asked.set(call, note);
+				try {
+					// As the captain itself, so its own rules decide.
+					return await runtime.value.host.root(
+						async (own) => {
+							const book = await own.get(LogbookKind.contract, {
+								workspace: captain,
+								thing: found.thing as never,
+							});
+							const { session } = await withTicks(book, "work")!.start({ name, brief: "-", call }, own);
+							return { opened: true as const, session };
+						},
+						root,
+						{ principal: { kind: "worker", session: captain } },
+					);
+				} catch (error) {
+					if (note.full === undefined) throw error;
+					return { opened: false as const, why: note.full };
+				} finally {
+					asked.delete(call);
+				}
+			},
+		});
+	});
+}

@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.github-prs",
+	"version": "0.3.0",
+	"title": "GitHub PRs",
+	"description": "Open GitHub pull requests from Pi Roam conversations, inspect CI and diffs, review and merge them, and let agents review too.",
+	"requires": ["pi.control", "pi.environments", "pi.harness", "pi.sessions", "pi.transcript"]
+}

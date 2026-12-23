@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.test-placer",
+	"version": "0.0.1",
+	"title": "Test placer",
+	"description": "A balancer that sends every crew session where the test says."
+}

@@ -1,0 +1,925 @@
+/* A sheet draws outside the panel. */
+.panel,
+.sheet {
+	--surface: var(--semantic-color-background-canvas, Canvas);
+	--ink: var(--semantic-color-text-primary, CanvasText);
+	--muted: var(--semantic-color-text-secondary, GrayText);
+	--rule: var(--semantic-color-border-secondary, color-mix(in srgb, var(--ink) 18%, transparent));
+	--line: var(--semantic-color-border-primary, var(--rule));
+	--wash: var(--semantic-color-background-fill-secondary, color-mix(in srgb, var(--ink) 5%, var(--surface)));
+	--focus: var(--semantic-color-focus-halo, Highlight);
+	--link: var(--semantic-color-text-link, LinkText);
+	--good: light-dark(#14643e, #78dba7);
+	--bad: light-dark(#a02c2c, #ffa8a4);
+	--pending: light-dark(#79520a, #f2c571);
+	--accent: light-dark(#6f3bb0, #cbabfc);
+	--radius: var(--semantic-dimension-radius-medium, 0.65rem);
+	--mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.panel {
+	display: grid;
+	gap: 0.875rem;
+	inline-size: 100%;
+	min-inline-size: 0;
+	box-sizing: border-box;
+	max-inline-size: 70rem;
+	align-content: start;
+	margin-inline: auto;
+	padding: clamp(0.625rem, 2.5%, 1.5rem);
+	color: var(--ink);
+	font-size: 0.875rem;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	container-type: inline-size;
+}
+
+.panel :is(h2, h3, h4, p) {
+	margin: 0;
+}
+
+.panel h2 {
+	font-size: 1.35rem;
+	line-height: 1.2;
+	letter-spacing: -0.025em;
+}
+
+.panel :is(h3, h4) {
+	font-size: 0.875rem;
+	font-weight: 650;
+}
+
+.panel a {
+	color: var(--link);
+	text-underline-offset: 0.15em;
+}
+
+:is(.panel, .sheet) :is(a, button, textarea, select, input, [tabindex]):focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+:is(.panel, .sheet) button:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.header {
+	display: grid;
+	gap: 0.65rem;
+	padding: 0.95rem;
+	background: var(--surface);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+}
+
+.row,
+.toolbar,
+.metadata,
+.branches,
+.commentByline,
+.fileStats {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 0.65rem;
+}
+
+.row {
+	justify-content: space-between;
+}
+
+.eyebrow,
+.fileControls label {
+	font-size: 0.7rem;
+	font-weight: 650;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.metadata,
+.branches,
+.sha {
+	color: var(--muted);
+	font-size: 0.78rem;
+}
+
+.metadata strong {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.branches code {
+	padding: 0.12rem 0.38rem;
+	border-radius: 0.25rem;
+	background: var(--wash);
+	color: var(--ink);
+}
+
+.sha,
+.location {
+	font-family: var(--mono);
+}
+
+.badge,
+.count,
+.tabs button span {
+	display: inline-flex;
+	align-items: center;
+	border-radius: 999px;
+	padding: 0.1rem 0.48rem;
+	background: var(--wash);
+	color: var(--muted);
+	font-size: 0.72rem;
+	font-weight: 600;
+	line-height: 1.35;
+	font-variant-numeric: tabular-nums;
+}
+
+.badge {
+	text-transform: capitalize;
+}
+
+.badge[data-tone="good"],
+.additions {
+	color: var(--good);
+}
+.badge[data-tone="bad"],
+.deletions {
+	color: var(--bad);
+}
+.badge[data-tone="pending"] {
+	color: var(--pending);
+}
+.badge[data-tone="accent"] {
+	color: var(--accent);
+}
+.badge[data-tone] {
+	background: color-mix(in srgb, currentColor 10%, var(--surface));
+}
+
+.button,
+.subtleButton,
+.action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	max-inline-size: 100%;
+	box-sizing: border-box;
+	border: 1px solid var(--rule);
+	border-radius: 0.4rem;
+	padding: 0.35rem 0.6rem;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-align: center;
+	cursor: pointer;
+}
+
+.panel a.button {
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.subtleButton {
+	border-color: transparent;
+	color: var(--muted);
+}
+
+.action {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--surface);
+}
+
+.button:not(:disabled):hover,
+.subtleButton:not(:disabled):hover {
+	background: var(--wash);
+	border-color: var(--line);
+}
+
+.action:not(:disabled):hover {
+	background: color-mix(in srgb, var(--ink) 85%, var(--surface));
+}
+
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.12rem;
+	border-block-end: 1px solid var(--rule);
+}
+
+.tabs button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.32rem;
+	min-block-size: 2.4rem;
+	border: 0;
+	border-block-end: 2px solid transparent;
+	padding: 0.35rem 0.55rem;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tabs button:hover {
+	background: var(--wash);
+}
+
+.tabs button[aria-pressed="true"] {
+	border-block-end-color: var(--ink);
+	color: var(--ink);
+}
+
+:is(.panel, .sheet) .notice,
+:is(.panel, .sheet) .feedback,
+.panel .empty {
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	padding: 0.65rem 0.85rem;
+	background: var(--wash);
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+
+:is(.panel, .sheet) .notice {
+	border-color: color-mix(in srgb, var(--pending) 35%, var(--rule));
+	background: color-mix(in srgb, var(--pending) 8%, var(--surface));
+	color: var(--pending);
+}
+
+.notice ul {
+	margin-block: 0.3rem 0;
+	padding-inline-start: 1.25rem;
+}
+
+.feedback button {
+	margin-inline-start: 0.4rem;
+}
+
+.content,
+.stack,
+.detached {
+	display: grid;
+	gap: 0.75rem;
+	min-inline-size: 0;
+}
+
+.card,
+.comment,
+.composer,
+.checks,
+.fileCard {
+	min-inline-size: 0;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.card,
+.comment,
+.composer {
+	display: grid;
+	gap: 0.55rem;
+	padding: 0.75rem;
+}
+
+.prose {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.commentByline,
+.location {
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+
+.commentByline strong {
+	color: var(--ink);
+}
+
+.commentLink {
+	margin-inline-start: auto;
+}
+
+.composer {
+	border-color: var(--line);
+}
+
+:is(.panel, .sheet) textarea,
+.fromLine select,
+.fileControls select {
+	min-inline-size: 0;
+	box-sizing: border-box;
+	inline-size: 100%;
+	border: 1px solid var(--line);
+	border-radius: 0.4rem;
+	padding: 0.48rem 0.55rem;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+}
+
+:is(.panel, .sheet) textarea {
+	resize: vertical;
+}
+
+.destinations {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+
+.destination {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.32rem;
+	min-inline-size: 0;
+}
+
+.destination small,
+.consent {
+	color: var(--muted);
+	font-size: 0.74rem;
+}
+
+.consent {
+	display: inline-flex;
+	align-items: flex-start;
+	gap: 0.32rem;
+}
+
+.consent input {
+	margin: 0.12rem 0 0;
+	accent-color: var(--ink);
+}
+
+.checks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.checks li {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 0.45rem 0.8rem;
+	flex-wrap: wrap;
+	padding: 0.6rem 0.75rem;
+}
+
+.checks li + li {
+	border-block-start: 1px solid var(--rule);
+}
+
+.fileControls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.75rem;
+}
+
+.fileControls select {
+	inline-size: auto;
+	flex: 1 1 14rem;
+	font-family: var(--mono);
+	font-size: 0.78rem;
+	max-inline-size: 100%;
+}
+
+.fileHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+	padding: 0.65rem 0.75rem;
+	border-block-end: 1px solid var(--rule);
+}
+
+.fileHeader h3,
+.fileStats {
+	font-family: var(--mono);
+	font-size: 0.78rem;
+}
+
+.fileCard > div > .empty {
+	border: 0;
+	border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.diffScroller {
+	overflow: auto;
+	max-block-size: min(70vh, 44rem);
+	border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.diff {
+	inline-size: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	font: 0.76rem / 1.45 var(--mono);
+	text-align: start;
+}
+
+.diff th {
+	background: var(--wash);
+	color: var(--muted);
+	padding: 0.3rem 0.35rem;
+	text-align: start;
+	font-weight: 500;
+}
+
+.diff th:nth-child(-n + 2) {
+	inline-size: 4.25em;
+	text-align: end;
+}
+
+.diff td {
+	padding: 0;
+	vertical-align: top;
+}
+
+.diff :is(th, td):nth-child(3) {
+	border-inline-start: 1px solid var(--rule);
+}
+
+.diff .code {
+	padding: 0.05rem 0.35rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 4;
+}
+
+.diff code {
+	font: inherit;
+}
+
+.diff tr[data-kind="add"] {
+	background: color-mix(in srgb, var(--good) 12%, var(--surface));
+}
+.diff tr[data-kind="delete"] {
+	background: color-mix(in srgb, var(--bad) 12%, var(--surface));
+}
+.diff tr[data-kind="hunk"] {
+	background: var(--wash);
+	color: var(--muted);
+}
+.diff tr[data-kind="meta"] {
+	color: var(--muted);
+}
+
+.lineButton {
+	display: flex;
+	align-items: baseline;
+	justify-content: flex-end;
+	gap: 0.13rem;
+	inline-size: 100%;
+	min-block-size: 1.15rem;
+	border: 0;
+	padding: 0.05rem 0.2rem;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.lineButton:hover,
+.lineButton:focus-visible {
+	color: var(--ink);
+	background: var(--wash);
+}
+
+.plus {
+	color: var(--link);
+	font-weight: 700;
+}
+
+.diff .inline {
+	padding: 0.45rem 0.55rem;
+	background: var(--wash);
+	font-family: inherit;
+}
+
+.inlineContent {
+	display: grid;
+	gap: 0.4rem;
+	font:
+		0.8rem / 1.45 system-ui,
+		sans-serif;
+}
+
+.detached {
+	padding: 0.65rem 0.75rem;
+}
+
+@container (max-width: 24rem) {
+	.destination {
+		flex-basis: 100%;
+	}
+}
+
+.oldNumber {
+	display: block;
+	padding: 0.05rem 0.75rem 0.05rem 0.2rem;
+	color: var(--muted);
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.sheet,
+.form {
+	display: grid;
+	gap: 0.75rem;
+	min-inline-size: 0;
+}
+
+.sheet {
+	color: var(--ink);
+	font-size: 0.875rem;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	padding-block-end: 0.25rem;
+}
+
+.sheet p {
+	margin: 0;
+}
+
+:is(.panel, .sheet) small {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+
+.comment[data-pending] {
+	border-style: dashed;
+	border-color: var(--pending);
+}
+
+.comment[data-pending="agent"] {
+	border-color: var(--accent);
+}
+
+.quote {
+	margin: 0;
+	max-block-size: 8rem;
+	overflow: auto;
+	padding: 0.4rem 0.55rem;
+	border-radius: 0.4rem;
+	background: var(--wash);
+	font: 0.76rem / 1.45 var(--mono);
+	white-space: pre-wrap;
+}
+
+.fromLine {
+	font-size: 0.78rem;
+	color: var(--muted);
+}
+
+.fromLine select {
+	inline-size: auto;
+}
+
+.diff tr[data-selected] .code {
+	box-shadow: inset 3px 0 0 var(--link);
+	background: color-mix(in srgb, var(--link) 10%, transparent);
+}
+
+/* What takes the focus comes to rest above the bar. */
+.panel :is(a, button, textarea, select) {
+	scroll-margin-block: 1rem 5.5rem;
+}
+
+.reviewBar {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 0.55rem 0.75rem;
+	background: var(--surface);
+	box-shadow: 0 0 0.75rem color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.toSend {
+	display: grid;
+	gap: 0.3rem;
+	max-block-size: 12rem;
+	overflow: auto;
+	margin: 0.35rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.verdict {
+	display: grid;
+	gap: 0.15rem;
+	max-block-size: 20rem;
+	overflow: auto;
+	margin: 0;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	padding: 0.4rem 0.75rem 0.6rem;
+}
+
+.verdict legend {
+	padding-inline: 0.25rem;
+	font-weight: 600;
+}
+
+.verdict label {
+	display: flex;
+	align-items: baseline;
+	gap: 0.55rem;
+	padding-block: 0.4rem;
+	cursor: pointer;
+}
+
+.verdict label > span {
+	display: grid;
+}
+
+.verdict input {
+	accent-color: var(--ink);
+}
+
+.standing {
+	display: grid;
+	gap: 0.3rem;
+	margin: 0;
+}
+
+.standing > div {
+	display: grid;
+	grid-template-columns: 7.5rem minmax(0, 1fr);
+	gap: 0.6rem;
+}
+
+.standing dt {
+	color: var(--muted);
+}
+
+.standing dd {
+	margin: 0;
+}
+
+/* Fingers: the controls of a review are pressed on a phone too. */
+@media (pointer: coarse) {
+	.button,
+	.subtleButton,
+	.action {
+		min-block-size: 2.5rem;
+	}
+
+	.lineButton {
+		min-block-size: 1.75rem;
+		align-items: center;
+	}
+}
+
+/* Where the panel stands. Over the page and with no layer of its own: like every sheet of Pi, the later is above. Its element is moved over the page for full screen, so it takes the page's own canvas. */
+.stage {
+	--bar-size: 2.75rem;
+	min-inline-size: 0;
+}
+
+.stage[data-full],
+.cover {
+	position: fixed;
+	inset: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+		env(safe-area-inset-left, 0);
+	background: var(--semantic-color-background-canvas, Canvas);
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+
+/* Beside the sidebar, which stays, as every full screen of Pi: the dock says where the page begins. */
+.stage[data-full] {
+	inset-inline-start: var(--github-prs-page-start, 0px);
+}
+
+/* Another plugin's button on every pane does the same there (`ram4.side-fullscreen`). */
+html[data-side-fullscreen] [data-pane-body] [data-pr-full]:not([aria-pressed="true"]) {
+	display: none;
+}
+
+/* Nothing left in it. */
+html[data-side-fullscreen] [data-pane-body] [data-pr-bar]:not(:has([data-pr-other], [data-pr-back])) {
+	display: none;
+}
+
+/* Below a desktop app's own window controls. */
+.stage[data-full],
+.cover,
+.dock {
+	inset-block-start: calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px));
+}
+
+.dock {
+	position: fixed;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary, #8884);
+	background: var(--semantic-color-background-canvas, Canvas);
+	color: var(--semantic-color-text-primary, CanvasText);
+}
+
+.stage,
+.cover,
+.dock {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-block-size: 2.75rem;
+	padding-inline: 0.5rem;
+	border-block-end: 1px solid var(--semantic-color-border-secondary, #8884);
+	background: var(--semantic-color-background-canvas, Canvas);
+}
+
+.barEnd {
+	display: flex;
+	gap: 0.25rem;
+	margin-inline-start: auto;
+}
+
+.barButton {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	min-inline-size: 2.25rem;
+	min-block-size: 2.25rem;
+	border: 0;
+	border-radius: 0.4rem;
+	padding: 0.25rem 0.55rem;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 0.8rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.barButton:hover {
+	background: var(--semantic-color-background-fill-secondary, #8882);
+}
+
+.barButton:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-halo, Highlight);
+	outline-offset: -2px;
+}
+
+.lone {
+	display: grid;
+	justify-items: start;
+	gap: 0.75rem;
+	margin: 0;
+	padding: 1rem;
+	font-size: 0.875rem;
+}
+
+.lone p {
+	margin: 0;
+}
+
+.panel .notice {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.panel .loading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding-inline: 0.25rem;
+	color: var(--muted);
+}
+
+.skeleton {
+	block-size: 14rem;
+	border-radius: var(--radius);
+	background:
+		linear-gradient(var(--wash) 0 0) 0 0 / 100% 4.5rem no-repeat,
+		linear-gradient(var(--wash) 0 0) 0 5.5rem / 100% 8.5rem no-repeat;
+	animation: ram4-pr-waiting 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes ram4-pr-waiting {
+	to {
+		opacity: 0.45;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.skeleton {
+		animation: none;
+	}
+}
+
+.openForm {
+	display: grid;
+	gap: 0.4rem;
+}
+
+.openForm label {
+	font-weight: 600;
+}
+
+.openRow {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.openRow input {
+	flex: 1;
+	min-inline-size: 0;
+	border: 1px solid var(--line);
+	border-radius: 0.4rem;
+	padding: 0.48rem 0.55rem;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+}
+
+.prs {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	overflow: clip;
+}
+
+.prs li + li {
+	border-block-start: 1px solid var(--rule);
+}
+
+.prs button {
+	display: grid;
+	gap: 0.15rem;
+	inline-size: 100%;
+	border: 0;
+	padding: 0.6rem 0.75rem;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.prs button:hover {
+	background: var(--wash);
+}
+
+.prs button:focus-visible {
+	outline-offset: -2px;
+}
+
+/* A phone's field below 16px makes the browser zoom in. */
+@media (pointer: coarse) {
+	.openRow input {
+		font-size: 1rem;
+	}
+
+	.barButton {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* The pull requests plain text names (links.ts). */
+::highlight(ram4-github-prs) {
+	text-decoration: underline dotted;
+}
+
+html[data-github-prs-hover] * {
+	cursor: pointer;
+}

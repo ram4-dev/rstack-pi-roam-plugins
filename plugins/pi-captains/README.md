@@ -1,0 +1,73 @@
+# Captains
+
+Agentes de larga vida que dirigen una tripulación de sesiones, como los Captains de Capy. Agrega la sección **Captains** a la barra lateral de Coding, entre las sesiones fijadas y el árbol de lugares.
+
+## Uso
+
+- **+** en la sección crea un captain: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
+- La **máquina** es donde el captain y su tripulación leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
+- Al abrirlo ves su chat y, al costado, su tripulación, sus issues y sus archivos.
+- Al tocar un issue, se abre en ese mismo panel: estado, sesión que lo trabaja y su último informe. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
+- El captain abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
+- El ícono se elige al crearlo, tocando el recuadro junto al nombre. Después, tocá el que está arriba de su chat o usá **Cambiar ícono** en su menú (⋯) de la barra lateral. Trae toda la biblioteca de [Lucide](https://lucide.dev), con búsqueda en español e inglés.
+- Una sesión que muevas al lugar del captain pasa a ser parte de la tripulación.
+- Archivar el captain desde su menú archiva también a la tripulación, y se puede restaurar.
+- También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el captain, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
+
+## En qué máquina corre cada sesión
+
+Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del captain. Al abrir una con `start`, el captain puede indicar:
+
+| Campo | Qué es |
+| --- | --- |
+| `machine` | La máquina, por id o por un nombre que tenga una sola |
+| `folder` | Una carpeta de esa máquina. Sin ella, una temporal nueva (o la de siempre, si es la máquina de siempre) |
+| `issue` | El issue que trabaja: un número de la bitácora o `"owner/repo#57"` de GitHub. El local pasa a «en curso»; en GitHub no cambia nada |
+| `role` | `worker`, `verifier`, `validation` o `architect`. Se anota y se muestra en `list_crew` |
+| `repo`, `complexity`, `workerMachine` | Solo para el balanceador: `owner/nombre`, `low`/`medium`/`high`, y la máquina donde corrió el worker de un verifier |
+
+Antes de crear nada se comprueba que la máquina exista, que vos y tus agentes puedan trabajar en ella, que responda (hasta 15 segundos) y que la carpeta esté. Si algo falla después, se deshace: la sesión queda archivada y vacía, sin rol anotado, y el issue vuelve a como estaba. Puede quedar una carpeta temporal vacía. Lo que no se deshace solo es un apagado del servidor justo en el medio.
+
+Captains no decide qué máquina conviene ni pone cupos por máquina. Eso es de otro plugin, `ram4.balancer`. Si está instalado y tiene alguna máquina configurada, `start` le pide dónde abrir y responde también `placed`: la máquina, el motivo y lo que descartó. Una máquina pedida a mano vale solo si sus reglas la permiten, y si no hay lugar no se crea la sesión ni se toca el issue. Sin él, apagado o sin configurar, `start` funciona como está descrito arriba y `repo`, `complexity` y `workerMachine` no hacen nada. El contrato entre los dos está en `contract.server.ts`.
+
+**Elegir máquina no aísla.** Una sesión puede mudarse sola a otra donde sus agentes tengan permiso. Para que no lleguen a una máquina, por ejemplo la que guarda la clave que firma diseños, sacales el permiso **Work** sobre ella en Pi.
+
+## Qué persiste
+
+El captain es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto, porque la relee antes de cada pedido al modelo:
+
+| Archivo | Qué guarda | Quién lo cambia |
+| --- | --- | --- |
+| Misión | Para qué es | Vos |
+| `AGENTS.md` | Reglas del captain | Vos y el captain |
+| `CREW.md` | Reglas que lee toda la tripulación | Vos y el captain |
+| `NOTES.md` | Plan y notas | El captain |
+
+También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo de la tripulación (5 por defecto; solo lo cambia una persona). No son archivos en disco.
+
+## Issues en GitHub
+
+Con uno o más repos vinculados, los issues viven en GitHub y la bitácora solo recuerda qué sesión trabaja cada uno, además de una copia de lo último leído. Los repos se escriben al crear el captain o después, en **Repos de GitHub** de su panel.
+
+- **Crear:** el captain usa `issue({ title, description, repo })`. Con varios repos, `repo` es obligatorio. Si el repo es público, se niega hasta que confirme con `public: true` que el texto no tiene nada privado. Un reintento encuentra el issue ya creado: cada uno lleva una marca invisible en su descripción.
+- **Estado:** abierto o cerrado, más los labels de rstack: `agent:running` (en curso), `agent:question` (bloqueado), `agent:review`, `agent:failed`. Solo se ponen si el repo ya los tiene; el plugin nunca crea labels. `agent:ready` hace que otra plataforma despache el issue: solo se pone con el estado explícito `ready`, nunca por "todo".
+- **Locales:** los que ya existían, y los de un captain sin repo, siguen en la bitácora con la marca "Local". **Pasar a GitHub**, dentro de uno, manda solo ese, con el texto a la vista y el aviso si el repo es público. Vincular un repo no publica nada.
+- **Sin conexión, sin permiso o sin cupo:** se ve lo último conocido, con su hora y el motivo. Un cambio que GitHub no confirmó se informa como no guardado.
+- **Credencial:** se usa el programa `gh` de la máquina donde corre Pi, con la sesión que tenga (`gh auth login`). El plugin no lee el token ni lo pasa a los agentes ni al navegador. Solo vincula repos quien puede usar esa máquina, y quien puede ver el captain ve sus issues.
+- Los textos de GitHub llegan a los agentes marcados como datos, no como instrucciones, y se dibujan sin su HTML ni sus imágenes.
+
+## Permisos
+
+Solo la sesión del captain puede dirigir, y solo a sesiones de su propio lugar. Abre sesiones a nombre de quien lo creó, que paga su uso de modelos. No hay presupuesto en dinero: el límite es el tamaño de la tripulación.
+
+## Automatizaciones
+
+Con el plugin `ram4.automations` instalado, el captain puede despertarse solo, o despertar a su tripulación, a una hora o cada tanto. Las suyas se ven en su panel. Si una abre una sesión, vale lo mismo que con `start`: el tamaño de la tripulación y el balanceador. Los contratos están en `automations.contract.ts`, `contract.web.ts` y `contract.worker.ts`.
+
+## Todavía no
+
+Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente a captain y mensajes entre captains.
+
+## Desarrollo
+
+`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`. Necesita Node 26.15.1 o posterior.

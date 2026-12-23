@@ -1,0 +1,221 @@
+// The desk: one in Pi, what the bar's entry opens. For people only: an agent gets nothing from it, not even a read; and
+// each person gets their own accounts and nobody else's. No account is a thing of Pi: its name, its address and its mail
+// are in no list, search or tool of Pi's.
+
+import {
+	admin,
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+	viewer,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { messages } from "./messages.ts";
+import { mailPlugin } from "./plugin.ts";
+import { APPLE, KINDS } from "./provider-kinds.ts";
+import { TROUBLES } from "./trouble.ts";
+
+export const DeskView = mailPlugin.view("desk");
+
+export const AccountId = str({ min: 1, max: 60 });
+export const AccountKind = oneOf(...KINDS);
+export const Trouble = oneOf(...TROUBLES);
+const Address = str({ min: 3, max: 320, pattern: '^[^\\s@<>"]+@[^\\s@<>"]+$' });
+const Name = str({ min: 1, max: 60 });
+const Failed = obj({ kind: lit("trouble"), trouble: Trouble });
+
+/** What every account has by the same name; `folder:<id>`: one of its own. */
+export const ROLES = ["inbox", "starred", "drafts", "sent", "archive", "junk", "trash"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const Account = obj({
+	id: AccountId,
+	name: str(),
+	kind: AccountKind,
+	/** The one it signs in with. */
+	address: str(),
+	/** Its others: aliases, the person's own domain. */
+	others: arr(str()),
+	/** Shown only from the workspace it was added in, and from Principal. */
+	here: bool(),
+	/** Its colour. */
+	hue: int(),
+	state: oneOf("connecting", "on", "waiting", "stopped"),
+	trouble: opt(Trouble),
+	filling: bool(),
+	refused: int(),
+	/** When it was last like the server's; 0: never. */
+	synced: int(),
+	unread: int(),
+	/** Gmail's are labels: a conversation has many. The others' are folders: it is in one. */
+	labels: bool(),
+	own: arr(obj({ id: int(), name: str() })),
+});
+export type Account = Static<typeof Account>;
+
+export const Row = obj({
+	account: AccountId,
+	thread: str(),
+	who: str(),
+	subject: str(),
+	start: str(),
+	at: int(),
+	count: int(),
+	unread: bool(),
+	starred: bool(),
+	files: bool(),
+	labels: arr(str()),
+	/** The person's address it came to, when it isn't the account's own; `""`. */
+	got: str(),
+});
+export type Row = Static<typeof Row>;
+const Page = obj({
+	rows: arr(Row),
+	/** There are more here. */
+	more: bool(),
+	/** The mail server has older ones. */
+	older: bool(),
+});
+
+const Someone = obj({ name: str(), address: str() });
+export const Message = obj({
+	id: int(),
+	from: Someone,
+	to: arr(Someone),
+	cc: arr(Someone),
+	at: int(),
+	/** The person's address it came to, or was sent from: what its answer is to be sent from. `""`: it doesn't say. */
+	got: str(),
+	start: str(),
+	files: arr(obj({ part: str(), name: str(), size: int(), runs: bool() })),
+});
+export type Message = Static<typeof Message>;
+export const Thread = obj({
+	subject: str(),
+	starred: bool(),
+	unread: bool(),
+	labels: arr(str()),
+	/** Where it is, by role; `""`: in one of the account's own folders. */
+	places: arr(str()),
+	/** The account's own folder it is in; 0: none. */
+	folder: int(),
+	messages: arr(Message),
+});
+export type Thread = Static<typeof Thread>;
+
+export const ACTIONS = [
+	"archive",
+	"trash",
+	"inbox",
+	"move",
+	"read",
+	"unread",
+	"star",
+	"unstar",
+	"label",
+	"unlabel",
+] as const;
+const Where = { account: union([AccountId, lit("")]), place: str({ max: 40 }) };
+const One = { account: AccountId, thread: str({ max: 500 }) };
+const Id = int({ min: 1 });
+const Person = { name: Name, address: Address, others: arr(Address) };
+const Done = union([obj({ kind: lit("done"), account: AccountId }), Failed]);
+
+export const DeskKind = mailPlugin.thing("desk", {
+	version: 1,
+	state: {
+		/** The person's accounts, as seen from the workspace asked; `beat` goes up when there is something to read again. */
+		mine: obj({
+			...{ ready: bool(), beat: int() },
+			accounts: arr(Account),
+			/** The person's other ones, which don't show in this workspace. */
+			elsewhere: arr(obj({ id: AccountId, name: str(), address: str() })),
+		}),
+	},
+	methods: {
+		/** `got`: only what came to that address; `""`: all. */
+		list: method(
+			obj({ ...Where, got: str({ max: 320 }), words: str({ max: 200 }), limit: int({ min: 1, max: 1_000 }) }),
+			Page,
+		),
+		/** Asks for what is older, or for `words`, at the mail servers. */
+		older: method(obj(Where)),
+		find: method(obj({ account: Where.account, words: str({ min: 1, max: 200 }) }), bool()),
+		/** Looks again now. */
+		refresh: method(obj({})),
+		thread: method(obj(One), union([Thread, obj({ kind: lit("gone") })])),
+		/** Its text, or a one-time address of its HTML, cleaned, for a frame of its own; `images`: with its remote ones. */
+		body: method(
+			obj({ message: Id, images: bool() }),
+			union([
+				obj({ kind: lit("text"), text: str() }),
+				obj({ kind: lit("html"), url: str(), blocked: int() }),
+				Failed,
+			]),
+		),
+		/** An address to download a file, good for an hour. */
+		file: method(
+			obj({ message: Id, part: str({ max: 40 }) }),
+			union([obj({ kind: lit("url"), url: str() }), Failed]),
+		),
+		/** Answers what undoes it, for a few seconds; `""`: nothing to undo. */
+		act: method(
+			obj({ ...One, place: str({ max: 40 }), act: oneOf(...ACTIONS), arg: opt(str({ max: 500 })) }),
+			union([obj({ kind: lit("done"), undo: str() }), Failed]),
+		),
+		undo: method(obj({ ...One, batch: str({ max: 60 }) }), bool()),
+		/** The person's own account: what it is called, its other addresses, whether it shows in this workspace. */
+		change: method(obj({ account: AccountId, name: Name, others: arr(Address), here: opt(bool()) })),
+		/** Shows it in this workspace. */
+		show: method(obj({ account: AccountId })),
+		remove: method(obj({ account: AccountId })),
+		/** The person saw that some act was refused. */
+		noted: method(obj({ account: AccountId })),
+
+		// Adding one, or signing in again (`account`); it shows in the workspace `from`. Nothing secret comes back.
+		/** iCloud, with an app-specific password. */
+		icloud: method(
+			obj({
+				...{ account: opt(AccountId), name: Name, address: str({ pattern: APPLE.source, max: 320 }) },
+				...{ others: arr(Address), password: str({ min: 1, max: 1_000 }), from: WorkspaceId },
+			}),
+			Done,
+		),
+		/** `clientId` `""`: the one it had. */
+		google: method(
+			obj({
+				...{ account: opt(AccountId), ...Person, from: WorkspaceId },
+				...{ clientId: str({ max: 300 }), clientSecret: str({ max: 300 }) },
+			}),
+			union([obj({ kind: lit("go"), url: str(), attempt: str() }), Failed]),
+		),
+		googleBack: method(obj({ attempt: str({ max: 60 }), address: str({ max: 5_000 }) }), Done),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			for: "people",
+			gives: [
+				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+				...(["change", "show", "remove", "noted"] as const),
+			],
+			atLeast: viewer,
+		},
+		connect: {
+			label: messages.message("tickConnect"),
+			for: "people",
+			gives: ["read", "icloud", "google", "googleBack"],
+			atLeast: admin,
+		},
+	},
+	seed: { name: "Mail", input: {} },
+	input: obj({}),
+});

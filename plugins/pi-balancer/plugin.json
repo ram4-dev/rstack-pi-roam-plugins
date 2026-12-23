@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.balancer",
+	"version": "0.2.0",
+	"title": "Balancer",
+	"description": "Chooses the machine a new session opens on: the machines a person allows, their priority, limits and what each has free now.",
+	"icon": "memory",
+	"requires": ["pi.sessions", "pi.environments", "pi.harness"]
+}

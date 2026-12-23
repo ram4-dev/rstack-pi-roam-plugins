@@ -1,0 +1,57 @@
+# Harnesses
+
+Runs a conversation's turns in another coding agent's CLI instead of Pi's own harness: **Claude Code**, **Codex**, **OpenCode** or Google's **Antigravity**. Each turn runs on the machine the session works on, with the sign-in that CLI has there. The model picker gets two filters, **Harness** and **Provider**; picking a model decides which harness answers the next message. The chat, its history and its folder stay.
+
+The plugin's name is still `ram4.antigravity`, from when that was its only harness: what is stored is under it.
+
+## Setup
+On each machine, install the CLI and sign in there, as the user Pi works as. Nothing is signed in from Pi, and nothing of a sign-in passes through it.
+
+| Harness | Program | Sign in | Its models |
+|---|---|---|---|
+| Claude Code | `claude` | `claude auth login` | the aliases `opus`, `sonnet`, `haiku` and, where it knows it, `fable`: it has no list |
+| Codex | `codex` | `codex login --device-auth` | the visible ones of `codex debug models` |
+| OpenCode 1.x, 2.x | `opencode` | `~/.opencode/bin/opencode auth login`; its free models need none | `opencode models`, custom providers too |
+| Antigravity | `agy` | `agy login --no-browser` | `agy models` |
+
+The programs are looked for in `~/.local/bin`, `~/.opencode/bin`, `~/.claude/local`, the usual folders of Bun, Volta, asdf, npm, nvm, fnm and Homebrew, and the machine's `PATH`. macOS and Linux only.
+
+A keyring can hide a sign-in made in a desktop session: with Antigravity on Linux, sign in with `env -u DBUS_SESSION_BUS_ADDRESS agy login --no-browser`.
+
+## The picker
+Every harness is always listed. In a session, the picker says what is wrong on the session's machine (not installed, sign-in missing, offline) and offers only the models that machine has. On the start screen, where the machine may still change, it offers all, each with its machines. A subagent's picker reads the main conversation's machine. Each harness's Settings show every machine.
+
+Machines are asked when a picker opens: again after 10 minutes where ready, after 20 seconds where not. **Refresh models** asks at once. Each question ends after 30 seconds, and one machine never holds another; each change of what a harness is on a machine is a line of the server's log (`harnesses: …`). Whatever the picker shows, a turn checks the machine again.
+
+The models offered are every asked machine's together. So the names of a machine's models are seen by whoever may use the provider, also where they may not use that machine.
+
+## What it may do
+Only what the session's agent may, by its `read`, `edit`/`write` and `bash` tools. Nobody is asked: what would need a person is denied. No CLI's bypass mode is ever used.
+
+| | Read | Edit | Commands |
+|---|---|---|---|
+| Claude Code | `Read`, `Grep`, `Glob` | `Edit`, `Write`, in the folder | `Bash`: any command as the user, as Pi's `bash` |
+| Codex | always, the whole machine, with commands in its read-only sandbox | only together with commands | its sandbox: writes in the folder and the temporary folders, no network |
+| OpenCode | `read`, `glob`, `grep`, in the folder | `edit`, in the folder | its shell: any command as the user |
+| Antigravity | its read tools | its write tools | its sandbox: writes in the folder, no network |
+
+- **Codex** has no level that edits without running commands: with `edit` but no `bash`, or the reverse, it only reads. Without `read` it is refused. In every level it can read files outside the folder.
+- **Your own MCP servers, plugins, hooks and permission rules are not loaded**, nor Pi's own tools (Pi's MCP servers, subagents, widgets).
+- **OpenCode's model providers** in `~/.config/opencode` do work: for each turn, OpenCode's own runtime copies only those, on the machine, to a private temporary folder that goes with the turn. Keys written there as `{env:NAME}` don't work: a CLI gets none of the environment it is started from. Its commands see that folder as `XDG_CONFIG_HOME`, so a program that keeps its settings there (`gh`) doesn't find them.
+- **OpenCode 1.x** runs a project's plugins (`.opencode/plugin`) whatever it is told, so such a project is refused: use 2.x there.
+
+## A turn
+- Each starts a new CLI conversation with the chat so far: messages, answers, tool calls and shortened tool results. Pi's prompt, private reasoning and images are left out; the oldest entries go first when the chat is very long. This text is sent to the harness's provider. Its answer and the tools it used are written in the chat, so the next harness sees them.
+- A request without tools (a title, a summary) runs on the same machine in an empty temporary folder, with no tools.
+- Stopping ends the CLI and all it started.
+- **One that fails after using tools is never run again by itself**, nor one whose machine went away while it could change things. If Pi's worker itself is killed during a turn, Pi may run that turn again.
+- Claude Code, Codex and OpenCode 1.x keep no session. OpenCode 2.x and Antigravity have no switch for it: the turn's own session is deleted after it, unless the machine goes away first.
+- Two machines of one name working in the same folder can't be told apart: the turn is refused.
+- Context sizes are cautious guesses (200,000 tokens; OpenCode 128,000; Codex what it says, up to 272,000), and Pi's context figure is an estimate. A CLI's reasoning level is its own default.
+
+## The code
+`harnesses.ts` names them; `cli/` has one file for each (how to ask about it, how to start it, how to read it) and `cli/launch.ts`, how any of them starts; `turn.ts` runs a turn; `prober.ts` asks the machines. To add one: its facts, its `Cli`, its kind in `contract.ts`, and its line in `server.ts`, `worker.ts` and `web.tsx`.
+
+`picker/` is Pi Roam 1.10.0's model picker with the filters added (MIT, `picker/LICENSE`). It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
+
+Tests: `test/*.test.ts` with `node --import @earendil-works/pi-roam/v1/testing/register --test`, `test/*.test.tsx` with `/v1/testing/page`. `test/captured/` has real turns of each CLI.

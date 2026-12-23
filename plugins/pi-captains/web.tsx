@@ -1,0 +1,37 @@
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { MenuBookIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { CaptainMake } from "./captain-make.tsx";
+import { CaptainScreen } from "./captain-view.tsx";
+import { CAPTAIN_ROWS, CAPTAINS_SECTION, CHANGE_ICON } from "./captains-section.tsx";
+import { Captain, CaptainView, LogbookKind } from "./contract.ts";
+import { CaptainPanelParts } from "./contract.web.ts";
+import { CaptainIcon } from "./icon.tsx";
+import { captainRoute } from "./issue-route.ts";
+import { LOGBOOK_READ, LogbookSettings } from "./logbook-panel.tsx";
+import { messages } from "./messages.ts";
+
+export default defineFacet((host, self) => {
+	host.serve(CaptainPanelParts, {
+		compose: (table, { report }) =>
+			[...collectedByKey(table, ({ part }) => part, report).values()]
+				.map(({ value }) => value)
+				.sort((a, b) => a.order - b.order),
+	});
+	workspacePage(self, Captain, {
+		title: messages.message("captain"),
+		icon: CaptainIcon,
+		make: { component: CaptainMake },
+		views: [{ id: CaptainView, title: messages.message("view"), component: CaptainScreen, route: captainRoute }],
+	});
+	thingPage(self, LogbookKind, {
+		title: messages.message("logbook"),
+		icon: MenuBookIcon,
+		views: [],
+		settings: { component: LogbookSettings, read: LOGBOOK_READ },
+	});
+	self.contribute(CodingRailSections, [CAPTAINS_SECTION]);
+	self.contribute(CodingRailActions, [CHANGE_ICON]);
+	self.contribute(CodingRailRows, [CAPTAIN_ROWS]);
+	self.contribute(Translations, messages.translations);
+});

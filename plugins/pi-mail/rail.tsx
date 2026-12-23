@@ -1,0 +1,84 @@
+// The bar's one entry: it opens the section and says how much is unread, or that an account needs its person.
+
+import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { useMemo } from "react";
+import { DeskKind } from "./contract.ts";
+import styles from "./mail.module.css";
+import { messages } from "./messages.ts";
+import { MailIcon } from "./parts.tsx";
+import { mailPlugin } from "./plugin.ts";
+import { useDesk } from "./use-mail.ts";
+
+type Props = { readonly root: WorkspaceId; readonly model: RailModel };
+const MINE = ["mine"] as const;
+
+function RailSection({ root, model }: Props) {
+	const desk = useDesk(root);
+	return desk === undefined ? null : <Entry desk={desk} model={model} root={root} />;
+}
+
+function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const hold = useThing(DeskKind, root, desk as IdOf<typeof DeskKind>, MINE);
+	const accounts = hold.kind === "ready" ? hold.held.data.mine.accounts : [];
+	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
+	const row = useMemo<RailRow>(
+		() => ({
+			...{ kind: "thing", workspace: root, thing: desk, thingKind: DeskKind.name, name: "", from: null },
+			...{ letIn: true, shares: false, places: false, fixed: true, kept: false, hidden: false, path: [root] },
+		}),
+		[root, desk],
+	);
+	const current = model.state.useSelected(row);
+	const unread = accounts.reduce((sum, account) => sum + account.unread, 0);
+	const asks = accounts.some(({ state, refused }) => state === "stopped" || refused > 0);
+	return (
+		<div className={styles.entry} data-current={current ? "" : undefined} data-mail-rail="">
+			<a
+				aria-current={current ? "page" : undefined}
+				className={styles.entryLink}
+				data-mail-open=""
+				href={links.href({ kind: "thing", workspace: root, thing: desk })}
+			>
+				<span className={styles.entryIcon}>
+					<MailIcon />
+				</span>
+				<span className={styles.entryName}>{t("mail")}</span>
+				<span className={styles.signs}>
+					{asks ? (
+						<span
+							aria-label={t("needsYou")}
+							className={styles.sign}
+							data-mail-asks=""
+							role="img"
+							title={t("needsYou")}
+						>
+							!
+						</span>
+					) : null}
+					{unread === 0 ? null : (
+						<span
+							aria-label={t("unreadCount", unread)}
+							className={styles.count}
+							data-mail-unread={unread}
+							role="img"
+						>
+							{unread > 99 ? "99+" : unread}
+						</span>
+					)}
+				</span>
+			</a>
+		</div>
+	);
+}
+
+/** After what is pinned (10), before Automations (16), Captains (20) and the tree (50). */
+export const RAIL_SECTION: CodingRailSection = {
+	slot: "body",
+	part: mailPlugin.id("mail"),
+	order: 14,
+	component: RailSection,
+};

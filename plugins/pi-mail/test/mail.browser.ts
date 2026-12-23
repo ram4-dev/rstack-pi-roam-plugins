@@ -1,0 +1,357 @@
+// The section in a real browser, dark, over invented accounts on this machine: npm run test:browser, with CHROMIUM_BIN;
+// pictures go to PI_ROAM_SHOTS. BESIDE: other plugins' folders, comma-separated.
+import assert from "node:assert/strict";
+import { mkdir, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { it } from "node:test";
+import { BACKGROUND_CONTEXT as context, LocaleChoice } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { HOSTILE } from "./hostile.ts";
+import { mail } from "./imap-server.ts";
+import { APP_PASSWORD, CLIENT, inside, outside, ROOT } from "./world.ts";
+
+const BESIDE = (process.env.BESIDE ?? "").split(",").filter((each) => each !== "");
+const fits = "document.documentElement.scrollWidth <= innerWidth";
+const HOUR = 3_600_000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+const html = { "Content-Type": "text/html; charset=utf-8", To: "rama@gmail.com" };
+const withFile = (name: string, text: string) => ({
+	head: { "Content-Type": 'multipart/mixed; boundary="m"' },
+	body: [
+		...["--m", "Content-Type: text/plain; charset=utf-8", "", text, "--m", "Content-Type: application/octet-stream"],
+		...["Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="${name}"`, ""],
+		...[Buffer.from("contenido").toString("base64"), "--m--", ""],
+	].join("\r\n"),
+});
+
+for (const language of ["es", "en"] as const)
+	it(`connects, reads and acts (${language})`, { skip: BROWSER_SKIP }, async () => {
+		await mkdir(SHOTS, { recursive: true });
+		const out = await outside();
+		const { gmail, icloud } = out;
+		const file = withFile(
+			"../../contrato-2027.pdf",
+			"Hola Rama:\n\nTe paso el contrato de soporte para 2027. ¿Lo ves?",
+		);
+		const contract = mail(
+			"Ana Ríos <ana@cliente.example>",
+			"Contrato de soporte: falta tu visto",
+			file.body,
+			{
+				...{ ...file.head, To: "Estudio <hola@estudio.example>" },
+			},
+			ago(30),
+		);
+		const root = /Message-ID: (<[^>]+>)/.exec(contract)![1]!;
+		icloud.arrive(contract, "INBOX", ["\\Seen"]);
+		const answer =
+			"Rama, ¿pudiste verlo? Me falta saber si las 20 horas se acumulan de un mes al otro.\n\nGracias,\nAna";
+		icloud.arrive(
+			mail(
+				"Ana Ríos <ana@cliente.example>",
+				"Re: Contrato de soporte: falta tu visto",
+				answer,
+				{
+					...{ To: "Estudio <hola@estudio.example>", References: root, "In-Reply-To": root },
+				},
+				ago(0.3),
+			),
+		);
+		icloud.arrive(
+			mail(
+				"Carla Sosa <carla@amigos.example>",
+				"Reunión del jueves",
+				"La pasamos a las 11.",
+				{ To: "rama@icloud.com" },
+				ago(26),
+			),
+			"INBOX",
+			["\\Seen", "\\Flagged"],
+		);
+		icloud.arrive(
+			mail(
+				"Bruno Paz <bruno@taller.example>",
+				"Consulta por un presupuesto",
+				"Buenas. Quiero una página con turnos.",
+				{ To: "ventas@estudio.example" },
+				ago(3),
+			),
+		);
+		gmail.arrive(
+			mail(
+				"Banco Ejemplo <avisos@seguridad-cuentas.invalid>",
+				"Tu cuenta será suspendida hoy",
+				HOSTILE,
+				html,
+				ago(0.8),
+			),
+		);
+		const shop = `<table width="100%"><tr><td align="center"><h2 style="color:#205c40">Gracias por comprar este año</h2><img src="https://tienda.example/a.png" alt="[Imagen]" width="120" height="60"><img src="https://tienda.example/a.svg"><img src="https://tienda.example/lejos.png"><p>El detalle está en <a href="https://tienda.example/pedidos">tus pedidos</a>.</p></td></tr></table>`;
+		const shopping = gmail.arrive(
+			mail("Tienda Ejemplo <novedades@tienda.example>", "Tu resumen de diciembre", shop, html, ago(5)),
+			"INBOX",
+			["\\Seen"],
+		);
+		shopping.labels.add("Familia");
+		gmail.arrive(
+			mail(
+				"Repositorio <avisos@repo.example>",
+				"[app] PR #57 lista para revisar",
+				"Pasó todos los checks.",
+				{},
+				ago(7),
+			),
+			"INBOX",
+			["\\Seen"],
+		);
+
+		const page = await openPage({ plugins: [ROOT, ...BESIDE], as: owner, viewport: DESKTOP }, context);
+		const { browser, server } = page;
+		try {
+			await browser.colorScheme("dark");
+			const w = await inside(server);
+			await (await server.client(w.owner, context)).root(
+				async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx),
+				context,
+			);
+			const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+			const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
+			const gone = (selector: string) => browser.wait(`${q(selector)} === null`);
+			const shot = async (name: string) => {
+				await browser.settled("[data-mail-board]");
+				await browser.screenshot(join(SHOTS, `${language}-${name}.png`));
+			};
+			const rows = (count: number) =>
+				browser.wait(`document.querySelectorAll("[data-mail-row]").length === ${count}`);
+			const row = (subject: string) => browser.click(`[data-mail-row="${subject}"]`);
+			const set = (selector: string, value: string, of = "HTMLSelectElement", event = "change") =>
+				browser.evaluate(`(() => {
+					const field = ${q(selector)};
+					Object.getOwnPropertyDescriptor(${of}.prototype, "value").set.call(field, ${JSON.stringify(value)});
+					field.dispatchEvent(new Event("${event}", { bubbles: true }));
+				})()`);
+			const fill = (selector: string, value: string) => set(selector, value, "HTMLInputElement", "input");
+			const key = async (text: string) => {
+				await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: text, text });
+				await browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: text });
+			};
+			const list = async () => {
+				await browser.click("[data-mail-board] [data-pane-tab] [role=tab]");
+				await browser.wait(`${q("[data-mail-list]")}?.checkVisibility() === true`);
+			};
+			const agree = async (words: RegExp) => {
+				const button = `[...document.querySelectorAll("[role=alertdialog] button, [role=dialog] button")].findLast((each) => each.checkVisibility({ visibilityProperty: true }) && each.closest("[inert], [aria-hidden=true]") === null && ${words}.test(each.innerText.trim()))`;
+				await browser.wait(`${button} !== undefined`);
+				await browser.evaluate(`${button}.click()`);
+			};
+			const FRAME = "[data-mail-frame]";
+
+			// Nothing yet; then iCloud, a wrong password first.
+			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
+			await has("[data-mail-open]");
+			await browser.click("[data-mail-open]");
+			await has("[data-mail-add]");
+			await shot("01-sin-cuentas");
+			await browser.click("[data-mail-add]");
+			await has("[data-mail-add-icloud]");
+			await browser.click("[data-mail-add-icloud]");
+			await has("[data-mail-sign-in=icloud]");
+			await fill("[data-mail-address]", "hola@estudio.example");
+			await fill("[data-mail-secret]", "mala");
+			assert.equal(await browser.evaluate(`${q("[data-mail-connect]")}.disabled`), true, "Apple's own address");
+			await fill("[data-mail-address]", "rama@icloud.com");
+			await browser.click("[data-mail-others]");
+			await browser.type("[data-mail-others]", "hola@estudio.example");
+			await browser.click("[data-mail-connect]");
+			await browser.wait(
+				`/Apple/.test(document.querySelector("[data-mail-sign-in] [role=alert]")?.innerText ?? "")`,
+			);
+			await shot("02-icloud-rechazada");
+			await fill("[data-mail-secret]", APP_PASSWORD);
+			await browser.click("[data-mail-connect]");
+			await rows(3);
+
+			// Google: to its page and back.
+			await browser.click("[data-mail-accounts]");
+			await has("[data-mail-add-gmail]");
+			await shot("03-cuentas");
+			await browser.click("[data-mail-add-gmail]");
+			await has("[data-mail-client]");
+			await fill("[data-mail-name]", "Personal");
+			await fill("[data-mail-address]", "rama@gmail.com");
+			await fill("[data-mail-client]", CLIENT.id);
+			await fill("[data-mail-secret]", CLIENT.secret);
+			await shot("04-gmail");
+			await browser.click("[data-mail-connect]");
+			await has("[data-mail-go]");
+			await shot("05-gmail-volver");
+			const go = (await browser.evaluate(`${q("[data-mail-go]")}.dataset.mailGo`)) as string;
+			await fill("[data-mail-pasted]", out.allow(go));
+			await browser.click("[data-mail-connect]");
+			await rows(6);
+			await browser.wait(`${q("[data-mail-unread]")}?.innerText === "3"`);
+			await gone("[data-mail-filling]");
+			await browser.wait(`document.body.innerText.includes("Pasó todos los checks")`);
+			assert.equal(
+				await browser.evaluate(`document.querySelectorAll("[data-mail-rail] :is(a, li, button)").length`),
+				1,
+			);
+			await shot("06-bandeja");
+			await browser.click("[data-mail-filter=iCloud]");
+			await rows(3);
+			await set("[data-mail-got]", "hola@estudio.example");
+			await rows(1);
+			await shot("07-por-direccion");
+			await browser.click("[data-mail-filter=every]");
+			await rows(6);
+			await fill("[data-mail-search]", "presup");
+			await rows(1);
+			await browser.click("[data-mail-find]");
+			await gone("[data-mail-find]");
+			await fill("[data-mail-search]", "");
+			await rows(6);
+
+			// A hostile one: nothing of it runs, loads or covers, and its false link is told.
+			await row("Tu cuenta será suspendida hoy");
+			await has(FRAME);
+			await browser.wait(`${q(FRAME)}.getBoundingClientRect().height > 130`);
+			assert.equal(await browser.evaluate(`${q(FRAME)}.contentDocument`), null, "an origin of its own");
+			assert.ok(((await browser.evaluate(`${q(FRAME)}.getBoundingClientRect().height`)) as number) < 300);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			assert.notEqual(await browser.evaluate("document.title"), "taken");
+			await shot("08-hostil");
+			const box = (await browser.evaluate(
+				`(() => { const { x, y } = ${q(FRAME)}.getBoundingClientRect(); return { x, y }; })()`,
+			)) as { x: number; y: number };
+			let asked = false;
+			for (let y = 60; y < 170 && !asked; y += 8)
+				for (let x = 150; x < 420 && !asked; x += 60) {
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", {
+							...{ type, x: box.x + x, y: box.y + y, button: "left", clickCount: 1 },
+						});
+					asked = (await browser.evaluate(
+						`document.body.innerText.includes("seguridad-cuentas.invalid/entrar")`,
+					)) as boolean;
+				}
+			assert.ok(asked, "the false link is told before it opens");
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			await browser.screenshot(join(SHOTS, `${language}-09-enlace-falso.png`));
+			await browser.evaluate("history.back()");
+			await gone("[role=alertdialog]");
+
+			// Remote pictures only when asked, by Pi; an SVG and a private address, never.
+			await list();
+			await row("Tu resumen de diciembre");
+			await has("[data-mail-blocked='3']");
+			assert.equal(out.seen.filter((each) => each.startsWith("tienda")).length, 0);
+			await browser.click("[data-mail-images]");
+			await gone("[data-mail-blocked]");
+			assert.deepEqual(out.seen.filter((each) => each.startsWith("tienda")).sort(), [
+				...["tienda.example/a.png", "tienda.example/a.svg", "tienda.example/lejos.png"],
+			]);
+
+			// A conversation, the address it came to, and its file saved under a safe name.
+			await list();
+			await row("Re: Contrato de soporte: falta tu visto");
+			await has("[data-mail-body=text]");
+			await browser.wait(`${q("[data-mail-thread]")}.innerText.includes("hola@estudio.example")`);
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-mail-message]").length`), 2);
+			await browser.click("[data-mail-message] button");
+			await has("[data-mail-file='contrato-2027.pdf']");
+			await browser.wait(
+				`document.querySelectorAll("[data-mail-thread^=Contrato] [data-mail-body=text]").length === 2`,
+			);
+			await shot("10-hilo");
+			const saved = join(server.dataDir, "bajados");
+			await mkdir(saved, { recursive: true });
+			await browser.call("Page.setDownloadBehavior", { behavior: "allow", downloadPath: saved });
+			await browser.click("[data-mail-file]");
+			for (let tries = 0; tries < 100 && (await readdir(saved)).length === 0; tries += 1)
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.deepEqual(await readdir(saved), ["contrato-2027.pdf"]);
+			await browser.wait(`${q("[data-mail-unread]")}?.innerText === "1"`);
+
+			// Archived by the key and undone; to the trash for good; a label.
+			await browser.click("[data-mail-act=archive]");
+			await has("[data-mail-undo]");
+			await browser.click("[data-mail-undo]");
+			await gone("[data-mail-undo]");
+			await list();
+			await rows(6);
+			await browser.evaluate(`${q("[data-mail-row^='[app]']")}.focus()`);
+			await browser.evaluate(`${q("[data-mail-row^='[app]']")}.click()`);
+			await has("[data-mail-act=sort]");
+			await browser.click("[data-mail-act=sort]");
+			await has("[data-mail-sorter] input");
+			await browser.click("[data-mail-sorter] label:nth-of-type(1) input");
+			await browser.wait(`${q("[data-mail-sorter] label:nth-of-type(1) input")}.checked`);
+			await browser.settled("[data-mail-sorter]");
+			await browser.screenshot(join(SHOTS, `${language}-11-etiquetas.png`));
+			await browser.evaluate("history.back()");
+			await gone("[data-mail-sorter]");
+			await browser.evaluate(`${q("[data-mail-board]")}.focus()`);
+			await key("#");
+			await has("[data-mail-note=deleted]");
+			await shot("12-a-la-papelera");
+			await browser.wait(`document.querySelectorAll("[data-mail-row]").length === 5`);
+			for (let tries = 0; tries < 300 && gmail.box("[Gmail]/Trash")!.mails.length === 0; tries += 1)
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.equal(gmail.box("[Gmail]/Trash")!.mails.length, 1);
+			await key("j");
+			assert.notEqual(await browser.evaluate("document.activeElement.dataset.mailRow ?? null"), null);
+
+			// New mail comes by itself.
+			gmail.arrive(mail("Marta <marta@familia.example>", "Fotos del asado", "¡Salieron buenísimas!"));
+			await rows(6);
+
+			// The network goes, and what is here is still read.
+			out.offline(true);
+			gmail.cutAll();
+			icloud.cutAll();
+			await has("[data-mail-trouble]");
+			await row("Re: Contrato de soporte: falta tu visto");
+			await has("[data-mail-body=text]");
+			await list();
+			await shot("13-sin-red");
+			out.offline(false);
+
+			// On a phone.
+			await browser.size(PHONE);
+			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
+			await has("[data-mail-open]");
+			await browser.evaluate(`${q("[data-mail-open]")}.click()`);
+			await rows(6);
+			assert.ok(await browser.evaluate(fits), "the list fits a phone");
+			await shot("14-celular-bandeja");
+			await row("Re: Contrato de soporte: falta tu visto");
+			await has("[data-mail-body=text]");
+			assert.ok(await browser.evaluate(fits), "a conversation fits a phone");
+			await shot("15-celular-hilo");
+			await browser.click("[data-mail-back]");
+			await rows(6);
+			await browser.click("[data-mail-accounts]");
+			await has("[data-mail-card=Personal]");
+			assert.ok(await browser.evaluate(fits), "the accounts fit a phone");
+			await shot("16-celular-cuentas");
+			await browser.click("[data-mail-add-icloud]");
+			await has("[data-mail-sign-in]");
+			assert.ok(await browser.evaluate(fits), "signing in fits a phone");
+			await shot("17-celular-icloud");
+			await browser.evaluate(`[...document.querySelectorAll("[data-mail-sign-in] button")].at(-1).click()`);
+			await has("[data-mail-card=Personal]");
+			await browser.click("[data-mail-card=Personal] [data-mail-remove]");
+			await agree(/^(Remove|Quitar)$/);
+			await gone("[data-mail-card=Personal]");
+			assert.equal(out.google.revoked.length, 1);
+			assert.deepEqual(browser.errors, []);
+		} catch (error) {
+			await browser.screenshot(join(SHOTS, `${language}-fallo.png`)).catch(() => undefined);
+			console.log(out.heard.slice(-3).join("\n"));
+			throw error;
+		} finally {
+			await page.close(context);
+			await out.close();
+		}
+	});

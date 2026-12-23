@@ -1,0 +1,60 @@
+# Changelog
+
+## [Unreleased]
+
+- Agents make captains too, when a person asks: `make` of `ram4__captains__captain`, for a session with Editor at the place. The captain acts for the person who made that session; with no single such person it is refused.
+- The panel beside a captain's chat slides away and back as the sidebar does, the chat keeping its place. A reload keeps it hidden.
+- Hidden, the mouse at the window's edge brings it over the chat, and leaving it takes it away unless it is in use. The header's button fixes it, as before.
+- Escape and Back leave an issue's full screen, as its button does.
+- With the Automations plugin (`ram4.automations`) a captain can wake itself or its crew at a time: its tools come with the captain's own, and its automations show in the panel. Another plugin may add a section to the panel (`contract.web.ts`) and tools for captains (`contract.worker.ts`). Without it nothing changes; Pi's log says once `registry_undeclared` for `ram4.automations.hosts`, with no consequence.
+
+## [0.6.0]
+
+- With the Balancer plugin (`ram4.balancer`) installed and set up, it chooses the machine of each crew session: `start` takes `repo`, `complexity` and `workerMachine` for it, and answers where the session went, why, and what was left out. With no room, no session is made and the issue stays as it was. Without it, `start` works as before.
+- A crew session can be an `architect`, which takes no place in the Balancer's limits.
+
+## [0.5.0]
+
+- A captain chooses the machine (by id or name) and folder of each crew session, and says its role: worker, verifier or validation. `list_crew` shows its role and machine.
+- `start` takes an issue of the logbook or of GitHub in one step, and undoes everything when it fails half way: no session, no role kept, the issue as it was. Two starts at once no longer pass the crew size.
+- Other server code reads every crew session's role in `CrewPosts` (`./contract`).
+- Sessions still on 0.2 to 0.4's code go on leading and reporting while the update is applied.
+
+## [0.4.0]
+
+- Issues live in GitHub: a captain is linked to one or more repositories, when it is made or later in its panel. The list and an issue are read from there: description, labels, author, comments, what blocks it and its pull requests; when GitHub can't be read, the last known shows with its time and why.
+- The captain's `issue` tool creates, changes and reads issues of GitHub, with a description. New: `list_issues`.
+- Issues of the logbook stay there, marked as local; a person can move one at a time to GitHub.
+- `agent:ready` is put on only when it is asked for by that name, and no label is ever created.
+
+## [0.3.4]
+
+- An issue opens in the panel beside the chat, with its state, its session and its last report, and can take the whole screen. Before, pressing one left the captain for its session, or for an empty page once that session was released.
+
+## [0.3.3]
+
+- A folded captain shows only the crew session that is selected, at work or not.
+
+## [0.3.2]
+
+- A folded captain still shows the crew sessions at work.
+
+## [0.3.1]
+
+- One header on a captain's screen, in the window's title row, with its own icon.
+
+## [0.3.0]
+
+- The machine the captain and its crew work on is chosen in the make form.
+
+## [0.2.1]
+
+- The icon can be chosen in the make form, by pressing it.
+
+## [0.2.0]
+
+- An icon per captain, from the whole Lucide library, with search in English and Spanish.
+
+## [0.1.0]
+
+- Captains: a sidebar section, a persistent logbook per captain, and a crew that reports back by itself.

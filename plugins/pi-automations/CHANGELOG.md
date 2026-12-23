@@ -1,0 +1,14 @@
+# Changelog
+
+## [0.1.1]
+
+- The sidebar has one entry, **Automations**, and lists none below it. A sign on it says when one paused by itself, failed since you last looked at it, or has waited long for room.
+- The section is a page of tabs: the list, always first, and each automation you open, or a new one, beside it. A reload and a link keep the tab, Back goes to the one before, and what you typed is kept until you save it or close its tab, which asks first. On a phone each fills the screen, with a way back.
+- Those that won't run again are folded under **Finished**, where they can be removed together.
+- A run's answer shows formatted, with none of its HTML run and no picture fetched.
+
+## [0.1.0]
+
+- Automations of a person or a captain: once, every so often, by days and time, or cron, in a time zone of their own. Each sends a message or opens a session.
+- A section in the sidebar, one in a captain's panel, tools for captains, notes in the Inbox, limits in the Settings.
+- Nothing is lost or repeated over a restart. A restored or copied Pi runs nothing until a person confirms it.

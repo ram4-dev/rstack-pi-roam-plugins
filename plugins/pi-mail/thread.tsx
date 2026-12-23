@@ -1,0 +1,297 @@
+// A conversation: which account and address it arrived at, its messages, and what to do with it.
+
+import { Button, IconButton } from "@earendil-works/elanor-react";
+import {
+	ArchiveIcon,
+	DeleteIcon,
+	ErrorLine,
+	InboxIcon,
+	SheetFrame,
+	useAction,
+	useMessages,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Body } from "./body.tsx";
+import type { ACTIONS, Account, Message, Thread } from "./contract.ts";
+import { AttachFileIcon, DriveFileMoveIcon, LabelIcon, MarkEmailUnreadIcon, StarIcon } from "./icons.tsx";
+import styles from "./mail.module.css";
+import { messages } from "./messages.ts";
+import { AccountMark, useTrouble } from "./parts.tsx";
+import { threadOf } from "./route.ts";
+import { type Held, useAnswer } from "./use-mail.ts";
+
+type Act = (typeof ACTIONS)[number];
+/** What was done, and what takes it back. */
+export type Done = {
+	readonly says: "archived" | "deleted" | "moved" | "tooLate";
+	readonly undo?: { readonly account: string; readonly thread: string; readonly batch: string };
+};
+
+export function ThreadView({
+	id,
+	held,
+	place,
+	seen,
+	onClose,
+	onDone,
+}: {
+	readonly id: string;
+	readonly held: Held;
+	/** Where the person came from: in the trash, what is there is what is meant. */
+	readonly place: string;
+	/** Whether it is the tab the person looks at. */
+	readonly seen: boolean;
+	readonly onClose: () => void;
+	readonly onDone: (done: Done) => void;
+}) {
+	const { t } = useMessages(messages);
+	const { beat, ready, accounts } = held.data.mine;
+	const read = held.can.read;
+	const at = threadOf(id);
+	const account = accounts.find((each) => each.id === at?.account);
+	const asked = at === undefined || account === undefined || read === undefined ? undefined : at;
+	const { value: thread, error } = useAnswer(
+		id,
+		beat,
+		asked === undefined ? undefined : (ctx) => read!.thread({ account: asked.account, thread: asked.thread }, ctx),
+	);
+	if (error !== undefined) return <ErrorLine text={error} />;
+	if (!ready || (asked !== undefined && thread === undefined)) return null;
+	if (asked === undefined || thread === undefined || "kind" in thread)
+		return (
+			<div className={styles.thread} data-mail-gone="">
+				<p className={styles.muted}>{t("gone")}</p>
+				<div className={styles.actions}>
+					<Button hierarchy="secondary" onClick={onClose}>
+						{t("close")}
+					</Button>
+				</div>
+			</div>
+		);
+	return (
+		<Opened
+			account={account!}
+			held={held}
+			onClose={onClose}
+			onDone={onDone}
+			place={place}
+			seen={seen}
+			thread={thread}
+			threadId={asked.thread}
+		/>
+	);
+}
+
+function Opened({
+	account,
+	thread,
+	threadId,
+	held,
+	place,
+	seen,
+	onClose,
+	onDone,
+}: {
+	readonly account: Account;
+	readonly thread: Thread;
+	readonly threadId: string;
+	readonly held: Held;
+	readonly place: string;
+	readonly seen: boolean;
+	readonly onClose: () => void;
+	readonly onDone: (done: Done) => void;
+}) {
+	const { t } = useMessages(messages);
+	const say = useTrouble();
+	const action = useAction();
+	const [refused, setRefused] = useState<string>();
+	/** A step of the page's history: Back closes it. */
+	const sheet = useSheet();
+	const { subject, labels, starred, unread, places, folder } = thread;
+	const read = held.can.read!;
+	const act = (what: Act, arg?: number) => {
+		setRefused(undefined);
+		return new Promise<string | undefined>((resolve) => {
+			void action.run(async (ctx) => {
+				const answer = await read.act(
+					{
+						...{ account: account.id, thread: threadId, place, act: what },
+						...(arg === undefined ? {} : { arg: String(arg) }),
+					},
+					ctx,
+				);
+				if (answer.kind === "trouble") setRefused(say(answer.trouble, account.kind));
+				resolve(answer.kind === "trouble" ? undefined : answer.undo);
+			});
+		});
+	};
+	/** Takes it from here: the tab closes, and for a moment it can be undone. */
+	const away = async (what: "archive" | "trash" | "inbox" | "move", says: Done["says"], arg?: number) => {
+		const batch = await act(what, arg);
+		if (batch === undefined) return;
+		onDone({ says, ...(batch === "" ? {} : { undo: { account: account.id, thread: threadId, batch } }) });
+		onClose();
+	};
+	// Read by being opened, once: marked as unread from here, it stays so.
+	const opened = useRef(false);
+	const mark = useRef(act);
+	mark.current = act;
+	useEffect(() => {
+		if (!seen) opened.current = false;
+		else if (!opened.current) {
+			opened.current = true;
+			if (unread) void mark.current("read");
+		}
+	}, [seen, unread]);
+	const aside = place === "trash" || place === "junk";
+	const got = [...new Set(thread.messages.map((each) => each.got).filter((each) => each !== ""))];
+	const button = (label: string, key: string, icon: ReactNode, run: () => void) => (
+		<IconButton aria-label={label} data-mail-act={key} hierarchy="tertiary" onClick={run} title={label}>
+			{icon}
+		</IconButton>
+	);
+	return (
+		<div className={styles.thread} data-mail-thread={subject}>
+			<div className={styles.tools}>
+				{aside || !places.includes("inbox")
+					? button(t("doInbox"), "inbox", <InboxIcon />, () => void away("inbox", "moved"))
+					: button(t("doArchive"), "archive", <ArchiveIcon />, () => void away("archive", "archived"))}
+				{place === "trash"
+					? null
+					: button(t("doDelete"), "trash", <DeleteIcon />, () => void away("trash", "deleted"))}
+				{button(t("doUnread"), "unread", <MarkEmailUnreadIcon />, () => {
+					void act("unread").then((done) => done !== undefined && onClose());
+				})}
+				{button(
+					t(starred ? "doUnstar" : "doStar"),
+					"star",
+					<StarIcon data-on={starred ? "" : undefined} />,
+					() => void act(starred ? "unstar" : "star"),
+				)}
+				{!account.labels && account.own.length === 0
+					? null
+					: button(
+							t(account.labels ? "doLabel" : "doMove"),
+							"sort",
+							account.labels ? <LabelIcon /> : <DriveFileMoveIcon />,
+							() => sheet.open("mail-sort"),
+						)}
+			</div>
+			<ErrorLine text={refused ?? action.error} />
+			<header className={styles.head}>
+				<h3 className={styles.title}>{subject === "" ? t("noSubject") : subject}</h3>
+				<div className={styles.arrived}>
+					<span className={styles.muted}>{t("arrivedAt")}</span>
+					{/* No address when no mail of it says one: not a guess. */}
+					<AccountMark account={account} {...(got.length === 0 ? {} : { address: got.join(", ") })} />
+					{labels.map((label) => (
+						<span className={styles.label} key={label}>
+							{label}
+						</span>
+					))}
+				</div>
+			</header>
+			<ol className={styles.messages}>
+				{thread.messages.map((message, at) => (
+					<Item held={held} key={message.id} last={at === thread.messages.length - 1} message={message} />
+				))}
+			</ol>
+			{sheet.isOpen("mail-sort") && seen ? (
+				<SheetFrame onClose={sheet.close} title={t(account.labels ? "labelIn" : "moveTo", account.name)}>
+					<div className={styles.choices} data-mail-sorter="">
+						{account.own.length === 0 ? <p className={styles.muted}>{t("noLabels")}</p> : null}
+						{account.own.map(({ id, name }) =>
+							account.labels ? (
+								<label className={styles.choice} key={id}>
+									<input
+										checked={labels.includes(name)}
+										onChange={({ currentTarget }) =>
+											void act(currentTarget.checked ? "label" : "unlabel", id)
+										}
+										type="checkbox"
+									/>
+									{name}
+								</label>
+							) : (
+								<Button
+									disabled={id === folder}
+									hierarchy="tertiary"
+									key={id}
+									onClick={() => {
+										// Off the history first: moving away is a step of its own.
+										sheet.close();
+										setTimeout(() => void away("move", "moved", id), 50);
+									}}
+								>
+									{name}
+								</Button>
+							),
+						)}
+						{account.labels ? (
+							<div className={styles.actions}>
+								<Button onClick={sheet.close}>{t("done")}</Button>
+							</div>
+						) : null}
+					</div>
+				</SheetFrame>
+			) : null}
+		</div>
+	);
+}
+
+const all = (people: Message["to"]): string => people.map(({ address }) => address).join(", ");
+
+function Item({ message, last, held }: { readonly message: Message; readonly last: boolean; readonly held: Held }) {
+	const { t } = useMessages(messages);
+	const say = useTrouble();
+	const action = useAction();
+	const [open, setOpen] = useState(last);
+	const [failed, setFailed] = useState<string>();
+	const { id, from, to, cc, at, start, files } = message;
+	const download = (part: string) => {
+		setFailed(undefined);
+		void action.run(async (ctx) => {
+			const answer = await held.can.read!.file({ message: id, part }, ctx);
+			if (answer.kind === "trouble") return setFailed(say(answer.trouble));
+			// Saved by the server's word (`attachment`): the page stays.
+			const link = document.createElement("a");
+			link.href = answer.url;
+			link.download = "";
+			link.click();
+		});
+	};
+	return (
+		<li className={styles.message} data-mail-message={id}>
+			<button aria-expanded={open} className={styles.messageHead} onClick={() => setOpen(!open)} type="button">
+				<span className={styles.name}>{from.name === "" ? from.address : from.name}</span>
+				<span className={styles.address}>{from.address}</span>
+				<span className={styles.when}>{t("at", at)}</span>
+				<span className={styles.toWhom}>
+					{open ? `${t("to")}: ${all(to)}${cc.length === 0 ? "" : ` · ${t("cc")}: ${all(cc)}`}` : start}
+				</span>
+			</button>
+			{open ? <Body held={held} message={id} /> : null}
+			{open
+				? files.map(({ part, name, size, runs }) => (
+						<button
+							className={styles.file}
+							data-mail-file={name}
+							disabled={action.pending}
+							key={part}
+							onClick={() => download(part)}
+							title={t("download", name)}
+							type="button"
+						>
+							<AttachFileIcon />
+							<span className={styles.fileName}>{name}</span>
+							<span className={styles.muted}>
+								{runs ? `${t("size", size)} · ${t("risky")}` : t("size", size)}
+							</span>
+						</button>
+					))
+				: null}
+			<ErrorLine text={failed ?? action.error} />
+		</li>
+	);
+}

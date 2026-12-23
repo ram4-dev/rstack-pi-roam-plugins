@@ -1,0 +1,569 @@
+// The logbook on the server: what a captain keeps, and its acts on its crew. The captain and its crew are ordinary
+// sessions of the captain's place; membership is where a session lives, so one moved in joins the crew. The caller is
+// always the principal's: only the captain's own session leads, only another session of the place reports. The server
+// then acts for them (makes a session as the captain's owner, places an input by the session that sent it).
+
+import {
+	BACKGROUND_CONTEXT,
+	type Caller,
+	type ChildRow,
+	type Ctx,
+	epochNow,
+	type FacetHost,
+	forbidden,
+	type Host,
+	invalid,
+	nul,
+	obj,
+	type PiRoamPrincipal,
+	reportError,
+	type SessionId,
+	type Static,
+	sessionOf,
+	union,
+	until,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { callerOf, makeWorkspace, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
+import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { asked as askedHere } from "./automations.ts";
+import { checkThisDevice } from "./captain.ts";
+import { CrewPlacers } from "./contract.server.ts";
+import {
+	Book,
+	CrewPosts,
+	type CrewRow,
+	DEFAULT_LIMIT,
+	Icon,
+	LogbookKind,
+	type Report,
+	type Started,
+} from "./contract.ts";
+import { sameRepo } from "./github-contract.ts";
+import { library } from "./library.ts";
+import { lines } from "./lines.ts";
+import { ownerFor } from "./owner.ts";
+import { type Desk, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
+import { captainsPlugin } from "./plugin.ts";
+import { Copies, Links, trackerOf } from "./tracker.ts";
+import { trackerMembers } from "./tracker-members.ts";
+
+/** A captain's logbook, stored per thing: it outlives the session's worker, a restart and a compaction. */
+const Books = captainsPlugin.thingValue(LogbookKind, "book", {
+	version: 1,
+	schema: Book,
+	empty: {
+		mission: "",
+		rules: "",
+		crew: "",
+		notes: "",
+		limit: DEFAULT_LIMIT,
+		home: null,
+		captain: null,
+		owner: null,
+		issues: [],
+		nextIssue: 1,
+		reports: [],
+	},
+});
+
+/** A captain's icon, apart from its book: added later, so no stored book changes. */
+const Looks = captainsPlugin.thingValue(LogbookKind, "look", {
+	version: 1,
+	schema: obj({ icon: union([Icon, nul()]) }),
+	empty: { icon: null },
+});
+
+/** What the logbook keeps of a report; the captain gets more of it, and reads all of it in the session. */
+const KEPT_REPORT = 1_500;
+const SENT_REPORT = 24_000;
+
+type Root = Ctx<PiRoamPrincipal>;
+
+const sameArgs = <T>(args: T): T => args;
+const onlySession = ({ session }: Started) => ({ session });
+/** Holders built before crew sessions had a role and a machine. */
+const BEFORE_PLACES = {
+	methods: {
+		start: { args: sameArgs, result: onlySession },
+		listCrew: {
+			result: (rows: readonly Static<typeof CrewRow>[]) =>
+				rows.map(({ session, name, state, report }) => ({ session, name, state, report })),
+		},
+	},
+};
+
+/** Holders built before a balancer and the architect. */
+const BEFORE_BALANCER = {
+	methods: {
+		start: { args: sameArgs, result: onlySession },
+		listCrew: {
+			result: (rows: readonly Static<typeof CrewRow>[]) =>
+				rows.map(({ role, ...row }) => ({ ...row, role: role === "architect" ? null : role })),
+		},
+	},
+};
+
+export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
+	// A captain's starts one at a time, from the count of its crew to the session made: two at once never both take the
+	// last place.
+	const crewLine = lines<WorkspaceId>();
+	thingServer(host, LogbookKind, {
+		values: [Books, Looks, Links, Copies],
+		// Sessions still on an older version's code while an update is applied go on leading and reporting.
+		accepts: { 1: BEFORE_PLACES, 2: BEFORE_PLACES, 3: BEFORE_PLACES, 4: BEFORE_PLACES, 5: BEFORE_BALANCER },
+		making: async ({ thing, workspace, input, by }, ctx) => {
+			const icon = input.icon === undefined ? undefined : library().get(input.icon);
+			if (icon !== undefined) await Looks.start(thing, { icon: { name: icon.name, nodes: icon.nodes } }, ctx);
+			if (input.repos !== undefined) await Links.start(thing, linkedTo(input.repos), ctx);
+			await Books.start(
+				thing,
+				{
+					mission: input.mission,
+					rules: "",
+					crew: "",
+					notes: "",
+					limit: DEFAULT_LIMIT,
+					home: workspace,
+					captain: null,
+					owner: await ownerFor(callerOf(by), ctx),
+					issues: [],
+					nextIssue: 1,
+					reports: [],
+				},
+				ctx,
+			);
+		},
+		// Retried until it succeeds, also after a restart: `launch` is safe to repeat.
+		made: async ({ thing, workspace }, ctx) => {
+			const book = await ctx.get(LogbookKind.contract, { workspace, thing });
+			await withTicks(book, "work")!.launch({}, ctx);
+		},
+		implement: ({ thing, caller, self }) => {
+			const value = Books.at(self, thing);
+			const look = Looks.at(self, thing);
+			const runtime = self.registry(ServerRuntime);
+			const connections = self.registry(MachineConnections);
+			const placer = self.registry(CrewPlacers);
+			const now = () => value.value.value;
+			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
+				(runtime.value.host as Pick<Host<PiRoamPrincipal>, "root">).root(fn, ctx);
+			/** The captain's session and place, when it is the captain calling. */
+			const lead = () => leading(caller, now());
+			const desk = (home: WorkspaceId): Desk => {
+				const { owner } = now();
+				if (owner === null) throw forbidden("captains: this captain has no owner to start sessions for");
+				return { home, owner, host: runtime.value.host, keep: connections.value };
+			};
+			const tracking = trackerOf(self, thing);
+			/** Adds or changes an issue of the logbook's own. */
+			const localIssue = async (
+				{ id, title, status, session }: Partial<Book["issues"][number]>,
+				ctx: Root,
+			): Promise<Book["issues"][number]> => {
+				const { home, captain } = lead();
+				if (session !== undefined && session !== null)
+					await asServer((root) => crewMember(home, captain, session, root), ctx);
+				if (id === undefined && title === undefined) throw invalid("args", "captains: a new issue needs a title");
+				if (id !== undefined && !now().issues.some((issue) => issue.id === id))
+					throw invalid("args", `captains: no issue ${id}`);
+				let written: Book["issues"][number] | undefined;
+				await value.update((book) => {
+					let issue = book.issues.find((each) => each.id === id);
+					if (issue === undefined) {
+						issue = { id: book.nextIssue++, title: title ?? "", status: "todo", session: null };
+						book.issues.push(issue);
+						issue = book.issues.at(-1)!;
+					}
+					if (title !== undefined) issue.title = title;
+					if (status !== undefined) issue.status = status;
+					if (session !== undefined) issue.session = session;
+					written = { id: issue.id, title: issue.title, status: issue.status, session: issue.session };
+					return book;
+				}, ctx);
+				return written!;
+			};
+			/** Puts a session on an issue, of the logbook or of GitHub, checked now; and gives the issue back as it was. */
+			const workOn = (issue: number | string) => {
+				if (typeof issue === "string") return tracking.workOn(issue);
+				const ref = tracking.movedTo(issue);
+				if (ref !== undefined) return tracking.workOn(ref);
+				if (!now().issues.some((each) => each.id === issue)) throw invalid("args", `captains: no issue ${issue}`);
+				let before: Pick<Book["issues"][number], "session" | "status"> | undefined;
+				return {
+					take: (session: SessionId, ctx: Root) =>
+						value.update((book) => {
+							const own = book.issues.find((each) => each.id === issue);
+							if (own === undefined) throw invalid("args", `captains: no issue ${issue}`);
+							before = { session: own.session, status: own.status };
+							own.session = session;
+							own.status = "doing";
+							return book;
+						}, ctx),
+					giveBack: async (session: SessionId, ctx: Root) => {
+						await value.update((book) => {
+							const own = book.issues.find((each) => each.id === issue && each.session === session);
+							if (own !== undefined && before !== undefined) Object.assign(own, before);
+							return book;
+						}, ctx);
+						// Moved to GitHub meanwhile, its session with it.
+						const moved = tracking.movedTo(issue);
+						if (moved !== undefined) await tracking.giveBack(moved, session, before?.session ?? null, ctx);
+					},
+				};
+			};
+			return {
+				...trackerMembers(tracking, {
+					thing,
+					book: value,
+					localIssue,
+					checkLead: async (session, ctx) => {
+						const { home, captain } = lead();
+						if (session !== null) await asServer((root) => crewMember(home, captain, session, root), ctx);
+					},
+					checkLinker: async (ctx) => {
+						const { home } = now();
+						if (home === null) throw forbidden("captains: this logbook has no captain");
+						await asServer((root) => checkThisDevice(home, caller, root), ctx);
+					},
+				}),
+				book: () => value.value,
+				captain: () => self.derive([value.value], ([book]) => book.captain),
+				icon: () => self.derive([look.value], ([{ icon }]) => icon),
+				icons: async () => [...library().values()],
+				setIcon: ({ name }, ctx) => {
+					const found = name === null ? null : library().get(name);
+					if (found === undefined) throw invalid("args", `captains: no icon "${name}"`);
+					const icon = found === null ? null : { name: found.name, nodes: found.nodes };
+					return look.update(() => ({ icon }), ctx);
+				},
+				setFile: ({ file, text }, ctx) =>
+					value.update((book) => {
+						book[file] = text;
+						return book;
+					}, ctx),
+				setLimit: ({ limit }, ctx) =>
+					value.update((book) => {
+						book.limit = limit;
+						return book;
+					}, ctx),
+				write: async ({ file, text }, ctx) => {
+					lead();
+					return value.update((book) => {
+						book[file] = text;
+						return book;
+					}, ctx);
+				},
+				issue: (issue, ctx) => localIssue(issue, ctx),
+				start: async ({ name, brief, model, issue, call, ...asked }, ctx) => {
+					const { home, captain } = lead();
+					const { limit } = now();
+					const at = desk(home);
+					// Asked by the server's code (`automations.ts`): it sends the first message itself.
+					const door = askedHere.get(call);
+					const work = issue === undefined ? undefined : workOn(issue);
+					// In the server's own context: a caller gone while it is made must not hide the session from the undo.
+					const make = (location: LocationChoiceInput | undefined) =>
+						runtime.value.host.root(async (root) => {
+							const input = {
+								...(model === undefined ? {} : { model }),
+								...(location === undefined ? {} : { location }),
+							};
+							const by = { kind: "person", person: at.owner } as const;
+							const things = await root.get(Things, {});
+							const made = await makeWorkspace(
+								things,
+								SessionWorkspace,
+								{ workspace: home, name, input, by },
+								root,
+							);
+							return sessionOf(made.workspace);
+						}, BACKGROUND_CONTEXT);
+					/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
+					const undo = (session: SessionId) =>
+						runtime.value.host.root(async (root) => {
+							const undone = await Promise.allSettled([
+								archive(home, session, root),
+								root.get(CrewPosts, {}).then((posts) => posts.drop({ session }, root)),
+								work?.giveBack(session, root),
+							]);
+							for (const step of undone)
+								if (step.status === "rejected")
+									reportError("captains: a start that failed was not undone whole", step.reason, root);
+						}, BACKGROUND_CONTEXT);
+					/** Where a balancer puts it, the session made there; none without one, or with one not set up. */
+					const placeIt = async (root: Root) => {
+						let made: SessionId | undefined;
+						try {
+							const { preset } = await usualPlace(home, root);
+							const placed = await placer.value?.place(
+								{ home, owner: at.owner, captain, usual: preset, ...asked },
+								async (location) => {
+									made = await make(location);
+									return made;
+								},
+								root,
+							);
+							return made === undefined || placed == null ? undefined : { session: made, placed };
+						} catch (error) {
+							if (made !== undefined) await undo(made);
+							// Refused before it was made: no machine takes it now.
+							else if (door !== undefined) door.full = error instanceof Error ? error.message : String(error);
+							throw error;
+						}
+					};
+					const { session, placed } = await crewLine(home, async (): Promise<Started> => {
+						ctx.abortSignal?.throwIfAborted();
+						return asServer(async (root) => {
+							const crew = await crewOf(home, captain, root);
+							if (crew.length >= limit) {
+								if (door !== undefined) door.full = `its crew is full: ${crew.length} of ${limit}`;
+								throw forbidden(
+									`captains: your crew has ${crew.length} sessions, its limit. Release one whose work is done, or ask ` +
+										"your owner to raise the crew size.",
+								);
+							}
+							const balanced = placer.value === undefined ? undefined : await placeIt(root);
+							if (balanced !== undefined) {
+								const { machine, why, discarded } = balanced.placed;
+								return { session: balanced.session, placed: { machine, why, discarded: [...discarded] } };
+							}
+							return { session: await make(await locationFor(at, asked, root)) };
+						}, ctx);
+					});
+					try {
+						ctx.abortSignal?.throwIfAborted();
+						const { role } = asked;
+						if (role !== undefined)
+							await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
+						await work?.take(session, ctx);
+						if (door === undefined)
+							await asServer((root) => send(captain, home, session, brief, call, "followUp", root), ctx);
+					} catch (error) {
+						await undo(session);
+						throw error;
+					}
+					return placed === undefined ? { session } : { session, placed };
+				},
+				listCrew: (_args, ctx) => {
+					const { home, captain } = lead();
+					const { reports } = now();
+					const at = desk(home);
+					return asServer(async (root) => {
+						const [crew, posts, machines] = await Promise.all([
+							crewOf(home, captain, root),
+							root.get(CrewPosts, {}).then((all) => all.all({}, root)),
+							machinesHere(at, root),
+						]);
+						const listed = async (row: ChildRow) => {
+							const session = sessionOf(row.workspace);
+							const machine = await machineOf(session, root);
+							const report = reports.find((each) => each.session === session);
+							const attention = row.presence.kind === "present" ? row.presence.attention : "none";
+							return {
+								session,
+								name: row.name,
+								state: attention === "none" ? ("idle" as const) : attention,
+								report: report === undefined ? null : { outcome: report.outcome, text: report.text },
+								role: posts.find((each) => each.session === session)?.role ?? null,
+								machine: machines.find((each) => each.machine === machine)?.name ?? machine,
+							};
+						};
+						return Promise.all(crew.map(listed));
+					}, ctx);
+				},
+				tell: async ({ session, message, steer, call }, ctx) => {
+					const { home, captain } = lead();
+					await asServer(async (root) => {
+						await crewMember(home, captain, session, root);
+						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
+					}, ctx);
+					return null;
+				},
+				readCrew: ({ session, entries }, ctx) => {
+					const { home, captain } = lead();
+					return asServer(async (root) => {
+						await crewMember(home, captain, session, root);
+						const read = await (await root.get(SessionControl, { session })).answer(
+							{ entries: entries ?? 20 },
+							root,
+						);
+						return { state: read.state, answers: read.answers.map(({ text }) => text) };
+					}, ctx);
+				},
+				stopCrew: async ({ session }, ctx) => {
+					const { home, captain } = lead();
+					await asServer(async (root) => {
+						await crewMember(home, captain, session, root);
+						await (await root.get(SessionControl, { session })).stop({}, root);
+					}, ctx);
+					return null;
+				},
+				letGo: async ({ session }, ctx) => {
+					const { home, captain } = lead();
+					await asServer(async (root) => {
+						await crewMember(home, captain, session, root);
+						await archive(home, session, root);
+					}, ctx);
+					return null;
+				},
+				report: async ({ run, outcome, text }, ctx) => {
+					const { home, captain } = now();
+					if (caller.kind !== "agent" || home === null || captain === null || caller.session === captain)
+						throw forbidden("captains: only a crew session reports to its captain");
+					const session = caller.session;
+					const { name } = await asServer((root) => crewMember(home, captain, session, root), ctx);
+					// Kept first. Then told in a context of the server's own: the session's worker may stop as its run ends,
+					// while the captain's is still starting, and a call cut off with it would lose the report.
+					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: epochNow() };
+					await value.update((book) => {
+						book.reports = [...book.reports.filter((each) => each.session !== session), kept].slice(-200);
+						return book;
+					}, ctx);
+					await runtime.value.host.root(
+						async (root) =>
+							(await root.get(SessionControl, { session: captain })).send(
+								{
+									text: reportText(outcome, text),
+									author: { kind: "agent", session, name },
+									// The run's: one asked again after a lost answer is placed once.
+									requestId: `report:${run}`,
+									whenBusy: "followUp",
+								},
+								root,
+							),
+						BACKGROUND_CONTEXT,
+					);
+					return null;
+				},
+				launch: async (_args, ctx) => {
+					if (caller.kind !== "server") throw forbidden("captains: the server brings the captain on board");
+					const { home, owner, mission } = now();
+					if (home === null || owner === null) return null;
+					let { captain } = now();
+					if (captain === null) {
+						const made = await asServer(async (root) => {
+							// A launch cut off after its make left the session here: taken, never a second one.
+							const left = (await sessionsIn(home, root))[0];
+							if (left !== undefined) return left.workspace;
+							const { workspace } = await makeWorkspace(
+								await root.get(Things, {}),
+								SessionWorkspace,
+								{
+									workspace: home,
+									name: await nameOf(home, root),
+									input: {},
+									by: { kind: "person", person: owner },
+								},
+								root,
+							);
+							return workspace;
+						}, ctx);
+						const session = sessionOf(made);
+						captain = session;
+						await value.update((book) => {
+							book.captain = session;
+							return book;
+						}, ctx);
+					}
+					if (mission === "") return null;
+					const to = captain;
+					await asServer(
+						async (root) =>
+							(await root.get(SessionControl, { session: to })).send(
+								{
+									text:
+										"You were just made a captain. Your owner wrote your mission, which is in your logbook " +
+										"section. Write your plan into the notes, then start on it.",
+									author: { kind: "plugin", plugin: captainsPlugin.name, name: "Captains" },
+									requestId: `launch:${thing}`,
+								},
+								root,
+							),
+						ctx,
+					);
+					return null;
+				},
+			};
+		},
+	});
+}
+
+async function archive(home: WorkspaceId, session: SessionId, root: Root): Promise<void> {
+	const place = await root.get(Workspace, { workspace: home });
+	await withTicks(place, "move")!.archiveWorkspace({ workspace: session, archived: true }, root);
+}
+
+/** Each repository once, as a captain is made with them. */
+function linkedTo(repos: readonly string[]) {
+	const once = repos.filter((repo, at) => repos.findIndex((each) => sameRepo(each, repo)) === at);
+	return { repos: once, work: [], texts: [], moved: [], creations: [] };
+}
+
+/** The captain's session and place in `book`, when `caller` is that session's agents; else refused. */
+function leading(caller: Caller, { home, captain }: Book): { home: WorkspaceId; captain: SessionId } {
+	if (caller.kind !== "agent" || home === null || captain === null || caller.session !== captain)
+		throw forbidden("captains: only the captain itself does this");
+	return { home, captain };
+}
+
+/** Puts `text` in front of crew session `to`, by the captain. */
+async function send(
+	captain: SessionId,
+	home: WorkspaceId,
+	to: SessionId,
+	text: string,
+	call: string,
+	whenBusy: "steer" | "followUp",
+	root: Root,
+): Promise<void> {
+	await (await root.get(SessionControl, { session: to })).send(
+		{
+			text,
+			author: { kind: "agent", session: captain, name: await nameOf(home, root) },
+			requestId: `captain:${call}`,
+			whenBusy,
+		},
+		root,
+	);
+}
+
+/** The sessions living in `home` now (an archived one is in no list). */
+async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonly ChildRow[]> {
+	const place = await root.get(Workspace, { workspace: home });
+	const watch = await place.children.watch(root);
+	await watch.stop();
+	return watch.value.rows.filter((row) => row.kind === SessionWorkspace.name);
+}
+
+export async function crewOf(home: WorkspaceId, captain: SessionId, root: Root): Promise<readonly ChildRow[]> {
+	return (await sessionsIn(home, root)).filter((row) => row.workspace !== captain);
+}
+
+async function crewMember(home: WorkspaceId, captain: SessionId, session: SessionId, root: Root): Promise<ChildRow> {
+	const found = (await crewOf(home, captain, root)).find((row) => row.workspace === session);
+	if (found === undefined) throw forbidden(`captains: session ${session} is not in this crew now`);
+	return found;
+}
+
+export async function nameOf(home: WorkspaceId, root: Root): Promise<string> {
+	return (await until((await root.get(Workspace, { workspace: home })).info, () => true, root)).name;
+}
+
+function reportText(outcome: Report["outcome"], text: string): string {
+	switch (outcome) {
+		case "answered":
+			return cut(text, SENT_REPORT);
+		case "failed":
+			return `My run failed and is not going on by itself: ${cut(text, SENT_REPORT)}`;
+		case "stopped":
+			return "My run was stopped before it ended.";
+	}
+}
+
+function cut(text: string, max: number): string {
+	return text.length <= max ? text : `${text.slice(0, max)}\n[cut: the rest is in the session]`;
+}

@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a2a316-2add-7c10-8df7-e5ee0bba61fa"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'cat hello.txt'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'cat hello.txt'","aggregated_output":"mango","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"mango"}}
+{"type":"turn.completed","usage":{"input_tokens":35486,"cached_input_tokens":17710,"cache_write_input_tokens":0,"output_tokens":41,"reasoning_output_tokens":0}}

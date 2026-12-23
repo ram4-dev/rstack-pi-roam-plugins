@@ -1,0 +1,571 @@
+// Every account of this Pi: whose it is, its connection and its copy. Whoever asks says who they are, and nothing is
+// answered about another person's.
+
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ACTIONS, Account, Message, Row, Thread } from "./contract.ts";
+import * as google from "./google.ts";
+import { Index, LIMITS, type Row as Mail, type Person, type Shape } from "./index-db.ts";
+import { connect, type Login, Mailbox } from "./mailbox.ts";
+import { picturesOf } from "./pictures.ts";
+import type { Kind } from "./provider-kinds.ts";
+import { HOSTS, usersOf } from "./providers.ts";
+import { bodyPage, cleaned } from "./safe-html.ts";
+import type { Kept } from "./store.ts";
+import { MailError, type Trouble, troubleOf } from "./trouble.ts";
+
+/** What the vault keeps of an account. */
+export type Secret =
+	| { readonly kind: "password"; readonly password: string }
+	| { readonly kind: "google"; readonly client: google.Client; readonly refresh: string };
+type Act = (typeof ACTIONS)[number];
+
+/** Where accounts and secrets are kept: Pi's store and vault, told apart from here for the tests. */
+export type Keep = {
+	readonly accounts: () => Promise<readonly Kept[]>;
+	readonly put: (row: Kept) => Promise<void>;
+	readonly change: (id: string, part: Partial<Kept>) => Promise<void>;
+	readonly drop: (id: string) => Promise<void>;
+	readonly secret: (token: string) => Promise<Secret>;
+	readonly hide: (secret: Secret) => Promise<string>;
+	readonly forget: (token: string) => Promise<void>;
+};
+type Open = { row: Kept; readonly acc: number; readonly box: Mailbox };
+type Asked = {
+	readonly owner: PersonId;
+	readonly place: WorkspaceId;
+	readonly account?: string | undefined;
+	readonly name: string;
+	readonly address: string;
+	readonly others: readonly string[];
+};
+type Attempt = Asked & {
+	readonly client: google.Client;
+	readonly state: string;
+	readonly verifier: string;
+	readonly until: number;
+};
+
+/** How long an act can be taken back: until then the mail server is told nothing. */
+const UNDO_MS = 8_000;
+const REFRESH_MS = 10_000;
+const ATTEMPT_MS = 15 * 60_000;
+const SHOWN_MS = 2 * 60_000;
+/** Opened by a program of the person's own, these may run what is in them. */
+const RUNS =
+	/\.(x?html?|svg|xml|m?js|vbs?|wsf|hta|exe|msi|com|bat|cmd|ps1|sh|scr|jar|app|dmg|pkg|apk|lnk|url|iso|img|reg|do[ct]m|xl[st]m|pp[st]m)$/i;
+const MADE = { archive: "Archive", trash: "Trash" } as const;
+
+export class Hub {
+	readonly #index: Index;
+	readonly #keep: Keep;
+	readonly #root: WorkspaceId;
+	readonly #changed: () => void;
+	readonly #open = new Map<string, Open>();
+	readonly #attempts = new Map<string, Attempt>();
+	/** Pages ready for their frame, by who may load them. */
+	readonly #pages = new Map<string, { readonly page: string; readonly until: number }>();
+	#turn: Promise<unknown> = Promise.resolve();
+	#closing = false;
+
+	constructor(parts: { cacheDir: string; keep: Keep; root: WorkspaceId; changed: () => void }) {
+		this.#index = new Index(join(parts.cacheDir, "ram4.mail"));
+		this.#keep = parts.keep;
+		this.#root = parts.root;
+		this.#changed = parts.changed;
+	}
+	async start(): Promise<void> {
+		const rows = await this.#keep.accounts();
+		this.#index.forgetAllBut(rows.map(({ id }) => id));
+		this.#index.sweepFiles();
+		for (const row of rows) this.#begin(row);
+		this.#changed();
+	}
+	async stop(): Promise<void> {
+		this.#closing = true;
+		await Promise.all([...this.#open.values()].map(({ box }) => box.stop()));
+		this.#index.close();
+	}
+	#begin(row: Kept): void {
+		const acc = this.#index.account(row.id);
+		let kept: { readonly login: Login; readonly until: number } | undefined;
+		this.#index.own(acc, [row.address, ...row.others]);
+		const box = new Mailbox({
+			...{ index: this.#index, acc, host: HOSTS[row.kind], changed: this.#changed },
+			users: row.user === "" ? usersOf(row.kind, row.address) : [row.user],
+			login: async () => {
+				if (kept !== undefined && kept.until > Date.now()) return kept.login;
+				const secret = await this.#keep.secret(row.token);
+				const login = await loginOf(secret);
+				// A password is asked of the vault each time; a token Google gave lasts its hour.
+				if ("expires" in login) kept = { login, until: login.expires - 10 * 60_000 };
+				return login;
+			},
+			entered: (user) => {
+				if (user !== row.user) void this.#keep.change(row.id, { user }).catch(() => undefined);
+			},
+			turn: (fn) => {
+				const mine = this.#turn.then(fn);
+				this.#turn = mine.catch(() => undefined);
+				return mine;
+			},
+		});
+		this.#open.set(row.id, { row, acc, box });
+		box.start();
+	}
+
+	// Whose, and from where.
+
+	#mine(owner: PersonId, from: WorkspaceId): Open[] {
+		return [...this.#open.values()].filter(
+			({ row }) => row.owner === owner && (from === this.#root || row.place === from),
+		);
+	}
+	#one(owner: PersonId, id: string): Open {
+		const open = this.#open.get(id);
+		// The same words for another person's as for none.
+		if (open === undefined || open.row.owner !== owner) throw new MailError("host");
+		return open;
+	}
+	#message(owner: PersonId, id: number): { readonly open: Open; readonly row: Mail } {
+		const row = this.#index.row(id);
+		const open = [...this.#open.values()].find(({ acc }) => acc === row?.acc);
+		if (row === undefined || open === undefined || open.row.owner !== owner) throw new MailError("host");
+		return { open, row };
+	}
+	#places({ acc }: Open, place: string): number[] {
+		const folders = this.#index.folders(acc);
+		if (place.startsWith("folder:"))
+			return folders.filter(({ id }) => id === Number(place.slice(7))).map(({ id }) => id);
+		return folders
+			.filter(({ role }) => role === place || (place === "archive" && role === "all"))
+			.map(({ id }) => id);
+	}
+
+	accounts(owner: PersonId, from: WorkspaceId): Account[] {
+		const all = [...this.#open.values()].filter(({ row }) => row.owner === owner);
+		return this.#mine(owner, from).map((open) => {
+			const { row, acc, box } = open;
+			const { state, trouble, filling, refused, synced } = box.status;
+			return {
+				...{ id: row.id, name: row.name, kind: row.kind, address: row.address, others: [...row.others] },
+				...{ here: row.place !== this.#root, hue: (all.indexOf(open) % 6) + 1, state },
+				...(trouble === undefined ? {} : { trouble }),
+				...{ filling, refused, synced, unread: this.#index.unread(this.#places(open, "inbox")) },
+				labels: row.kind === "gmail",
+				own: this.#index
+					.folders(acc)
+					.filter(({ role }) => role === "")
+					.map(({ id, name }) => ({ id, name })),
+			};
+		});
+	}
+
+	elsewhere(owner: PersonId, from: WorkspaceId): { id: string; name: string; address: string }[] {
+		const here = new Set(this.#mine(owner, from));
+		return [...this.#open.values()]
+			.filter((open) => open.row.owner === owner && !here.has(open))
+			.map(({ row: { id, name, address } }) => ({ id, name, address }));
+	}
+
+	// Reading.
+
+	#hidden(open: readonly Open[]): number[] {
+		return open.flatMap((each) => [...this.#places(each, "trash"), ...this.#places(each, "junk")]);
+	}
+	list(
+		owner: PersonId,
+		from: WorkspaceId,
+		{
+			account,
+			place,
+			got,
+			words,
+			limit,
+		}: { account: string; place: string; got: string; words: string; limit: number },
+	): { rows: Row[]; more: boolean; older: boolean } {
+		const open = this.#mine(owner, from).filter(({ row }) => account === "" || row.id === account);
+		const accs = open.map(({ acc }) => acc);
+		const places = open.flatMap((each) => this.#places(each, place));
+		let found: Mail[];
+		if (words.trim() !== "") found = this.#index.search(accs, this.#hidden(open), words, limit + 1);
+		else if (place === "starred") found = this.#index.starred(accs, this.#hidden(open), limit + 1);
+		else {
+			found = this.#index.list(places, limit + 1, got);
+			// Opened: looked at again, unless it just was. The inbox is followed all the time.
+			for (const each of open)
+				for (const id of this.#places(each, place))
+					if (place !== "inbox" && Date.now() - this.#index.folder(id)!.synced > 60_000) each.box.want(id);
+		}
+		const byAcc = new Map(open.map((each) => [each.acc, each]));
+		const mineToo = place === "sent" || place === "drafts";
+		return {
+			rows: found.slice(0, limit).map((row) => {
+				const { count, unread, files, flagged } = this.#index.about(row.acc, row.thread);
+				const [to] = JSON.parse(row.dest) as [Person[]];
+				const who = mineToo ? to.map(named).join(", ") : named({ name: row.who, address: row.addr });
+				const { row: of } = byAcc.get(row.acc)!;
+				return {
+					...{ got: row.got === of.address.toLowerCase() ? "" : row.got },
+					...{ account: of.id, thread: row.thread, who, subject: row.subject },
+					...{ start: row.start.trim(), at: row.at, count, unread: unread === 1, starred: flagged === 1 },
+					...{ files: files === 1, labels: ownLabels(row) },
+				};
+			}),
+			more: found.length > limit,
+			older:
+				words.trim() === "" &&
+				place !== "starred" &&
+				places.some((id) => {
+					const { more, low } = this.#index.folder(id)!;
+					return more === 1 && low > 0;
+				}),
+		};
+	}
+	older(owner: PersonId, from: WorkspaceId, { account, place }: { account: string; place: string }): void {
+		for (const open of this.#mine(owner, from).filter(({ row }) => account === "" || row.id === account))
+			for (const id of this.#places(open, place)) {
+				const { want, more } = this.#index.folder(id)!;
+				if (more === 1 && this.#index.count(id) >= want) this.#index.setFolder(id, { want: want + LIMITS.older });
+				open.box.poke();
+			}
+	}
+	/** Whether every account could be asked. */
+	async find(
+		owner: PersonId,
+		from: WorkspaceId,
+		{ account, words }: { account: string; words: string },
+	): Promise<boolean> {
+		const open = this.#mine(owner, from).filter(({ row }) => account === "" || row.id === account);
+		const asked = await Promise.allSettled(
+			open.map(({ acc, box }) => {
+				const folders = this.#index.folders(acc);
+				const all = folders.filter(({ role }) => role === "all");
+				const rest = folders.filter(({ role }) => ["inbox", "archive", "sent", ""].includes(role)).slice(0, 20);
+				return box.find(
+					(all.length > 0 ? all : rest).map(({ id }) => id),
+					words,
+				);
+			}),
+		);
+		this.#changed();
+		return asked.every(({ status }) => status === "fulfilled");
+	}
+	/** Tries again who waits, and looks at the inboxes; not oftener than every few seconds. */
+	refresh(owner: PersonId, from: WorkspaceId): void {
+		for (const { acc, box } of this.#mine(owner, from)) {
+			const { state, synced } = box.status;
+			if (state === "waiting") box.poke();
+			else if (Date.now() - synced > REFRESH_MS)
+				for (const { id, role } of this.#index.folders(acc)) if (role === "inbox") box.want(id);
+		}
+	}
+	/** The messages of a conversation, one row each, however many folders it is in. */
+	#messages({ acc }: Open, thread: string): { readonly rows: Mail[]; readonly twins: Mail[] } {
+		const roles = new Map(this.#index.folders(acc).map(({ id, role }) => [id, role]));
+		const rank = ({ folder, place }: Mail) =>
+			place === 0 ? 3 : roles.get(folder) === "inbox" ? 0 : roles.get(folder) === "all" ? 2 : 1;
+		const rows: Mail[] = [];
+		const twins: Mail[] = [];
+		const known = new Set<string>();
+		for (const row of this.#index.thread(acc, thread).sort((a, b) => rank(a) - rank(b))) {
+			const key = row.gid || row.msgid || String(row.id);
+			(known.has(key) ? twins : rows).push(row);
+			known.add(key);
+		}
+		return { rows: rows.sort((a, b) => a.at - b.at || a.id - b.id), twins };
+	}
+	thread(owner: PersonId, account: string, thread: string): Thread | undefined {
+		const open = this.#one(owner, account);
+		const { rows } = this.#messages(open, thread);
+		if (rows.length === 0) return undefined;
+		const roles = new Map(this.#index.folders(open.acc).map(({ id, role }) => [id, role]));
+		const places = [...new Set(rows.map(({ place }) => roles.get(place)))].filter((role) => role !== undefined);
+		return {
+			...{ subject: rows[0]!.subject, starred: rows.some(({ flagged }) => flagged === 1) },
+			...{ unread: rows.some(({ seen }) => seen === 0), labels: [...new Set(rows.flatMap(ownLabels))] },
+			...{ places, folder: rows.find(({ place }) => roles.get(place) === "")?.place ?? 0 },
+			messages: rows.map(messageOf),
+		};
+	}
+	/** A message's text; or, if it is HTML, a page of its own, kept a moment for its frame to load. */
+	async body(
+		owner: PersonId,
+		id: number,
+		images: boolean,
+	): Promise<{ kind: "text"; text: string } | { kind: "html"; blocked: number }> {
+		const { open, row } = this.#message(owner, id);
+		let kept = this.#index.body(id);
+		if (kept === undefined) {
+			const { html, plain, pictures } = await open.box.body(row);
+			kept = { html, plain, pictures: JSON.stringify(pictures) };
+			if (this.#index.row(id) !== undefined) this.#index.setBody(id, html, plain, kept.pictures);
+		}
+		if (kept.html === "") return { kind: "text", text: kept.plain.replace(/\r\n/g, "\n") };
+		const inside = JSON.parse(kept.pictures) as Record<string, string>;
+		const own = (address: string) =>
+			address.startsWith("cid:") && Object.hasOwn(inside, address.slice(4)) ? inside[address.slice(4)] : undefined;
+		let clean = cleaned(kept.html, own);
+		if (images && clean.remote.length > 0) {
+			const brought = await picturesOf(clean.remote);
+			clean = cleaned(kept.html, (address) => own(address) ?? brought.get(address));
+		}
+		const now = Date.now();
+		for (const [key, { until }] of this.#pages) if (until < now || this.#pages.size > 20) this.#pages.delete(key);
+		this.#pages.set(`${owner} ${id} ${images}`, { page: bodyPage(clean.html), until: now + SHOWN_MS });
+		return { kind: "html", blocked: images ? 0 : clean.remote.length };
+	}
+	page(owner: PersonId, id: number, images: boolean): string | undefined {
+		return this.#pages.get(`${owner} ${id} ${images}`)?.page;
+	}
+	/** A file, brought here whole if it wasn't. */
+	async file(owner: PersonId, id: number, part: string): Promise<{ path: string; size: number; name: string }> {
+		const { open, row } = this.#message(owner, id);
+		const wanted = (JSON.parse(row.shape) as Shape).parts.find((each) => each.part === part);
+		if (wanted === undefined) throw new MailError("host");
+		const { name } = wanted;
+		const kept = this.#index.file(id, part);
+		if (kept !== undefined) return { ...kept, name };
+		const made = this.#index.newFile();
+		const size = await open.box.file(row, wanted, made.path);
+		this.#index.setFile(id, part, made.name, size);
+		return { path: made.path, size, name };
+	}
+	keptFile(owner: PersonId, id: number, part: string): { path: string; size: number; name: string } | undefined {
+		const { row } = this.#message(owner, id);
+		const name = (JSON.parse(row.shape) as Shape).parts.find((each) => each.part === part)?.name;
+		const kept = this.#index.file(id, part);
+		return kept === undefined || name === undefined ? undefined : { ...kept, name };
+	}
+
+	// Acting.
+
+	/** Done here at once; the mail server is told after, however long it takes to reach it. */
+	async act(
+		owner: PersonId,
+		{
+			account,
+			thread,
+			place,
+			act,
+			arg = "",
+		}: { account: string; thread: string; place: string; act: Act; arg?: string },
+	): Promise<string> {
+		const open = this.#one(owner, account);
+		const { acc, box, row } = open;
+		const { rows, twins } = this.#messages(open, thread);
+		const at = (role: string) => new Set(this.#places(open, role));
+		const [sent, drafts, trash, junk, inbox] = ["sent", "drafts", "trash", "junk", "inbox"].map(at) as [
+			...Set<number>[],
+		] as [Set<number>, Set<number>, Set<number>, Set<number>, Set<number>];
+		/** What was thrown away is another matter, unless it is there that the person looks. */
+		const aside = place === "trash" ? trash : place === "junk" ? junk : undefined;
+		const here = rows.filter(({ place: now }) =>
+			aside === undefined ? !trash.has(now) && !junk.has(now) : aside.has(now),
+		);
+		const some = new Set(here.map(({ gid, msgid }) => gid || msgid));
+		const alike = twins.filter(({ gid, msgid }) => some.has(gid || msgid));
+		const now = (
+			which: readonly Mail[],
+			what: "seen" | "unseen" | "flag" | "unflag" | "label" | "unlabel",
+			of = "",
+		) => {
+			// Elsewhere than in Gmail a copy in another folder is a message of its own.
+			const both =
+				row.kind === "gmail"
+					? which
+					: [...which, ...alike.filter(({ msgid }) => which.some((one) => one.msgid === msgid))];
+			if (both.length > 0) this.#index.do(both, what, of, 0, undefined, row.kind === "gmail" ? alike : []);
+			box.poke();
+			this.#changed();
+			return "";
+		};
+		switch (act) {
+			case "read":
+				return now(
+					here.filter(({ seen }) => seen === 0),
+					"seen",
+				);
+			case "unread":
+				return now(here.filter(({ place: now }) => !sent.has(now)).slice(-1), "unseen");
+			case "star":
+				return now(here.slice(-1), "flag");
+			case "unstar":
+				return now(
+					here.filter(({ flagged }) => flagged === 1),
+					"unflag",
+				);
+			case "label":
+			case "unlabel": {
+				if (row.kind !== "gmail") throw new MailError("host");
+				const label = this.#index.folders(acc).find(({ id, role }) => id === Number(arg) && role === "");
+				if (label === undefined) throw new MailError("host");
+				now(here, act, label.path);
+				box.want(label.id);
+				return "";
+			}
+		}
+		let target = act === "move" ? this.#index.folder(Number(arg))?.id : this.#places(open, act)[0];
+		if (target !== undefined && !this.#index.folders(acc).some(({ id }) => id === target)) target = undefined;
+		if (target === undefined) {
+			if (act !== "archive" && act !== "trash") throw new MailError("host");
+			await box.make(MADE[act]);
+			target = this.#index.folders(acc).find(({ role, path }) => role === act || path === MADE[act])?.id;
+			if (target === undefined) throw new MailError("server");
+		}
+		const going = here.filter(({ place: now }) => {
+			if (now === target || (now !== 0 && (sent.has(now) || drafts.has(now)))) return false;
+			return act !== "archive" || inbox.has(now) || aside !== undefined;
+		});
+		if (going.length === 0) return "";
+		const names = new Set(going.map(({ gid, msgid }) => gid || msgid));
+		const with_ = row.kind === "gmail" ? alike.filter(({ gid }) => names.has(gid)) : [];
+		const path = this.#index.folder(target)!.path;
+		// Archived in Gmail it only leaves the inbox: its labels' folders keep it.
+		const hides = act === "archive" ? with_.filter(({ folder }) => folder === target) : with_;
+		const batch = this.#index.do(going, "move", path, Date.now() + UNDO_MS, target, hides);
+		box.poke();
+		this.#changed();
+		return batch;
+	}
+	undo(owner: PersonId, account: string, thread: string, batch: string): boolean {
+		const { acc } = this.#one(owner, account);
+		const undone = this.#index.undo(acc, batch, thread);
+		this.#changed();
+		return undone;
+	}
+	noted(owner: PersonId, account: string): void {
+		this.#one(owner, account).box.seenRefusals();
+	}
+
+	// Accounts.
+
+	get root(): WorkspaceId {
+		return this.#root;
+	}
+	async change(
+		owner: PersonId,
+		id: string,
+		part: { name: string; others: readonly string[]; place: WorkspaceId | undefined },
+	) {
+		const open = this.#one(owner, id);
+		const { name, others, place = open.row.place } = part;
+		await this.#keep.change(id, { name, others: [...others], place });
+		open.row = { ...open.row, name, others: [...others], place };
+		this.#index.own(open.acc, [open.row.address, ...others]);
+		this.#changed();
+	}
+	async show(owner: PersonId, id: string, place: WorkspaceId): Promise<void> {
+		const { name, others } = this.#one(owner, id).row;
+		await this.change(owner, id, { name, others, place });
+	}
+	async remove(owner: PersonId, id: string): Promise<void> {
+		const { row, acc, box } = this.#one(owner, id);
+		this.#open.delete(id);
+		await box.stop();
+		this.#index.forget(acc);
+		const secret = await this.#keep.secret(row.token).catch(() => undefined);
+		// The account goes last: a cut before leaves one that says it needs its password, and can be removed again.
+		await this.#keep.forget(row.token);
+		await this.#keep.drop(id);
+		this.#changed();
+		if (secret?.kind === "google") await google.revoke(secret.refresh);
+	}
+	/** Signs in once to see that it works; only then is anything kept. */
+	async connect(
+		{ kind, owner, place, account, name, address, others }: Asked & { readonly kind: Kind },
+		secret: Secret,
+	): Promise<string> {
+		// The same mailbox again is the one there is.
+		const before =
+			account === undefined
+				? [...this.#open.values()].find(
+						({ row }) =>
+							row.owner === owner && row.kind === kind && row.address.toLowerCase() === address.toLowerCase(),
+					)
+				: this.#one(owner, account);
+		const users = usersOf(kind, address);
+		const { client, user } = await connect(
+			{ host: HOSTS[kind], users, login: () => loginOf(secret) },
+			{ verifyOnly: true },
+		);
+		client.close();
+		if (this.#closing) throw new MailError("network");
+		const token = await this.#keep.hide(secret);
+		const row: Kept = {
+			...{ owner, name, kind, address, others: [...others], user, token },
+			...{
+				id: before?.row.id ?? randomUUID(),
+				place: before?.row.place ?? place,
+				made: before?.row.made ?? Date.now(),
+			},
+		};
+		try {
+			await this.#keep.put(row);
+		} catch (error) {
+			await this.#keep.forget(token);
+			throw error;
+		}
+		if (before !== undefined) {
+			this.#open.delete(row.id);
+			await before.box.stop();
+			await this.#keep.forget(before.row.token);
+			// Another mailbox than before: its copy is of no use.
+			if (before.row.kind !== kind || before.row.address !== address) this.#index.forget(before.acc);
+		}
+		this.#begin(row);
+		this.#changed();
+		return row.id;
+	}
+	async google(asked: Asked, client: google.Client): Promise<{ url: string; attempt: string }> {
+		let used = client;
+		if (client.id === "") {
+			if (asked.account === undefined) throw new MailError("client");
+			const secret = await this.#keep.secret(this.#one(asked.owner, asked.account).row.token);
+			if (secret.kind !== "google") throw new MailError("client");
+			used = secret.client;
+		}
+		const { url, state, verifier } = google.start(used, asked.address);
+		const now = Date.now();
+		for (const [id, { until, owner }] of this.#attempts)
+			if (until < now || owner === asked.owner) this.#attempts.delete(id);
+		const attempt = randomUUID();
+		this.#attempts.set(attempt, { ...asked, client: used, state, verifier, until: now + ATTEMPT_MS });
+		return { url, attempt };
+	}
+	async googleBack(owner: PersonId, id: string, pasted: string): Promise<string> {
+		const attempt = this.#attempts.get(id);
+		if (attempt === undefined || attempt.owner !== owner || attempt.until < Date.now()) throw new MailError("state");
+		const { client, state, verifier } = attempt;
+		const code = google.codeIn(pasted, state);
+		// Good once.
+		this.#attempts.delete(id);
+		const refresh = await google.finish(client, code, verifier);
+		return this.connect({ ...attempt, kind: "gmail" }, { kind: "google", client, refresh });
+	}
+}
+
+async function loginOf(secret: Secret): Promise<Login> {
+	if (secret.kind === "password") return { pass: secret.password };
+	const { access, expires } = await google.renew(secret.client, secret.refresh);
+	return { accessToken: access, expires };
+}
+export const why = (error: unknown): { kind: "trouble"; trouble: Trouble } => ({
+	kind: "trouble",
+	trouble: troubleOf(error),
+});
+const named = ({ name, address }: Person): string => name || address;
+/** The person's labels: Gmail's own begin with a bar. */
+const ownLabels = ({ labels }: Mail): string[] =>
+	(JSON.parse(labels) as string[]).filter((label) => !label.startsWith("\\"));
+function messageOf({ id, got, who, addr, dest, at, start, shape }: Mail): Message {
+	const [to, cc] = JSON.parse(dest) as [Person[], Person[]];
+	return {
+		...{ id, from: { name: who, address: addr }, to, cc, at, got, start: start.trim() },
+		files: (JSON.parse(shape) as Shape).parts
+			.filter(({ inside }) => inside !== true)
+			// In base64 it takes a third more.
+			.map(({ part, name, size }) => ({ part, name, size: Math.round((size * 3) / 4), runs: RUNS.test(name) })),
+	};
+}

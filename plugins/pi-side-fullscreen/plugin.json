@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.side-fullscreen",
+	"version": "0.1.0",
+	"title": "Side full screen",
+	"description": "A button on everything open beside a chat (files, widgets, terminals, any plugin's view) that gives it the whole screen and back.",
+	"requires": ["pi.coding", "pi.layout", "pi.transcript"]
+}

@@ -1,0 +1,7 @@
+{
+	"name": "ram4.antigravity",
+	"version": "0.1.0",
+	"title": "Harnesses",
+	"description": "Runs a conversation's turns in Claude Code, Codex, OpenCode or Antigravity, on the machine the session works on, chosen by harness, provider and model in the model picker.",
+	"requires": ["pi.providers", "pi.harness", "pi.environments", "pi.sessions"]
+}

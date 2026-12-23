@@ -1,0 +1,72 @@
+import {
+	agentKind,
+	agentTool,
+	contribute,
+	defineFacet,
+	type FacetSelf,
+	type RegistryValue,
+	sessionOf,
+} from "@earendil-works/pi-roam/v1";
+import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { LogbookKind } from "./contract.ts";
+import { type CaptainToolSet, CaptainToolSets } from "./contract.worker.ts";
+import { captainMakeTool } from "./make-tool.ts";
+import { captainsPlugin } from "./plugin.ts";
+import { captainPrompt, crewPrompt, githubPrompt, issuesPrompt } from "./prompt.ts";
+import { ReportTask, reportHooks } from "./reports.ts";
+import { captainTools } from "./tools.ts";
+
+const TASKS = [ReportTask];
+const NAMESPACE = agentKind(LogbookKind.name);
+
+export default defineFacet((host, self) => {
+	captainMakeTool(self);
+	host.serve(CaptainToolSets, { compose: (table) => table.map(({ value }) => value) });
+	contribute(host, captainsPlugin.id("harness"), (self) => serveHarness(self, self.registry(CaptainToolSets)));
+});
+
+function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainToolSet[]>): void {
+	thingHarness(self, LogbookKind, (things, { agent }) => {
+		// The nearest logbook is this session's captain's.
+		const held = things.at(-1);
+		const book = held?.ref.book;
+		if (held === undefined || book === undefined) return { tasks: TASKS };
+		const session = sessionOf(held.workspace);
+		const { captain } = book.value;
+		// The captain is known a moment after its session is made: the part is given again then.
+		const again = againWhen([book], (value) => value.captain);
+		if (captain === null) return { tasks: TASKS, again };
+		if (captain === session) {
+			const named = (verb: string) => agentTool(LogbookKind.name, verb);
+			const sets = given.value ?? [];
+			return {
+				description: [
+					"Lead your crew: start sessions, read and answer them, keep issues and your logbook.",
+					...sets.map(({ about }) => about),
+				].join(" "),
+				tools: [...captainTools(held.thing, named), ...sets.flatMap(({ tools }) => tools(named))],
+				tasks: TASKS,
+				// Another plugin's tools come and go with it.
+				again: againAll(
+					again,
+					againWhen([given], (value) => value),
+				),
+				prompt: [
+					{ key: "captain", render: () => captainPrompt(book.value, NAMESPACE) },
+					{ key: "captain_issues", render: () => issuesPrompt(book.value) },
+					{ key: "captain_github", render: () => githubPrompt(held.ref.tracker?.value) },
+					{
+						key: "captain_more",
+						render: () => (sets.length === 0 ? undefined : sets.map(({ prompt }) => prompt).join("\n")),
+					},
+				],
+			};
+		}
+		return {
+			tasks: TASKS,
+			again,
+			hooks: reportHooks(session, held.thing, (conversation) => agent.main.value === conversation),
+			prompt: [{ key: "crew", render: () => crewPrompt(book.value) }],
+		};
+	});
+}

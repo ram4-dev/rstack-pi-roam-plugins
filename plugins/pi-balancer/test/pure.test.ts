@@ -1,0 +1,389 @@
+// What needs no server: which machine is chosen and why, what a measure reads, rstack's file and its import.
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { type Candidate, choose, fullness, reason } from "../choose.ts";
+import {
+	type Config,
+	type FileView,
+	type MachineRule,
+	type Measured,
+	NEW_MACHINE,
+	NO_CONFIG,
+	type Wanted,
+} from "../contract.ts";
+import { dispatchPath, parseDispatch, readDispatch, viewOf } from "../dispatch.ts";
+import { governed } from "../governed.ts";
+import { autoLimit, fromV1 } from "../limits.ts";
+import { lines } from "../lines.ts";
+import { isAnother, readMeasure } from "../measure.ts";
+
+const ON: MachineRule = { ...NEW_MACHINE, receives: "on" };
+const one = (
+	name: string,
+	rule: Partial<MachineRule> = {},
+	has: Partial<Candidate> & { cpu?: number; ram?: number } = {},
+): Candidate => {
+	const { cpu = 10, ram = 12, ...rest } = has;
+	return {
+		ids: [name],
+		name,
+		rule: { ...ON, ...rule },
+		changed: false,
+		barred: null,
+		access: true,
+		measured: {
+			cores: 4,
+			cpuPercent: cpu,
+			ramGb: ram,
+			ramTotalGb: 16,
+			swapUsedGb: 0,
+			memoryPressure: false,
+			loadPerCore: 0.1,
+			cpuWaitPercent: 0,
+			diskGb: 100,
+		},
+		problem: null,
+		sessions: 0,
+		fresh: 0,
+		...rest,
+	};
+};
+const names = (all: readonly Candidate[], wanted: Wanted = {}, config: Partial<Config> = {}, worker: string[] = []) =>
+	choose({ ...NO_CONFIG, ...config }, all, wanted, worker).ranked.map(({ name }) => name);
+const whyNot = (it: Candidate, wanted: Wanted = {}, config: Partial<Config> = {}, worker: string[] = []) =>
+	choose({ ...NO_CONFIG, ...config }, [it], wanted, worker).discarded[0]?.why;
+
+describe("the choice", () => {
+	it("goes by priority first, then by the fullest of CPU, memory and places", () => {
+		assert.deepEqual(
+			names([
+				one("last", { priority: "last" }, { cpu: 0 }),
+				one("high", { priority: "high" }, { cpu: 90 }),
+				one("b", {}, { cpu: 50 }),
+				one("a", {}, { cpu: 20 }),
+			]),
+			["high", "a", "b", "last"],
+		);
+		// A free CPU doesn't make up for no memory, nor for no places left.
+		assert.deepEqual(names([one("no memory", {}, { cpu: 0, ram: 2 }), one("busy", {}, { cpu: 60 })]), [
+			"busy",
+			"no memory",
+		]);
+		assert.deepEqual(names([one("nearly full", { maxSessions: 4 }, { sessions: 3 }), one("busy", {}, { cpu: 60 })]), [
+			"busy",
+			"nearly full",
+		]);
+		assert.equal(fullness(one("a", { maxSessions: 4 }, { sessions: 1, ram: 8 })), 0.5);
+	});
+
+	it("leaves out those that can't, each with why", () => {
+		assert.equal(whyNot(one("a", { receives: "never" })), "excluded");
+		assert.equal(whyNot(one("a", { receives: "off" })), "not let in yet");
+		assert.equal(whyNot(one("a", { paused: true })), "paused");
+		assert.match(whyNot(one("a", {}, { access: false }))!, /may not work there/);
+		assert.equal(whyNot(one("a", { roles: ["worker"] }), { role: "verifier" }), "takes no verifier");
+		assert.equal(whyNot(one("a", { maxSessions: 2 }, { sessions: 3 })), "full: 3 of 2 sessions");
+		assert.equal(whyNot(one("a", {}, { measured: null, problem: "no answer in 8 s" })), "no answer in 8 s");
+		assert.match(whyNot(one("a", { minRamGb: 4 }, { ram: 3 }))!, /3 GB of RAM available, needs 4/);
+		assert.match(whyNot(one("a", { minDiskGb: 200 }))!, /100 GB of disk free, needs 200/);
+		assert.match(whyNot(one("a", { maxCpuPercent: 50 }, { cpu: 51 }))!, /CPU at 51%/);
+		const short = one("a");
+		assert.match(whyNot({ ...short, measured: { ...short.measured!, memoryPressure: true } })!, /short of memory/);
+	});
+
+	it("counts a session just opened as load no measure shows yet", () => {
+		assert.match(whyNot(one("a", { minRamGb: 4 }, { ram: 5, fresh: 2 }))!, /3 GB of RAM/);
+		assert.deepEqual(names([one("a", {}, { fresh: 2 }), one("b", {}, { cpu: 30 })]), ["b", "a"]);
+	});
+
+	it("keeps a repo to its machines and complexity, and a verifier off its worker's", () => {
+		const repos = [{ repo: "Acme/Tienda", machines: { a: "high", b: "low" } as const }];
+		const all = [one("a"), one("b"), one("c")];
+		assert.deepEqual(names(all, { repo: "acme/tienda" }, { repos }), ["a", "b"]);
+		assert.deepEqual(names(all, { repo: "acme/tienda", complexity: "medium" }, { repos }), ["a"]);
+		assert.deepEqual(names(all, { repo: "acme/otro", complexity: "high" }, { repos }), ["a", "b", "c"]);
+		const twice = one("a", {}, { ids: ["a", "a by another way"] });
+		assert.equal(
+			whyNot(twice, { role: "verifier" }, { separateVerifier: true }, ["a by another way"]),
+			"its worker ran there",
+		);
+		assert.equal(whyNot(twice, { role: "verifier" }, {}, ["a"]), undefined);
+	});
+
+	it("sends an architect where workers go, past the limit: it takes no place", () => {
+		assert.deepEqual(
+			names([one("a", { maxSessions: 1 }, { sessions: 1 }), one("b", { roles: ["verifier"] })], {
+				role: "architect",
+			}),
+			["a"],
+		);
+	});
+
+	it("says why in a line", () => {
+		assert.match(
+			reason(choose(NO_CONFIG, [one("a"), one("b", {}, { cpu: 40 })], {}, [])),
+			/^the freest of normal priority: CPU 10%/,
+		);
+	});
+});
+
+const FILE = {
+	machines: {
+		faro: { roles: ["captain"] },
+		taller: { roles: ["captain", "worker", "verifier"], maxSessions: 4 },
+		patio: { roles: ["worker"] },
+		banco: { roles: ["validation"] },
+		ausente: { roles: ["worker"] },
+	},
+	minFree: { ramGb: 4 },
+	verifier: { separateMachine: true },
+	repos: { "acme/tienda": { taller: "high", ausente: "low" } },
+};
+
+describe("what a machine can take", () => {
+	it("is worked out from its cores and memory when nobody said", () => {
+		assert.equal(autoLimit({ cores: 4, ramTotalGb: 7.7 }), 4, "overo");
+		assert.equal(autoLimit({ cores: 2, ramTotalGb: 11.6 }), 4, "oficina");
+		assert.equal(autoLimit({ cores: 1, ramTotalGb: 1 }), 1);
+		assert.equal(autoLimit({ cores: 32, ramTotalGb: 128 }), 8);
+		const auto = one("a", { maxSessions: "auto" }, { sessions: 8 });
+		assert.equal(whyNot(auto), "full: 8 of 8 sessions");
+		assert.equal(whyNot({ ...auto, sessions: 7 }), undefined);
+	});
+
+	const with_ = (measured: Partial<Measured>, rule: Partial<MachineRule> = {}, name = "a") => {
+		const it = one(name, rule);
+		return { ...it, measured: { ...it.measured!, ...measured } };
+	};
+
+	it("is nothing while its CPU is saturated for a minute, unless a person took the brake off", () => {
+		assert.match(whyNot(with_({ cpuWaitPercent: 83 }))!, /saturated for the last minute: work waited for it 83%/);
+		assert.equal(whyNot(with_({ cpuWaitPercent: 59, cpuPercent: 100 })), undefined, "a moment's peak");
+		assert.match(whyNot(with_({ cpuWaitPercent: null, loadPerCore: 6.5 }))!, /6.5 tasks per core/);
+		assert.equal(whyNot(with_({ cpuWaitPercent: null, loadPerCore: 1.9 })), undefined);
+		assert.equal(whyNot(with_({ cpuWaitPercent: 83, memoryPressure: true }, { brake: false })), undefined);
+	});
+
+	it("weighs the last minute's wait, so work this Pi doesn't count shows", () => {
+		assert.deepEqual(names([with_({ cpuWaitPercent: 50 }, {}, "capy's"), one("own", {}, { sessions: 4 })]), [
+			"own",
+			"capy's",
+		]);
+	});
+
+	it("stays as 0.1 had it, but for a machine nobody touched", () => {
+		const { brake: _brake, ...old } = { ...NEW_MACHINE, maxSessions: 2 };
+		const after = fromV1({
+			...NO_CONFIG,
+			machines: {
+				new: old,
+				on: { ...old, receives: "on" },
+				own: { ...old, maxSessions: 1 },
+				free: { ...old, maxSessions: null },
+			},
+		});
+		assert.deepEqual(
+			Object.values(after.machines).map(({ maxSessions, brake }) => [maxSessions, brake]),
+			[
+				["auto", true],
+				[2, true],
+				[1, true],
+				[null, true],
+			],
+		);
+	});
+});
+
+describe("rstack's file over the settings", () => {
+	const view = (status: FileView["status"] = "ok", text = JSON.stringify(FILE)): FileView => ({
+		path: "/dispatch.json",
+		status,
+		problem: null,
+		dispatch: viewOf(text),
+	});
+	const rows = [
+		{ machine: "faro", name: "Faro" },
+		{ machine: "taller", name: "taller" },
+		{ machine: "patio", name: "patio" },
+		{ machine: "b1", name: "banco" },
+		{ machine: "b2", name: "Banco" },
+		{ machine: "mac", name: "macbook" },
+	];
+	const set: Config = {
+		...NO_CONFIG,
+		machines: {
+			taller: {
+				...ON,
+				maxSessions: 1,
+				minRamGb: 9,
+				priority: "high",
+				paused: true,
+				maxCpuPercent: 70,
+				brake: false,
+			},
+			patio: { ...NEW_MACHINE, receives: "never" },
+			mac: ON,
+		},
+		repos: [{ repo: "acme/otro", machines: { mac: "low" } }],
+	};
+
+	it("says who receives and how many; the rest, and a person's never, stay", () => {
+		const { config, barred, unmatched } = governed(set, view(), rows);
+		const { taller: made } = config.machines;
+		const { priority, paused, maxCpuPercent, brake, ...taller } = made!;
+		assert.deepEqual(taller, {
+			receives: "on",
+			roles: ["worker", "verifier"],
+			maxSessions: 4,
+			minRamGb: 4,
+			minDiskGb: null,
+		});
+		assert.deepEqual([priority, paused, maxCpuPercent, brake], ["high", true, 70, false]);
+		assert.deepEqual(
+			["faro", "patio", "mac", "b1"].map((id) => [config.machines[id]!.receives, barred[id]]),
+			[
+				["never", "captain"],
+				["never", undefined],
+				["off", "absent"],
+				["off", "absent"],
+			],
+		);
+		assert.deepEqual(unmatched, ["banco", "ausente"]);
+		assert.equal(config.separateVerifier, true);
+		assert.deepEqual(config.repos, [{ repo: "acme/tienda", machines: { taller: "high" } }]);
+	});
+
+	it("leaves the limit to the machine where it gives none", () => {
+		const { config } = governed(set, view("ok", '{"machines":{"taller":{"roles":["worker"]}}}'), rows);
+		const { taller } = config.machines;
+		assert.equal(taller!.maxSessions, "auto");
+	});
+
+	it("holds with what it said last, and closes all when it never was valid", () => {
+		assert.deepEqual(governed(set, view("invalid"), rows).config, governed(set, view(), rows).config);
+		const { config, barred } = governed(set, { ...view("invalid"), dispatch: null }, rows);
+		assert.ok(Object.values(config.machines).every(({ receives }) => receives !== "on"));
+		assert.ok(rows.every(({ machine }) => barred[machine] === "invalid"));
+		assert.equal(governed(set, null, rows).config, set);
+	});
+
+	it("is read with every problem at once, and where rstack reads it", async () => {
+		const bad = { machines: { Uno: { roles: ["worker"], maxSesions: 2 } }, minFree: { ramGb: "4" } };
+		assert.throws(
+			() => parseDispatch(JSON.stringify(bad)),
+			({ message }: Error) =>
+				["machines.Uno: a name", '"maxSesions"', "minFree.ramGb"].every((part) => message.includes(part)),
+		);
+		assert.deepEqual(dispatchPath("/home/a", {}), { path: "/home/a/.config/rstack/dispatch.json", named: false });
+		assert.deepEqual(dispatchPath("/home/a", { RSTACK_DISPATCH: "~/x.json" }), {
+			path: "/home/a/x.json",
+			named: true,
+		});
+		const home = await mkdtemp(join(tmpdir(), "dispatch-"));
+		try {
+			const path = join(home, "mine.json");
+			assert.deepEqual(await readDispatch(path), { kind: "missing" });
+			await writeFile(path, JSON.stringify(FILE).slice(0, 80));
+			assert.equal((await readDispatch(path)).kind, "invalid");
+			assert.equal((await readDispatch(home)).kind, "invalid", "a folder can't be read");
+			await writeFile(path, JSON.stringify(FILE));
+			assert.equal((await readDispatch(path)).kind, "ok");
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a measure", () => {
+	const disk = "@disk\nFilesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 99 9 10485760 9% /\n";
+
+	it("reads macOS", () => {
+		const output =
+			`@os\nDarwin\n@host\nmac.local\n@cores\n10\n${disk}@id\n    "IOPlatformUUID" = "ABC-1"\n@load\n{ 1.50 2.00 2.10 }\n` +
+			"@total\n17179869184\n@swap\ntotal = 2048.00M  used = 1024.00M  free = 1024.00M  (encrypted)\n@pressure\n2\n@memory\n" +
+			"Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   65536.\nPages active:  9.\n" +
+			"Pages inactive:  65536.\nPages speculative:   65536.\n" +
+			"@cpu\nCPU usage: 1.0% user, 1.0% sys, 98.0% idle\nCPU usage: 15.1% user, 7.20% sys, 77.77% idle\n";
+		assert.deepEqual(readMeasure(output), {
+			identity: "ABC-1",
+			measured: {
+				cores: 10,
+				cpuPercent: 22.2,
+				ramGb: 3,
+				ramTotalGb: 16,
+				swapUsedGb: 1,
+				memoryPressure: true,
+				loadPerCore: 0.2,
+				cpuWaitPercent: null,
+				diskGb: 10,
+			},
+		});
+	});
+
+	const linux = (load: string, pressure: string, available = 2_097_152, waiting = "") =>
+		`@os\nLinux\n@host\nbox\n@cores\n4\n${disk}@id\nabc\n@load\n${load}\n@pressure\n${pressure}\n@waiting\n${waiting}\n@memory\nMemTotal: 8388608 kB\n` +
+		`MemAvailable:    ${available} kB\n` +
+		"SwapTotal: 2097152 kB\nSwapFree: 1048576 kB\n" +
+		"@cpu\ncpu  100 0 100 800 0 0 0 0 0 0\ncpu  150 0 100 940 10 0 0 0 0 0\n";
+
+	it("reads Linux: memory available, its pressure, and the load when it says more than the CPU's sample", () => {
+		assert.deepEqual(readMeasure(linux("0.10 0.10 0.10 1/99 5", "some avg10=0.00 avg60=9.90 avg300=0.00 total=1")), {
+			identity: "abc|box",
+			measured: {
+				cores: 4,
+				cpuPercent: 25,
+				ramGb: 2,
+				ramTotalGb: 8,
+				swapUsedGb: 1,
+				memoryPressure: false,
+				loadPerCore: 0,
+				cpuWaitPercent: null,
+				diskGb: 10,
+			},
+		});
+		const { measured } = readMeasure(
+			linux("3.00 0.10 0.10 1/99 5", "some avg10=0.00 avg60=10.00 avg300=0.00 total=1"),
+		);
+		assert.deepEqual([measured.cpuPercent, measured.memoryPressure], [75, true]);
+		// Work held to a limit of its own waits for memory on a machine with plenty.
+		const waits = "some avg10=0.00 avg60=50.00 avg300=0.00 total=1";
+		const held = readMeasure(
+			linux("0 0 0 1/9 5", waits, 6_000_000, "some avg10=9.00 avg60=83.25 avg300=1.00 total=1"),
+		);
+		assert.deepEqual([held.measured.memoryPressure, held.measured.cpuWaitPercent], [false, 83.3]);
+		// An old kernel has no pressure to tell.
+		assert.equal(readMeasure(linux("0 0 0 1/9 5", "")).measured.memoryPressure, false);
+	});
+
+	it("knows a machine by its id, whatever its host name; a container may have none", () => {
+		assert.equal(readMeasure(linux("0 0 0 1/9 5", "").replace("\nabc\n", "\nuninitialized\n")).identity, null);
+		assert.equal(isAnother("ABC|mac.local", "ABC"), false);
+		assert.equal(isAnother("abc|box", "abc|other"), false);
+		assert.equal(isAnother("ABC|mac.local", "def|pi-roam"), true);
+		assert.equal(isAnother("ABC", ""), true);
+		assert.equal(isAnother("", "abc|box"), false);
+	});
+
+	it("says what is missing instead of guessing", () => {
+		assert.throws(() => readMeasure(`@os\nLinux\n@cores\n4\n${disk}@memory\n@cpu\n`), /CPU use/);
+		assert.throws(() => readMeasure("@os\nFreeBSD\n"), /only macOS and Linux/);
+	});
+});
+
+it("runs one work of a key at a time, also after one failed", async () => {
+	const line = lines<string>();
+	const seen: string[] = [];
+	const work = (name: string, fails = false) =>
+		line("a", async () => {
+			seen.push(`${name} in`);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			seen.push(`${name} out`);
+			if (fails) throw new Error(name);
+		});
+	const [first] = await Promise.allSettled([work("1", true), work("2")]);
+	assert.equal(first.status, "rejected");
+	assert.deepEqual(seen, ["1 in", "1 out", "2 in", "2 out"]);
+});

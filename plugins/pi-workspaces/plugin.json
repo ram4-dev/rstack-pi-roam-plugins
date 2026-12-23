@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.workspaces",
+	"version": "0.1.2",
+	"title": "Workspaces",
+	"description": "Separate workspaces in one Pi, each with its own captains and sessions, switched from the foot of the sidebar.",
+	"icon": "layers",
+	"requires": ["pi.coding", "pi.sessions"]
+}

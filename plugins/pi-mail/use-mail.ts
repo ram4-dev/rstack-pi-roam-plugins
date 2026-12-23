@@ -1,0 +1,72 @@
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	PI_WORKSPACE,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { type ThingViewProps, useHost, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useRef, useState } from "react";
+import { type Account, DeskKind } from "./contract.ts";
+
+export type Held = ThingViewProps<typeof DeskKind, readonly ["mine"]>["held"];
+type Desk = Parameters<typeof useThing<typeof DeskKind, readonly []>>[2];
+
+/** The desk as `workspace` sees it: what every link to the section names. */
+export function useDesk(workspace: WorkspaceId): ThingId | undefined {
+	const desks = useThings(workspace, { kind: DeskKind });
+	return desks.kind === "ready" ? desks.rows.at(-1)?.thing : undefined;
+}
+const INFO = ["info"] as const;
+const NOTHING = [] as const;
+/** What adds accounts, for who may: asked where the desk lives, as a workspace below gives nobody that much. */
+export function useConnect(workspace: WorkspaceId) {
+	const pi = useWorkspace(PI_WORKSPACE, INFO);
+	const root = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
+	const id = useDesk(workspace);
+	const desk = useThing(DeskKind, root ?? workspace, (root === undefined ? undefined : id) as Desk, NOTHING);
+	return {
+		connect: desk.kind === "ready" ? desk.held.can.connect : undefined,
+		/** Pi's own workspace shows every account. */
+		isRoot: root === workspace,
+	};
+}
+
+/** What `read` answers for `key`, asked again when `beat` moves; meanwhile, what it was. */
+export function useAnswer<T>(
+	key: string,
+	beat: number,
+	read: ((ctx: Context) => Promise<T>) | undefined,
+): { readonly value: T | undefined; readonly error: string | undefined } {
+	const host = useHost();
+	const latest = useRef(read);
+	latest.current = read;
+	const able = read !== undefined;
+	const [answer, setAnswer] = useState<{ key: string; value?: T; error?: string }>({ key });
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new `key` or `beat` asks again.
+	useEffect(() => {
+		if (!able) return;
+		let old = false;
+		host
+			.root((ctx) => latest.current!(ctx), BACKGROUND_CONTEXT)
+			.then(
+				(value) => {
+					if (!old) setAnswer({ key, value: value as T });
+				},
+				(error: unknown) => {
+					if (!old)
+						setAnswer((before) => ({
+							...before,
+							key,
+							error: error instanceof Error ? error.message : String(error),
+						}));
+				},
+			);
+		return () => {
+			old = true;
+		};
+	}, [host, able, key, beat]);
+	return answer.key === key ? { value: answer.value, error: answer.error } : { value: undefined, error: undefined };
+}
+
+export const addressesOf = (account: Account): string[] => [account.address, ...account.others];

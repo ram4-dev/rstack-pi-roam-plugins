@@ -1,0 +1,115 @@
+# Correo en Pi: diseño
+
+Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El uso está en el [README](README.md). Documentación oficial consultada el 23/12/2026.
+
+## Alcance
+
+- **Gmail**, con OAuth en modo Personal, e **iCloud**, con contraseña específica de app. Los dos por IMAP.
+- Un dominio propio en iCloud+ entra con esa cuenta: no hace falta otro tipo de cuenta.
+- Los servidores son fijos. Nadie escribe direcciones de servidores.
+
+## Archivos
+
+| Parte | Archivo |
+| --- | --- |
+| Conexión, copia y acciones de una cuenta | `mailbox.ts` |
+| La copia local (SQLite) | `index-db.ts` |
+| De quién es cada cuenta, y todo lo que pide la página | `hub.ts` |
+| Contrato, permisos y rutas | `contract.ts`, `server.ts` |
+| Ingreso con Google | `google.ts` |
+| Única salida a la red | `network.ts` |
+| Limpieza del HTML e imágenes remotas | `safe-html.ts`, `pictures.ts` |
+
+## Privacidad
+
+- **Una cuenta no es una cosa de Pi** (cambia lo diseñado antes). Una cosa aparece en listas, búsquedas y herramientas de agentes; una fila de la tabla del plugin, en ninguna.
+- Cada fila tiene dueño. Todo pedido se filtra por la persona que llama, también las direcciones del HTML y de los adjuntos. Otra persona con rol Admin no ve ni que la cuenta existe.
+- Los dos permisos del plugin son «solo personas»: un agente no recibe ninguno. Agregar cuentas exige Admin en Root.
+- La página avisa «hay algo nuevo» con un número, sin decir qué.
+
+## Credenciales
+
+- Van a la bóveda (`Secrets`), atadas a la cosa «Mail». La tabla guarda solo la referencia.
+- Se prueban antes de guardarse. Los métodos las reciben y ninguno las devuelve.
+- Un error se reduce a una palabra de `trouble.ts` donde nace: lo que contestó el servidor no sale de ahí. `imapflow` corre sin registro, y el suyo (`pino`) ni se incluye.
+- TLS siempre verificado, contra el nombre del servidor, y sin alternativa sin cifrar.
+
+## Red interna
+
+- Los servidores de correo son fijos.
+- Queda un camino: las imágenes remotas, que las nombra el mail y las baja Pi. Solo `https`; se resuelve el nombre, **todas** sus direcciones tienen que ser públicas y se conecta a la que se comprobó. Cada redirección se comprueba igual. Lo mismo vale para el servidor de correo.
+- Una imagen se acepta por sus primeros bytes, no por lo que dice ser. Un SVG, nunca.
+
+## Contenido hostil
+
+1. Se limpia: sin scripts, estilos sueltos, formularios, marcos ni SVG. De cada `style` se quita lo que mueve, tapa, oculta o estira.
+2. Va en un marco de origen propio, sin acceso a Pi.
+3. La CSP del marco no carga nada de afuera y deja correr un solo script, el nuestro, por su huella.
+
+Un enlace muestra su dominio real; si el texto nombra otro, pregunta. Los adjuntos se guardan con un nombre nuestro y se bajan siempre como archivo, sin carpetas ni caracteres invisibles en el nombre.
+
+## Nada se pierde
+
+El servidor de correo tiene siempre la razón. Lo que hace la persona se ve al instante, queda anotado en la copia y se le dice después.
+
+| Caso | Qué hace |
+| --- | --- |
+| Corte antes o después de mover | Al volver pregunta si el mensaje sigue ahí, y si ya está en destino. No lo repite |
+| Sin `MOVE` | Copia, comprueba, y recién entonces lo saca. Un corte en el medio deja una copia de más, nunca una de menos |
+| Sin `UIDPLUS` | No vacía la carpeta, porque se llevaría lo que marcó otro programa. Queda marcado y oculto |
+| Cambió `UIDVALIDITY` | Rehace la copia. Lo pendiente se busca por `Message-ID`: si no hay exactamente uno, no hace nada |
+| Otro programa lo movió antes | Lo da por hecho |
+| El servidor rechaza la acción | Reintenta; a la cuarta, el mensaje vuelve a verse donde estaba y se avisa |
+
+Mover a la papelera es lo más que hace: no hay borrado definitivo.
+
+## Servidor chico
+
+- Una conexión por cuenta, esperando en la bandeja. Todo se repasa cada 15 minutos.
+- Primera copia en tandas de 200, de una cuenta por vez, con pausas. Un corte sigue donde quedó.
+- Reconecta con espera creciente, de 5 segundos a 15 minutos. Contraseña rechazada o permiso vencido: se detiene, para no bloquear la cuenta.
+
+Medido con 30.000 mails en tres cuentas contra Dovecot, en un servidor ARM con SSD:
+
+| | |
+| --- | --- |
+| Primera copia | 13 s; lo primero se ve al segundo |
+| Escrito en el disco | 82 MB, para una copia de 30 MB |
+| Memoria | 85 MB más en el pico; unos 45 después |
+| En reposo, un minuto | Nada escrito, 0,2 s de CPU |
+| Mayor pausa de Pi | 0,12 s |
+| Abrir la bandeja / buscar | 2 ms / 12 ms |
+
+En la notebook va a tardar más: no se midió ahí.
+
+## Dirección de llegada
+
+Sale de `Delivered-To` y, si no está, de `To` y `Cc`. Gana una dirección que la persona anotó; si no, otra de su mismo dominio, porque iCloud puede [recibir todo lo del dominio](https://support.apple.com/guide/icloud/mm9e3ee0680f/icloud). Queda guardada en cada mensaje (`got`) para responder desde ella.
+
+## Lo que dicen Google y Apple
+
+**Gmail**
+- [Modo Personal](https://support.google.com/cloud/answer/15549945): sin verificación ni vencimiento a 7 días, solo para la cuenta que lo creó.
+- IMAP pide el permiso [`mail.google.com`](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol), que alcanza para borrar. El plugin no lo usa para eso.
+- El ingreso vuelve a una [dirección local](https://developers.google.com/identity/protocols/oauth2/native-app), que es la del equipo de la persona y no la de Pi. Por eso se pega a mano.
+
+**iCloud**
+- [Servidores y usuarios](https://support.apple.com/en-us/102525): IMAP `imap.mail.me.com:993`, con el nombre de la dirección de iCloud y, si no entra, la dirección completa. SMTP `smtp.mail.me.com:587`, con la dirección completa. La misma contraseña específica de app.
+- **Dominio propio:** exige tener una [dirección principal de iCloud](https://support.apple.com/guide/icloud/mm11db96ba8e/icloud). Apple documenta un solo ingreso por IMAP, con esa.
+- **Enviar desde el dominio por SMTP:** Apple dice que se puede [desde iCloud.com y sus dispositivos](https://support.apple.com/guide/icloud/mma473945269/icloud). De otros programas no dice nada. Se prueba en la entrega 2.
+- Antes de ingresar, su servidor anuncia `IMAP4rev1`, `SASL-IR` y métodos de ingreso; ni `IDLE`, ni `MOVE`, ni carpetas especiales. Qué agrega después solo se sabe con una cuenta. Sin `IDLE`, pregunta cada dos minutos; sin lo demás, vale la tabla de arriba.
+
+## Dependencias
+
+Dos, con versión fija, en un solo archivo (`vendor/`, con sus licencias). Se hace así porque Pi no acepta `import()` en un plugin e `imapflow` tiene uno; de paso, instalar no necesita `npm`.
+
+- **`imapflow` 2.15.1** (MIT): el protocolo IMAP. Es del autor de Nodemailer y tuvo versión este mes. No se usan sus atajos para mover y borrar: sin `UIDPLUS` vacían la carpeta entera.
+- **`sanitize-html` 2.19.0** (MIT): limpia el HTML con lista de lo permitido. Escribirlo a mano sería peor.
+
+SQLite es el que trae Node.
+
+## Entregas que faltan
+
+**2, enviar:** la respuesta sale de la dirección que recibió. Un mensaje nuevo desde «Todas» no se envía hasta elegir cuenta. El botón nombra desde dónde sale, y pregunta si no es la de siempre.
+
+**3, agentes:** por defecto, nada. A pedido y sobre una conversación: resumir y preparar un borrador, con un modelo sin herramientas; o pasarla a un captain como cita de terceros. Un borrador lo envía solo una persona, viendo cada dirección y el texto.
