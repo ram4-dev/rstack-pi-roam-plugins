@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.dino",
+	"version": "0.1.0",
+	"title": "Dino",
+	"description": "El juego del dinosaurio con ranking público compartido, para jugar dentro de Pi mientras esperás."
+}
