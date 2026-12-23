@@ -1,4 +1,4 @@
-import { agentTool, defineFacet, obj, opt, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { agentTool, defineFacet, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -8,7 +8,10 @@ import {
 	thingHarness,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { BalancerKind, MachinesNow, OPEN, Opened, WANTED } from "./contract.ts";
+import { BalancerKind, BUSY, MachinesNow, OPEN, Opened, WANTED } from "./contract.ts";
+
+/** The rule as written; `machine` as asked. */
+const MACHINE_BUSY = { machine: str({ min: 1, max: 200 }), ...BUSY };
 
 const ASKED =
 	"`role`: `worker`, `verifier`, `validation` or `architect` (takes no place); `repo` (`owner/name`) and `complexity`: " +
@@ -19,7 +22,8 @@ export default defineFacet((_host, self) => {
 		const thing = things.at(-1)?.thing;
 		if (thing === undefined) return {};
 		return {
-			description: "Open a session on the machine with room for it, and see the machines.",
+			description:
+				"Open a session on the machine with room for it, see the machines, and say when one is too busy to use.",
 			tools: [
 				defineTool({
 					name: agentTool(BalancerKind.name, "open"),
@@ -47,7 +51,7 @@ export default defineFacet((_host, self) => {
 						"Lists the machines you may use in your session, or at `workspace` (" +
 						`${agentTool(Workspace.name, "workspaces")}): the owner's rule for each, \`sessions\` taking a place ` +
 						"(working, waiting for an answer or being opened; one that ended its turn takes none), what it had free up " +
-						`to 30 s ago, and \`why\` it takes nothing now (\`null\`: it can). For what you want to open, optional: ${ASKED}. Answers ` +
+						`to 30 s ago, \`busy\`: when it is skipped for being busy (${agentTool(BalancerKind.name, "set_busy")}; any one is enough, empty: no such rule), and \`why\` it takes nothing now (\`null\`: it can). For what you want to open, optional: ${ASKED}. Answers ` +
 						"`{ file, machines }`: `file`, rstack's dispatch.json, which decides the rules where there is one: its path, " +
 						"`status` (`invalid` or `missing`: what it said last holds, and `problem` says why) and `unmatched`, its " +
 						"names no single machine here has.",
@@ -60,6 +64,25 @@ export default defineFacet((_host, self) => {
 								async (ctx) => (await getThingWith(BalancerKind, thing, "use", ctx)).machines(args, ctx),
 								context,
 							),
+						),
+				}),
+				defineTool({
+					name: agentTool(BalancerKind.name, "set_busy"),
+					description:
+						"Sets when a machine is skipped for being busy, for every session opened from now on, people's too. Only " +
+						"when a person asked for it. `machine`: an id or a name, of those " +
+						`${agentTool(BalancerKind.name, "machines")} lists; \`cpuPercent\`: more CPU in use than this, in percent; ` +
+						"`ramGb`: less RAM available than this, in GB. It is skipped only while all that is set holds at once; " +
+						"`null`: that one doesn't count; both `null` takes the rule away. It replaces the rule the machine had. " +
+						"Its other settings are people's alone. Answers the rule written.",
+					parameters: obj(MACHINE_BUSY),
+					structuredOutputSchema: obj(MACHINE_BUSY),
+					execute: async ({ machine, ...when }, _api, context) =>
+						answered(
+							await chord(async (ctx) => {
+								await (await getThingWith(BalancerKind, thing, "use", ctx)).setBusy({ machine, when }, ctx);
+								return { machine, ...when };
+							}, context),
 						),
 				}),
 			],

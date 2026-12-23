@@ -27,6 +27,7 @@ import { type MachinesHold, useMachines } from "@earendil-works/pi-roam/v1/web/e
 import { useState } from "react";
 import {
 	type BalancerKind,
+	type Busy,
 	COMPLEXITIES,
 	type Complexity,
 	type FileView,
@@ -55,6 +56,7 @@ const NO_ROWS: readonly Row[] = [];
 const RECEIVES_LABEL = { off: "receivesOff", on: "receivesOn", never: "receivesNever" } as const;
 const PRIORITY_LABEL = { high: "priorityHigh", normal: "priorityNormal", last: "priorityLast" } as const;
 const NONE = "none";
+const NOT_BUSY: Busy = { cpuPercent: null, ramGb: null };
 
 export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsProps<typeof BalancerKind>) {
 	const t = useWords();
@@ -62,8 +64,9 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const changed = useWatch(held.can.read?.changed);
 	const hardware = useWatch(held.can.read?.hardware);
 	const file = useWatch(held.can.read?.file);
-	// Pi's machines, wherever this shows; where the reader isn't let in on Pi, those of the place they read it at.
 	const spread = useWatch(held.can.read?.spread);
+	const busy = useWatch(held.can.read?.busy);
+	// Pi's machines, wherever this shows; where the reader isn't let in on Pi, those of the place they read it at.
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	const machines = useMachines(info?.present === true ? info.workspace : workspace);
@@ -76,7 +79,8 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 		changed === undefined ||
 		hardware === undefined ||
 		file === undefined ||
-		spread === undefined
+		spread === undefined ||
+		busy === undefined
 	)
 		return null;
 	const rows = machines.kind === "ready" ? machines.rows : NO_ROWS;
@@ -123,7 +127,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 				{rows.map((row) => (
 					<ValueRow
 						data={{ "data-balancer-machine": row.machine }}
-						description={lineOf(ruleOf(row.machine), madeOf(row.machine), t)}
+						description={lineOf(ruleOf(row.machine), madeOf(row.machine), busy[row.machine], t)}
 						key={row.machine}
 						label={row.name}
 						onChoose={() => setOpen(row.machine)}
@@ -187,6 +191,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 					onClose={() => setOpen(undefined)}
 					row={chosen}
 					rule={ruleOf(chosen.machine)}
+					when={busy[chosen.machine] ?? NOT_BUSY}
 				/>
 			)}
 			{repo === undefined ? null : (
@@ -202,14 +207,29 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 }
 
 /** A machine's rule in one line; none for one that receives nothing. */
-function lineOf(rule: MachineRule, hardware: Hardware | undefined, t: Words): string | undefined {
+function lineOf(
+	rule: MachineRule,
+	hardware: Hardware | undefined,
+	when: Busy | undefined,
+	t: Words,
+): string | undefined {
 	if (rule.receives !== "on") return undefined;
 	return [
 		...(rule.paused ? [t("paused")] : []),
 		t(PRIORITY_LABEL[rule.priority]),
 		limitWords(rule, hardware, t),
 		rule.roles.map((role) => t(role)).join(", "),
+		...(when === undefined ? [] : busyWords(when, t)),
 	].join(" · ");
+}
+
+/** When it isn't used, in words; none with no such rule. */
+function busyWords({ cpuPercent, ramGb }: Busy, t: Words): readonly string[] {
+	const cpu = cpuPercent === null ? undefined : t("percent", cpuPercent);
+	const ram = ramGb === null ? undefined : t("gb", ramGb);
+	if (cpu !== undefined && ram !== undefined) return [t("busyBoth", cpu, ram)];
+	if (cpu !== undefined) return [t("busyCpuOnly", cpu)];
+	return ram === undefined ? [] : [t("busyRamOnly", ram)];
 }
 
 /** What the file is, and what is wrong with it: what it said last holds meanwhile. */
@@ -294,6 +314,7 @@ function MachineSheet({
 	changed,
 	row,
 	rule,
+	when,
 	edit,
 	onClose,
 }: {
@@ -304,6 +325,8 @@ function MachineSheet({
 	readonly changed: boolean;
 	readonly row: Row;
 	readonly rule: MachineRule;
+	/** When it isn't used. */
+	readonly when: Busy;
 	readonly edit: Edit | undefined;
 	readonly onClose: () => void;
 }) {
@@ -341,11 +364,37 @@ function MachineSheet({
 			/>
 		);
 	};
+	// Written whole, so one at a time: a second pick before the first is back would undo it.
+	const busyAction = useAction(edit);
+	const busyRow = (name: keyof Busy, label: string, presets: readonly number[], words: (value: number) => string) => (
+		<PickRow
+			data={{ "data-balancer-busy": name }}
+			label={label}
+			onPick={
+				edit === undefined
+					? undefined
+					: (picked) =>
+							void busyAction.run((ctx) =>
+								edit.setBusy(
+									{ machine: row.machine, when: { ...when, [name]: picked === NONE ? null : Number(picked) } },
+									ctx,
+								),
+							)
+			}
+			options={[
+				{ value: NONE, label: t("busyAny") },
+				...withValue(presets, when[name]).map((each) => ({ value: String(each), label: words(each) })),
+			]}
+			pending={busyAction.pending}
+			presentation="dropdown"
+			value={when[name] === null ? NONE : String(when[name])}
+		/>
+	);
 	return (
 		<RowSheet
 			data={{ "data-balancer-sheet": row.machine }}
 			Icon={MemoryIcon}
-			line={lineOf(rule, hardware, t) ?? receivesWords(rule, barred, t)}
+			line={lineOf(rule, hardware, when, t) ?? receivesWords(rule, barred, t)}
 			onClose={onClose}
 			title={row.name}
 		>
@@ -450,6 +499,13 @@ function MachineSheet({
 						{limit("minDiskGb", t("minDisk"), [1, 3, 5, 10, 20, 50, 100], (value) => t("gb", value))}
 						{limit("maxCpuPercent", t("maxCpu"), [50, 60, 70, 80, 90, 95], (value) => t("percent", value))}
 					</RowList>
+					<RowHeading>{t("busyWhen")}</RowHeading>
+					<RowNote>{t("busyNote")}</RowNote>
+					<RowList>
+						{busyRow("cpuPercent", t("busyCpu"), [30, 40, 50, 60, 70, 80, 90], (value) => t("percent", value))}
+						{busyRow("ramGb", t("busyRam"), [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16], (value) => t("gb", value))}
+					</RowList>
+					<ErrorLine text={busyAction.error} />
 					<RowHeading>{t("roles")}</RowHeading>
 					<RowList>
 						{MACHINE_ROLES.map((role) => (

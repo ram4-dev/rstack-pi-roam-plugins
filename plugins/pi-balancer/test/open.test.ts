@@ -10,6 +10,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { type BalancerKind, BalancerKindV5, type Busy } from "../contract.ts";
 import { BalancerStore } from "../store.ts";
 import { shared } from "./machines/contract.ts";
 import {
@@ -22,6 +23,7 @@ import {
 	eventually,
 	finish,
 	folder,
+	held,
 	home,
 	machine,
 	mayEdit,
@@ -35,6 +37,7 @@ import {
 	stop,
 	t,
 	tell,
+	through,
 	unfinish,
 } from "./world.ts";
 
@@ -234,7 +237,43 @@ describe("a session", () => {
 });
 
 describe("the settings", () => {
-	it("are people's alone: agents read them", async () => {
+	it("let agents say when a machine is busy, by an id or a name only it has", async () => {
+		const taller = await machine("taller", { id: "taller" });
+		const again = await machine("taller again", { id: "taller" });
+		await machine("two", { id: "one" });
+		await machine("two", { id: "other" });
+		await allow(taller);
+		const when = { cpuPercent: 50, ramGb: 7 };
+		const rules = () => asOwner(async (edit) => edit.busy.value);
+		const setBusy = (name: string, when: Busy) =>
+			asAgents(asker, (use, ctx) => use.setBusy({ machine: name, when }, ctx));
+		// It is the machine's one rule, by any of its ids or names: a person's on its other id is replaced, or gone.
+		await asOwner((edit, ctx) => edit.setBusy({ machine: again, when: { cpuPercent: 90, ramGb: null } }, ctx));
+		await setBusy("Taller again", when);
+		assert.deepEqual(await rules(), { [taller]: when });
+		assert.deepEqual((await listed()).find(({ name }) => name === "taller")!.busy, [when]);
+		await setBusy(again, { cpuPercent: null, ramGb: null });
+		assert.deepEqual(await rules(), {});
+		await assert.rejects(setBusy("nope", when), /no machine here is named or has the id "nope"/);
+		await assert.rejects(setBusy("two", when), /2 machines here are named "two"/);
+		assert.deepEqual(await rules(), {});
+		// Who still holds the version before reads the machines as they were.
+		through(BalancerKindV5 as unknown as typeof BalancerKind);
+		assert.equal("busy" in (await listed())[0]!, false);
+	});
+
+	it("but for that are people's alone: an agent isn't given what changes them", async () => {
+		assert.equal(await mayEdit(asker), false);
+		// What isn't given is no function on what one holds, whatever the types say.
+		const given = async (ref: unknown) =>
+			["setBusy", "setMachine", "setSpread", "setRepo", "setSeparateVerifier", "forgetFile"].filter(
+				(method) => typeof (ref as Record<string, unknown>)[method] === "function",
+			);
+		assert.deepEqual(await asAgents(asker, async (_use, ctx) => given(await held(ctx, asker))), ["setBusy"]);
+		assert.equal((await asOwner(async (_edit, ctx) => given(await held(ctx)))).length, 6);
+	});
+
+	it("are read by agents", async () => {
 		const id = await machine("taller");
 		await allow(id);
 		assert.equal(await mayEdit(asker), false);

@@ -23,6 +23,7 @@ import type { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
 import { anyway, type Candidate, choose, reason, refusal } from "./choose.ts";
 import {
 	BalancerKind,
+	type BusyRules,
 	type Config,
 	type Discarded,
 	type FileView,
@@ -180,6 +181,7 @@ export class Placer {
 			limit: limitOf(one.rule, one.measured),
 			sessions: one.sessions,
 			measured: one.measured,
+			busy: [...one.busy],
 			why: refusal(config, one, wanted, worker),
 		}));
 		if (file === null) return { file, machines };
@@ -187,7 +189,12 @@ export class Placer {
 		return { file: { path, status, problem, unmatched: [...unmatched] }, machines };
 	}
 
-	/** Where a session of Pi's owner made with no machine chosen is to start now; `null`: no machine let in answers. */
+	/** Every id of the machine `asked` names, by id or name, among those `asker` sees: the one to open on first. */
+	async idsOf(asker: Asker, asked: string, root: Root): Promise<readonly MachineId[]> {
+		return machineNamed((await this.#machines(asker, root)).all, asked).ids;
+	}
+
+	/** Where a session of Pi's owner made with no machine chosen is to start now; `null`: This device. */
 	async start(root: Root): Promise<MachineId | null> {
 		const things = await root.get(Things, {});
 		const [workspace, person] = await Promise.all([things.pi({}, root), things.owner({}, root)]);
@@ -296,6 +303,7 @@ export class Placer {
 					names: visible.map((id) => rows.get(id)!.name),
 					alsoAs: ways.slice(1).map((id) => rows.get(id)!.name),
 					rule: { ...ruleOf(way), receives, paused: rules.some((rule) => rule.paused) },
+					busy: group.flatMap((id) => set.busy[id] ?? []),
 					// The way's own: a name the file doesn't have keeps out no machine it has under another.
 					barred: barredBy(way),
 					changed: changed.includes(way) && receives !== "never",
@@ -351,7 +359,12 @@ export function withChanges(config: Config, changed: readonly MachineId[]): Conf
 	return { ...config, machines };
 }
 
-type Settings = { readonly config: Config; readonly file: FileView | null; readonly spread: boolean };
+type Settings = {
+	readonly config: Config;
+	readonly file: FileView | null;
+	readonly spread: boolean;
+	readonly busy: BusyRules;
+};
 
 /** What people set, and rstack's file, now. */
 export async function settingsNow(root: Root): Promise<Settings> {
@@ -361,5 +374,10 @@ export async function settingsNow(root: Root): Promise<Settings> {
 	const thing = idOf(BalancerKind, { thing: id as never, kind: BalancerKind.name, implements: "" as never })!;
 	const held = await root.get(BalancerKind.contract, { workspace: await things.pi({}, root), thing });
 	const read = withTicks(held, "read")!;
-	return { config: read.config.value, file: read.file.value, spread: read.spread.value };
+	return {
+		config: read.config.value,
+		file: read.file.value,
+		spread: read.spread.value,
+		busy: read.busy.value,
+	};
 }

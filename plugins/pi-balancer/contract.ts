@@ -109,6 +109,22 @@ export const NEW_MACHINE: MachineRule = {
 	maxCpuPercent: null,
 	brake: true,
 };
+/**
+ * When a machine isn't used: while all that is set here holds at once; `null`: that one doesn't count. Both `null`: no
+ * rule.
+ */
+export const BUSY = {
+	/** More CPU in use than this, in percent. */
+	cpuPercent: union([int({ min: 1, max: 100 }), nul()]),
+	/** Less RAM available than this, in GB of 1024³ bytes. */
+	ramGb: Limit,
+};
+export const Busy = obj(BUSY);
+export type Busy = Static<typeof Busy>;
+/** By machine id; one that isn't here has no such rule. */
+export const BusyRules = map(Busy);
+export type BusyRules = Static<typeof BusyRules>;
+
 export const NO_CONFIG: Config = { machines: {}, separateVerifier: false, repos: [] };
 
 const ImportPreviewV1 = obj({
@@ -194,12 +210,17 @@ const NOW = {
 	why: union([str(), nul()]),
 };
 const MachineNowV1 = obj({ ...NOW, rule: RuleV1, measured: union([MeasuredV1, nul()]) });
-export const MachineNow = obj({
+const NOW_V3 = {
 	...NOW,
 	rule: MachineRule,
 	/** How many sessions it takes at once, `auto` worked out; `null`: no limit, or not known yet. */
 	limit: union([int(), nul()]),
 	measured: union([Measured, nul()]),
+};
+export const MachineNow = obj({
+	...NOW_V3,
+	/** When it isn't used because it is busy: any one of these is enough; empty: it has no such rule. */
+	busy: arr(Busy),
 });
 export type MachineNow = Static<typeof MachineNow>;
 
@@ -290,11 +311,10 @@ export const FileView = obj({
 });
 export type FileView = Static<typeof FileView>;
 
-export const MachinesNow = obj({
-	/** `null`: no file, the rules are set in the Settings. */
-	file: union([obj({ ...FILE, unmatched: arr(str()) }), nul()]),
-	machines: arr(MachineNow),
-});
+/** `null`: no file, the rules are set in the Settings. */
+const FileNow = union([obj({ ...FILE, unmatched: arr(str()) }), nul()]);
+const MachinesNowV3 = obj({ file: FileNow, machines: arr(obj(NOW_V3)) });
+export const MachinesNow = obj({ file: FileNow, machines: arr(MachineNow) });
 export type MachinesNow = Static<typeof MachinesNow>;
 
 /** Version 3: rstack's file decides, a limit worked out from the machine, and the brake. */
@@ -309,13 +329,13 @@ const BalancerKindV3 = BalancerKindV2.evolve((e) =>
 		.addMethod("forgetFile", obj({}), nul())
 		.removeMethod("previewImport")
 		.removeMethod("applyImport")
-		.result("machines", MachinesNow)
+		.result("machines", MachinesNowV3)
 		.changeTick("read", { gives: ["config", "changed", "hardware", "file"] })
 		.changeTick("edit", { gives: ["read", "setMachine", "setSeparateVerifier", "setRepo", "forgetFile"] }),
 );
 
 /** Version 4: whether sessions made with no machine chosen, a person's too, start where there is room. */
-export const BalancerKind = BalancerKindV3.evolve((e) =>
+const BalancerKindV4 = BalancerKindV3.evolve((e) =>
 	e
 		.addState("spread", bool())
 		.addMethod("setSpread", obj({ on: bool() }), nul())
@@ -323,4 +343,25 @@ export const BalancerKind = BalancerKindV3.evolve((e) =>
 		.changeTick("edit", {
 			gives: ["read", "setMachine", "setSeparateVerifier", "setRepo", "forgetFile", "setSpread"],
 		}),
+);
+
+/** Version 5: when a machine is too busy to be used, by what a person says of it. */
+export const BalancerKindV5 = BalancerKindV4.evolve((e) =>
+	e
+		.addState("busy", BusyRules)
+		/** Replaces a machine's; both `null`: it has none. */
+		.addMethod("setBusy", obj({ machine: MachineId, when: Busy }), nul())
+		.changeTick("read", { gives: ["config", "changed", "hardware", "file", "spread", "busy"] })
+		.changeTick("edit", {
+			gives: ["read", "setMachine", "setSeparateVerifier", "setRepo", "forgetFile", "setSpread", "setBusy"],
+		}),
+);
+
+/** Version 6: agents see and say when a machine is too busy; the rest stays people's. */
+export const BalancerKind = BalancerKindV5.evolve((e) =>
+	e
+		/** An agent's `machine` is an id or a name, among those it sees; a person's, an id. */
+		.args("setBusy", obj({ machine: Name, when: Busy }))
+		.result("machines", MachinesNow)
+		.changeTick("use", { gives: ["read", "open", "machines", "setBusy"] }),
 );

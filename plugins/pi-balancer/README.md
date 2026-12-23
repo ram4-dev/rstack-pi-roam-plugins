@@ -14,7 +14,7 @@ Mientras no haya archivo ni toques ninguna máquina, Captains sigue abriendo don
 
 ## Qué se configura
 
-Lo cambian personas con rol Admin en Pi; los agentes lo leen. Si hay un `dispatch.json` de rstack, manda él ([abajo](#con-el-archivo-de-rstack)).
+Lo cambian personas con rol Admin en Pi; los agentes lo leen, y lo único que pueden cambiar es **No usarla cuando esté ocupada**. Si hay un `dispatch.json` de rstack, manda él ([abajo](#con-el-archivo-de-rstack)).
 
 | Por máquina | Qué hace | Al habilitarla |
 | --- | --- | --- |
@@ -25,9 +25,12 @@ Lo cambian personas con rol Admin en Pi; los agentes lo leen. Si hay un `dispatc
 | Frenar cuando está cargada | No recibe otra mientras le falta CPU o memoria | sí |
 | RAM disponible y disco libre mínimos | En GB de 1024³ bytes | 1,5 y 3 |
 | CPU en uso, como máximo | Opcional | sin límite |
+| No usarla cuando esté ocupada | Más de un % de CPU en uso, menos de unos GB de RAM disponible, o las dos | sin regla |
 | Roles | Worker, verifier, validación | los tres |
 
 Además: que un verifier vaya a otra máquina que su worker, y **excepciones por repo** (las únicas máquinas que usa y hasta qué complejidad).
+
+**No usarla cuando esté ocupada:** se deja de usar mientras se cumple **todo** lo que pongas. Con «CPU en uso, más de 50 %» y «RAM disponible, menos de 7 GB», una máquina con la CPU al 62 % y 9 GB disponibles se sigue usando; con 5,8 GB, no. Lo que quede en «No cuenta» no se mira. En cambio, la CPU máxima y la RAM mínima de arriba descartan cada una por su cuenta.
 
 **Cupo automático:** el menor entre 2 por núcleo y (RAM total − 1 GB) ÷ 1,5 GB, entre 1 y 8. Con 4 núcleos y 7,7 GB da 4; con 2 núcleos y 11,6 GB, también 4. Ajustes muestra el número y de dónde sale. Al actualizar desde 0.1, un cupo ya puesto no cambia: para usar el automático hay que elegirlo.
 
@@ -49,7 +52,7 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 | `minFree`, `verifier.separateMachine`, `repos` | Lo mismo, tal cual |
 
 - **El nombre tiene que coincidir con una sola máquina de Pi,** sin distinguir mayúsculas ni acentos. Las que no coinciden se avisan y no frenan al resto.
-- **Ajustes muestra esos campos sin dejar cambiarlos.** Prioridad, pausa, CPU máxima y el freno por carga no existen en rstack: siguen en Ajustes. Un **nunca** puesto a mano le gana al archivo.
+- **Ajustes muestra esos campos sin dejar cambiarlos.** Prioridad, pausa, CPU máxima, cuándo está ocupada y el freno por carga no existen en rstack: siguen en Ajustes. Un **nunca** puesto a mano le gana al archivo.
 - **Un error nunca permite más.** Con el archivo roto, a medio escribir o borrado, sigue valiendo lo último válido, también después de reiniciar, y lo avisan Ajustes y la herramienta `machines`. Si nunca hubo uno válido, no se abre nada.
 - **Para dejar de usarlo,** borralo y elegí en Ajustes **Volver a configurar acá**.
 
@@ -57,7 +60,7 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 
 ## Cómo elige
 
-1. Descarta las que no pueden, cada una con su motivo: nunca, apagada, pausada, sin permiso para quien pide, sin ese rol, repo o complejidad, cupo lleno, sin respuesta, bajo el mínimo de RAM o disco, CPU sobre el máximo, o **frenada por carga**.
+1. Descarta las que no pueden, cada una con su motivo: nunca, apagada, pausada, sin permiso para quien pide, sin ese rol, repo o complejidad, cupo lleno, sin respuesta, bajo el mínimo de RAM o disco, CPU sobre el máximo, **ocupada** según lo que pusiste, o **frenada por carga**.
 2. Se queda con la prioridad más alta que tenga alguna.
 3. Dentro de ella, mira lo más lleno de cada máquina (CPU ahora, CPU del último minuto, RAM o cupo) y elige la que lo tenga menos lleno. Así pesa también el trabajo que este Pi no ve, como el de Capy.
 
@@ -70,7 +73,7 @@ La medición vale 30 segundos. Se mide a todas a la vez, con un tope de 8 segund
 Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada minuto, el balanceador pone esa máquina en **Session defaults** de Pi, así que vale también para las que abre un agente con la herramienta normal y para un captain nuevo sin máquina elegida.
 
 - **Los roles no cuentan,** porque una sesión tuya no tiene: una máquina que solo tiene `validation` también las recibe. Las que están en nunca o son solo de captain, no.
-- **No te frena:** si ninguna tiene lugar, usa la menos llena de las habilitadas; si ninguna contesta, «This device».
+- **No te frena:** si ninguna tiene lugar, usa la menos llena de las habilitadas. No usa una **ocupada** según lo que pusiste. Si no queda ninguna, «This device».
 - **No toca una carpeta** puesta en esos valores, ni los valores propios de un proyecto o lugar.
 - Las que abras dentro del mismo minuto pueden ir a la misma máquina.
 - Se apaga en Ajustes, en **Repartir también las que abrís vos**: vuelven a «This device».
@@ -88,7 +91,8 @@ El lugar se reserva antes de abrir, de a una elección por vez, así que dos ped
 En code mode, bajo `ram4__balancer__sessions`:
 
 - `open({ workspace, name, role?, repo?, complexity?, workerMachine?, machine?, folder?, model?, shared? })` crea la sesión como la herramienta normal `pi__sessions__session__make`, con los permisos, el modelo y la privacidad de quien la pide. Responde `{ opened: "yes", session, machine, folder, why, discarded }`, o `{ opened: "no", why, discarded }` sin crear nada. Pedir una `machine` vale solo si las reglas la permiten.
-- `machines({ workspace?, role?, repo?, complexity?, workerMachine? })` responde `{ file, machines }`: el estado de `dispatch.json` y las máquinas que puede usar, con su regla, cupo, sesiones, medición y por qué no recibiría una ahora.
+- `set_busy({ machine, cpuPercent, ramGb })` cambia cuándo no se usa una máquina por estar ocupada. Es para cuando una persona lo pidió. `machine` es un id o un nombre de las que ve ese agente; `null` no cuenta, y las dos en `null` quitan la regla. Vale para todos y responde la regla escrita.
+- `machines({ workspace?, role?, repo?, complexity?, workerMachine? })` responde `{ file, machines }`: el estado de `dispatch.json` y las máquinas que puede usar, con su regla, cuándo está ocupada (`busy`), cupo, sesiones, medición y por qué no recibiría una ahora.
 
 La sesión creada espera un mensaje, igual que con la herramienta normal.
 

@@ -114,6 +114,19 @@ it(
 				await browser.evaluate(`document.querySelector("[data-balancer-priority] button") === null`),
 				false,
 			);
+			// When it is busy is set here with the file too.
+			for (const [name, value] of [
+				["cpuPercent", 50],
+				["ramGb", 7],
+			]) {
+				await browser.click(`[data-balancer-busy="${name}"] button`);
+				await browser.click(`[data-pick-option="${value}"]`);
+				await browser.wait(
+					`document.querySelector('[data-balancer-busy="${name}"]').innerText.includes("${value}")`,
+				);
+			}
+			assert.deepEqual(await asOwner(async (edit) => edit.busy.value[oracle]), { cpuPercent: 50, ramGb: 7 });
+			await browser.wait(`document.querySelector('${row(oracle)}').innerText.includes("not with CPU over 50%")`);
 			await browser.click("[data-balancer-never]");
 			await browser.wait(`document.querySelector('${row(oracle)}').innerText.includes("Never")`);
 			assert.equal((await config()).machines[oracle]!.receives, "never");
