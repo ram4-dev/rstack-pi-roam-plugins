@@ -15,6 +15,10 @@ beforeEach(() =>
 				`if (made.opened !== "yes") throw new Error(made.why);` +
 				`const none = await ${TOOLS}open({ workspace: "${home}", name: "Never", machine: "patio" });` +
 				`if (none.opened !== "no" || none.discarded[0].why !== "not let in yet") throw new Error("opened");` +
+				`const busy = await ${TOOLS}set_busy({ machine: "taller", cpuPercent: 50, ramGb: 7 });` +
+				`const { machines } = await ${TOOLS}machines({ workspace: "${home}" });` +
+				`const seen = JSON.stringify([busy, machines.find((row) => row.name === "taller").busy]);` +
+				`if (seen !== '[{"machine":"taller","cpuPercent":50,"ramGb":7},[{"cpuPercent":50,"ramGb":7}]]') throw new Error(seen);` +
 				`return await ${TOOLS}open({ workspace: "${home}", name: made.machine + ": " + made.why });`,
 		}),
 		"Done.",

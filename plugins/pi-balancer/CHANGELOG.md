@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Don't use a machine while it is busy:** in its sheet, more CPU in use than a percent, less RAM available than some GB, or both. It stops being used while all that is set holds at once, also for the sessions a person opens with no machine chosen. It is set here with rstack's file too, which has no such rule. Agents set it too, with `set_busy`, when a person asks; the other settings stay people's alone. `machines` answers each machine's `busy`.
 - Sessions opened with no machine chosen, a person's too, start on the machine with the most room: every minute the balancer sets where Pi's session defaults start them. Roles don't count there, and a full machine is used rather than refusing a person. A folder set in the defaults, and a project's own, stay. A switch in the Settings, on, takes it off and puts This device back.
 - With the Automations plugin (`ram4.automations`), it chooses the machine of the sessions a person's automations open; while none has room, they wait. Without that plugin nothing changes; Pi's log says once `registry_undeclared` for `ram4.automations.placers`, with no consequence.
 

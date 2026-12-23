@@ -60,7 +60,7 @@ some avg10=0.00 avg60=${pressure.toFixed(2)} avg300=0.00 total=0
 some avg10=0.00 avg60=${waiting.toFixed(2)} avg300=0.00 total=0
 @memory
 MemTotal: ${16 * 1024 ** 2} kB
-MemAvailable: ${ramGb * 1024 ** 2} kB
+MemAvailable: ${Math.round(ramGb * 1024 ** 2)} kB
 SwapTotal: 0 kB
 SwapFree: 0 kB
 @cpu

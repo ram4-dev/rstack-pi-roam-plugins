@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Candidate, choose, fullness, reason } from "../choose.ts";
+import { anyway, type Candidate, choose, fullness, reason } from "../choose.ts";
 import {
 	type Config,
 	type FileView,
@@ -31,6 +31,7 @@ const one = (
 		ids: [name],
 		name,
 		rule: { ...ON, ...rule },
+		busy: [],
 		changed: false,
 		barred: null,
 		access: true,
@@ -111,6 +112,36 @@ describe("the choice", () => {
 			"its worker ran there",
 		);
 		assert.equal(whyNot(twice, { role: "verifier" }, {}, ["a"]), undefined);
+	});
+
+	it("isn't a machine busy by what a person said: all that is set holds at once", () => {
+		const busy = [{ cpuPercent: 50, ramGb: 7 }];
+		const mac = (cpu: number, ram: number, has: Partial<Candidate> = {}) =>
+			one("mac", {}, { busy, cpu, ram, ...has });
+		assert.equal(whyNot(mac(62, 9)), undefined, "only its CPU");
+		assert.equal(whyNot(mac(20, 5.8)), undefined, "only its RAM");
+		assert.equal(whyNot(mac(50, 5.8)), undefined, "at 50% it isn't over it");
+		assert.equal(whyNot(mac(62, 7)), undefined, "with 7 GB it isn't under them");
+		assert.equal(whyNot(mac(62, 5.8)), "busy: CPU at 62% (over 50%) and 5.8 GB of RAM available (under 7)");
+		// One just opened counts: 25% of its 4 cores, 1 GB.
+		assert.match(whyNot(mac(40, 7.5, { fresh: 1 }))!, /^busy: CPU at 65% .* 6.5 GB/);
+		// One that isn't set doesn't count; none set is no rule.
+		assert.equal(whyNot(mac(62, 9, { busy: [{ cpuPercent: 50, ramGb: null }] })), "busy: CPU at 62% (over 50%)");
+		assert.equal(
+			whyNot(mac(20, 5.8, { busy: [{ cpuPercent: null, ramGb: 7 }] })),
+			"busy: 5.8 GB of RAM available (under 7)",
+		);
+		assert.equal(whyNot(mac(100, 2, { busy: [{ cpuPercent: null, ramGb: null }] })), undefined);
+		// Of a machine with more than one id, any one's rule.
+		assert.match(whyNot(mac(62, 5.8, { busy: [{ cpuPercent: 90, ramGb: null }, ...busy] }))!, /^busy/);
+	});
+
+	it("isn't a busy one for a person's session either, though a full one is", () => {
+		const mac = one("mac", {}, { busy: [{ cpuPercent: 50, ramGb: 7 }], cpu: 62, ram: 5.8 });
+		const full = one("full", { maxSessions: 1 }, { sessions: 1, cpu: 95, ram: 1 });
+		assert.equal(anyway(NO_CONFIG, [mac, full])?.name, "full");
+		assert.equal(anyway(NO_CONFIG, [mac]), undefined);
+		assert.equal(anyway(NO_CONFIG, [{ ...mac, busy: [] }])?.name, "mac");
 	});
 
 	it("sends an architect where workers go, past the limit: it takes no place", () => {

@@ -21,6 +21,7 @@ import { AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
 import {
 	BalancerKind,
+	BusyRules,
 	Config,
 	type ConfigV1,
 	type Discarded,
@@ -51,6 +52,8 @@ const Configs = balancerPlugin.thingValue(BalancerKind, "config", {
 /** On from the start: it does nothing until a machine is let in or excluded. */
 const Spreads = balancerPlugin.thingValue(BalancerKind, "spread", { version: 1, schema: bool(), empty: true });
 
+const Busies = balancerPlugin.thingValue(BalancerKind, "busy", { version: 1, schema: BusyRules, empty: {} });
+
 /** Holders of 0.1's. */
 const BEFORE_AUTO = {
 	state: { config: configToV1 },
@@ -60,7 +63,7 @@ const BEFORE_AUTO = {
 		applyImport: "refuse" as const,
 		machines: {
 			result: ({ machines }: MachinesNow) =>
-				machines.map(({ limit: _limit, rule, measured, ...row }) => {
+				machines.map(({ limit: _limit, busy: _busy, rule, measured, ...row }) => {
 					if (measured === null) return { ...row, rule: ruleToV1(rule), measured };
 					const { loadPerCore: _load, cpuWaitPercent: _waited, ...before } = measured;
 					return { ...row, rule: ruleToV1(rule), measured: before };
@@ -68,6 +71,13 @@ const BEFORE_AUTO = {
 		},
 	},
 };
+
+/** Holders of versions 3 to 5: their machines come without `busy`. */
+const withoutBusy = ({ file, machines }: MachinesNow) => ({
+	file,
+	machines: machines.map(({ busy: _busy, ...row }) => row),
+});
+const BEFORE_AGENTS_BUSY = { methods: { machines: { result: withoutBusy } } };
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -158,11 +168,18 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, BalancerKind, {
-		values: [Configs, Spreads],
-		accepts: { 1: BEFORE_AUTO, 2: BEFORE_AUTO },
+		values: [Configs, Spreads, Busies],
+		accepts: {
+			1: BEFORE_AUTO,
+			2: BEFORE_AUTO,
+			3: BEFORE_AGENTS_BUSY,
+			4: BEFORE_AGENTS_BUSY,
+			5: { methods: { ...BEFORE_AGENTS_BUSY.methods, setBusy: { args: <T>(args: T): T => args } } },
+		},
 		implement: ({ thing, caller, self }) => {
 			const value = Configs.at(self, thing);
 			const spread = Spreads.at(self, thing);
+			const busy = Busies.at(self, thing);
 			const store = self.get(BalancerStore, {});
 			const changes = self.liveQuery(store.changes.all, {}, { first: 200 });
 			const hardware = self.liveQuery(store.hardware.all, {}, { first: 200 });
@@ -186,6 +203,7 @@ export default defineFacet((host) => {
 				hardware: () => self.derive([hardware], ([{ rows }]) => [...rows]),
 				file: () => file,
 				spread: () => spread.value,
+				busy: () => busy.value,
 				setMachine: async ({ machine, rule }, ctx) => {
 					const { receives, roles, maxSessions, minRamGb, minDiskGb } = rule;
 					if (receives === "on" || [roles, maxSessions, minRamGb, minDiskGb].some((each) => each !== undefined))
@@ -213,6 +231,20 @@ export default defineFacet((host) => {
 					// On, the next look chooses.
 					if (!on) await asServer((root) => startOn(null, root), ctx);
 					return null;
+				},
+				// Set here with a file too: rstack has no such rule.
+				setBusy: async ({ machine, when }, ctx) => {
+					let ids: readonly string[] = [machine];
+					if (caller.kind === "agent") {
+						const by = { principal: principal(), workspace: caller.session };
+						ids = await asServer((root) => placer.idsOf(by, machine, root), ctx);
+					}
+					const none = when.cpuPercent === null && when.ramGb === null;
+					// The machine's one rule from now on, whichever of its ids had one.
+					return busy.update((rules) => {
+						const others = Object.entries(rules).filter(([id]) => !ids.includes(id));
+						return Object.fromEntries(none ? others : [...others, [ids[0]!, when]]);
+					}, ctx);
 				},
 				setRepo: ({ repo, machines }, ctx) => {
 					byHand();

@@ -14,7 +14,24 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { startOn } from "../spread.ts";
 import { workplaceOf } from "../taken.ts";
-import { allow, asOwner, asServer, close, eventually, folder, machine, owner, start, t } from "./world.ts";
+import {
+	allow,
+	asAgents,
+	asker,
+	asOwner,
+	asServer,
+	close,
+	eventually,
+	folder,
+	home,
+	machine,
+	open,
+	owner,
+	restart,
+	start,
+	t,
+	writeDispatch,
+} from "./world.ts";
 
 beforeEach(() => start());
 afterEach(close);
@@ -59,6 +76,31 @@ it("start on a full machine rather than nowhere, never on an excluded one", asyn
 	const full = await machine("full", { waiting: 90, ramGb: 0.5 });
 	await allow(full);
 	await startsOn(full);
+});
+
+it("start elsewhere while the machine is busy by what a person said of it, with rstack's file too", async () => {
+	const mac = await machine("mac", { cpuPercent: 62, ramGb: 5.8 });
+	const other = await machine("other", { cpuPercent: 90, ramGb: 2 });
+	await writeDispatch({ machines: { mac: { roles: ["validation"] }, other: { roles: ["worker"] } } });
+	// The first look comes 5 s after a start, maybe before the file; the next one a minute later.
+	await restart();
+	await startsOn(mac);
+	const when = { cpuPercent: 50, ramGb: 7 };
+	const rules = () => asOwner(async (edit) => edit.busy.value);
+	await asOwner((edit, ctx) => edit.setBusy({ machine: mac, when }, ctx));
+	assert.deepEqual(await rules(), { [mac]: when });
+	const { machines } = await asAgents(asker, (use, ctx) => use.machines({ workspace: home }, ctx));
+	const why = "busy: CPU at 62% (over 50%) and 5.8 GB of RAM available (under 7)";
+	assert.equal(machines.find(({ name }) => name === "mac")!.why, why);
+	assert.deepEqual((await open({ machine: "mac" })).discarded, [{ machine: "mac", why }]);
+	// It is kept, and the next look moves them.
+	await restart();
+	await startsOn(other);
+	assert.deepEqual(await rules(), { [mac]: when });
+	await asOwner((edit, ctx) => edit.setBusy({ machine: mac, when: { cpuPercent: null, ramGb: null } }, ctx));
+	assert.deepEqual(await rules(), {});
+	await restart();
+	await startsOn(mac);
 });
 
 it("leave a folder a person set in the defaults", async () => {

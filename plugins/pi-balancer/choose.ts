@@ -2,6 +2,7 @@
 // it the machine whose fullest measure is the least full. Pure: what it decides from is read elsewhere.
 
 import {
+	type Busy,
 	COMPLEXITIES,
 	type Config,
 	type Discarded,
@@ -21,6 +22,8 @@ export type Candidate<Id extends string = string> = {
 	readonly name: string;
 	/** Of its ids' rules, the strictest say (`ruleOf`). */
 	readonly rule: MachineRule;
+	/** When a person said not to use it, of any of its ids: one that holds is enough. */
+	readonly busy: readonly Busy[];
 	/** Why rstack's file keeps it out; `null`: it doesn't. */
 	readonly barred: Barred | null;
 	/** Another machine than the one a person set answers under its name. */
@@ -75,7 +78,7 @@ export function choose<Id extends string>(
 
 /**
  * Where a session goes that is never refused, a person's: the best machine, else the least full of those let in,
- * whatever its places, CPU and RAM; `undefined`: none answers.
+ * whatever its places, CPU and RAM, but for one busy by what a person said of it; `undefined`: none is left.
  */
 export function anyway<Id extends string>(config: Config, all: readonly Candidate<Id>[]): Candidate<Id> | undefined {
 	const best = choose(config, all, {}, []).ranked[0];
@@ -119,11 +122,29 @@ export function refusal(
 	if (rule.minRamGb !== null && ramGb < rule.minRamGb) return `${ramGb} GB of RAM available, needs ${rule.minRamGb}`;
 	if (rule.minDiskGb !== null && measured.diskGb < rule.minDiskGb)
 		return `${measured.diskGb} GB of disk free, needs ${rule.minDiskGb}`;
+	for (const when of one.busy) {
+		const why = busyWith(when, { ramGb, cpuPercent });
+		if (why !== null) return why;
+	}
 	const short = rule.brake ? braked(measured) : null;
 	if (short !== null) return short;
 	if (rule.maxCpuPercent !== null && cpuPercent > rule.maxCpuPercent)
 		return `CPU at ${cpuPercent}%, takes more up to ${rule.maxCpuPercent}%`;
 	return null;
+}
+
+/** Why a machine is busy by `when`: all it sets holds; `null`: it isn't. */
+function busyWith(when: Busy, { ramGb, cpuPercent }: Pick<Measured, "ramGb" | "cpuPercent">): string | null {
+	const holds: string[] = [];
+	if (when.cpuPercent !== null) {
+		if (cpuPercent <= when.cpuPercent) return null;
+		holds.push(`CPU at ${cpuPercent}% (over ${when.cpuPercent}%)`);
+	}
+	if (when.ramGb !== null) {
+		if (ramGb >= when.ramGb) return null;
+		holds.push(`${ramGb} GB of RAM available (under ${when.ramGb})`);
+	}
+	return holds.length === 0 ? null : `busy: ${holds.join(" and ")}`;
 }
 
 /** The measure with what the sessions just opened are taken to use. */
