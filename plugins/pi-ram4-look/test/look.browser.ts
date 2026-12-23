@@ -1,0 +1,174 @@
+// RAM4's look in a real browser: its colors in both themes, its type, the mini at work. PI_ROAM_SHOTS: where the
+// pictures go. Run: npm run test:browser (needs a Chromium).
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	callAnswer,
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	PHONE,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
+} from "@earendil-works/pi-roam/v1/testing";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const FIELD = "[data-composer-field] [contenteditable]";
+const ANSWER = `## Se cayó la búsqueda
+
+Ya la estoy levantando. El problema está en \`search.ts\`, y [acá está el detalle](https://ram4.dev).
+
+1. Bajó de **900 a 120 ms**.
+2. Falta un test.
+
+\`\`\`ts
+// juntando todo
+export async function deploy(name: string) {
+	const services = await collect({ name, retries: 4 });
+	return services.length > 0 ? "listo" : "se rompió";
+}
+\`\`\`
+`;
+
+async function start(viewport: Viewport) {
+	await mkdir(SHOTS, { recursive: true });
+	const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport }, context);
+	const { browser } = page;
+	const pi = await page.server.host.root(
+		async (ctx: Ctx<PiRoamPrincipal>) => (await ctx.get(Things, {})).pi({}, ctx),
+		context,
+	);
+	const provider = await testModelProvider(
+		page.server,
+		{ workspace: pi, by: page.as, script: [callAnswer("bash", { command: "sleep 6" }), ANSWER] },
+		context,
+	);
+	const session = await page.server.host.root(async (ctx: Ctx<PiRoamPrincipal>) => {
+		const things = await ctx.get(Things, {});
+		const input = { model: { provider, model: ids.model("faux-1"), thinking: "off" } };
+		const by = { kind: "person", person: page.as.person } as const;
+		return (
+			await makeWorkspace(things, SessionWorkspace, { workspace: pi, name: "Buscador", input, by } as never, ctx)
+		).workspace;
+	}, context);
+	return { ...page, session, shot: (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)) };
+}
+/** What `property` computes to on `selector`. */
+const css = (selector: string, property: string) =>
+	`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(property)})`;
+
+it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(DESKTOP);
+	const { browser, shot } = page;
+	try {
+		await page.open(`/?app=${CodingApp}`);
+		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
+		for (const [scheme, canvas, hex] of [
+			["light", "rgb(243, 238, 255)", "#f3eeff"],
+			["dark", "rgb(15, 10, 69)", "#0f0a45"],
+		] as const) {
+			await browser.colorScheme(scheme);
+			await browser.wait(`${css("body", "background-color")} === "${canvas}"`);
+			await browser.wait(`document.head.querySelector("meta[name=theme-color]").content === "${hex}"`);
+			await new Promise((done) => setTimeout(done, 1200));
+			await shot(`inicio-${scheme}`);
+		}
+		assert.match(await browser.evaluate<string>(css("body", "font-family")), /^"?Rubik/);
+		assert.ok(await browser.evaluate(`document.fonts.check("16px Rubik")`));
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(DESKTOP);
+	const { browser, shot, session } = page;
+	try {
+		await page.open(`/at/w/${session}?app=${CodingApp}`);
+		await browser.wait(`document.querySelector("${FIELD}") !== null`);
+		await browser.evaluate(`(() => {
+			window.landed = 0;
+			new MutationObserver((marks) => (window.landed += marks.length)).observe(document.body, {
+				attributeFilter: ["data-ram4-arrived"],
+				subtree: true,
+			});
+		})()`);
+		await browser.type(FIELD, "¿Qué pasó con la búsqueda?");
+		await browser.enter();
+		const mini = "[data-transcript-working] [data-working]";
+		await browser.wait(`document.querySelector("${mini}") !== null`);
+		assert.equal(await browser.evaluate("window.landed"), 1, "it lands once");
+		assert.match(await browser.evaluate<string>(css(mini, "background-image")), /^url\(/);
+		assert.equal(await browser.evaluate<string>(css(mini, "inline-size")), "28px");
+		await browser.wait(`document.querySelector("[data-session-mark=working] [data-ram4-mini]") !== null`);
+		await new Promise((done) => setTimeout(done, 800));
+		await shot("trabajando-light");
+		const image = await browser.evaluate<string>(css(mini, "background-image"));
+		const at = await browser.evaluate<string>(css(mini, "background-position-x"));
+		await browser.wait(`${css(mini, "background-position-x")} !== "${at}"`);
+		await browser.colorScheme("dark");
+		await new Promise((done) => setTimeout(done, 400));
+		assert.equal(await browser.evaluate(css(mini, "background-image")), image, "the mini in both themes");
+		assert.equal(await browser.evaluate(css(mini, "background-color")), "rgb(218, 215, 255)");
+		await shot("trabajando-dark");
+		await browser.colorScheme("light");
+		await browser.wait(
+			`document.querySelector("pre") !== null && document.querySelector("[data-composer-stop]") === null`,
+		);
+		const foot = "[data-transcript-answer-foot][data-arrived]";
+		await browser.wait(`document.querySelector("${foot}") !== null`);
+		await new Promise((done) => setTimeout(done, 700));
+		await shot("festejo");
+		await browser.wait(`getComputedStyle(document.querySelector("${foot}"), "::after").visibility === "hidden"`);
+		await new Promise((done) => setTimeout(done, 1500));
+		await shot("sesion-light");
+		await browser.colorScheme("dark");
+		await new Promise((done) => setTimeout(done, 400));
+		await shot("sesion-dark");
+		// A message that is not new, and the mini asleep, which only subagents at rest show.
+		await new Promise((done) => setTimeout(done, 10_000));
+		await browser.reload();
+		await browser.wait(`document.querySelector("pre") !== null`);
+		assert.equal(
+			await browser.evaluate(`document.querySelectorAll("[data-ram4-arrived]").length`),
+			0,
+			"an old one stays",
+		);
+		await browser.evaluate(`(() => {
+			const asleep = document.createElement("span");
+			asleep.ariaHidden = "true";
+			asleep.dataset.ram4Mini = "";
+			document.querySelector("[data-transcript-answer-foot]").append(asleep);
+		})()`);
+		const asleep = "[data-transcript-answer-foot] [data-ram4-mini]";
+		for (const x of ["-28px", "-56px"]) await browser.wait(`${css(asleep, "background-position-x")} === "${x}"`);
+		await shot("dormido");
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("a phone", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(PHONE);
+	const { browser, shot } = page;
+	try {
+		await page.open(`/?app=${CodingApp}`);
+		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
+		await new Promise((done) => setTimeout(done, 1200));
+		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing overflows");
+		await shot("celular");
+	} finally {
+		await page.close(context);
+	}
+});
