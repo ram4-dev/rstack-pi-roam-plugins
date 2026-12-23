@@ -65,6 +65,16 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 
 La medición vale 30 segundos. Se mide a todas a la vez, con un tope de 8 segundos por máquina y 10 en total; la que no contesta queda fuera de esa decisión. Cada sesión recién abierta suma 1 núcleo y 1 GB durante 3 minutos, hasta que se note en la medición.
 
+## Las sesiones que abrís vos
+
+Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada minuto, el balanceador pone esa máquina en **Session defaults** de Pi, así que vale también para las que abre un agente con la herramienta normal y para un captain nuevo sin máquina elegida.
+
+- **Los roles no cuentan,** porque una sesión tuya no tiene: una máquina que solo tiene `validation` también las recibe. Las que están en nunca o son solo de captain, no.
+- **No te frena:** si ninguna tiene lugar, usa la menos llena de las habilitadas; si ninguna contesta, «This device».
+- **No toca una carpeta** puesta en esos valores, ni los valores propios de un proyecto o lugar.
+- Las que abras dentro del mismo minuto pueden ir a la misma máquina.
+- Se apaga en Ajustes, en **Repartir también las que abrís vos**: vuelven a «This device».
+
 ## Qué ocupa lugar
 
 - **Ocupa:** una sesión trabajando o esperando una respuesta, la haya abierto quien la haya abierto, en la máquina donde trabaja ahora.
@@ -94,7 +104,7 @@ Con `ram4.automations` instalado, elige también la máquina de las sesiones que
 
 - **Excluir no es bloquear.** Nunca elige una máquina excluida, pero un agente con permiso ahí podría mudarse solo. Ajustes avisa cuál lo tiene todavía; se le quita el permiso **Work** en Compartir de esa máquina.
 - **No ve las sesiones de otras plataformas,** como Capy. Se notan en CPU y RAM, no en el cupo: mientras convivan, conviene un cupo más bajo.
-- **No reparte las sesiones que abrís a mano,** ni tiene cola ni panel. Las que abrís a mano sí cuentan en el cupo.
+- **No tiene cola ni panel.**
 - Solo lista las máquinas que están en Pi, no las que alguien agregó dentro de un proyecto.
 - Mide macOS y Linux.
 

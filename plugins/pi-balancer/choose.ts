@@ -73,6 +73,19 @@ export function choose<Id extends string>(
 	return { ranked, discarded };
 }
 
+/**
+ * Where a session goes that is never refused, a person's: the best machine, else the least full of those let in,
+ * whatever its places, CPU and RAM; `undefined`: none answers.
+ */
+export function anyway<Id extends string>(config: Config, all: readonly Candidate<Id>[]): Candidate<Id> | undefined {
+	const best = choose(config, all, {}, []).ranked[0];
+	if (best !== undefined) return best;
+	const loose = { maxSessions: null, minRamGb: null, maxCpuPercent: null, brake: false };
+	return all
+		.filter((one) => refusal(config, { ...one, rule: { ...one.rule, ...loose } }, {}, []) === null)
+		.sort((a, b) => fullness(a) - fullness(b))[0];
+}
+
 /** Why `one` can't take what is wanted; `null`: it can. */
 export function refusal(
 	config: Config,

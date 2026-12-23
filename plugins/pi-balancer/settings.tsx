@@ -63,6 +63,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const hardware = useWatch(held.can.read?.hardware);
 	const file = useWatch(held.can.read?.file);
 	// Pi's machines, wherever this shows; where the reader isn't let in on Pi, those of the place they read it at.
+	const spread = useWatch(held.can.read?.spread);
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	const machines = useMachines(info?.present === true ? info.workspace : workspace);
@@ -70,7 +71,14 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const action = useAction(held);
 	const [open, setOpen] = useState<string>();
 	const [repo, setRepo] = useState<RepoRule | "new">();
-	if (set === undefined || changed === undefined || hardware === undefined || file === undefined) return null;
+	if (
+		set === undefined ||
+		changed === undefined ||
+		hardware === undefined ||
+		file === undefined ||
+		spread === undefined
+	)
+		return null;
 	const rows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	// With rstack's file, the settings as it leaves them: what it says is shown, and changed there.
 	const { config, barred, unmatched } = governed(set, file, rows);
@@ -122,6 +130,17 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 						value={receivesWords(ruleOf(row.machine), barred[row.machine], t)}
 					/>
 				))}
+			</RowList>
+			<RowHeading>{t("newSessions")}</RowHeading>
+			<RowList>
+				<SwitchRow
+					checked={spread}
+					data={{ "data-balancer-spread": "" }}
+					description={t("spreadNote")}
+					disabled={action.pending}
+					label={t("spread")}
+					onChange={edit === undefined ? undefined : (on) => action.run((ctx) => edit.setSpread({ on }, ctx))}
+				/>
 			</RowList>
 			<RowHeading>{t("verifiers")}</RowHeading>
 			<RowList>

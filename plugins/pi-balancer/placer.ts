@@ -20,7 +20,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import type { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
-import { type Candidate, choose, reason, refusal } from "./choose.ts";
+import { anyway, type Candidate, choose, reason, refusal } from "./choose.ts";
 import {
 	BalancerKind,
 	type Config,
@@ -187,6 +187,17 @@ export class Placer {
 		return { file: { path, status, problem, unmatched: [...unmatched] }, machines };
 	}
 
+	/** Where a session of Pi's owner made with no machine chosen is to start now; `null`: no machine let in answers. */
+	async start(root: Root): Promise<MachineId | null> {
+		const things = await root.get(Things, {});
+		const [workspace, person] = await Promise.all([things.pi({}, root), things.owner({}, root)]);
+		const { all, config } = await this.#machines(
+			{ principal: { kind: "person", person, name: "" }, workspace },
+			root,
+		);
+		return anyway(config, all)?.ids[0] ?? null;
+	}
+
 	/** Asks every machine of Pi who it is, so a change shows before anyone asks for a place. */
 	async confirm(root: Root): Promise<void> {
 		const things = await root.get(Things, {});
@@ -340,13 +351,15 @@ export function withChanges(config: Config, changed: readonly MachineId[]): Conf
 	return { ...config, machines };
 }
 
+type Settings = { readonly config: Config; readonly file: FileView | null; readonly spread: boolean };
+
 /** What people set, and rstack's file, now. */
-export async function settingsNow(root: Root): Promise<{ readonly config: Config; readonly file: FileView | null }> {
+export async function settingsNow(root: Root): Promise<Settings> {
 	const things = await root.get(Things, {});
 	const one = await root.get(OneThing, { kind: BalancerKind.name });
 	const id = await until(one.thing, (thing) => thing !== "", root);
 	const thing = idOf(BalancerKind, { thing: id as never, kind: BalancerKind.name, implements: "" as never })!;
 	const held = await root.get(BalancerKind.contract, { workspace: await things.pi({}, root), thing });
 	const read = withTicks(held, "read")!;
-	return { config: read.config.value, file: read.file.value };
+	return { config: read.config.value, file: read.file.value, spread: read.spread.value };
 }

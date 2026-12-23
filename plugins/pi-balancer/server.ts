@@ -1,5 +1,6 @@
 import {
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	type Ctx,
 	contribute,
@@ -34,6 +35,7 @@ import type { Server } from "./gauge.ts";
 import { configToV1, fromV1, ruleToV1 } from "./limits.ts";
 import { Placer, settingsNow, withChanges } from "./placer.ts";
 import { balancerPlugin } from "./plugin.ts";
+import { SPREAD_MS, startOn } from "./spread.ts";
 import { BalancerStore, serveStore } from "./store.ts";
 import { BusySessions } from "./taken.ts";
 
@@ -45,6 +47,9 @@ const Configs = balancerPlugin.thingValue(BalancerKind, "config", {
 	empty: NO_CONFIG,
 	migrate: (old) => fromV1(old as ConfigV1),
 });
+
+/** On from the start: it does nothing until a machine is let in or excluded. */
+const Spreads = balancerPlugin.thingValue(BalancerKind, "spread", { version: 1, schema: bool(), empty: true });
 
 /** Holders of 0.1's. */
 const BEFORE_AUTO = {
@@ -103,6 +108,35 @@ export default defineFacet((host) => {
 			const { config, file } = await settingsNow(root);
 			return file !== null || Object.keys(config.machines).length > 0;
 		};
+		let spreading = false;
+		const spread = async () => {
+			// A slow machine holds up one look, not the next ones too.
+			if (spreading) return;
+			spreading = true;
+			try {
+				await runtime.value.host.root(async (root) => {
+					if (!(await isSetUp(root)) || !(await settingsNow(root)).spread) return;
+					const machine = await placer.start(root);
+					// Switched off meanwhile: that put it back, and stays.
+					if ((await settingsNow(root)).spread) await startOn(machine, root);
+				}, BACKGROUND_CONTEXT);
+			} catch (error) {
+				reportError("balancer: where new sessions start was not chosen", error, BACKGROUND_CONTEXT);
+			} finally {
+				spreading = false;
+			}
+		};
+		self.open(
+			async () => {
+				const first = setTimeout(() => void spread(), 5_000);
+				const every = setInterval(() => void spread(), SPREAD_MS);
+				return () => {
+					clearTimeout(first);
+					clearInterval(every);
+				};
+			},
+			(stop) => stop(),
+		);
 		self.contribute(CrewPlacers, {
 			place: async ({ home, owner, captain, ...asked }, make, root) => {
 				// Never set up: Captains goes on as without it.
@@ -124,10 +158,11 @@ export default defineFacet((host) => {
 		});
 	});
 	thingServer(host, BalancerKind, {
-		values: [Configs],
+		values: [Configs, Spreads],
 		accepts: { 1: BEFORE_AUTO, 2: BEFORE_AUTO },
 		implement: ({ thing, caller, self }) => {
 			const value = Configs.at(self, thing);
+			const spread = Spreads.at(self, thing);
 			const store = self.get(BalancerStore, {});
 			const changes = self.liveQuery(store.changes.all, {}, { first: 200 });
 			const hardware = self.liveQuery(store.hardware.all, {}, { first: 200 });
@@ -150,6 +185,7 @@ export default defineFacet((host) => {
 				changed: () => self.derive([changes], ([{ rows }]) => [...rows]),
 				hardware: () => self.derive([hardware], ([{ rows }]) => [...rows]),
 				file: () => file,
+				spread: () => spread.value,
 				setMachine: async ({ machine, rule }, ctx) => {
 					const { receives, roles, maxSessions, minRamGb, minDiskGb } = rule;
 					if (receives === "on" || [roles, maxSessions, minRamGb, minDiskGb].some((each) => each !== undefined))
@@ -171,6 +207,12 @@ export default defineFacet((host) => {
 				setSeparateVerifier: ({ on }, ctx) => {
 					byHand();
 					return value.update((config) => ({ ...config, separateVerifier: on }), ctx);
+				},
+				setSpread: async ({ on }, ctx) => {
+					await spread.update(() => on, ctx);
+					// On, the next look chooses.
+					if (!on) await asServer((root) => startOn(null, root), ctx);
+					return null;
 				},
 				setRepo: ({ repo, machines }, ctx) => {
 					byHand();

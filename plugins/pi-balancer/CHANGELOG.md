@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sessions opened with no machine chosen, a person's too, start on the machine with the most room: every minute the balancer sets where Pi's session defaults start them. Roles don't count there, and a full machine is used rather than refusing a person. A folder set in the defaults, and a project's own, stay. A switch in the Settings, on, takes it off and puts This device back.
 - With the Automations plugin (`ram4.automations`), it chooses the machine of the sessions a person's automations open; while none has room, they wait. Without that plugin nothing changes; Pi's log says once `registry_undeclared` for `ram4.automations.placers`, with no consequence.
 
 ## [0.2.0]

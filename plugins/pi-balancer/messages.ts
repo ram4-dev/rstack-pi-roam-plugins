@@ -64,6 +64,10 @@ export const messages = balancerPlugin.messages({
 		stillAllowed: (names: string) => `Agents may still work on ${names}`,
 		stillAllowedNote:
 			"Never keeps the balancer from choosing it. An agent may still move there by itself: to stop that, take Work from the agents in the machine's Share.",
+		newSessions: "New sessions",
+		spread: "Balance those you open too",
+		spreadNote:
+			"With no machine chosen, a session starts on the one with the most room, whatever its roles. It is chosen again every minute. A project with a folder of its own stays there.",
 		verifiers: "Verifiers",
 		separate: "On another machine than the worker",
 		repos: "Exceptions by repo",
@@ -141,6 +145,10 @@ export const messages = balancerPlugin.messages({
 		stillAllowed: (names: string) => `Los agentes todavía pueden trabajar en ${names}`,
 		stillAllowedNote:
 			"Con Nunca, el balanceador no la elige, pero un agente podría mudarse solo. Para impedirlo, sacales el permiso Trabajar en Compartir de la máquina.",
+		newSessions: "Sesiones nuevas",
+		spread: "Repartir también las que abrís vos",
+		spreadNote:
+			"Si no elegís máquina, la sesión abre en la que tenga más lugar, sin mirar los roles. Se vuelve a elegir cada minuto. Un proyecto con carpeta propia sigue en la suya.",
 		verifiers: "Verifiers",
 		separate: "En otra máquina que el worker",
 		repos: "Excepciones por repo",

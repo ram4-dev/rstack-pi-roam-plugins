@@ -298,7 +298,7 @@ export const MachinesNow = obj({
 export type MachinesNow = Static<typeof MachinesNow>;
 
 /** Version 3: rstack's file decides, a limit worked out from the machine, and the brake. */
-export const BalancerKind = BalancerKindV2.evolve((e) =>
+const BalancerKindV3 = BalancerKindV2.evolve((e) =>
 	e
 		/** As people set it here; `governed.ts` puts the file over it. */
 		.state("config", Config)
@@ -312,4 +312,15 @@ export const BalancerKind = BalancerKindV2.evolve((e) =>
 		.result("machines", MachinesNow)
 		.changeTick("read", { gives: ["config", "changed", "hardware", "file"] })
 		.changeTick("edit", { gives: ["read", "setMachine", "setSeparateVerifier", "setRepo", "forgetFile"] }),
+);
+
+/** Version 4: whether sessions made with no machine chosen, a person's too, start where there is room. */
+export const BalancerKind = BalancerKindV3.evolve((e) =>
+	e
+		.addState("spread", bool())
+		.addMethod("setSpread", obj({ on: bool() }), nul())
+		.changeTick("read", { gives: ["config", "changed", "hardware", "file", "spread"] })
+		.changeTick("edit", {
+			gives: ["read", "setMachine", "setSeparateVerifier", "setRepo", "forgetFile", "setSpread"],
+		}),
 );
