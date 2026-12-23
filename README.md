@@ -18,9 +18,10 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
+| [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
 | [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |
 
-En repos propios: [Mobile](https://github.com/ram4-dev/pi-roam-mobile) y [Dino](https://github.com/ram4-dev/dino-ranking).
+En su propio repo: [Mobile](https://github.com/ram4-dev/pi-roam-mobile), junto con la app.
 
 ## Instalar
 
@@ -42,6 +43,8 @@ pi-roam plugin install ./plugins/pi-balancer
 - Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
 
 ## Desarrollo
+
+Los cambios entran por PR: [AGENTS.md](AGENTS.md) tiene las reglas.
 
 Necesita Node 26.15.1 o posterior. Pi Roam no puede quedar dentro de la carpeta del repo, así que se enlaza el instalado:
 
