@@ -488,6 +488,11 @@
 	line-height: 1.25rem;
 }
 
+/* On that ground a quiet text is read badly: all of it is in full, an account's color left in its letter's edge. */
+.row[data-unread] :is(.many, .start, .when, .label, .letter) {
+	color: var(--semantic-color-text-primary);
+}
+
 .waiting {
 	min-block-size: 7.5rem;
 }

@@ -11,6 +11,33 @@ import { HOSTILE } from "./hostile.ts";
 import { mail } from "./imap-server.ts";
 import { APP_PASSWORD, CLIENT, GOOGLE_PASSWORD, inside, outside, ROOT } from "./world.ts";
 
+/** Each text of the first row not read whose contrast, as drawn, is under 4.5 (WCAG 2.2). */
+const FAINT = `(() => {
+	const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	const over = (color, under) => {
+		paint.fillStyle = \`rgb(\${under.join(" ")})\`;
+		paint.fillRect(0, 0, 1, 1);
+		paint.fillStyle = color;
+		paint.fillRect(0, 0, 1, 1);
+		return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+	};
+	const light = (rgb) => {
+		const [r, g, b] = rgb.map((each) => each / 255).map((each) => (each <= 0.04045 ? each / 12.92 : ((each + 0.055) / 1.055) ** 2.4));
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const row = document.querySelector("[data-mail-row][data-unread]");
+	return [...row.querySelectorAll("span")]
+		.filter((each) => each.checkVisibility({ visibilityProperty: true }) && [...each.childNodes].some((node) => node.nodeType === 3 && node.data.trim() !== ""))
+		.flatMap((each) => {
+			const grounds = [];
+			for (let at = each; at !== null; at = at.parentElement) grounds.unshift(getComputedStyle(at).backgroundColor);
+			const ground = grounds.reduce((under, color) => over(color, under), [255, 255, 255]);
+			const [one, other] = [light(over(getComputedStyle(each).color, ground)), light(ground)].sort((a, b) => b - a);
+			const has = (one + 0.05) / (other + 0.05);
+			(window.measured ??= []).push([each.textContent, has]);
+			return has < 4.5 ? [each.textContent + " " + has.toFixed(2)] : [];
+		});
+})()`;
 const BESIDE = (process.env.BESIDE ?? "").split(",").filter((each) => each !== "");
 const fits = "document.documentElement.scrollWidth <= innerWidth";
 const HOUR = 3_600_000;
@@ -255,6 +282,19 @@ for (const language of ["es", "en"] as const)
 			await browser.wait(`${ground} !== ${JSON.stringify(quiet)}`);
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
 			await browser.wait(`${ground} === ${JSON.stringify(quiet)}`);
+			// What isn't read yet is read well on its ground, in both themes and under the pointer.
+			for (const scheme of ["light", "dark"] as const)
+				for (const near of [false, true]) {
+					await browser.colorScheme(scheme);
+					const unread = await browser.box("[data-mail-row][data-unread]");
+					await browser.call("Input.dispatchMouseEvent", {
+						...{ type: "mouseMoved", x: near ? unread.x + 200 : 900, y: near ? unread.y + 20 : 700 },
+					});
+					await new Promise((resolve) => setTimeout(resolve, 250));
+					const short = await browser.evaluate<string[]>(FAINT);
+					assert.deepEqual(short, [], `${scheme}${near ? ", under the pointer" : ""}`);
+				}
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
 			await shot("07-bandeja");
 			await browser.click("[data-mail-filter=iCloud]");
 			await rows(3);
