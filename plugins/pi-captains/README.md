@@ -103,6 +103,10 @@ Solo la sesión del captain puede dirigir, y solo a sesiones de su propio lugar.
 
 Con el plugin `ram4.automations` instalado, el captain puede despertarse solo, o despertar a su tripulación, a una hora o cada tanto. Las suyas se ven en su panel. Si una abre una sesión, vale lo mismo que con `start`: el tamaño de la tripulación y el balanceador. Los contratos están en `automations.contract.ts`, `contract.web.ts` y `contract.worker.ts`.
 
+## Veredictos
+
+Con el plugin `ram4.verdicts`, el veredicto de cada sesión `verifier` se publica en GitHub como un check que podés hacer obligatorio. El contrato es `CrewListeners`, en `contract.server.ts`.
+
 ## Todavía no
 
 Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente a captain y mensajes entre captains.

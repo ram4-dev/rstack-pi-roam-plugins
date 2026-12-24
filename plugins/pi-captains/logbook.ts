@@ -31,7 +31,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
 import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { asked as askedHere } from "./automations.ts";
 import { checkThisDevice } from "./captain.ts";
-import { CrewPlacers } from "./contract.server.ts";
+import { type CrewEnd, CrewListeners, CrewPlacers } from "./contract.server.ts";
 import {
 	Book,
 	CrewPosts,
@@ -47,7 +47,7 @@ import { sameRepo } from "./github-contract.ts";
 import { library } from "./library.ts";
 import { lines } from "./lines.ts";
 import { ownerFor } from "./owner.ts";
-import { type Desk, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
+import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
@@ -165,6 +165,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const runtime = self.registry(ServerRuntime);
 			const connections = self.registry(MachineConnections);
 			const placer = self.registry(CrewPlacers);
+			const listeners = self.registry(CrewListeners);
 			const now = () => value.value.value;
 			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
 				(runtime.value.host as Pick<Host<PiRoamPrincipal>, "root">).root(fn, ctx);
@@ -231,6 +232,26 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						if (moved !== undefined) await tracking.giveBack(moved, session, before?.session ?? null, ctx);
 					},
 				};
+			};
+			/** Lets other plugins hear a report before its captain does; what they answer, to add to it. */
+			const told = async (end: Pick<CrewEnd, "run" | "session" | "text">, root: Root): Promise<string> => {
+				const all = listeners.value ?? [];
+				if (all.length === 0) return "";
+				const role = (await (await root.get(CrewPosts, {})).all({}, root)).find(
+					(each) => each.session === end.session,
+				);
+				const heard = { ...end, role: role?.role ?? null, repos: tracking.links.value.value.repos };
+				const answers = await Promise.all(
+					all.map((each) =>
+						inTime((context) => runtime.value.host.root((at) => each.ended(heard, at), context), root).catch(
+							(error) => {
+								reportError("captains: a plugin failed on a crew session's report", error, root);
+								return undefined;
+							},
+						),
+					),
+				);
+				return answers.map((each) => (each === undefined ? "" : `\n\n---\n${each}`)).join("");
 			};
 			return {
 				...trackerMembers(tracking, {
@@ -440,20 +461,19 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						book.reports = [...book.reports.filter((each) => each.session !== session), kept].slice(-200);
 						return book;
 					}, ctx);
-					await runtime.value.host.root(
-						async (root) =>
-							(await root.get(SessionControl, { session: captain })).send(
-								{
-									text: reportText(outcome, text),
-									author: { kind: "agent", session, name },
-									// The run's: one asked again after a lost answer is placed once.
-									requestId: `report:${run}`,
-									whenBusy: "followUp",
-								},
-								root,
-							),
-						BACKGROUND_CONTEXT,
-					);
+					await runtime.value.host.root(async (root) => {
+						const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
+						return (await root.get(SessionControl, { session: captain })).send(
+							{
+								text: `${reportText(outcome, text)}${heard}`,
+								author: { kind: "agent", session, name },
+								// The run's: one asked again after a lost answer is placed once.
+								requestId: `report:${run}`,
+								whenBusy: "followUp",
+							},
+							root,
+						);
+					}, BACKGROUND_CONTEXT);
 					return null;
 				},
 				launch: async (_args, ctx) => {

@@ -28,7 +28,10 @@ import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ArchiveRow } from "./archive-row.tsx";
 import { CaptainPlaces, Sleeping, SleepingSessions, SleepUntil, workingSessions, WorkingSessions } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { useOthers } from "./others.ts";
 import styles from "./working.module.css";
 
 const section = workingSessions.id("sidebar");
@@ -36,50 +39,6 @@ const sleepScreen = workingSessions.id("sleep-sidebar");
 const sleepControl = workingSessions.id("row-sleep");
 const archiveControl = workingSessions.id("row-archive");
 const Archiving = webPlugin(workingSessions.name).pageSlot<SessionRow | undefined>("archiving", { initial: undefined });
-const messages = workingSessions.messages({
-  en: {
-    title: "Working",
-    empty: "No sessions working right now.",
-    more: "Show more",
-    archive: "Archive",
-    archiveNamed: (name: string) => `Archive “${name}”`,
-    archiveTitle: (name: string) => `Archive “${name}”?`,
-    archiveText: "You can restore this session from Archive.",
-    archiveUnavailable: "This session can no longer be archived.",
-    sleepTitle: "Sleep",
-    sleepEmpty: "No sleeping chats.",
-    sleepFor: (name: string) => `Sleep ${name}`,
-    sleepDuration: "Duration",
-    sleepMinutes: "Minutes",
-    sleepHours: "Hours",
-    sleepDays: "Days",
-    sleepSubmit: "Sleep",
-    sleepCancel: "Cancel",
-    sleepInvalid: "Enter a whole number greater than zero.",
-    sleepTooLong: "Choose a shorter time.",
-  },
-  es: {
-    title: "Working",
-    empty: "No hay sesiones trabajando ahora.",
-    more: "Mostrar más",
-    archive: "Archivar",
-    archiveNamed: (name: string) => `Archivar «${name}»`,
-    archiveTitle: (name: string) => `¿Archivar «${name}»?`,
-    archiveText: "Podés restaurar esta sesión desde Archivar.",
-    archiveUnavailable: "Esta sesión ya no se puede archivar.",
-    sleepTitle: "Sleep",
-    sleepEmpty: "No hay chats durmiendo.",
-    sleepFor: (name: string) => `Dormir ${name}`,
-    sleepDuration: "Duración",
-    sleepMinutes: "Minutos",
-    sleepHours: "Horas",
-    sleepDays: "Días",
-    sleepSubmit: "Sleep",
-    sleepCancel: "Cancelar",
-    sleepInvalid: "Ingresá un número entero mayor que cero.",
-    sleepTooLong: "Elegí un tiempo más corto.",
-  },
-});
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 type SessionRow = Extract<RailRow, { kind: "workspace" }>;
@@ -87,7 +46,6 @@ type Unit = "minutes" | "hours" | "days";
 const UNIT_MS: Record<Unit, number> = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
 const MAX_SLEEP_MS = 3650 * UNIT_MS.days;
 const NO_READ = [] as const;
-const CHILDREN = ["children"] as const;
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
@@ -101,10 +59,12 @@ export default defineFacet((_host, self) => {
 function WorkingSectionSlot(props: Props) {
   const marker = useRef<HTMLSpanElement>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [rail, setRail] = useState<Element | null>(null);
 
   useLayoutEffect(() => {
     const rail = marker.current?.closest("[data-coding-rail]");
     if (!rail) return;
+    setRail(rail);
     // Working and Sleep sit at the bottom, after places and before Archive. Mount both into a separate host kept
     // beside Archive, so they keep that visual order and remain reachable by scrolling when the rail is full.
     const host = document.createElement("div");
@@ -139,6 +99,7 @@ function WorkingSectionSlot(props: Props) {
     <>
       <span data-working-sessions-anchor="" hidden ref={marker} />
       {slot ? createPortal(content, slot) : content}
+      <ArchiveRow rail={rail} root={props.root} />
       <ArchiveConfirmation model={props.model} />
     </>
   );
@@ -170,19 +131,12 @@ function SectionHeading({
   );
 }
 
-/**
- * With the Workspaces plugin, Root is the workspace of what is in no other: what is below its place for the others
- * (its kind, by name: this plugin works without it) is theirs. `undefined` while it isn't known yet.
- */
 function useOwnRows(selection: typeof WorkingSessions, root: WorkspaceId, screen: string) {
   const all = useSelection(selection, { workspace: root, screen });
-  const level = useWorkspace(root, CHILDREN);
-  const others = level.kind === "ready"
-    ? level.held.data.children.rows.find((row) => row.kind === "ram4.workspaces.hub")?.workspace
-    : undefined;
+  const { others, waits: finding } = useOthers(root);
   // The same list, in the same order: what the others have in Root's first pages is in theirs.
   const theirs = useSelection(selection, { workspace: others ?? root, screen });
-  const waits = level.kind === "loading" || (others !== undefined && theirs.kind === "loading");
+  const waits = finding || (others !== undefined && theirs.kind === "loading");
   const out = others !== undefined && theirs.kind === "ready" ? theirs.rows : EMPTY_ROWS;
   const listed = all.kind === "ready" ? all.rows : EMPTY_ROWS;
   const rows = useMemo(() => {
