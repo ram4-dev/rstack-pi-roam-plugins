@@ -1,9 +1,10 @@
 // The bar's one entry: it opens the section and says how much is unread, or that an account needs its person.
 
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import { useLinks, useMessages, useRegistry, useThing } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
+import { MailAgentParts } from "./agent-parts.web.ts";
 import { DeskKind } from "./contract.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
@@ -22,6 +23,7 @@ function RailSection({ root, model }: Props) {
 function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const parts = useRegistry(MailAgentParts);
 	const hold = useThing(DeskKind, root, desk as IdOf<typeof DeskKind>, MINE);
 	const accounts = hold.kind === "ready" ? hold.held.data.mine.accounts : [];
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
@@ -48,6 +50,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 				</span>
 				<span className={styles.entryName}>{t("mail")}</span>
 				<span className={styles.signs}>
+					{parts === undefined ? null : <parts.Count look="sign" workspace={root} />}
 					{asks ? (
 						<span
 							aria-label={t("needsYou")}

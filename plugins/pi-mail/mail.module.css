@@ -261,6 +261,10 @@
 	scrollbar-width: none;
 }
 
+.accounts > .still {
+	flex: none;
+}
+
 .accounts > .end {
 	flex: none;
 	margin-inline-start: auto;

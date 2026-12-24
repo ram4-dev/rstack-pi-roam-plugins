@@ -490,6 +490,14 @@ export class Index {
 			limit,
 		);
 	}
+	/** The newest messages of `places`, one by one, oldest first. */
+	recent(places: readonly number[], limit: number): Row[] {
+		return this.#all<Row>(
+			`select * from msg where place in (${places.map(() => "?").join(",")}) and deleted = 0 order by at desc limit ?`,
+			...places,
+			limit,
+		).reverse();
+	}
 	starred(accounts: readonly number[], hidden: readonly number[], limit: number): Row[] {
 		return this.#merge(
 			accounts.map((acc) =>

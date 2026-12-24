@@ -1,6 +1,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { MailAgentParts } from "./agent-parts.web.ts";
 import { Board } from "./board.tsx";
 import { DeskKind, DeskView } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -8,7 +9,8 @@ import { MailIcon } from "./parts.tsx";
 import { RAIL_SECTION } from "./rail.tsx";
 import { mailRoute } from "./route.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(MailAgentParts, { compose: ([first]) => first?.value });
 	thingPage(self, DeskKind, {
 		title: messages.message("mail"),
 		icon: MailIcon,

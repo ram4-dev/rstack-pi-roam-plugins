@@ -108,8 +108,8 @@
 		inline-size: 28px;
 		block-size: 24px;
 		margin-block: -4px;
-		border-radius: var(--ram4-corner);
-		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat var(--ram4-chip);
+		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat;
+		filter: var(--ram4-mini-sticker);
 		image-rendering: pixelated;
 		pointer-events: none;
 		animation:

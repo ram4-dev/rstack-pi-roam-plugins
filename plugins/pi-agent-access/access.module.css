@@ -1,0 +1,250 @@
+/* It shows inside the message plugins, so the bar's tree leaves its thing out. */
+[data-coding-rail] [data-coding-places] li:has(> div [data-access-icon]) {
+	display: none;
+}
+
+/* The corners are the look's: a plugin follows them by the tokens. */
+.line,
+.foot,
+.reader,
+.scopes,
+.bar,
+.acts {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.scopes {
+	flex-wrap: wrap;
+}
+
+.overview,
+.waiting,
+.group,
+.sheet {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.one {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
+.overview {
+	gap: var(--semantic-dimension-space-gap-large, 1.5rem);
+	max-inline-size: 48rem;
+	margin-inline: auto;
+}
+
+.waiting,
+.sheet {
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.group {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.heading {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.muted,
+.goes,
+.label {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.label {
+	padding: 0;
+}
+
+.name {
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 700;
+}
+
+.about {
+	margin: 0;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 700;
+}
+
+.bar {
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+
+.reader {
+	flex-wrap: wrap;
+	align-self: start;
+	max-inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.reader svg {
+	flex: none;
+	block-size: 1rem;
+	inline-size: 1rem;
+}
+
+.cutName {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.link,
+.go {
+	color: var(--semantic-color-text-information);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.go {
+	align-self: start;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.draft {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+/* Whole, however long: nobody lets go of what they had to scroll to see. */
+.text {
+	field-sizing: content;
+	min-block-size: 5rem;
+}
+
+.foot {
+	justify-content: flex-end;
+}
+
+.goes {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.access {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.access > .scopes,
+.access > .muted {
+	grid-column: 1 / -1;
+}
+
+.chip {
+	padding-inline: 0.4375rem;
+	overflow-wrap: anywhere;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 17%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.75rem;
+	line-height: 1.25rem;
+}
+
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 2rem;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.scope {
+	display: grid;
+	grid-template-columns: 9rem minmax(0, 1fr);
+	align-items: baseline;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+}
+
+.scope .scopes {
+	column-gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rules {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-inline-start: 0.1875rem solid var(--semantic-color-border-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rules > p {
+	margin: 0;
+}
+
+.rules > p + p {
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sign,
+.count {
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	block-size: 1.125rem;
+	min-inline-size: 1.125rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	font-size: 0.75rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.sign {
+	color: var(--semantic-color-text-information);
+}
+
+.count {
+	padding-inline: 0.3125rem;
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	font-variant-numeric: tabular-nums;
+}
+
+@media (width < 48rem) {
+	.choice {
+		min-block-size: 2.75rem;
+	}
+
+	.scope {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.draft > .foot {
+		flex-wrap: wrap;
+	}
+
+	.draft .goes {
+		flex-basis: 100%;
+	}
+}

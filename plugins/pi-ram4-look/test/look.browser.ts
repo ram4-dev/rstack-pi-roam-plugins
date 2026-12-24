@@ -131,7 +131,8 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		await browser.colorScheme("dark");
 		await new Promise((done) => setTimeout(done, 400));
 		assert.equal(await browser.evaluate(css(mini, "background-image")), image, "the mini in both themes");
-		assert.notEqual(await browser.evaluate(css(mini, "background-color")), "rgba(0, 0, 0, 0)", "on its light panel");
+		assert.equal(await browser.evaluate(css(mini, "background-color")), "rgba(0, 0, 0, 0)", "nothing behind it");
+		assert.match(await browser.evaluate<string>(css(mini, "filter")), /^drop-shadow/, "a light edge on its shape");
 		await shot("trabajando-dark");
 		await browser.colorScheme("light");
 		await browser.wait(

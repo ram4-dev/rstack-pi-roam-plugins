@@ -11,10 +11,12 @@ import {
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { type Pane, type PaneId, PaneLayout, panesOf } from "@earendil-works/pi-roam/v1/web/layout";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Accounts } from "./accounts.tsx";
+import { MailAgentParts } from "./agent-parts.web.ts";
 import type { DeskKind } from "./contract.ts";
 import { FIRST, type Filter, List } from "./list.tsx";
 import styles from "./mail.module.css";
@@ -23,6 +25,7 @@ import { MailIcon } from "./parts.tsx";
 import type { Kind } from "./provider-kinds.ts";
 import { type MailRoute, threadId } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
+import { parsed, SOURCE } from "./scope.ts";
 import { arranged, LIST, OpenTabs, paneOf, routeOf, showing, without } from "./tabs.ts";
 import { type Done, ThreadView } from "./thread.tsx";
 import { useConnect } from "./use-mail.ts";
@@ -90,6 +93,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 			document.removeEventListener("visibilitychange", look);
 		};
 	}, [host, refresh]);
+	const parts = useRegistry(MailAgentParts);
 	const [bar, room] = useRowRoom();
 	const whole = useRef<HTMLDivElement>(null);
 	const shown = paneOf(route.value);
@@ -121,6 +125,8 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 		if (at.kind === "list")
 			return (
 				<List
+					agents={parts === undefined ? undefined : <parts.Count look="count" workspace={workspace} />}
+					onAgents={() => route.go({ kind: "agents" })}
 					canAdd={connect !== undefined}
 					filter={filter}
 					held={held}
@@ -149,8 +155,22 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 					workspace={workspace}
 				/>
 			);
+		if (at.kind === "agents")
+			return parts === undefined ? null : (
+				<parts.Overview
+					onOpen={(source, scope, name) => {
+						const of = source === SOURCE ? parsed(scope) : undefined;
+						if (of?.kind !== "thread") return;
+						const id = threadId(of.account, of.id);
+						setNames((before) => ({ ...before, [id]: name }));
+						route.go({ kind: "thread", id });
+					}}
+					workspace={workspace}
+				/>
+			);
 		return (
 			<ThreadView
+				workspace={workspace}
 				held={held}
 				id={at.id}
 				key={at.id}
@@ -165,6 +185,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 		const at = routeOf(pane);
 		if (at.kind === "list") return t("inbox");
 		if (at.kind === "accounts") return t("accounts");
+		if (at.kind === "agents") return t("agents");
 		return names[at.id] || t("mail");
 	};
 	const undo = (of: NonNullable<Done["undo"]>) =>

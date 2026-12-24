@@ -200,28 +200,27 @@ svg[data-captain-icon] > :only-child {
 }
 
 /*
- * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, on a light panel in the dark theme so its
- * outline shows. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the transcript's
+ * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, with nothing behind it: in the dark
+ * theme a light edge follows its shape. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the transcript's
  * running line draws it without its token).
  */
 span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 :root [data-session-mark="failed"] {
-	--mini-panel: var(--ram4-chip);
-
 	display: inline-block;
 	flex: none;
 	inline-size: 28px;
 	block-size: 24px;
 	margin-block: -4px;
-	border-radius: var(--ram4-corner);
-	background: url("./assets/mini-rest.png") -28px 0 / 84px 24px no-repeat var(--mini-panel);
+	border-radius: 0;
+	background: url("./assets/mini-rest.png") -28px 0 / 84px 24px no-repeat;
+	filter: var(--ram4-mini-sticker);
 	image-rendering: pixelated;
 	opacity: 1;
 }
 
 /* Pi names its own comet in the dark theme with more weight than two attributes: hence the root, tripled. */
 :root:root:root span[aria-hidden="true"][data-working] {
-	background: url("./assets/mini-walk.png") 0 0 / 112px 24px no-repeat var(--mini-panel);
+	background: url("./assets/mini-walk.png") 0 0 / 112px 24px no-repeat;
 	animation: walk 560ms steps(4) infinite;
 }
 
@@ -233,14 +232,14 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 
 /* A session that failed: the mini on its back, in the dot's place. Its words stay in the mark's label. */
 :root [data-session-mark="failed"] {
-	background: url("./assets/mini-broken.png") 0 0 / 28px 24px no-repeat var(--mini-panel);
+	background: url("./assets/mini-broken.png") 0 0 / 28px 24px no-repeat;
 }
 
 :root [data-session-mark="failed"] > * {
 	display: none;
 }
 
-/* Nothing here: the mini on the scent, on a light panel in the dark theme so its outline shows. */
+/* Nothing here: the mini on the scent. */
 [class*="empty-state-module_root__"]:not(:has([class*="empty-state-module_illustration__"]))::before {
 	content: "";
 	display: block;
@@ -248,8 +247,8 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	inline-size: 56px;
 	block-size: 48px;
 	padding: 12px;
-	border-radius: var(--ram4-corner);
-	background: url("./assets/mini-search.png") center / 56px 48px no-repeat var(--ram4-chip);
+	background: url("./assets/mini-search.png") center / 56px 48px no-repeat;
+	filter: var(--ram4-mini-sticker);
 	image-rendering: pixelated;
 	box-sizing: content-box;
 }

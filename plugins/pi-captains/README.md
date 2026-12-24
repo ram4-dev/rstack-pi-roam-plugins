@@ -60,7 +60,7 @@ Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891
 - **Al día:** el índice marca las páginas sin tocar hace un mes, las de más de 6.000 caracteres, las casi iguales a otra y las que no tienen descripción. Nada se borra solo.
 - **Texto de otros:** cuando el captain guarda algo de GitHub o de un informe, anota de dónde salió. El índice y la página lo dicen, y él lo toma como dato. Depende de que lo anote: el plugin no puede saberlo por su cuenta.
 - **Límites:** 100 páginas, 60.000 caracteres por página y 400.000 en total.
-- **Volver a 0.8:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
+- **Volver a una versión anterior:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
 
 ## Issues en GitHub
 

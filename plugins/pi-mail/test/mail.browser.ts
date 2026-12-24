@@ -296,6 +296,8 @@ for (const language of ["es", "en"] as const)
 				}
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
 			await shot("07-bandeja");
+			// Without the Agent access plugin beside it, nothing of agents shows.
+			assert.equal(await browser.evaluate(`${q("[data-mail-agents]")} === null`), true);
 			await browser.click("[data-mail-filter=iCloud]");
 			await rows(3);
 			assert.equal(await browser.evaluate(`${q("[data-mail-got]")}.querySelectorAll("svg").length`), 0);
