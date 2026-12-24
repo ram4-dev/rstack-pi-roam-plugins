@@ -14,6 +14,10 @@
 - Its owner's rules are not lost without a word. In the panel, saving over what the collie wrote meanwhile asks first. The collie's change of a part is refused if the rules are not as it read them, when it says which version that was; writing them whole tells it what it took the place of, if a person had changed them and it hadn't seen it.
 - `write` works as before for the rules, but for that. Of the notes, it leaves the pages its text doesn't name.
 
+## [0.10.1]
+
+- Collies' faces are larger in the sidebar and above the chat. On a phone they show in the sidebar too, where the fold's arrow took their place.
+
 ## [0.10.0]
 
 - Captains are now **Collies**, and their crew the **flock** (in Spanish, el rebaño), wherever a person reads it and in what the agents are told. The plugin, its tools and what is stored keep their names, so what was made before goes on as it was.
