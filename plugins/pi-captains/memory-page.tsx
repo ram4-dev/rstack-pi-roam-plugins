@@ -7,11 +7,13 @@ import { ArrowBackIcon, ErrorLine, useAction, useMessages } from "@earendil-work
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useState } from "react";
 import styles from "./captains.module.css";
+import type { Book } from "./contract.ts";
 import { Prose } from "./issue-parts.tsx";
 import { lineDiff } from "./line-diff.ts";
 import { Marks, type MemoryHeld, Writer } from "./memory-list.tsx";
 import { messages } from "./messages.ts";
-import type { Page, PageVersion } from "./wiki-contract.ts";
+import type { FileKey, Page, PageVersion } from "./wiki-contract.ts";
+import { wholePages } from "./wiki-marks.ts";
 
 type Edit = NonNullable<MemoryHeld["can"]["edit"]>;
 type Read = MemoryHeld["can"]["read"];
@@ -20,6 +22,7 @@ type Mode = "read" | "write" | "history";
 /** The page of `key`, or a new one (`null`). */
 export function MemoryPage({
 	id,
+	book,
 	held,
 	home,
 	readOnly,
@@ -27,6 +30,7 @@ export function MemoryPage({
 	onMade,
 }: {
 	readonly id: string | null;
+	readonly book: Book;
 	readonly held: MemoryHeld;
 	readonly home: WorkspaceId;
 	readonly readOnly: boolean;
@@ -36,6 +40,11 @@ export function MemoryPage({
 	const { t } = useMessages(messages);
 	const edit = readOnly ? undefined : held.can.edit;
 	const line = held.data.wiki.pages.find(({ key }) => key === id);
+	const action = useAction(edit);
+	const pin = () => {
+		if (edit !== undefined && line !== undefined)
+			void action.run((ctx) => edit.editPage({ page: line.name, pin: !line.pinned }, ctx));
+	};
 	const [mode, setMode] = useState<Mode>(id === null ? "write" : "read");
 	const page = usePage(held, line?.name, line?.rev);
 	const label = line?.name ?? (id === null ? t("newPage") : "");
@@ -92,7 +101,7 @@ export function MemoryPage({
 						<div className={styles.facts}>
 							<Writer by={line.by} home={home} />
 							{line.at === 0 ? null : <TimeAgo at={line.at as EpochMs} />}
-							<Marks page={line} />
+							<Marks page={line} whole={wholePages(book, held.data.wiki, Date.now())} />
 						</div>
 						{line.described ? <Fact name={t("aboutField")}>{line.about}</Fact> : null}
 						{line.when === "" ? null : <Fact name={t("whenField")}>{line.when}</Fact>}
@@ -101,7 +110,22 @@ export function MemoryPage({
 								{t("sources", line.sources.join(", "))}
 							</p>
 						)}
-						<ErrorLine text={page.error} />
+						{edit === undefined ? null : (
+							<div>
+								<Button
+									aria-pressed={line.pinned}
+									data-captain-page-pin-it=""
+									density="compact"
+									hierarchy="secondary"
+									onClick={pin}
+									pending={action.pending}
+								>
+									{t(line.pinned ? "unpin" : "pin")}
+								</Button>
+								<Text className={styles.muted}>{t("pinHint")}</Text>
+							</div>
+						)}
+						<ErrorLine text={action.error ?? page.error} />
 						{page.page === undefined ? (
 							<Text className={styles.muted}>{t("loading")}</Text>
 						) : page.page.text.trim() === "" ? (
@@ -235,34 +259,21 @@ function PageForm({
 						value={text}
 					/>
 				</Field.Root>
-				{now === undefined ? null : (
+				{now === undefined ? null : now === null || base === undefined ? (
 					<section className={styles.callout} data-captain-page-changed="" data-tone="warning">
-						<strong>
-							{t(now === null ? "pageGone" : base === undefined ? "pageExists" : "changedMeanwhile")}
-						</strong>
-						{now === null || base === undefined ? null : (
-							<>
-								<Diff after={now.text} before={base.text} />
-								<div className={styles.chips}>
-									<Button
-										data-captain-page-over=""
-										density="compact"
-										hierarchy="secondary"
-										onClick={() => {
-											setBase(now);
-											setNow(undefined);
-											void save(now);
-										}}
-									>
-										{t("saveMine")}
-									</Button>
-									<Button density="compact" hierarchy="tertiary" onClick={() => onSaved(now.key)}>
-										{t("keepTheirs")}
-									</Button>
-								</div>
-							</>
-						)}
+						<strong>{t(now === null ? "pageGone" : "pageExists")}</strong>
 					</section>
+				) : (
+					<ChangedMeanwhile
+						base={base}
+						now={now}
+						onLeave={() => onSaved(now.key)}
+						onOver={() => {
+							setBase(now);
+							setNow(undefined);
+							void save(now);
+						}}
+					/>
 				)}
 				<ErrorLine text={action.error} />
 				<div className={styles.chips}>
@@ -282,6 +293,109 @@ function PageForm({
 				</div>
 			</Stack>
 		</form>
+	);
+}
+
+/** What someone else wrote since the person began: theirs goes over it only once it was seen. */
+function ChangedMeanwhile({
+	base,
+	now,
+	onOver,
+	onLeave,
+}: {
+	readonly base: Page;
+	readonly now: Page;
+	readonly onOver: () => void;
+	readonly onLeave: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<section className={styles.callout} data-captain-page-changed="" data-tone="warning">
+			<strong>{t("changedMeanwhile")}</strong>
+			<Diff after={now.text} before={base.text} />
+			<div className={styles.chips}>
+				<Button data-captain-page-over="" density="compact" hierarchy="secondary" onClick={onOver}>
+					{t("saveMine")}
+				</Button>
+				<Button density="compact" hierarchy="tertiary" onClick={onLeave}>
+					{t("keepTheirs")}
+				</Button>
+			</div>
+		</section>
+	);
+}
+
+/** One of the files kept whole, written as a page is: over what was read, or not at all. */
+export function FileForm({
+	file,
+	label,
+	read,
+	edit,
+	close,
+}: {
+	readonly file: FileKey;
+	readonly label: string;
+	readonly read: Read;
+	readonly edit: Edit;
+	readonly close: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(edit);
+	const { overlap, error } = useAction(read);
+	const [base, setBase] = useState<Page>();
+	const [text, setText] = useState("");
+	const [now, setNow] = useState<Page>();
+	useEffect(() => {
+		if (read === undefined) return;
+		let gone = false;
+		overlap((ctx) => read.readPages({ pages: [file] }, ctx)).then((answer) => {
+			const page = answer.kind === "done" ? answer.value.pages[0] : undefined;
+			if (gone || page === undefined) return;
+			// Read once: what comes later must not move the text under the person.
+			setBase((had) => had ?? page);
+			setText((had) => (had === "" ? page.text : had));
+		});
+		return () => {
+			gone = true;
+		};
+	}, [read, file, overlap]);
+	if (base === undefined) return error === undefined ? null : <ErrorLine text={error} />;
+	const save = async (over: Page) => {
+		if (text === over.text) return close();
+		const change = over.text === "" ? { append: text } : { edits: [{ old: over.text, new: text }] };
+		const saved = await action.run((ctx) => edit.editPage({ page: file, rev: over.rev, ...change }, ctx));
+		if (saved.kind !== "done") return;
+		if (saved.value.kind === "changed" && saved.value.now !== null) setNow(saved.value.now);
+		else close();
+	};
+	return (
+		<Stack align="stretch" gap="small">
+			<Field.Root className={styles.field}>
+				<TextArea
+					aria-label={label}
+					autoFocus
+					onValueChange={(value: string) => setText(value)}
+					rows={14}
+					value={text}
+				/>
+			</Field.Root>
+			{now === undefined ? null : (
+				<ChangedMeanwhile
+					base={base}
+					now={now}
+					onLeave={close}
+					onOver={() => {
+						setBase(now);
+						setNow(undefined);
+						void save(now);
+					}}
+				/>
+			)}
+			<ErrorLine text={action.error} />
+			<Button data-captain-save="" disabled={text === base.text} onClick={() => save(base)} pending={action.pending}>
+				{t("save")}
+			</Button>
+		</Stack>
 	);
 }
 

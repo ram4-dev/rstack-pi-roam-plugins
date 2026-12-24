@@ -51,10 +51,10 @@ export const PageVersion = obj(VERSION);
 export type PageVersion = Static<typeof PageVersion>;
 
 /** A page: `key` stays when it is renamed. */
-export const Page = obj({ key: str(), ...VERSION });
+export const Page = obj({ key: str(), ...VERSION, pinned: bool() });
 export type Page = Static<typeof Page>;
 
-export const StoredPage = obj({ key: str(), ...VERSION, checked: int() });
+export const StoredPage = obj({ key: str(), ...VERSION, checked: int(), pinned: bool() });
 export type StoredPage = Static<typeof StoredPage>;
 
 /** All the server keeps of a captain's pages. */
@@ -66,6 +66,8 @@ export const Wiki = obj({
 	past: arr(obj({ key: str(), ...VERSION })),
 	/** Who last changed each file, once it was changed. */
 	files: arr(obj({ key: str(), rev: int(), at: int(), by: PageBy, act: PageAct })),
+	/** The version of each file the collie knows: the last it read or wrote. */
+	known: arr(obj({ key: str(), rev: int() })),
 	/** The pages the captain read or wrote last, newest first, by key. */
 	used: arr(str()),
 	/** What the notes of the book are now, by hash, and were before the last change; `null`: no page was kept yet. */
@@ -90,6 +92,10 @@ export const PageLine = obj({
 	sources: arr(str()),
 	/** Another page that says much of the same. */
 	like: union([str(), nul()]),
+	/** Asked to come whole with every request. */
+	pinned: bool(),
+	/** The text of a pinned page that may come: `null` for any other, one too long, or one with others' words. */
+	text: union([str(), nul()]),
 });
 export type PageLine = Static<typeof PageLine>;
 
@@ -97,6 +103,8 @@ export const WikiIndex = obj({
 	pages: arr(PageLine),
 	/** Deleted ones that can be brought back. */
 	gone: arr(obj({ key: str(), name: str(), rev: int(), at: int(), by: PageBy })),
+	/** The version each file is at, for those that changed since there are pages. */
+	files: arr(obj({ key: str(), rev: int() })),
 	/** The names of the pages the captain used last. */
 	used: arr(str()),
 });
@@ -121,6 +129,8 @@ export const EDIT = {
 	when: opt(Line),
 	/** Read again and still true. */
 	checked: opt(bool()),
+	/** Whether it comes whole with every request, while there is room. */
+	pin: opt(bool()),
 	...Sources,
 };
 export const DROP = { page: PageName, rev: Rev };
@@ -134,7 +144,7 @@ export type DropPage = Static<typeof DropPage>;
 
 /** `changed`: nothing was written, for the page isn't the one that was read; `now` as it is, `null` when it is gone. */
 export const PageSaved = union([
-	obj({ kind: oneOf("saved"), page: union([Page, nul()]) }),
+	obj({ kind: oneOf("saved"), page: union([Page, nul()]), note: opt(str()) }),
 	obj({ kind: oneOf("changed"), now: union([Page, nul()]) }),
 ]);
 export type PageSaved = Static<typeof PageSaved>;

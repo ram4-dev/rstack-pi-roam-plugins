@@ -73,7 +73,32 @@ it("makes a captain from the sidebar and shows it with its crew", { skip: BROWSE
 		);
 		await browser.settled("[data-captain-make]");
 		// Its icon in the form's head, changed before it is made; what was typed stays.
+		// It starts with a collie, over a colour, both picked anew in the popover, which stays open.
+		const face = `document.querySelector("[data-captain-make-icon]").dataset.captainMakeIcon`;
+		assert.match(await browser.evaluate(face), /^collie:[a-z]+:[0-9a-f]{6}$/);
 		await browser.click("[data-captain-make-icon]");
+		await browser.wait(`document.querySelectorAll("[data-captain-pick]").length === 14`);
+		await browser.click('[data-captain-pick="mate"]');
+		await browser.click('[data-captain-ground="ea6426"]');
+		await browser.wait(`${face} === "collie:mate:ea6426"`);
+		await browser.settled("[data-captain-icons]");
+		await shot("make-collie");
+		await browser.evaluate(
+			`(() => { const own = document.querySelector("[data-captain-own-ground]"); own.value = "#123abc"; own.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+		);
+		await browser.wait(`${face} === "collie:mate:123abc"`);
+		await browser.click('[data-captain-icons-tab="emojis"]');
+		await browser.wait(`document.querySelectorAll("[data-captain-pick]").length > 100`);
+		await shot("make-emojis");
+		await browser.type("[data-captain-icons] input", "perro");
+		await browser.wait(`document.querySelector('[data-captain-pick="emoji:🐶"]') !== null`);
+		await browser.click('[data-captain-pick="emoji:🐶"]');
+		await browser.wait(`${face} === "emoji:🐶"`);
+		await browser.wait(`document.querySelector("[data-captain-icons]") === null`);
+		await browser.settled("[data-captain-make]");
+		await shot("make-emoji");
+		await browser.click("[data-captain-make-icon]");
+		await browser.click('[data-captain-icons-tab="icons"]');
 		await browser.wait(`document.querySelectorAll("[data-captain-pick]").length > 100`);
 		await browser.type("[data-captain-icons] input", "ancla");
 		await browser.wait(`document.querySelector("[data-captain-pick]")?.dataset.captainPick === "anchor"`);
@@ -145,15 +170,25 @@ it("makes a captain from the sidebar and shows it with its crew", { skip: BROWSE
 		await browser.wait(
 			`document.querySelector("[data-captains] [data-captain-icon]").innerHTML === document.querySelector("[data-captain-change-icon] svg").innerHTML`,
 		);
+		// A collie again, saved as it is picked, the sheet still open for its colour.
+		await browser.click("[data-captain-change-icon]");
+		await browser.wait(`document.querySelectorAll("[data-captain-pick]").length > 100`);
+		await browser.click('[data-captain-icons-tab="collie"]');
+		await browser.click('[data-captain-pick="gorra"]');
+		await browser.wait(`document.querySelector('[data-captains] [data-collie="gorra"]') !== null`);
+		await browser.settled("[data-captain-icons]");
+		await shot("collie-sheet");
+		await browser.escape();
+		await browser.wait(`document.querySelector("[data-captain-icons]") === null`);
 		await browser.evaluate(
 			`document.querySelector("[data-captains] [data-coding-row]").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 125, button: 2 }))`,
 		);
 		await browser.wait(
-			`[...document.querySelectorAll("[role=menuitem]")].some((item) => /icon|ícono/i.test(item.innerText))`,
+			`[...document.querySelectorAll("[role=menuitem]")].some((item) => /avatar/i.test(item.innerText))`,
 		);
 		await shot("menu");
 		await browser.evaluate(
-			`[...document.querySelectorAll("[role=menuitem]")].find((item) => /icon|ícono/i.test(item.innerText)).click()`,
+			`[...document.querySelectorAll("[role=menuitem]")].find((item) => /avatar/i.test(item.innerText)).click()`,
 		);
 		await browser.wait(`document.querySelector('[data-captain-icons]') !== null`);
 		await browser.escape();

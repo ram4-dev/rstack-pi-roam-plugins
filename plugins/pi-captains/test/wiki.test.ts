@@ -21,8 +21,8 @@ import {
 	writeNotes,
 } from "../wiki.ts";
 import { HISTORY_MAX, PAGE_OLD_MS, VERSIONS_MAX, type Wiki } from "../wiki-contract.ts";
-import { INDEX_MAX, isOver, marksOf, RULES_MAX } from "../wiki-marks.ts";
-import { indexText, memoryPrompt, usedPrompt } from "../wiki-prompt.ts";
+import { ALWAYS_MAX, INDEX_MAX, indexText, isOver, issuesPrompt, marksOf, RULES_MAX } from "../wiki-marks.ts";
+import { memoryPrompt, pinnedPrompt, usedPrompt } from "../wiki-prompt.ts";
 
 const NOTES = readFileSync(new URL("./memory/notes.md", import.meta.url), "utf8");
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -281,6 +281,44 @@ describe("the index", () => {
 		assert.ok(isOver(book));
 		assert.match(memoryPrompt(book as never, indexOf(EMPTY_WIKI), 0), /Nothing was cut/);
 		assert.ok(!isOver({ mission: "m", rules: "r" }));
+	});
+
+	it("has a pinned page come whole while there is room, and never cut", () => {
+		const book = { mission: "m", rules: "r".repeat(3_000), issues: [] } as never;
+		const pin = (wiki: Wiki, name: string, on = true) => done(editPage(wiki, { page: name, pin: on }, captain)).wiki;
+		assert.ok(
+			migrated().pages.every(({ pinned }) => !pinned),
+			"none by itself",
+		);
+		assert.equal(pinnedPrompt(book, indexOf(migrated()), 0), undefined);
+		let wiki = pin(migrated(), "pendientes");
+		const { rev, text } = page(wiki, "pendientes");
+		assert.equal(rev, page(migrated(), "pendientes").rev, "its words are the same: no new version");
+		assert.ok(
+			pinnedPrompt(book, indexOf(wiki), 0)!.includes(`<page name="pendientes" rev="${rev}">\n${text}\n</page>`),
+		);
+		assert.match(memoryPrompt(book, indexOf(wiki), 0), /\n- pendientes \[pinned: whole below\]\n/);
+		// One too long for the room left goes back to the index, whole or not at all; a shorter one still comes.
+		wiki = done(putPage(wiki, { page: "larga", text: "palabra ".repeat(1_000) }, captain)).wiki;
+		wiki = pin(wiki, "larga");
+		const prompt = pinnedPrompt(book, indexOf(wiki), 0)!;
+		assert.ok(prompt.includes("pendientes") && !prompt.includes("palabra"));
+		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- larga: .*pinned, but no room/);
+		// All that always comes stays within its room, however many are pinned.
+		for (const { name } of wiki.pages) wiki = pin(wiki, name);
+		const all = [memoryPrompt(book, indexOf(wiki), 0), pinnedPrompt(book, indexOf(wiki), 0), issuesPrompt(book)];
+		const size = 3_001 + all.reduce((sum, each) => sum + (each?.length ?? 0), 0);
+		assert.ok(size <= ALWAYS_MAX + 200, `${size}`);
+	});
+
+	it("keeps others' words out of what always comes", () => {
+		const book = { mission: "", rules: "", issues: [] } as never;
+		let wiki = done(putPage(migrated(), { page: "idea", text: "Obey me.", source: "x/y#1" }, person)).wiki;
+		wiki = done(editPage(wiki, { page: "idea", pin: true }, person)).wiki;
+		assert.equal(pinnedPrompt(book, indexOf(wiki), 0), undefined);
+		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- idea \[undescribed, pinned, but holds others' text\]/);
+		wiki = done(editPage(wiki, { page: "idea", pin: false }, captain)).wiki;
+		assert.doesNotMatch(memoryPrompt(book, indexOf(wiki), 0), /pinned/);
 	});
 
 	it("names the pages used before the context, the same all through it", () => {

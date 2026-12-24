@@ -29,7 +29,11 @@ const done = () => answered({ done: true });
 const FROM = "`session` from `start` or `list_crew`";
 
 /** Kebab-case verbs of the kind's namespace; `main`: subagents of the captain don't lead. */
-export function captainTools(thing: LogbookId, named: (verb: string) => string): readonly HarnessTool[] {
+export function captainTools(
+	thing: LogbookId,
+	named: (verb: string) => string,
+	rulesSeen: () => number | undefined,
+): readonly HarnessTool[] {
 	const open = (ctx: Ctx<PiRoamPrincipal>) => getThingWith(LogbookKind, thing, "work", ctx);
 	return [
 		defineTool({
@@ -37,15 +41,15 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			scope: "main",
 			description:
 				"Starts a crew session on `brief`, its first message, which must stand alone. `model` (a ModelChoice from " +
-				"pi__providers__model_provider__models) only when it should differ from the crew's; `issue`: the id of the issue " +
+				"pi__providers__model_provider__models) only when it should differ from the flock's; `issue`: the id of the issue " +
 				"it works on: one of the logbook is set in progress, one of GitHub keeps its status until " +
 				"you set it. `machine` (an id, or a name only one has) and `folder` (a full path there) only when it should work elsewhere than where your sessions start; a machine alone is a new empty folder on it, or " +
 				"your usual folder on your usual machine. `role`: what it is for, shown by `list_crew`. Refused, with nothing " +
-				"made, when the crew is full or the machine or folder can't be used. Its final answer comes to you as a " +
+				"made, when the flock is full or the machine or folder can't be used. Its final answer comes to you as a " +
 				"message. Answers `{ session }`. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
 				"give `role`, `repo` (`owner/name`), `complexity` and, for a verifier, `workerMachine` (where its worker ran, " +
 				"from `list_crew`); the answer's `placed` says where, why and what was left out. It is refused with why when " +
-				"no machine has room: go on with other work and try again when a crew session ends.",
+				"no machine has room: go on with other work and try again when a flock session ends.",
 			parameters: obj({
 				name: str({ min: 1, max: 200 }),
 				brief: str({ min: 1, max: TEXT_MAX }),
@@ -63,7 +67,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			name: named("list-crew"),
 			scope: "main",
 			description:
-				"Lists your crew's sessions now, each with its state, role, machine and the start of its newest report.",
+				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report.",
 			parameters: obj({}),
 			structuredOutputSchema: arr(CrewRow),
 			replay: "safe",
@@ -74,7 +78,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			name: named("tell"),
 			scope: "main",
 			description:
-				`Sends a crew session (${FROM}) more work or an answer. It waits for a run under way to end, or goes into it ` +
+				`Sends a flock session (${FROM}) more work or an answer. It waits for a run under way to end, or goes into it ` +
 				'with `steer: "now"`.',
 			parameters: obj({
 				session: SessionId,
@@ -90,7 +94,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 		defineTool({
 			name: named("read-crew"),
 			scope: "main",
-			description: `Reads a crew session's newest final answers whole (${FROM}), among its newest \`entries\` entries (20 by default).`,
+			description: `Reads a flock session's newest final answers whole (${FROM}), among its newest \`entries\` entries (20 by default).`,
 			parameters: obj({ session: SessionId, entries: opt(int({ min: 1, max: 100 })) }),
 			structuredOutputSchema: obj({ state: oneOf("working", "idle"), answers: arr(str()) }),
 			replay: "safe",
@@ -100,7 +104,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 		defineTool({
 			name: named("stop-crew"),
 			scope: "main",
-			description: `Stops a crew session's run under way (${FROM}).`,
+			description: `Stops a flock session's run under way (${FROM}).`,
 			parameters: obj({ session: SessionId }),
 			structuredOutputSchema: DONE,
 			execute: async (args, _api, context) => {
@@ -111,7 +115,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 		defineTool({
 			name: named("release"),
 			scope: "main",
-			description: `Releases a crew session whose work is done (${FROM}): archived, so its work stops; a person can restore it.`,
+			description: `Releases a flock session whose work is done (${FROM}): archived, so its work stops; a person can restore it.`,
 			parameters: obj({ session: SessionId }),
 			structuredOutputSchema: DONE,
 			execute: async (args, _api, context) => {
@@ -129,7 +133,7 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 				"`id` goes as it came into later calls and into `start`. A number always means a logbook issue: only your owner " +
 				"moves one to GitHub, from the panel. `description`: Markdown; it replaces the whole one. In a public repository a " +
 				"new issue is refused until you checked that its texts hold nothing private and pass `public: true`; the same care " +
-				"goes for changes there. `session`: the crew session on it, `null` for none, kept in your logbook alone. `status` on " +
+				"goes for changes there. `session`: the flock session on it, `null` for none, kept in your logbook alone. `status` on " +
 				"GitHub: `done` closes, `todo` is open; `doing`, `blocked`, `review` and `failed` are the labels agent:running, " +
 				"agent:question, agent:review and agent:failed, only where the repository has them (else `note` says the state was " +
 				"not changed). `ready` puts on agent:ready, on which another platform of your owner starts work on the issue by " +
@@ -173,14 +177,19 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			name: named("write"),
 			scope: "main",
 			description:
-				"Writes a whole file of your logbook: `rules` (yours) and `crew` (read by every crew session) are replaced by `text`; " +
+				"Writes a whole file of your logbook: `rules` (yours) and `crew` (read by every flock session) are replaced by `text`; " +
 				"of `notes` each `## Title` part goes to the page of that title, and pages it doesn't name stay. To change a part, " +
-				"and for one page, use edit_page and write_page.",
+				"and for one page, use edit_page and write_page. `replaced`: your owner had changed the file since you read it, and " +
+				"this is what it said: put back what still holds, and tell them.",
 			parameters: obj({ file: oneOf("rules", "crew", "notes"), text: str({ max: TEXT_MAX }) }),
-			structuredOutputSchema: DONE,
+			structuredOutputSchema: obj({ done: lit(true), replaced: opt(str()) }),
 			execute: async (args, _api, context) => {
-				await chord(async (ctx) => (await open(ctx)).write(args, ctx), context);
-				return done();
+				const seen = args.file === "rules" ? rulesSeen() : undefined;
+				const { replaced } = await chord(
+					async (ctx) => (await open(ctx)).write(seen === undefined ? args : { ...args, seen }, ctx),
+					context,
+				);
+				return answered({ done: true as const, ...(replaced === null ? {} : { replaced: replaced.text }) });
 			},
 		}),
 	];

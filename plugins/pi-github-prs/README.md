@@ -1,8 +1,8 @@
 # GitHub PRs
 
-Tocá una PR en cualquier parte de Pi y se abre al lado del chat: un enlace `https://github.com/OWNER/REPO/pull/N` (o a una de sus páginas), o esa dirección u `owner/repo#N` escritos como texto, en respuestas, mensajes, comandos, la bitácora de un captain o el detalle de un issue. Ctrl/Cmd-clic y el botón **Abrir en GitHub** conservan el comportamiento del navegador.
+Tocá una PR en cualquier parte de Pi y se abre al lado del chat: un enlace `https://github.com/OWNER/REPO/pull/N` (o a una de sus páginas), o esa dirección u `owner/repo#N` escritos como texto, en respuestas, mensajes, comandos, la bitácora de un collie o el detalle de un issue. Ctrl/Cmd-clic y el botón **Abrir en GitHub** conservan el comportamiento del navegador.
 
-- En una sesión se abre como una pestaña más del costado. En un captain, o donde no hay un costado con lugar, se abre en un panel propio a la derecha: el chat nunca queda tapado y, si la ventana alcanza, lo demás tampoco. En una pantalla angosta lo cubre todo, y Atrás o **Volver** lo cierran.
+- En una sesión se abre como una pestaña más del costado. En un collie, o donde no hay un costado con lugar, se abre en un panel propio a la derecha: el chat nunca queda tapado y, si la ventana alcanza, lo demás tampoco. En una pantalla angosta lo cubre todo, y Atrás o **Volver** lo cierran.
 - Sin enlace: el botón de PRs de la barra de título, **Abrir una pull request…** en ⌘K o el "+" de la sesión. Pegá la dirección o escribí `owner/repo#N`, o elegí entre las vistas hace poco y las abiertas ahora.
 - **Pantalla completa** (de este plugin, o el botón de `ram4.side-fullscreen` si está instalado) agranda el panel sin perder lo que estabas escribiendo; Escape o Atrás vuelven.
 - Los textos salen en español o inglés, según el idioma de Pi. Los agentes leen siempre inglés.
@@ -55,7 +55,7 @@ CHROMIUM_BIN=/ruta/a/chromium npm run test:browser
 - `link-pi` cambia el Pi Roam que baja npm por el instalado en esta máquina, sin tocar archivos del repositorio. Repetilo después de cada `npm ci`.
 - La carpeta madre del clon no puede contener la instalación de Pi Roam. Pi construye el plugin tomando esa carpeta como raíz y rechaza sus propios archivos si están adentro (`a package's file, imported by path`). `link-pi` lo detecta.
 - `PI_ROAM_SHOTS` dice dónde van las capturas de `test:browser`.
-- `CAPTAINS=/ruta/a/pi-captains` suma a `test:browser` las pruebas dentro de un captain de verdad, y `PLUGINS_BESIDE` otros plugins al lado (carpetas separadas por `:`).
+- `CAPTAINS=/ruta/a/pi-captains` suma a `test:browser` las pruebas dentro de un collie de verdad, y `PLUGINS_BESIDE` otros plugins al lado (carpetas separadas por `:`).
 - Las pruebas usan un GitHub y un `gh` falsos (`test/fake-github.ts`): nunca escriben en el real.
 
 ## Instalar y actualizar

@@ -157,7 +157,7 @@ export function trackerOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 		const at = parseRef(ref);
 		const repo = at === undefined ? undefined : linked(at.repo);
 		if (at === undefined || repo === undefined)
-			throw invalid("args", `captains: ${ref} is in no repository linked to this captain`, {
+			throw invalid("args", `collies: ${ref} is in no repository linked to this collie`, {
 				message: messages.message("notLinked", ref),
 			});
 		return { repo, number: at.number, ref: refOf(repo, at.number) };
@@ -298,7 +298,7 @@ export function trackerOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 			if (visibility !== "private" && visibility !== "internal" && !mayBePublic)
 				throw invalid(
 					"args",
-					`captains: ${repo} is ${visibility === "public" ? "PUBLIC: anyone can read what you put there" : "maybe public"}. ` +
+					`collies: ${repo} is ${visibility === "public" ? "PUBLIC: anyone can read what you put there" : "maybe public"}. ` +
 						"Nothing was created. Make sure the title and the description hold nothing private, then ask again with `public: true`.",
 					{ message: messages.message("publicRefused", repo) },
 				);
@@ -518,5 +518,5 @@ function problemOf(error: unknown): GithubProblem {
 
 /** A write GitHub did not take, in words for the agent and for a person. */
 function refusal({ kind, detail }: GithubProblem, consequence: string) {
-	return invalid("args", `captains: ${detail}. ${consequence}`, { message: messages.message("githubFailed", kind) });
+	return invalid("args", `collies: ${detail}. ${consequence}`, { message: messages.message("githubFailed", kind) });
 }

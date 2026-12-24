@@ -10,7 +10,7 @@ import type { Book } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { useLogbook } from "./use-logbook.ts";
 import type { PageBy, PageLine } from "./wiki-contract.ts";
-import { isOver, marksOf } from "./wiki-marks.ts";
+import { isOver, marksOf, wholePages } from "./wiki-marks.ts";
 
 export const MEMORY_READ = ["wiki"] as const;
 export type MemoryHeld = Extract<ReturnType<typeof useLogbook<typeof MEMORY_READ>>, { kind: "ready" }>["held"];
@@ -31,13 +31,27 @@ export function Writer({ by, home }: { readonly by: PageBy; readonly home: Works
 }
 
 /** What a page needs seeing to, each in a word. */
-export function Marks({ page }: { readonly page: PageLine }) {
+export function Marks({ page, whole }: { readonly page: PageLine; readonly whole: ReadonlySet<string> }) {
 	const { t } = useMessages(messages);
-	return marksOf(page, Date.now()).map((mark) => (
-		<span className={styles.pageMark} data-captain-page-mark={mark} key={mark}>
-			{mark === "like" ? t("markLike", page.like ?? "") : t(MARKS[mark])}
-		</span>
-	));
+	const pin = !page.pinned
+		? undefined
+		: whole.has(page.key)
+			? "pinned"
+			: page.sources.length > 0
+				? "pinnedOthers"
+				: "pinnedNoRoom";
+	return [
+		pin === undefined ? null : (
+			<span className={styles.pageMark} data-captain-page-pin={pin} key="pin">
+				{t(pin)}
+			</span>
+		),
+		...marksOf(page, Date.now()).map((mark) => (
+			<span className={styles.pageMark} data-captain-page-mark={mark} key={mark}>
+				{mark === "like" ? t("markLike", page.like ?? "") : t(MARKS[mark])}
+			</span>
+		)),
+	];
 }
 const MARKS = { old: "markOld", long: "markLong", undescribed: "markUndescribed" } as const;
 
@@ -60,6 +74,7 @@ export function MemoryList({
 	const { wiki } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(edit);
+	const whole = wholePages(book, wiki, Date.now());
 	const [showsGone, setShowsGone] = useState(false);
 	const bring = async (key: string, rev: number) => {
 		if (edit === undefined) return;
@@ -97,7 +112,7 @@ export function MemoryList({
 								{page.about === "" ? null : <span className={styles.rowText}>{page.about}</span>}
 								<span className={styles.rowMeta}>
 									{page.at === 0 ? null : <TimeAgo at={page.at as EpochMs} />}
-									<Marks page={page} />
+									<Marks page={page} whole={whole} />
 									{page.sources.length === 0 ? null : <span>{t("hasData")}</span>}
 								</span>
 							</span>

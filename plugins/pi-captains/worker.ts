@@ -8,15 +8,17 @@ import {
 	type RegistryValue,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { LogbookKind } from "./contract.ts";
 import { type CaptainToolSet, CaptainToolSets } from "./contract.worker.ts";
 import { captainMakeTool } from "./make-tool.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { captainPrompt, crewPrompt, githubPrompt, issuesPrompt } from "./prompt.ts";
+import { captainPrompt, crewPrompt, githubPrompt } from "./prompt.ts";
 import { ReportTask, reportHooks } from "./reports.ts";
 import { captainTools } from "./tools.ts";
-import { fileText, memoryPrompt, usedPrompt } from "./wiki-prompt.ts";
+import { issuesPrompt } from "./wiki-marks.ts";
+import { fileText, memoryPrompt, pinnedPrompt, revOf, rulesPrompt, usedPrompt } from "./wiki-prompt.ts";
 import { wikiTools } from "./wiki-tools.ts";
 
 const TASKS = [ReportTask];
@@ -30,6 +32,8 @@ export default defineFacet((host, self) => {
 });
 
 function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainToolSet[]>): void {
+	// The version of its rules the collie got with its newest request.
+	let rulesSeen: number | undefined;
 	thingHarness(self, LogbookKind, (things, { agent }) => {
 		// The nearest logbook is this session's captain's.
 		const held = things.at(-1);
@@ -45,11 +49,11 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 			const sets = given.value ?? [];
 			return {
 				description: [
-					"Lead your crew: start sessions, read and answer them, keep issues and your logbook.",
+					"Lead your flock: start sessions, read and answer them, keep issues and your logbook.",
 					...sets.map(({ about }) => about),
 				].join(" "),
 				tools: [
-					...captainTools(held.thing, named),
+					...captainTools(held.thing, named, () => rulesSeen),
 					...wikiTools(held.thing, named),
 					...sets.flatMap(({ tools }) => tools(named)),
 				],
@@ -69,7 +73,14 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 								"None yet: ask your owner what you are for, then write it into the rules.",
 							),
 					},
-					{ key: "captain_rules", render: () => fileText(book.value.rules, "Empty.") },
+					{
+						key: "captain_rules",
+						render: ({ conversationId }) => {
+							const wiki = held.ref.wiki?.value;
+							if (agent.main.value === conversationKey(conversationId)) rulesSeen = revOf(wiki, "rules");
+							return rulesPrompt(book.value, wiki);
+						},
+					},
 					{
 						key: "captain_index",
 						render: () => {
@@ -78,6 +89,13 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 							return wiki === undefined
 								? fileText(book.value.notes, "Empty.")
 								: memoryPrompt(book.value, wiki, epochNow());
+						},
+					},
+					{
+						key: "captain_pinned",
+						render: () => {
+							const wiki = held.ref.wiki?.value;
+							return wiki === undefined ? undefined : pinnedPrompt(book.value, wiki, epochNow());
 						},
 					},
 					{ key: "captain_issues", render: () => issuesPrompt(book.value) },

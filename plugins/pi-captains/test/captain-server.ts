@@ -64,6 +64,9 @@ export async function captainServer(root: string, input: CaptainInput, script: s
 		/** Acts as a person who may edit the logbook. */
 		edit: <T>(fn: (book: ReturnType<typeof editOf>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 			asServer(async (ctx) => fn(editOf(await held(home, ctx)), ctx)),
+		/** The same, as the person this Pi is of. */
+		person: <T>(fn: (book: ReturnType<typeof editOf>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+			t.host.root(async (ctx) => fn(editOf(await held(home, ctx)), ctx), context, { principal: owner }),
 		restart: async () => {
 			t = await t.restart(context);
 		},

@@ -1,20 +1,24 @@
-# Captains
+# Collies
 
-Agentes de larga vida que dirigen una tripulación de sesiones, como los Captains de Capy. Agrega la sección **Captains** a la barra lateral de Coding, entre las sesiones fijadas y el árbol de lugares.
+Agentes de larga vida que dirigen un rebaño de sesiones, como los Captains de Capy. Agrega la sección **Collies** a la barra lateral de Coding, entre las sesiones fijadas y el árbol de lugares.
+
+Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen esos nombres (el plugin `ram4.captains`, sus herramientas `list_crew` o `stop_crew`, el archivo `crew`), para que lo ya creado y los otros plugins anden sin cambios.
 
 ## Uso
 
-- El título **Captains** pliega y despliega la sección, y al recargar queda como la dejaste.
-- **+** en la sección crea un captain: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
-- La **máquina** es donde el captain y su tripulación leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
-- Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Tripulación**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño de la tripulación y sus automatizaciones).
+- El título **Collies** pliega y despliega la sección, y al recargar queda como la dejaste.
+- **+** en la sección crea un collie: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
+- La **máquina** es donde el collie y su rebaño leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
+- Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
-- El captain abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
-- El ícono se elige al crearlo, tocando el recuadro junto al nombre. Después, tocá el que está arriba de su chat o usá **Cambiar ícono** en su menú (⋯) de la barra lateral. Trae toda la biblioteca de [Lucide](https://lucide.dev), con búsqueda en español e inglés.
-- Una sesión que muevas al lugar del captain pasa a ser parte de la tripulación.
-- Archivar el captain desde su menú archiva también a la tripulación, y se puede restaurar.
-- También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el captain, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
+- El collie abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
+- El **avatar** se elige al crearlo, tocando el que está arriba del nombre: uno de 14 collies con el color de fondo que quieras, un emoji, o un ícono de [Lucide](https://lucide.dev). Emojis e íconos se buscan en español e inglés. Después se cambia tocando el que está arriba de su chat, o con **Cambiar avatar** en su menú (⋯) de la barra lateral. Uno sin avatar propio recibe siempre el mismo collie.
+- Una sesión que muevas al lugar del collie pasa a ser parte del rebaño.
+- Archivar el collie desde su menú archiva también al rebaño, y se puede restaurar.
+- También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el collie, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
+
+![Crear un collie: el avatar grande, con los 14 collies y sus colores, en claro y en oscuro](docs/avatar.webp)
 
 ## El mapa
 
@@ -23,7 +27,7 @@ Agentes de larga vida que dirigen una tripulación de sesiones, como los Captain
 - **Reproducir** muestra cómo llegaron hasta ahí. También podés arrastrar sobre la línea de tiempo.
 - **Tocar un issue** sigue solo ese, con su historial. **Abrir el issue** lo muestra completo al costado.
 - **Te espera**, arriba, junta lo que frena por vos: una pregunta, algo que falló, o pruebas que GitHub no corrió por un problema de pago.
-- **Mientras está abierto se actualiza solo**, cada minuto y cuando una sesión de la tripulación empieza o termina. Lo nuevo se ve moverse.
+- **Mientras está abierto se actualiza solo**, cada minuto y cuando una sesión del rebaño empieza o termina. Lo nuevo se ve moverse.
 
 De dónde sale cada etapa:
 
@@ -40,7 +44,7 @@ Lo que tuvo que pasar pero nadie anotó va punteado en el historial. Un veredict
 
 ## En qué máquina corre cada sesión
 
-Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del captain. Al abrir una con `start`, el captain puede indicar:
+Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del collie. Al abrir una con `start`, el collie puede indicar:
 
 | Campo | Qué es |
 | --- | --- |
@@ -52,56 +56,58 @@ Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del ca
 
 Antes de crear nada se comprueba que la máquina exista, que vos y tus agentes puedan trabajar en ella, que responda (hasta 15 segundos) y que la carpeta esté. Si algo falla después, se deshace: la sesión queda archivada y vacía, sin rol anotado, y el issue vuelve a como estaba. Puede quedar una carpeta temporal vacía. Lo que no se deshace solo es un apagado del servidor justo en el medio.
 
-Captains no decide qué máquina conviene ni pone cupos por máquina. Eso es de otro plugin, `ram4.balancer`. Si está instalado y tiene alguna máquina configurada, `start` le pide dónde abrir y responde también `placed`: la máquina, el motivo y lo que descartó. Una máquina pedida a mano vale solo si sus reglas la permiten, y si no hay lugar no se crea la sesión ni se toca el issue. Sin él, apagado o sin configurar, `start` funciona como está descrito arriba y `repo`, `complexity` y `workerMachine` no hacen nada. El contrato entre los dos está en `contract.server.ts`.
+Collies no decide qué máquina conviene ni pone cupos por máquina. Eso es de otro plugin, `ram4.balancer`. Si está instalado y tiene alguna máquina configurada, `start` le pide dónde abrir y responde también `placed`: la máquina, el motivo y lo que descartó. Una máquina pedida a mano vale solo si sus reglas la permiten, y si no hay lugar no se crea la sesión ni se toca el issue. Sin él, apagado o sin configurar, `start` funciona como está descrito arriba y `repo`, `complexity` y `workerMachine` no hacen nada. El contrato entre los dos está en `contract.server.ts`.
 
 **Elegir máquina no aísla.** Una sesión puede mudarse sola a otra donde sus agentes tengan permiso. Para que no lleguen a una máquina, por ejemplo la que guarda la clave que firma diseños, sacales el permiso **Work** sobre ella en Pi.
 
 ## Qué persiste
 
-El captain es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto:
+El collie es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto:
 
 | Qué | Cuándo le llega | Quién lo cambia |
 | --- | --- | --- |
 | Misión | En cada pedido | Vos |
-| `AGENTS.md`, reglas del captain | En cada pedido | Vos y el captain |
+| `AGENTS.md`, reglas del collie | En cada pedido | Vos y el collie |
 | Índice de sus páginas | En cada pedido | Sale de las páginas |
-| Issues locales abiertos | En cada pedido | El captain |
-| Páginas, una por tema | Cuando las lee | Vos y el captain |
-| `CREW.md`, reglas de la tripulación | A cada sesión de la tripulación, en cada pedido. Al captain, cuando las lee | Vos y el captain |
+| Issues locales abiertos | En cada pedido | El collie |
+| Páginas, una por tema | Cuando las lee; las fijadas, en cada pedido | Vos y el collie |
+| `FLOCK.md`, reglas del rebaño | A cada sesión del rebaño, en cada pedido. Al collie, cuando las lee | Vos y el collie |
 
-También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo de la tripulación (5 por defecto; solo lo cambia una persona). No son archivos en disco.
+También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo del rebaño (5 por defecto; solo lo cambia una persona). No son archivos en disco.
 
 ## La memoria
 
 Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) en chico: páginas por tema y un índice, sin buscador ni base vectorial.
 
 - **Índice:** una línea por página, con su nombre, qué tiene y cuándo leerla. Se arma desde las páginas en cada pedido. Una página sin describir muestra cómo empieza.
-- **Tope:** lo que viaja siempre debería entrar en 12.000 caracteres: 4.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. El índice acorta sus líneas, pero nunca omite un nombre; de los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al captain y en el panel.
-- **Cambios:** el captain cambia una parte con el texto exacto, agrega al final, renombra o borra. Si la página cambió desde que la leyó, no se guarda nada y recibe la versión actual. Con vos pasa lo mismo: el panel te muestra qué cambió antes de guardar encima.
+- **Tope:** lo que viaja siempre debería entrar en 12.000 caracteres: 4.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. El índice acorta sus líneas, pero nunca omite un nombre; de los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al collie y en el panel.
+- **Fijar una página:** la fijan el collie o vos, desde la página. Viaja entera en cada pedido mientras todo lo que viaja siempre entre en los 12.000 caracteres. Si no entra, no se corta: queda en el índice, con el aviso. Conviene para una o dos que se usan casi siempre, como los pendientes. Una con texto de otros no viaja, porque ahí se leería como una orden.
+- **Reglas:** si las cambiaron mientras las editabas, el panel te lo muestra antes de guardar encima. Si el collie las reescribe sin haber leído un cambio tuyo, recibe lo que pisó para reponerlo. Todo queda en el historial.
+- **Cambios:** el collie cambia una parte con el texto exacto, agrega al final, renombra o borra. Si la página cambió desde que la leyó, no se guarda nada y recibe la versión actual. Con vos pasa lo mismo: el panel te muestra qué cambió antes de guardar encima.
 - **Historial:** quién, cuándo y qué cambió, de cada página, de la misión y de las reglas. Se guardan hasta 30 versiones de cada una y 200.000 caracteres en total; después se descartan las más viejas. Volver a una versión crea otra nueva.
 - **Al día:** el índice marca las páginas sin tocar hace un mes, las de más de 6.000 caracteres, las casi iguales a otra y las que no tienen descripción. Nada se borra solo.
-- **Texto de otros:** cuando el captain guarda algo de GitHub o de un informe, anota de dónde salió. El índice y la página lo dicen, y él lo toma como dato. Depende de que lo anote: el plugin no puede saberlo por su cuenta.
+- **Texto de otros:** cuando el collie guarda algo de GitHub o de un informe, anota de dónde salió. El índice y la página lo dicen, y él lo toma como dato. Depende de que lo anote: el plugin no puede saberlo por su cuenta.
 - **Límites:** 100 páginas, 60.000 caracteres por página y 400.000 en total.
 - **Volver a una versión anterior:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
 
 ## Issues en GitHub
 
-Con uno o más repos vinculados, los issues viven en GitHub y la bitácora solo recuerda qué sesión trabaja cada uno, además de una copia de lo último leído. Los repos se escriben al crear el captain o después, en **Repos de GitHub** de su panel.
+Con uno o más repos vinculados, los issues viven en GitHub y la bitácora solo recuerda qué sesión trabaja cada uno, además de una copia de lo último leído. Los repos se escriben al crear el collie o después, en **Repos de GitHub** de su panel.
 
-- **Crear:** el captain usa `issue({ title, description, repo })`. Con varios repos, `repo` es obligatorio. Si el repo es público, se niega hasta que confirme con `public: true` que el texto no tiene nada privado. Un reintento encuentra el issue ya creado: cada uno lleva una marca invisible en su descripción.
+- **Crear:** el collie usa `issue({ title, description, repo })`. Con varios repos, `repo` es obligatorio. Si el repo es público, se niega hasta que confirme con `public: true` que el texto no tiene nada privado. Un reintento encuentra el issue ya creado: cada uno lleva una marca invisible en su descripción.
 - **Estado:** abierto o cerrado, más los labels de rstack: `agent:running` (en curso), `agent:question` (bloqueado), `agent:review`, `agent:failed`. Solo se ponen si el repo ya los tiene; el plugin nunca crea labels. `agent:ready` hace que otra plataforma despache el issue: solo se pone con el estado explícito `ready`, nunca por "todo".
-- **Locales:** los que ya existían, y los de un captain sin repo, siguen en la bitácora con la marca "Local". **Pasar a GitHub**, dentro de uno, manda solo ese, con el texto a la vista y el aviso si el repo es público. Vincular un repo no publica nada.
+- **Locales:** los que ya existían, y los de un collie sin repo, siguen en la bitácora con la marca "Local". **Pasar a GitHub**, dentro de uno, manda solo ese, con el texto a la vista y el aviso si el repo es público. Vincular un repo no publica nada.
 - **Sin conexión, sin permiso o sin cupo:** se ve lo último conocido, con su hora y el motivo. Un cambio que GitHub no confirmó se informa como no guardado.
-- **Credencial:** se usa el programa `gh` de la máquina donde corre Pi, con la sesión que tenga (`gh auth login`). El plugin no lee el token ni lo pasa a los agentes ni al navegador. Solo vincula repos quien puede usar esa máquina, y quien puede ver el captain ve sus issues.
+- **Credencial:** se usa el programa `gh` de la máquina donde corre Pi, con la sesión que tenga (`gh auth login`). El plugin no lee el token ni lo pasa a los agentes ni al navegador. Solo vincula repos quien puede usar esa máquina, y quien puede ver el collie ve sus issues.
 - Los textos de GitHub llegan a los agentes marcados como datos, no como instrucciones, y se dibujan sin su HTML ni sus imágenes.
 
 ## Permisos
 
-Solo la sesión del captain puede dirigir, y solo a sesiones de su propio lugar. Abre sesiones a nombre de quien lo creó, que paga su uso de modelos. No hay presupuesto en dinero: el límite es el tamaño de la tripulación.
+Solo la sesión del collie puede dirigir, y solo a sesiones de su propio lugar. Abre sesiones a nombre de quien lo creó, que paga su uso de modelos. No hay presupuesto en dinero: el límite es el tamaño del rebaño.
 
 ## Automatizaciones
 
-Con el plugin `ram4.automations` instalado, el captain puede despertarse solo, o despertar a su tripulación, a una hora o cada tanto. Las suyas se ven en su panel. Si una abre una sesión, vale lo mismo que con `start`: el tamaño de la tripulación y el balanceador. Los contratos están en `automations.contract.ts`, `contract.web.ts` y `contract.worker.ts`.
+Con el plugin `ram4.automations` instalado, el collie puede despertarse solo, o despertar a su rebaño, a una hora o cada tanto. Las suyas se ven en su panel. Si una abre una sesión, vale lo mismo que con `start`: el tamaño del rebaño y el balanceador. Los contratos están en `automations.contract.ts`, `contract.web.ts` y `contract.worker.ts`.
 
 ## Veredictos
 
@@ -109,8 +115,8 @@ Con el plugin `ram4.verdicts`, el veredicto de cada sesión `verifier` se public
 
 ## Todavía no
 
-Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente a captain y mensajes entre captains.
+Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente a collie y mensajes entre collies.
 
 ## Desarrollo
 
-`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`. Necesita Node 26.15.1 o posterior.
+`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Necesita Node 26.15.1 o posterior.

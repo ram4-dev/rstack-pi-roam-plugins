@@ -1,7 +1,7 @@
 // The captain's tools on its pages. A page that changed since it was read is not written: the call fails, with what the
 // page says now.
 
-import { arr, type Ctx, int, lit, obj, opt, type PiRoamPrincipal, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, type Ctx, int, lit, obj, opt, type PiRoamPrincipal, str } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type LogbookId, LogbookKind } from "./contract.ts";
@@ -22,7 +22,15 @@ const PageRead = obj({
 	notice: opt(str()),
 	text: str(),
 });
-const Saved = obj({ page: str(), rev: int(), about: str(), when: str(), chars: int() });
+const Saved = obj({
+	page: str(),
+	rev: int(),
+	about: str(),
+	when: str(),
+	chars: int(),
+	pinned: bool(),
+	note: opt(str()),
+});
 
 function read({ name, rev, about, when, at, by, sources, text }: Page) {
 	return {
@@ -39,7 +47,7 @@ function read({ name, rev, about, when, at, by, sources, text }: Page) {
 
 /** What was saved; throws when nothing was, so a script can't go on as if it had been. */
 function saved(answer: PageSaved, asked: string) {
-	if (answer.kind === "saved") return answer.page;
+	if (answer.kind === "saved") return answer;
 	const { now } = answer;
 	throw new Error(
 		now === null
@@ -48,7 +56,10 @@ function saved(answer: PageSaved, asked: string) {
 	);
 }
 
-const brief = ({ name, rev, about, when, text }: Page) => ({ page: name, rev, about, when, chars: text.length });
+function brief({ page, note }: Extract<PageSaved, { kind: "saved" }>) {
+	const { name, rev, about, when, text, pinned } = page!;
+	return { page: name, rev, about, when, chars: text.length, pinned, ...(note === undefined ? {} : { note }) };
+}
 
 export function wikiTools(thing: LogbookId, named: (verb: string) => string): readonly HarnessTool[] {
 	const open = (ctx: Ctx<PiRoamPrincipal>) => getThingWith(LogbookKind, thing, "work", ctx);
@@ -82,8 +93,8 @@ export function wikiTools(thing: LogbookId, named: (verb: string) => string): re
 			parameters: obj(PUT),
 			structuredOutputSchema: Saved,
 			execute: async (args, _api, context) => {
-				const page = saved(await chord(async (ctx) => (await open(ctx)).putPage(args, ctx), context), args.page);
-				return answered(brief(page!));
+				const done = saved(await chord(async (ctx) => (await open(ctx)).putPage(args, ctx), context), args.page);
+				return answered(brief(done));
 			},
 		}),
 		defineTool({
@@ -93,13 +104,15 @@ export function wikiTools(thing: LogbookId, named: (verb: string) => string): re
 				"Changes a part of a page and leaves the rest: `edits`, each an exact text that is there once (`old`) and what " +
 				"takes its place (`new`); `append`, a text for its end; `rename`; a new `about` or `when`; `checked: true` when you " +
 				"read it again and it still holds. Needs the `rev` you read, but for `append` alone. All of it is done or none. Of " +
-				"`rules` (yours) and `crew` (read by every crew session) it takes `edits` and `append`, no `rev` needed. `source` " +
+				"`rules` (yours) and `crew` (read by every flock session) it takes `edits` and `append`; `rev` is optional, and with it a change since is refused " +
+				"too. `pin: true` has a page come whole with every request, while all of that fits in its room, and `false` ends " +
+				"it; no `rev` needed: for the one or two you need nearly always. `source` " +
 				"as in write_page. Answers its line in the index: put it right if it no longer says what the page holds.",
 			parameters: obj(EDIT),
 			structuredOutputSchema: Saved,
 			execute: async (args, _api, context) => {
-				const page = saved(await chord(async (ctx) => (await open(ctx)).editPage(args, ctx), context), args.page);
-				return answered(brief(page!));
+				const done = saved(await chord(async (ctx) => (await open(ctx)).editPage(args, ctx), context), args.page);
+				return answered(brief(done));
 			},
 		}),
 		defineTool({

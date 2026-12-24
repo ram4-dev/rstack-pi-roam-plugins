@@ -27,6 +27,7 @@ import {
 	restorePage,
 	type Writer,
 	withFile,
+	withKnown,
 	withUsed,
 	writeNotes,
 } from "./wiki.ts";
@@ -46,6 +47,7 @@ import {
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
+import { wholePages } from "./wiki-marks.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 type LogbookId = IdOf<typeof LogbookKind>;
@@ -73,10 +75,15 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		if (last?.kept !== now || last.notes !== notes) last = { kept: now, notes, wiki: pagesOf(now, notes, hash) };
 		return last;
 	};
+	const index = () => {
+		const now = current();
+		now.index ??= indexOf(now.wiki);
+		return now.index;
+	};
 	const isCaptain = () => caller.kind === "agent" && caller.session === book.value.value.captain;
 	/** Who writes; refuses agents other than the captain. */
 	const writer = (): Writer => {
-		if (caller.kind === "agent" && !isCaptain()) throw forbidden("captains: only the captain itself does this");
+		if (caller.kind === "agent" && !isCaptain()) throw forbidden("collies: only the collie itself does this");
 		const by: PageBy =
 			caller.kind === "person"
 				? { kind: "person", person: caller.person }
@@ -98,7 +105,7 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		try {
 			return work();
 		} catch (error) {
-			throw error instanceof PageRefused ? invalid("args", `captains: ${error.message}`) : error;
+			throw error instanceof PageRefused ? invalid("args", `collies: ${error.message}`) : error;
 		}
 	};
 	const change = (work: (wiki: Wiki, who: Writer) => ReturnType<typeof putPage>, ctx: Root): Promise<PageSaved> => {
@@ -108,8 +115,17 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 			if ("now" in done) return { kind: "changed", now: done.now === null ? null : shown(done.now) };
 			const key = done.page?.key;
 			await store(isCaptain() && key !== undefined ? withUsed(done.wiki, [key]) : done.wiki, ctx);
-			return { kind: "saved", page: done.page === null ? null : shown(done.page) };
+			if (done.page === null) return { kind: "saved", page: null };
+			const note = pinNote(done.page);
+			return { kind: "saved", page: shown(done.page), ...(note === undefined ? {} : { note }) };
 		});
+	};
+	/** Why a pinned page doesn't come whole. */
+	const pinNote = ({ key, pinned, sources }: StoredPage): string | undefined => {
+		if (!pinned || wholePages(book.value.value, index(), epochNow()).has(key)) return undefined;
+		return sources.length > 0
+			? "Pinned, but it does not come with your requests: it holds text from others. It stays in the index."
+			: "Pinned, but there is no room for it whole in what comes with every request: it stays in the index, uncut. Shorten it, or unpin another.";
 	};
 
 	const file = (key: FileKey): Page => {
@@ -130,6 +146,7 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 			when: "",
 			text: book.value.value[key],
 			sources: [],
+			pinned: false,
 		};
 	};
 	/** In line: writes file `key`, what it was going to the history. */
@@ -144,22 +161,44 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		await store(withFile(current().wiki, key, before, act, who), ctx);
 	};
 
+	/** In line: the collie has these files before it as they are now. */
+	const know = async (keys: readonly FileKey[], ctx: Root): Promise<void> => {
+		if (!isCaptain()) return;
+		const now = current().wiki;
+		const next = keys.reduce((wiki, key) => withKnown(wiki, key, file(key).rev), now);
+		if (next !== now) await store(next, ctx);
+	};
+
 	return {
-		wiki: () => {
-			const now = current();
-			now.index ??= indexOf(now.wiki);
-			return now.index;
-		},
+		wiki: index,
 		/** A whole file, as `write` and `setFile` take it. */
-		setWhole: async (key: BookFile, text: string, ctx: Root): Promise<null> => {
+		setWhole: (
+			key: BookFile,
+			text: string,
+			seen: number | undefined,
+			ctx: Root,
+		): Promise<{ replaced: Page | null }> => {
 			const who = writer();
-			await inLine(thing, async () => {
-				if (key !== "notes") return storeFile(key, text, "changed", who, ctx);
-				const before = current().wiki;
-				const next = writeNotes(before, text, who);
-				if (next !== before) await store(next, ctx);
+			return inLine(thing, async () => {
+				if (key === "notes") {
+					const before = current().wiki;
+					const next = writeNotes(before, text, who);
+					if (next !== before) await store(next, ctx);
+					return { replaced: null };
+				}
+				const was = file(key);
+				const known = Math.max(seen ?? 0, current().wiki.known.find((each) => each.key === key)?.rev ?? 0);
+				// A person's words are its orders: gone unread, the collie is told them, also when it changed a part since.
+				const isUnread =
+					isCaptain() &&
+					was.text !== text &&
+					[was, ...current().wiki.past.filter((each) => each.key === key)].some(
+						({ by, rev }) => by.kind === "person" && rev > known,
+					);
+				await storeFile(key, text, "changed", who, ctx);
+				await know([key], ctx);
+				return { replaced: isUnread ? was : null };
 			});
-			return null;
 		},
 		members: {
 			readPages: async ({ pages }: { readonly pages: readonly string[] }, ctx: Root): Promise<PagesRead> => {
@@ -173,10 +212,11 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 					else missing.push(asked);
 				}
 				const keys = found.flatMap(({ key }) => (isFile(key) ? [] : [key]));
-				if (isCaptain() && keys.length > 0)
+				const files = found.filter(({ key }) => isFile(key));
+				if (isCaptain())
 					await inLine(thing, async () => {
 						const now = current().wiki;
-						const next = withUsed(now, keys);
+						const next = files.reduce((wiki, { key, rev }) => withKnown(wiki, key, rev), withUsed(now, keys));
 						if (next !== now) await store(next, ctx);
 					});
 				return { pages: found, missing };
@@ -184,11 +224,12 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 			putPage: (asked: PutPage, ctx: Root) => change((wiki, who) => putPage(wiki, asked, who), ctx),
 			editPage: (asked: EditPage, ctx: Root): Promise<PageSaved> => {
 				const key = pageName(asked.page);
-				if (key !== "rules" && key !== "crew") return change((wiki, who) => editPage(wiki, asked, who), ctx);
+				if (!isFile(key)) return change((wiki, who) => editPage(wiki, asked, who), ctx);
 				const who = writer();
+				if (key === "mission" && isCaptain()) throw forbidden("collies: only its owner changes the mission");
 				const { edits, append, rev } = asked;
 				if (edits === undefined && append === undefined)
-					throw invalid("args", `captains: \`${key}\` takes only edits and append`);
+					throw invalid("args", `collies: \`${key}\` takes only edits and append`);
 				return inLine(thing, async () => {
 					const now = file(key);
 					if (rev !== undefined && rev !== now.rev) return { kind: "changed", now };
@@ -199,6 +240,7 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 						who,
 						ctx,
 					);
+					if (rev !== undefined) await know([key], ctx);
 					return { kind: "saved", page: file(key) };
 				});
 			},
@@ -218,7 +260,7 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 					const { wiki } = current();
 					if (!isFile(key)) return store(refusing(() => restorePage(wiki, key, rev, who)).wiki, ctx);
 					const old = wiki.past.find((each) => each.key === key && each.rev === rev);
-					if (old === undefined) throw invalid("args", "captains: that version is not kept any more");
+					if (old === undefined) throw invalid("args", "collies: that version is not kept any more");
 					return storeFile(key, old.text, "restored", who, ctx);
 				});
 				return null;
@@ -237,8 +279,8 @@ function version({
 	when,
 	text,
 	sources,
-}: Omit<StoredPage, "key" | "checked">): PageVersion {
+}: Omit<StoredPage, "key" | "checked" | "pinned">): PageVersion {
 	return { rev, at, by: { ...by }, act, name, about, when, text, sources: [...sources] };
 }
 
-const shown = (page: StoredPage): Page => ({ key: page.key, ...version(page) });
+const shown = (page: StoredPage): Page => ({ key: page.key, ...version(page), pinned: page.pinned });

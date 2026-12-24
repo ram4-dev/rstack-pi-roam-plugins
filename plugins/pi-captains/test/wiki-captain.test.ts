@@ -69,6 +69,9 @@ async function compact() {
 	await captain!.root(async (ctx) => withTicks(await conversationIn(ctx), "configure")!.compact({}, ctx));
 }
 
+/** Acts as the person who owns this Pi. */
+const personal = (fn: Parameters<CaptainServer["edit"]>[0]) => captain!.person(fn);
+
 describe("a captain's pages", () => {
 	it("travel as an index, are read by name, and are known after a compaction", async () => {
 		captain = await captainServer(ROOT, { mission: "" });
@@ -153,7 +156,7 @@ describe("a captain's pages", () => {
 		const { session } = await captain.lead((held, ctx) => held.start({ name: "C", brief: "Go.", call: "1" }, ctx));
 		await assert.rejects(
 			captain.lead((held, ctx) => held.putPage({ page: "b", text: "B." }, ctx), session),
-			/only the captain/,
+			/only the collie/,
 		);
 		await captain.restart();
 		await captain.edit(async (held, ctx) => {
@@ -171,5 +174,61 @@ describe("a captain's pages", () => {
 		});
 		const book = await captain.bookWhen(() => true, "the book");
 		assert.deepEqual([book.rules, book.notes, book.mission], ["First.", "## a\nA.", "One."]);
+	});
+
+	it("pins a page, which then comes whole and as it is", async () => {
+		captain = await captainServer(ROOT, { mission: "" });
+		await captain.lead((held, ctx) => held.write({ file: "notes", text: NOTES }, ctx));
+		await captain.edit((held, ctx) => held.editPage({ page: "pendientes", pin: true }, ctx));
+		await ask("Go.");
+		assert.match((await sent())[0]!.captain_pinned!, /Esperando a la dueña[\s\S]*prueba-pagos-vieja/);
+		await captain.lead((held, ctx) => held.editPage({ page: "pendientes", append: "- Otra más." }, ctx));
+		await ask("On.");
+		const changed = (await sent()).at(-1)!;
+		assert.match(changed.captain_pinned!, /- Otra más\./);
+		assert.equal(changed.captain_index, undefined, "the index is as it was");
+		const long = { page: "larga", text: "palabra ".repeat(2_000) };
+		await captain.lead((held, ctx) => held.putPage(long, ctx));
+		const answer = await captain.lead((held, ctx) => held.editPage({ page: "larga", pin: true }, ctx));
+		assert.match(answer.kind === "saved" ? answer.note! : "", /no room/);
+	});
+
+	it("never lose its owner's rules without a word", async () => {
+		captain = await captainServer(ROOT, { mission: "" }, [
+			"ok",
+			code(
+				`const first = await $.write({ file: "rules", text: "Mías." });` +
+					`const crew = await $.write({ file: "crew", text: "Del rebaño." });` +
+					`await $.write_page({ page: "vio", text: JSON.stringify({ first, crew }) });`,
+			),
+			"ok",
+		]);
+		const { lead, edit } = captain;
+		await edit((held, ctx) => held.setFile({ file: "rules", text: "Antes." }, ctx));
+		await ask("Go.");
+		// Known from its request, the owner's rules are its to change; the crew's it has not read.
+		await personal((held, ctx) => held.setFile({ file: "rules", text: "La dueña: nunca." }, ctx));
+		await personal((held, ctx) => held.setFile({ file: "crew", text: "La dueña: siempre." }, ctx));
+		await ask("On.");
+		const { pages } = await lead((held, ctx) => held.readPages({ pages: ["vio", "rules"] }, ctx));
+		assert.deepEqual(JSON.parse(pages[0]!.text), {
+			first: { done: true },
+			crew: { done: true, replaced: "La dueña: siempre." },
+		});
+		// Given the version it read, a part is not changed over a newer one either; and without a request in between,
+		// a whole write says what it took the place of.
+		const { rev } = pages[1]!;
+		await personal((held, ctx) => held.setFile({ file: "rules", text: "La dueña: ojo." }, ctx));
+		const stale = await lead((held, ctx) => held.editPage({ page: "rules", rev, append: "x" }, ctx));
+		assert.equal(stale.kind === "changed" && stale.now?.text, "La dueña: ojo.");
+		await lead((held, ctx) => held.editPage({ page: "rules", append: "x" }, ctx));
+		const lost = await lead((held, ctx) => held.write({ file: "rules", text: "Todo mío." }, ctx));
+		assert.equal(lost.replaced?.text, "La dueña: ojo.\nx");
+		const again = await lead((held, ctx) => held.write({ file: "rules", text: "Otra." }, ctx));
+		assert.equal(again.replaced, null);
+		await assert.rejects(
+			lead((held, ctx) => held.editPage({ page: "mission", append: "x" }, ctx)),
+			/only its owner/,
+		);
 	});
 });

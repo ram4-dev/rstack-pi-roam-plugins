@@ -44,7 +44,7 @@ import {
 	type Started,
 } from "./contract.ts";
 import { sameRepo } from "./github-contract.ts";
-import { library } from "./library.ts";
+import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
@@ -91,10 +91,13 @@ const SENT_REPORT = 24_000;
 type Root = Ctx<PiRoamPrincipal>;
 
 const sameArgs = <T>(args: T): T => args;
+/** Holders built before `write` told what it replaced. */
+const BEFORE_PAGES = { write: { args: sameArgs, result: () => null } };
 const onlySession = ({ session }: Started) => ({ session });
 /** Holders built before crew sessions had a role and a machine. */
 const BEFORE_PLACES = {
 	methods: {
+		...BEFORE_PAGES,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
@@ -106,6 +109,7 @@ const BEFORE_PLACES = {
 /** Holders built before a balancer and the architect. */
 const BEFORE_BALANCER = {
 	methods: {
+		...BEFORE_PAGES,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
@@ -127,12 +131,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			3: BEFORE_PLACES,
 			4: BEFORE_PLACES,
 			5: BEFORE_BALANCER,
-			6: {},
-			7: {},
+			6: { methods: BEFORE_PAGES },
+			7: { methods: BEFORE_PAGES },
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
-			const icon = input.icon === undefined ? undefined : library().get(input.icon);
-			if (icon !== undefined) await Looks.start(thing, { icon: { name: icon.name, nodes: icon.nodes } }, ctx);
+			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
+			if (icon !== undefined) await Looks.start(thing, { icon }, ctx);
 			if (input.repos !== undefined) await Links.start(thing, linkedTo(input.repos), ctx);
 			await Books.start(
 				thing,
@@ -173,7 +177,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const lead = () => leading(caller, now());
 			const desk = (home: WorkspaceId): Desk => {
 				const { owner } = now();
-				if (owner === null) throw forbidden("captains: this captain has no owner to start sessions for");
+				if (owner === null) throw forbidden("collies: this collie has no owner to start sessions for");
 				return { home, owner, host: runtime.value.host, keep: connections.value };
 			};
 			const tracking = trackerOf(self, thing);
@@ -185,9 +189,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				const { home, captain } = lead();
 				if (session !== undefined && session !== null)
 					await asServer((root) => crewMember(home, captain, session, root), ctx);
-				if (id === undefined && title === undefined) throw invalid("args", "captains: a new issue needs a title");
+				if (id === undefined && title === undefined) throw invalid("args", "collies: a new issue needs a title");
 				if (id !== undefined && !now().issues.some((issue) => issue.id === id))
-					throw invalid("args", `captains: no issue ${id}`);
+					throw invalid("args", `collies: no issue ${id}`);
 				let written: Book["issues"][number] | undefined;
 				await value.update((book) => {
 					let issue = book.issues.find((each) => each.id === id);
@@ -209,13 +213,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				if (typeof issue === "string") return tracking.workOn(issue);
 				const ref = tracking.movedTo(issue);
 				if (ref !== undefined) return tracking.workOn(ref);
-				if (!now().issues.some((each) => each.id === issue)) throw invalid("args", `captains: no issue ${issue}`);
+				if (!now().issues.some((each) => each.id === issue)) throw invalid("args", `collies: no issue ${issue}`);
 				let before: Pick<Book["issues"][number], "session" | "status"> | undefined;
 				return {
 					take: (session: SessionId, ctx: Root) =>
 						value.update((book) => {
 							const own = book.issues.find((each) => each.id === issue);
-							if (own === undefined) throw invalid("args", `captains: no issue ${issue}`);
+							if (own === undefined) throw invalid("args", `collies: no issue ${issue}`);
 							before = { session: own.session, status: own.status };
 							own.session = session;
 							own.status = "doing";
@@ -245,7 +249,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					all.map((each) =>
 						inTime((context) => runtime.value.host.root((at) => each.ended(heard, at), context), root).catch(
 							(error) => {
-								reportError("captains: a plugin failed on a crew session's report", error, root);
+								reportError("collies: a plugin failed on a flock session's report", error, root);
 								return undefined;
 							},
 						),
@@ -264,7 +268,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					checkLinker: async (ctx) => {
 						const { home } = now();
-						if (home === null) throw forbidden("captains: this logbook has no captain");
+						if (home === null) throw forbidden("collies: this logbook has no collie");
 						await asServer((root) => checkThisDevice(home, caller, root), ctx);
 					},
 				}),
@@ -275,20 +279,19 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				icon: () => self.derive([look.value], ([{ icon }]) => icon),
 				icons: async () => [...library().values()],
 				setIcon: ({ name }, ctx) => {
-					const found = name === null ? null : library().get(name);
-					if (found === undefined) throw invalid("args", `captains: no icon "${name}"`);
-					const icon = found === null ? null : { name: found.name, nodes: found.nodes };
+					const icon = name === null ? null : iconNamed(name);
+					if (icon === undefined) throw invalid("args", `collies: no icon "${name}"`);
 					return look.update(() => ({ icon }), ctx);
 				},
-				setFile: ({ file, text }, ctx) => pages.setWhole(file, text, ctx),
+				setFile: ({ file, text }, ctx) => pages.setWhole(file, text, undefined, ctx).then(() => null),
 				setLimit: ({ limit }, ctx) =>
 					value.update((book) => {
 						book.limit = limit;
 						return book;
 					}, ctx),
-				write: async ({ file, text }, ctx) => {
+				write: async ({ file, text, seen }, ctx) => {
 					lead();
-					return pages.setWhole(file, text, ctx);
+					return pages.setWhole(file, text, seen, ctx);
 				},
 				issue: (issue, ctx) => localIssue(issue, ctx),
 				start: async ({ name, brief, model, issue, call, ...asked }, ctx) => {
@@ -325,7 +328,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							]);
 							for (const step of undone)
 								if (step.status === "rejected")
-									reportError("captains: a start that failed was not undone whole", step.reason, root);
+									reportError("collies: a start that failed was not undone whole", step.reason, root);
 						}, BACKGROUND_CONTEXT);
 					/** Where a balancer puts it, the session made there; none without one, or with one not set up. */
 					const placeIt = async (root: Root) => {
@@ -354,10 +357,10 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							const crew = await crewOf(home, captain, root);
 							const refuseOver = (most: number) => {
 								if (crew.length < most) return;
-								if (door !== undefined) door.full = `its crew is full: ${crew.length} of ${most}`;
+								if (door !== undefined) door.full = `its flock is full: ${crew.length} of ${most}`;
 								throw forbidden(
-									`captains: your crew has ${crew.length} sessions, its limit. Release one whose work is done` +
-										(most === LIMIT_MAX ? "." : ", or ask your owner to raise the crew size."),
+									`collies: your flock has ${crew.length} sessions, its limit. Release one whose work is done` +
+										(most === LIMIT_MAX ? "." : ", or ask your owner to raise the flock size."),
 								);
 							};
 							// A runaway captain stops here, whoever decides the rest.
@@ -451,7 +454,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				report: async ({ run, outcome, text }, ctx) => {
 					const { home, captain } = now();
 					if (caller.kind !== "agent" || home === null || captain === null || caller.session === captain)
-						throw forbidden("captains: only a crew session reports to its captain");
+						throw forbidden("collies: only a flock session reports to its collie");
 					const session = caller.session;
 					const { name } = await asServer((root) => crewMember(home, captain, session, root), ctx);
 					// Kept first. Then told in a context of the server's own: the session's worker may stop as its run ends,
@@ -477,7 +480,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				launch: async (_args, ctx) => {
-					if (caller.kind !== "server") throw forbidden("captains: the server brings the captain on board");
+					if (caller.kind !== "server") throw forbidden("collies: the server launches the collie");
 					const { home, owner, mission } = now();
 					if (home === null || owner === null) return null;
 					let { captain } = now();
@@ -513,9 +516,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							(await root.get(SessionControl, { session: to })).send(
 								{
 									text:
-										"You were just made a captain. Your owner wrote your mission, which is in your logbook " +
+										"You were just made a collie. Your owner wrote your mission, which is in your logbook " +
 										"section. Write your plan into the notes, then start on it.",
-									author: { kind: "plugin", plugin: captainsPlugin.name, name: "Captains" },
+									author: { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" },
 									requestId: `launch:${thing}`,
 								},
 								root,
@@ -543,7 +546,7 @@ function linkedTo(repos: readonly string[]) {
 /** The captain's session and place in `book`, when `caller` is that session's agents; else refused. */
 function leading(caller: Caller, { home, captain }: Book): { home: WorkspaceId; captain: SessionId } {
 	if (caller.kind !== "agent" || home === null || captain === null || caller.session !== captain)
-		throw forbidden("captains: only the captain itself does this");
+		throw forbidden("collies: only the collie itself does this");
 	return { home, captain };
 }
 
@@ -582,7 +585,7 @@ export async function crewOf(home: WorkspaceId, captain: SessionId, root: Root):
 
 async function crewMember(home: WorkspaceId, captain: SessionId, session: SessionId, root: Root): Promise<ChildRow> {
 	const found = (await crewOf(home, captain, root)).find((row) => row.workspace === session);
-	if (found === undefined) throw forbidden(`captains: session ${session} is not in this crew now`);
+	if (found === undefined) throw forbidden(`collies: session ${session} is not in this flock now`);
 	return found;
 }
 

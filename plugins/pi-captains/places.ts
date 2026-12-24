@@ -83,12 +83,12 @@ export function machineNamed(rows: readonly Row[], asked: string): Row {
 	throw invalid(
 		"args",
 		found.length === 0
-			? `captains: no machine here is named or has the id "${asked}". These can be used: ` +
+			? `collies: no machine here is named or has the id "${asked}". These can be used: ` +
 					`${rows
 						.filter(workable)
 						.map((row) => row.name)
 						.join(", ")}`
-			: `captains: ${found.length} machines here are named "${asked}": give the id of one`,
+			: `collies: ${found.length} machines here are named "${asked}": give the id of one`,
 	);
 }
 
@@ -118,7 +118,7 @@ export async function locationFor(desk: Desk, asked: PlaceAsked, root: Root): Pr
 	const row = machineNamed(await machinesHere(desk, root), asked.machine ?? usual.machine);
 	const { machine, name } = row;
 	if (!workable(row))
-		throw forbidden(`captains: a session can't work on "${name}": you or its agents have no access to it here`);
+		throw forbidden(`collies: a session can't work on "${name}": you or its agents have no access to it here`);
 	try {
 		return await inTime(async (context) => {
 			await reached(desk, machine, root, context);
@@ -131,7 +131,7 @@ export async function locationFor(desk: Desk, asked: PlaceAsked, root: Root): Pr
 		}, root);
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
-		throw invalid("args", `captains: "${name}" can't take a session now: ${why(error)}`);
+		throw invalid("args", `collies: "${name}" can't take a session now: ${why(error)}`);
 	}
 }
 

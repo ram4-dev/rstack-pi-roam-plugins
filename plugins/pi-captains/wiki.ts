@@ -20,8 +20,9 @@ import {
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
+import { ALWAYS_MAX } from "./wiki-marks.ts";
 
-export const EMPTY_WIKI: Wiki = { next: 1, pages: [], past: [], files: [], used: [], notes: null };
+export const EMPTY_WIKI: Wiki = { next: 1, pages: [], past: [], files: [], known: [], used: [], notes: null };
 
 /** Where notes without a title of their own go. */
 export const UNTITLED = "general";
@@ -94,7 +95,7 @@ export type Writer = { readonly by: PageBy; readonly at: number };
 
 const find = (wiki: Wiki, typed: string) => wiki.pages.find(({ name }) => name === pageName(typed));
 
-function past({ checked: _checked, ...page }: StoredPage): Wiki["past"][number] {
+function past({ checked: _checked, pinned: _pinned, ...page }: StoredPage): Wiki["past"][number] {
 	return page;
 }
 
@@ -183,6 +184,7 @@ export function writeNotes(wiki: Wiki, notes: string, { by, at }: Writer): Wiki 
 			text,
 			sources: [],
 			checked: at,
+			pinned: false,
 		};
 		next = { ...next, next: next.next + 1, pages: [...next.pages, page] };
 	}
@@ -228,15 +230,21 @@ export function putPage(wiki: Wiki, asked: PutPage, { by, at }: Writer): Done | 
 		// The captain's whole new text is its own words, unless it says otherwise; a person's leaves what is known.
 		sources: sourcesWith(by.kind === "captain" ? [] : (page?.sources ?? []), line(source)),
 		checked: at,
+		pinned: page?.pinned ?? false,
 	});
 }
 
 export function editPage(wiki: Wiki, asked: EditPage, { by, at }: Writer): Done | Stale {
-	const { edits, append, rename, about, when, checked, source, rev } = asked;
+	const { edits, append, rename, about, when, checked, pin, source, rev } = asked;
 	const page = find(wiki, asked.page);
 	const onlyAdds = edits === undefined && rename === undefined && about === undefined && when === undefined;
-	// Adding at the end steps on nothing, so it needs no page read before.
-	const free = append !== undefined && onlyAdds && rev === undefined && page !== undefined;
+	// Adding at the end and pinning step on nothing, so they need no page read before.
+	const free =
+		(append !== undefined || pin !== undefined) &&
+		checked === undefined &&
+		onlyAdds &&
+		rev === undefined &&
+		page !== undefined;
 	if (page === undefined || !(free || isRead(page, rev))) return { now: page ?? null };
 	const renamed = rename === undefined ? page.name : newName(rename);
 	if (wiki.pages.some((each) => each !== page && each.name === renamed))
@@ -248,6 +256,7 @@ export function editPage(wiki: Wiki, asked: EditPage, { by, at }: Writer): Done 
 		when: line(when) ?? page.when,
 		text: changed(page.text, edits, append),
 		sources: sourcesWith(page.sources, line(source)),
+		pinned: pin ?? page.pinned,
 	};
 	const isAsWas =
 		next.name === page.name &&
@@ -256,8 +265,10 @@ export function editPage(wiki: Wiki, asked: EditPage, { by, at }: Writer): Done 
 		next.text === page.text &&
 		next.sources.length === page.sources.length;
 	if (isAsWas) {
-		if (checked !== true) throw new PageRefused("nothing to change: give edits, append, rename, about or when");
-		const seen = { ...page, checked: at };
+		if (checked !== true && pin === undefined)
+			throw new PageRefused("nothing to change: give edits, append, rename, about, when, pin or checked");
+		// No new version: its words are the same.
+		const seen = { ...page, pinned: next.pinned, checked: checked === true ? at : page.checked };
 		return { wiki: { ...wiki, pages: wiki.pages.map((each) => (each === page ? seen : each)) }, page: seen };
 	}
 	const act: PageAct = next.text === page.text && next.name !== page.name ? "renamed" : "changed";
@@ -293,7 +304,19 @@ export function restorePage(wiki: Wiki, key: string, rev: number, { by, at }: Wr
 	const others = wiki.pages.filter((each) => each !== page).map(({ name }) => name);
 	const name = page?.name ?? freeName(old.name, others);
 	const { about, when, text, sources } = old;
-	return withPage(wiki, { key, at, by, act: "restored", name, about, when, text, sources, checked: at });
+	return withPage(wiki, {
+		key,
+		at,
+		by,
+		act: "restored",
+		name,
+		about,
+		when,
+		text,
+		sources,
+		checked: at,
+		pinned: page?.pinned ?? false,
+	});
 }
 
 /** Keeps `text`, what file `key` was until now, in its history. */
@@ -315,6 +338,13 @@ export function withFile(wiki: Wiki, key: string, text: string, act: PageAct, { 
 		files: [...wiki.files.filter((each) => each !== head), { key, rev, at, by, act }],
 		past: trimmed([...wiki.past, old], wiki.pages),
 	};
+}
+
+/** The collie knows file `key` as it is at `rev`. */
+export function withKnown(wiki: Wiki, key: string, rev: number): Wiki {
+	const was = wiki.known.find((each) => each.key === key);
+	if ((was?.rev ?? 0) >= rev) return wiki;
+	return { ...wiki, known: [...wiki.known.filter((each) => each !== was), { key, rev }] };
 }
 
 export function withUsed(wiki: Wiki, keys: readonly string[]): Wiki {
@@ -395,7 +425,7 @@ export function indexOf(wiki: Wiki): WikiIndex {
 		if (!alive.has(key) && !isFile(key)) gone.set(key, { key, name, rev, at, by });
 	return {
 		pages: wiki.pages.map((page): PageLine => {
-			const { key, name, about, when, text, rev, at, checked, by, sources } = page;
+			const { key, name, about, when, text, rev, at, checked, by, sources, pinned } = page;
 			return {
 				key,
 				name,
@@ -409,9 +439,12 @@ export function indexOf(wiki: Wiki): WikiIndex {
 				by: { ...by },
 				sources: [...sources],
 				like: like.get(key) ?? null,
+				pinned,
+				text: pinned && sources.length === 0 && text.length <= ALWAYS_MAX ? text : null,
 			};
 		}),
 		gone: [...gone.values()].reverse(),
+		files: wiki.files.map(({ key, rev }) => ({ key, rev })),
 		used: wiki.used.flatMap((key) => wiki.pages.find((page) => page.key === key)?.name ?? []),
 	};
 }

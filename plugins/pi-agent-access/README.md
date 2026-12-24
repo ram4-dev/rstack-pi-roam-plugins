@@ -14,9 +14,9 @@ No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Ot
 - **Ver qué contestó:** **Abrir**, junto al nombre del lector.
 - **Cortar:** en la conversación o en **Agentes**. Desde ese momento no lee nada más.
 
-### Para un captain
+### Para un collie
 
-Elegí el captain en **Para quién la lee**. El captain nunca ve los mensajes: le pregunta a su lector, el lector anota lo importante, y la nota te espera a vos. Cruza cuando tocás **Pasar al captain**; antes la podés editar.
+Elegí el collie en **Para quién la lee**. El collie nunca ve los mensajes: le pregunta a su lector, el lector anota lo importante, y la nota te espera a vos. Cruza cuando tocás **Pasar al collie**; antes la podés editar.
 
 ### Un resumen cada mañana
 
@@ -41,7 +41,7 @@ El lector sabe pedir solo lo no leído, y no marca nada como leído.
 - **Puede equivocarse o ser engañado.** Leé el borrador y la nota antes de usarlos. La pantalla nombra a qué sitios llevan los enlaces y avisa si hay caracteres que no se ven.
 - **No toques los enlaces que escriba.** Un enlace puede llevar tus datos en la dirección, y tocarlo los manda. Mirarlo no: ni la respuesta, ni el borrador, ni la nota cargan nada de otro sitio.
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
-- **Lo que le pasás a un captain ya está del otro lado,** y él sí tiene terminal.
+- **Lo que le pasás a un collie ya está del otro lado,** y él sí tiene terminal.
 - **Lo que lee queda en su sesión.** La podés abrir vos y quien administre este Pi: Pi no deja cerrarle una sesión a un Admin. También entra en la copia de seguridad y va al proveedor del modelo.
 - **Un agente con terminal en el equipo donde corre Pi,** o que pueda instalar plugins, puede saltearse todo esto.
 
@@ -53,7 +53,7 @@ Claude Code, Codex, OpenCode y Antigravity no sirven de lector: no reciben las h
 pi-roam plugin install ./pi-agent-access
 ```
 
-No necesita `npm install`. Para los captains hace falta Captains 0.8.1.
+No necesita `npm install`. Para los collies hace falta Collies 0.8.1.
 
 **Si lo apagás,** los lectores que ya existen quedan sin archivos, comandos ni terminales, que se apagaron en su sesión, pero recuperan las demás herramientas de Pi. Archivalos antes.
 

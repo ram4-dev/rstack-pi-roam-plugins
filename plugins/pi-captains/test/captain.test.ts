@@ -200,7 +200,7 @@ describe("a captain", () => {
 		);
 		await assert.rejects(
 			asAgents(session, async (ctx) => (await work(session, ctx)).write({ file: "rules", text: "Mine" }, ctx)),
-			/only the captain/,
+			/only the collie/,
 		);
 		const listed = await asAgents(captain, async (ctx) => (await work(captain, ctx)).listCrew({}, ctx));
 		assert.deepEqual(
@@ -245,7 +245,7 @@ describe("a captain", () => {
 			asAgents(captain, async (ctx) =>
 				(await work(captain, ctx)).tell({ session: sessionOf(outside), message: "Hi", call: "1" }, ctx),
 			),
-			/not in this crew/,
+			/not in this flock/,
 		);
 	});
 
@@ -257,6 +257,15 @@ describe("a captain", () => {
 			withTicks(await ctx.get(LogbookKind.contract, { workspace: home, thing: logbook }), "edit")!;
 		const icons = await edit((book, ctx) => book.icons({}, ctx));
 		assert.ok(icons.length > 1_500);
+		for (const name of ["collie:mate:4da363", "emoji:🐶"]) {
+			await edit((book, ctx) => book.setIcon({ name }, ctx));
+			assert.deepEqual(await edit((book, ctx) => until(book.icon, () => true, ctx)), { name, nodes: [] });
+		}
+		for (const name of ["collie:gato:4da363", "collie:mate:red", "emoji:dog"])
+			await assert.rejects(
+				edit((book, ctx) => book.setIcon({ name }, ctx)),
+				/no icon/,
+			);
 		await edit((book, ctx) => book.setIcon({ name: "rocket" }, ctx));
 		await assert.rejects(
 			edit((book, ctx) => book.setIcon({ name: "no-such-icon" }, ctx)),

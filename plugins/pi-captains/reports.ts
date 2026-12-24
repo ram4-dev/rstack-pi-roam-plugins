@@ -22,7 +22,7 @@ async function tell({ thing, ...report }: ToTell, context: Context): Promise<voi
 			const wait = RETRY_MS[attempt];
 			// Refused (moved out of the crew, the captain archived): no try will do better.
 			if (wait === undefined || isChordError(error, "forbidden")) {
-				reportError("captains: a crew session's report did not reach its captain", error, context);
+				reportError("collies: a flock session's report did not reach its collie", error, context);
 				return;
 			}
 			await new Promise((resolve) => setTimeout(resolve, wait));

@@ -60,6 +60,9 @@ it("shows the pages, and saves none over another's change unseen", { skip: BROWS
 		await has('[data-captain-page="servidor"]', "faroctl restart tienda");
 		await browser.settled("[data-captain-page]");
 		await shot("page");
+		await browser.click("[data-captain-page-pin-it]");
+		await browser.wait(`document.querySelector('[data-captain-page-pin="pinned"]') !== null`);
+		await shot("pinned");
 		// The captain writes while the person does: nothing is lost unseen.
 		await browser.click("[data-captain-page-edit]");
 		await browser.wait(`document.querySelector("[data-captain-page-text]") !== null`);
@@ -115,7 +118,15 @@ it("shows the pages, and saves none over another's change unseen", { skip: BROWS
 		await browser.wait(`document.querySelector('[role=dialog] [data-captain-versions="3"]') !== null`);
 		await browser.settled("[role=dialog]");
 		await shot("rules");
-		await browser.escape();
+		// Its owner's words and the collie's: neither goes over the other unseen.
+		await browser.type("[role=dialog] textarea", "Lo mío.");
+		await lead((book, ctx) => book.write({ file: "rules", text: "Tres." }, ctx));
+		await browser.click("[data-captain-save]");
+		await has("[role=dialog] [data-captain-page-changed]", "Tres.");
+		assert.equal((await page.bookWhen(() => true)).rules, "Tres.");
+		await browser.click("[role=dialog] [data-captain-page-over]");
+		await page.bookWhen(({ rules }) => rules.includes("Lo mío."));
+		await browser.wait(`document.querySelector("[role=dialog]") === null`);
 
 		await browser.click("[data-captain-tab=memory]");
 		await browser.colorScheme("dark");

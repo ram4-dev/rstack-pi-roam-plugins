@@ -34,6 +34,7 @@ import { captainsPlugin } from "./plugin.ts";
 import {
 	DropPage,
 	EditPage,
+	Page,
 	PageName,
 	PageSaved,
 	PagesRead,
@@ -57,7 +58,7 @@ const Text = str({ max: TEXT_MAX });
 /** What a captain is made with, also by agents' `make`. */
 export const CAPTAIN_FIELDS = {
 	mission: opt(Text),
-	/** An icon of the library, by its name; left out: the ship's wheel. */
+	/** Its face, by an icon's name: a collie or an emoji (`avatar.ts`), or one of the library; left out: a collie. */
 	icon: opt(str({ min: 1, max: 100 })),
 	/** Where it and its crew work: a folder on `machine` (this device's when left out), or a new scratch folder there. */
 	folder: opt(TypedPath),
@@ -264,7 +265,7 @@ export type Icon = Static<typeof Icon>;
 export const LibraryIcon = obj({ name: str(), nodes: arr(IconNode), words: str() });
 export type LibraryIcon = Static<typeof LibraryIcon>;
 
-/** Version 2: an icon of its own (`null`: the ship's wheel), picked from a library the server keeps. */
+/** Version 2: an icon of its own (`null`: the collie its place gives it), picked here or from a library the server keeps. */
 const LogbookKindV2 = LogbookKindV1.evolve((e) =>
 	e
 		.addState("icon", union([Icon, nul()]))
@@ -369,8 +370,14 @@ export const LogbookKind = LogbookKindV7.evolve((e) =>
 		.addState("wiki", WikiIndex)
 		/** Whole pages by name, and the files `mission`, `rules` and `crew`. */
 		.addMethod("readPages", obj({ pages: arr(PageName, { min: 1, max: READ_MAX }) }), PagesRead)
+		/** `seen`: the version of the file the collie had before it; `replaced`: a person's change it had not, now gone. */
+		.method(
+			"write",
+			obj({ file: oneOf("rules", "crew", "notes"), text: Text, seen: opt(int({ min: 0 })) }),
+			obj({ replaced: union([Page, nul()]) }),
+		)
 		.addMethod("putPage", PutPage, PageSaved)
-		/** Also of `rules` and `crew`. */
+		/** Also of `rules` and `crew`, and by a person of `mission`. */
 		.addMethod("editPage", EditPage, PageSaved)
 		.addMethod("dropPage", DropPage, PageSaved)
 		/** Every version kept of a page or file, the one there is now first. */

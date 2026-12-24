@@ -1,0 +1,197 @@
+.popup {
+	box-sizing: border-box;
+	inline-size: min(27rem, calc(100vw - 2rem));
+	max-block-size: var(--available-height);
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+}
+
+.faces {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.faces > * {
+	max-inline-size: 100%;
+}
+
+.faces > :not(:first-child) {
+	align-self: stretch;
+}
+
+.collies {
+	--face: 100%;
+
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 4rem));
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.grounds {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1.75rem));
+	justify-content: space-between;
+	gap: 2px;
+	min-inline-size: 0;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) 0 0;
+	border: 0;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.ground {
+	position: relative;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	aspect-ratio: 1;
+	padding: 4px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-primary);
+	cursor: pointer;
+}
+
+.ground::before {
+	content: "";
+	grid-area: 1 / 1;
+	inline-size: 100%;
+	block-size: 100%;
+	box-sizing: border-box;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: 4px;
+	background: var(--ground, var(--semantic-color-background-fill-secondary));
+}
+
+.ground > svg {
+	z-index: 1;
+	grid-area: 1 / 1;
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.ground[data-pressed] > svg {
+	display: none;
+}
+
+.ground > input {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.icons {
+	--face: 1.625rem;
+
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-block-size: min(18rem, 50vh);
+	overflow-y: auto;
+}
+
+.pick {
+	display: grid;
+	place-items: center;
+	padding: 0;
+	block-size: 2.75rem;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.collies > .pick {
+	aspect-ratio: 1;
+	block-size: auto;
+	padding: 5px;
+}
+
+:is(.pick, .ground):hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+:is(.pick, .ground)[aria-pressed="true"],
+.ground[data-pressed] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	outline: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-small));
+}
+
+:is(.pick, .ground, .tile):focus-visible,
+.ground:has(> input:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.pick:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+/* The face a new one is made with, in the place of the icon its step draws: large and in the middle, its name under it. */
+.tile {
+	--face: 100%;
+
+	display: grid;
+	place-items: center;
+	inline-size: 7rem;
+	block-size: 7rem;
+	padding: 0;
+	border: 0;
+	border-radius: 12%;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.tile > svg {
+	inline-size: 60%;
+	block-size: 60%;
+}
+
+:has(> .tile) > [data-captain-icon] {
+	display: none;
+}
+
+[data-things-make-step] > :has(> * > .tile) {
+	--tile-size: 7rem;
+
+	flex-direction: column;
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+[data-things-make-step] > :has(> * > .tile) > * {
+	flex: none;
+	align-items: center;
+	align-self: center;
+	max-inline-size: 100%;
+	margin: 0;
+	text-align: center;
+}
+
+[data-things-make-step] > * > :has(> .tile) {
+	border-radius: 13px;
+}
+
+[data-things-make-step] > :has(> * > .tile) > * > :is(button:not(.tile), input) {
+	align-self: center;
+	text-align: center;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.tile > * {
+		transition: scale 160ms ease-out;
+	}
+
+	.tile:hover > * {
+		scale: 1.03;
+	}
+}

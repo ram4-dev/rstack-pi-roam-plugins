@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1]
+
+- Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).
+
 ## [0.1.0]
 
 - The verdict of a captain's verifier goes on GitHub as the check `rstack/verifier`, by a GitHub App of your own.

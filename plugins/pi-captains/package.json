@@ -1,6 +1,6 @@
 {
 	"name": "ram4-captains",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts",
@@ -24,6 +24,7 @@
 		"@types/jsdom": "30.0.0",
 		"@types/node": "22.19.19",
 		"@types/react": "^19.2.0",
+		"emojibase-data": "18.0.0",
 		"jsdom": "31.0.1",
 		"lucide-static": "1.94.0",
 		"motion": "15.0.3",
@@ -37,6 +38,7 @@
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.browser.ts\"",
 		"icons": "node scripts/icons.mjs",
-		"vendor": "node scripts/vendor.mjs"
+		"vendor": "node scripts/vendor.mjs",
+		"emojis": "node scripts/emojis.mjs"
 	}
 }

@@ -1,12 +1,10 @@
 // The update from versions whose notes were one text, while a captain is in the middle of a run; then back to the old
 // one and to this one again. Needs this repository's history; skipped without it.
 import assert from "node:assert/strict";
-import { execFileSync, execSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import {
 	type Ctx,
@@ -29,41 +27,27 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type Book, LogbookKind } from "../contract.ts";
+import { hasCommit, pluginFolder } from "./old-code.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-/** 0.8.0, and 0.9.0, whose logbook had a version more. */
-const OLDS = { "0.8.0": "2c7fe77", "0.9.0": "a357f06" };
+/** 0.8.0; 0.9.0, whose logbook had a version more; and 0.10.0, called Collies. */
+const OLDS = { "0.8.0": "2c7fe77", "0.9.0": "a357f06", "0.10.0": "ccca428" };
 const read = (name: string) => readFileSync(new URL(`./memory/${name}.md`, import.meta.url), "utf8");
-const known = (commit: string) => {
-	try {
-		execFileSync("git", ["-C", ROOT, "cat-file", "-e", `${commit}^{commit}`], { stdio: "ignore" });
-		return true;
-	} catch {
-		return false;
-	}
-};
-
 for (const [version, commit] of Object.entries(OLDS))
 	it(
 		`takes the notes of a captain at work on ${version}, and gives them back`,
-		{ skip: known(commit) ? false : `no commit ${commit}` },
+		{ skip: hasCommit(commit) ? false : `no commit ${commit}` },
 		() => upgrade(commit),
 	);
 
 async function upgrade(commit: string) {
 	const NOTES = read("notes");
 	const RULES = read("rules");
-	const work = mkdtempSync(join(tmpdir(), "captains-wiki-"));
-	const folder = join(work, "plugins", "pi-captains");
-	mkdirSync(folder, { recursive: true });
-	const putOld = () => execSync(`git -C "${ROOT}" archive ${commit} . | tar x -C "${folder}"`);
-	const putNew = () =>
-		execSync(
-			`git -C "${ROOT}" ls-files -co --exclude-standard -z | tar c -C "${ROOT}" --null -T - | tar x -C "${folder}"`,
-		);
+	const work = mkdtempSync(join(resolve(tmpdir()), "captains-wiki-"));
+	const { folder, contract, ...plugin } = pluginFolder(work);
+	const putOld = () => plugin.putOld(commit);
+	const { putNew } = plugin;
 	putOld();
-	symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
-	const old = (await import(join(folder, "contract.ts"))) as typeof import("../contract.ts");
+	const old = await contract();
 	const TOOLS = "tools.ram4__captains__logbook__";
 	const script = [
 		callAnswer("bash", { command: `touch "${work}/began"; while [ ! -e "${work}/go" ]; do sleep 0.2; done` }),

@@ -1,6 +1,6 @@
 # Balancer
 
-El balanceador elige en qué máquina se abre una sesión nueva de Pi: entre las que habilitaste, la de mayor prioridad que tenga lugar y, a igual prioridad, la más libre. Lo usan los captains y cualquier agente. Una sesión no se muda después de abrirse.
+El balanceador elige en qué máquina se abre una sesión nueva de Pi: entre las que habilitaste, la de mayor prioridad que tenga lugar y, a igual prioridad, la más libre. Lo usan los collies y cualquier agente. Una sesión no se muda después de abrirse.
 
 ## Empezar
 
@@ -10,7 +10,7 @@ El balanceador elige en qué máquina se abre una sesión nueva de Pi: entre las
 
 Si usás rstack, no hace falta: con su `dispatch.json` en el equipo donde corre Pi, el balanceador lo toma solo.
 
-Mientras no haya archivo ni toques ninguna máquina, Captains sigue abriendo donde siempre.
+Mientras no haya archivo ni toques ninguna máquina, Collies sigue abriendo donde siempre.
 
 ## Qué se configura
 
@@ -66,7 +66,7 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 - **Un error nunca permite más.** Con el archivo roto, a medio escribir o borrado, sigue valiendo lo último válido, también después de reiniciar, y lo avisan Ajustes y la herramienta `machines`. Si nunca hubo uno válido, no se abre nada.
 - **Para dejar de usarlo,** borralo y elegí en Ajustes **Volver a configurar acá**.
 
-**Quien pueda escribir ese archivo puede cambiar adónde van las sesiones.** Es a propósito: así lo configura quien administra rstack. Por eso los agentes de una tripulación no deben tener el permiso **Work** en el equipo donde corre Pi.
+**Quien pueda escribir ese archivo puede cambiar adónde van las sesiones.** Es a propósito: así lo configura quien administra rstack. Por eso los agentes de un rebaño no deben tener el permiso **Work** en el equipo donde corre Pi.
 
 ## Cómo elige
 
@@ -80,9 +80,9 @@ La medición vale 30 segundos. Se mide a todas a la vez, con un tope de 8 segund
 
 ## Las sesiones que abrís vos
 
-Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada minuto, el balanceador pone esa máquina en **Session defaults** de Pi, así que vale también para las que abre un agente con la herramienta normal y para un captain nuevo sin máquina elegida.
+Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada minuto, el balanceador pone esa máquina en **Session defaults** de Pi, así que vale también para las que abre un agente con la herramienta normal y para un collie nuevo sin máquina elegida.
 
-- **Los roles no cuentan,** porque una sesión tuya no tiene: una máquina que solo tiene `validation` también las recibe. Las que están en nunca o son solo de captain, no.
+- **Los roles no cuentan,** porque una sesión tuya no tiene: una máquina que solo tiene `validation` también las recibe. Las que están en nunca o son solo de collie, no.
 - **No te frena:** si ninguna tiene lugar, usa la menos llena de las habilitadas. No usa una **ocupada** según lo que pusiste. Si no queda ninguna, «This device».
 - **No toca una carpeta** puesta en esos valores, ni los valores propios de un proyecto o lugar.
 - Las que abras dentro del mismo minuto pueden ir a la misma máquina.
@@ -91,7 +91,7 @@ Si no elegís máquina, una sesión nueva abre en la que tenga más lugar. Cada 
 ## Qué ocupa lugar
 
 - **Ocupa:** una sesión trabajando o esperando una respuesta, la haya abierto quien la haya abierto, en la máquina donde trabaja ahora.
-- **No ocupa:** la que terminó su turno, aunque nadie la haya liberado; los captains que ya abrieron algo con el balanceador, y las abiertas como `architect`.
+- **No ocupa:** la que terminó su turno, aunque nadie la haya liberado; los collies que ya abrieron algo con el balanceador, y las abiertas como `architect`.
 - **Si una terminada se retoma,** vuelve a contar aunque pase el cupo. No se frena, pero no entra otra hasta que baje.
 
 El lugar se reserva antes de abrir, de a una elección por vez, así que dos pedidos simultáneos no toman el mismo. La reserva sobrevive a un reinicio. Vence a los 2 minutos si la sesión no llegó a crearse y a los 5 si nadie le dio trabajo.
@@ -106,9 +106,9 @@ En code mode, bajo `ram4__balancer__sessions`:
 
 La sesión creada espera un mensaje, igual que con la herramienta normal.
 
-## Con Captains
+## Con Collies
 
-Desde Captains 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Si no hay lugar, falla con el motivo y no queda sesión. El contrato es un registro de Captains, `ram4.captains.crew-placer`, copiado acá en `captains.ts`. Con un Captains anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
+Desde Collies 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Si no hay lugar, falla con el motivo y no queda sesión. El contrato es un registro de Collies, `ram4.captains.crew-placer`, copiado acá en `captains.ts`. Con un Collies anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
 
 ## Con Automatizaciones
 
