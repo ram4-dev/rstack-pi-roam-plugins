@@ -36,6 +36,7 @@ import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import type { Stop } from "./picker-scope.ts";
 import { useReturnFocus } from "./return-focus.ts";
+import { StartMachine } from "./start-machine.tsx";
 import { useWhere, WhereContext } from "./where.ts";
 
 /** The picker: see the file's head (the component behind `ModelPicker`'s token). */
@@ -267,7 +268,7 @@ function CardAt({ at, ...props }: CardProps & { readonly at: WorkspaceId }) {
 
 /**
  * The picker's parts together. In a form, a group (a `fieldset`) named "Model", which a caller captions. In a toolbar,
- * the parts alone, the access of the agents at `access` after them: the toolbar lays them out. Each part carries its state too (`data-providers-picker`).
+ * the parts alone, the access of the agents at `access` after them and, on a start screen, the machine: the toolbar lays them out. Each part carries its state too (`data-providers-picker`).
  */
 function Group({
 	state,
@@ -285,7 +286,12 @@ function Group({
 		return (
 			<>
 				{children}
-				{access === undefined ? null : <AccessButton workspace={access} />}
+				{access === undefined ? null : (
+					<>
+						<AccessButton workspace={access} />
+						<StartMachine workspace={access} />
+					</>
+				)}
 			</>
 		);
 	return (

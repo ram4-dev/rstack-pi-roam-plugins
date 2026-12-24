@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+- The start screen's composer names the machine the session will work on, beside the access, and changes it before the first message. Another machine means a new scratch folder there; the place's default machine gives its default folder back.
+- The composer's foot is on one line: Pi's computer icon and figures hung 6px below the model and the access.
+
 ## [0.3.0]
 - The rail lists companies (Anthropic, OpenAI, Google, Radius…), each once. A harness's models go under their maker, and each row says what runs it: Pi, Claude Code, Codex…
 - A Harness filter above the models narrows the rail and the list. A harness the session's machine can't use stays in the filter, with its status and why.
