@@ -21,14 +21,14 @@ import {
 import { modelOfferedCheck, nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { Captain, LogbookKind } from "./contract.ts";
-import { library } from "./library.ts";
+import { iconNamed } from "./library.ts";
 import { ownerFor } from "./owner.ts";
 
 export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 	workspaceServer(host, Captain, {
 		making: async ({ parent, input, by }, ctx) => {
-			if (input.icon !== undefined && !library().has(input.icon))
-				throw invalid("args", `captains: no icon "${input.icon}"`);
+			if (input.icon !== undefined && iconNamed(input.icon) === undefined)
+				throw invalid("args", `collies: no icon "${input.icon}"`);
 			// Refused here, before anything is made, for agents no single person is behind.
 			await ownerFor(callerOf(by), ctx);
 			// Its issues are read and written with this device's `gh`: for whoever may use this device.
@@ -88,6 +88,6 @@ export async function checkThisDevice(
 
 async function thisDevice(ctx: Ctx<PiRoamPrincipal>): Promise<MachineId> {
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	if (device === "") throw forbidden("captains: no machine for the captain's folder");
+	if (device === "") throw forbidden("collies: no machine for the collie's folder");
 	return device as MachineId;
 }

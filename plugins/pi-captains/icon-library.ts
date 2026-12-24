@@ -23,7 +23,7 @@ export const IconLibrary = captainsPlugin.remote("icon-library", {
 });
 
 const PERSON = allow({});
-const NOT_PERSON = deny("captains: the icon library is for people's pages");
+const NOT_PERSON = deny("collies: the icon library is for people's pages");
 
 /** Serves the library, whose icons `all` answers. */
 export function serveIconLibrary(host: FacetHost<PiRoamPrincipal>, all: () => LibraryIcon[]): void {

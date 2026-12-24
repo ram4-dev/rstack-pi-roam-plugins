@@ -28,7 +28,7 @@ export const messages = workspacesPlugin.messages({
 		archive: (name: string) => `Archive “${name}”…`,
 		archiveTitle: (name: string) => `Archive “${name}”?`,
 		archiveText:
-			"Its captains and sessions go to the archive with it, and what is working there pauses. Restore it from this menu: each session goes on once you open it or it gets a message.",
+			"Its collies and sessions go to the archive with it, and what is working there pauses. Restore it from this menu: each session goes on once you open it or it gets a message.",
 		archiveDo: "Archive",
 		archived: (n: number) => `Archived (${n})…`,
 		archivedMany: (n: number) => `Archived (${n}+)…`,
@@ -51,7 +51,7 @@ export const messages = workspacesPlugin.messages({
 		lostMore: (n: number) => `There it loses ${n} accesses or things you can’t see.`,
 		bringTitle: (name: string) => `Move to “${name}”`,
 		bringNote:
-			"Captains move with their crew. Conversations, files and links stay, and what is working goes on. You can move each one back from its ⋯ menu.",
+			"Collies move with their flock. Conversations, files and links stay, and what is working goes on. You can move each one back from its ⋯ menu.",
 		bringDo: (n: number) => (n === 1 ? "Move 1" : `Move ${n}`),
 		bringFailed: "These stay where they are:",
 		working: (n: number) => `${n} working`,
@@ -61,7 +61,7 @@ export const messages = workspacesPlugin.messages({
 		switchTo: "Switch workspace…",
 		pick: "Pick a workspace",
 		here: "In this workspace",
-		captains: "Captains and projects",
+		captains: "Collies and projects",
 		sessions: "Sessions",
 		mayNot: "You may not do this here.",
 		gone: "That workspace is no longer here.",
@@ -120,7 +120,7 @@ export const messages = workspacesPlugin.messages({
 		archive: (name: string) => `Archivar «${name}»…`,
 		archiveTitle: (name: string) => `¿Archivar «${name}»?`,
 		archiveText:
-			"Sus captains y sesiones se archivan con él, y lo que esté trabajando ahí queda en pausa. Se restaura desde este menú: cada sesión sigue cuando la abras o reciba un mensaje.",
+			"Sus collies y sesiones se archivan con él, y lo que esté trabajando ahí queda en pausa. Se restaura desde este menú: cada sesión sigue cuando la abras o reciba un mensaje.",
 		archiveDo: "Archivar",
 		archived: (n: number) => `Archivados (${n})…`,
 		archivedMany: (n: number) => `Archivados (${n}+)…`,
@@ -142,7 +142,7 @@ export const messages = workspacesPlugin.messages({
 		lostMore: (n: number) => `Allá pierde ${n} accesos o cosas que no puedes ver.`,
 		bringTitle: (name: string) => `Mover a «${name}»`,
 		bringNote:
-			"Los captains se mueven con su tripulación. Las conversaciones, los archivos y los enlaces se conservan, y lo que está trabajando sigue. Cada uno se puede devolver desde su menú ⋯.",
+			"Los collies se mueven con su rebaño. Las conversaciones, los archivos y los enlaces se conservan, y lo que está trabajando sigue. Cada uno se puede devolver desde su menú ⋯.",
 		bringDo: (n: number) => `Mover ${n}`,
 		bringFailed: "Estos siguen donde estaban:",
 		working: (n: number) => `${n} trabajando`,
@@ -152,7 +152,7 @@ export const messages = workspacesPlugin.messages({
 		switchTo: "Cambiar de workspace…",
 		pick: "Elige un workspace",
 		here: "En este workspace",
-		captains: "Captains y proyectos",
+		captains: "Collies y proyectos",
 		sessions: "Sesiones",
 		mayNot: "No tienes permiso para esto aquí.",
 		gone: "Ese workspace ya no está.",

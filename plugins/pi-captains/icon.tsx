@@ -1,32 +1,30 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { createElement } from "react";
+import { type CSSProperties, createElement } from "react";
+import styles from "./avatar.module.css";
+import { CLASSIC, type Collie, collieIn, collieOf, EMOJI } from "./avatar.ts";
 import type { Icon } from "./contract.ts";
 import { useLogbook } from "./use-logbook.ts";
 
-/** A ship's wheel, drawn as the page's icons are. */
-export function CaptainIcon() {
+/** A collie over its colour. */
+export function CollieFace({ collie, ground }: Collie) {
 	return (
-		<svg
+		<span
 			aria-hidden="true"
+			className={`${styles.face} ${styles.collie}`}
 			data-captain-icon=""
-			fill="none"
-			focusable="false"
-			height="20"
-			stroke="currentColor"
-			strokeLinecap="round"
-			strokeWidth="1.6"
-			viewBox="0 0 24 24"
-			width="20"
-		>
-			<circle cx="12" cy="12" r="6.5" />
-			<circle cx="12" cy="12" r="1.8" />
-			<path d="M12 2.5v7.7M12 13.8v7.7M2.5 12h7.7M13.8 12h7.7M5.3 5.3l5.4 5.4M13.3 13.3l5.4 5.4M18.7 5.3l-5.4 5.4M10.7 13.3l-5.4 5.4" />
-		</svg>
+			data-collie={collie}
+			style={{ "--ground": `#${ground}` } as CSSProperties}
+		/>
 	);
 }
 
+/** The kind's own sign. */
+export function CaptainIcon() {
+	return <CollieFace {...CLASSIC} />;
+}
+
 /** An icon of the library, from its drawing. */
-export function Drawn({ nodes }: { readonly nodes: Icon["nodes"] }) {
+function Drawn({ nodes }: { readonly nodes: Icon["nodes"] }) {
 	return (
 		<svg
 			aria-hidden="true"
@@ -47,11 +45,25 @@ export function Drawn({ nodes }: { readonly nodes: Icon["nodes"] }) {
 	);
 }
 
+/** Any icon a collie may have: a face, an emoji or a drawing of the library. */
+export function Face({ icon }: { readonly icon: Icon }) {
+	const collie = collieIn(icon.name);
+	if (collie !== undefined) return <CollieFace {...collie} />;
+	if (!icon.name.startsWith(EMOJI)) return <Drawn nodes={icon.nodes} />;
+	return (
+		<span aria-hidden="true" className={`${styles.face} ${styles.emoji}`} data-captain-icon="">
+			<span>{icon.name.slice(EMOJI.length)}</span>
+		</span>
+	);
+}
+
 const ICON = ["icon"] as const;
 
-/** Captain `workspace`'s own icon, the ship's wheel while it has none. */
+/** The icon of the collie at `workspace`, the one its place gives it while it has none of its own. */
 export function CaptainOwnIcon({ workspace }: { readonly workspace: WorkspaceId }) {
 	const logbook = useLogbook(workspace, ICON);
+	// Its room, until it is known: no other face shows for a moment.
+	if (logbook.kind === "loading") return <span className={styles.face} data-captain-icon="" />;
 	const icon = logbook.kind === "ready" ? logbook.held.data.icon : null;
-	return icon === null ? <CaptainIcon /> : <Drawn nodes={icon.nodes} />;
+	return icon === null ? <CollieFace {...collieOf(workspace)} /> : <Face icon={icon} />;
 }

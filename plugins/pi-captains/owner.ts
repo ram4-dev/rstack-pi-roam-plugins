@@ -25,7 +25,7 @@ export async function ownerFor(caller: Caller, ctx: Ctx<PiRoamPrincipal>): Promi
 	const [owner] = people;
 	if (owner === undefined || people.length > 1)
 		throw forbidden(
-			"captains: a captain acts for one person, and your session has no single one: ask a person to make it",
+			"collies: a collie acts for one person, and your session has no single one: ask a person to make it",
 		);
 	return owner;
 }

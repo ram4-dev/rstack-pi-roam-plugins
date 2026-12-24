@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0]
+
+- Captains are now **Collies**, and their crew the **flock** (in Spanish, el rebaño), wherever a person reads it and in what the agents are told. The plugin, its tools and what is stored keep their names, so what was made before goes on as it was.
+- A collie has a face: one of 14 drawings over a color, any color. A new one starts with one at random, large and in the middle of the form; press it to pick another, or an emoji, or an icon of the library as before. One made before with no icon gets a collie, always the same.
+- Agents that make a collie may choose its face too.
+
 ## [0.9.1]
 
 - Another plugin may hear what the crew reports before the captain does, with the role each session was started in, and add a line to it (`CrewListeners`, `contract.server.ts`). With Verdicts installed, a verifier's verdict goes on GitHub as a check.

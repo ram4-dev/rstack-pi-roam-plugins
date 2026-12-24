@@ -46,7 +46,7 @@ const Text = str({ max: TEXT_MAX });
 /** What a captain is made with, also by agents' `make`. */
 export const CAPTAIN_FIELDS = {
 	mission: opt(Text),
-	/** An icon of the library, by its name; left out: the ship's wheel. */
+	/** Its face, by an icon's name: a collie or an emoji (`avatar.ts`), or one of the library; left out: a collie. */
 	icon: opt(str({ min: 1, max: 100 })),
 	/** Where it and its crew work: a folder on `machine` (this device's when left out), or a new scratch folder there. */
 	folder: opt(TypedPath),
@@ -253,7 +253,7 @@ export type Icon = Static<typeof Icon>;
 export const LibraryIcon = obj({ name: str(), nodes: arr(IconNode), words: str() });
 export type LibraryIcon = Static<typeof LibraryIcon>;
 
-/** Version 2: an icon of its own (`null`: the ship's wheel), picked from a library the server keeps. */
+/** Version 2: an icon of its own (`null`: the collie its place gives it), picked here or from a library the server keeps. */
 const LogbookKindV2 = LogbookKindV1.evolve((e) =>
 	e
 		.addState("icon", union([Icon, nul()]))

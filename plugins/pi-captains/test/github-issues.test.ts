@@ -347,7 +347,7 @@ describe("issues of the logbook", () => {
 		const { session } = await captain.lead((held, ctx) => held.start({ name: "One", brief: "Go.", call: "1" }, ctx));
 		await assert.rejects(
 			captain.lead((held, ctx) => held.track({ title: "Mine", call: "2" }, ctx), session),
-			/only the captain/,
+			/only the collie/,
 		);
 		assert.deepEqual(github.writes(), []);
 	});

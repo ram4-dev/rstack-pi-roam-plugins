@@ -12,13 +12,13 @@ Necesitan Pi Roam 1.10.0 o posterior.
 
 | Plugin | Qué hace |
 | --- | --- |
-| [Captains](plugins/pi-captains/README.md) | Agentes de larga vida que dirigen una tripulación de sesiones y siguen el trabajo como issues |
+| [Collies](plugins/pi-captains/README.md) | Agentes de larga vida que dirigen un rebaño de sesiones y siguen el trabajo como issues |
 | [Verdicts](plugins/pi-verdicts/README.md) | El veredicto del verifier, como check obligatorio en GitHub |
 | [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión. Lee la config de rstack |
 | [Automations](plugins/pi-automations/README.md) | Mensajes y sesiones que arrancan solos, a una hora o cada tanto |
 | [GitHub PRs](plugins/pi-github-prs/README.md) | Leer, revisar y mergear una PR al lado del chat |
 | [Harnesses](plugins/pi-antigravity/README.md) | Usar Claude Code, Codex, OpenCode o Antigravity en una sesión de Pi |
-| [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus captains y sesiones |
+| [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus collies y sesiones |
 | [Limits](plugins/pi-limits/README.md) | Los límites de uso de cada proveedor de modelos, siempre arriba, y los tokens y el costo que hay detrás |
 | [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
@@ -49,7 +49,7 @@ pi-roam plugin install ./plugins/pi-balancer
 **Todos juntos:** `pi-roam plugin install git:github.com/ram4-dev/rstack-pi-roam-plugins`.
 
 - No hace falta `npm install`.
-- Captains, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
+- Collies, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
 - Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
 
 ## Contribuir
