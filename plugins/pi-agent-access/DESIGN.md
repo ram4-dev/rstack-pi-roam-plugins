@@ -2,32 +2,47 @@
 
 El uso está en el [README](README.md); acá, cómo está hecho y por qué.
 
+## El lector no es una sesión
+
+En 0.1 era una sesión de Pi con sus salidas tapadas por un bloqueo del plugin. Todo lo que fallaba la destapaba: recargar el plugin, un error al cargarlo, ocultarlo en la sesión, moverla al lugar de un captain, cambiarle el modelo por otro programa. Tapar mejor no lo arregla, porque el bloqueo vive en el mismo código que puede faltar.
+
+Ahora el plugin le pregunta al modelo desde el servidor (`reader.ts`). Lo que el modelo puede pedir es una lista escrita ahí, y se ejecuta por nombre ahí mismo: lo que no está no existe, tampoco lo que agregue un plugin de mañana. Sin el plugin no queda nada andando.
+
+**Lo que se pierde:** el chat completo de Pi, con sus pasos y su compactación. A cambio, la conversación está dentro de Correo.
+
 ## Archivos
 
 | Parte | Archivo |
 | --- | --- |
-| Las reglas: quién lee qué, y qué pasa con un borrador | `desk.ts` |
+| Las reglas: quién lee qué, la cola y los borradores | `desk.ts` |
+| El modelo y sus cuatro herramientas | `reader.ts` |
+| Un pedido al modelo, con la clave de su persona | `model.ts` |
 | Lo que sobrevive a un reinicio | `store.ts` |
-| Quién llama, y crear el lector | `server.ts` |
-| Herramientas del lector y del captain, y el bloqueo | `worker.ts` |
-| Permisos y métodos | `contract.ts` |
+| Quién llama, y el reloj | `server.ts`, `daily.ts` |
+| Lo que recibe un captain | `worker.ts` |
+| Las sesiones de 0.1 | `legacy.ts`, `contract-v1.ts` |
 | Lo que se le enchufa | `contract.server.ts` |
-| Pantallas, una vez para todos los servicios | `parts.tsx`, `open-sheet.tsx`, `drafts.tsx` |
+| Pantallas, una vez para todos los servicios | `parts.tsx`, `chat.tsx`, `open-sheet.tsx`, `drafts.tsx`, `warnings.ts` |
 
 ## Cómo se garantiza
 
-1. **Dos permisos que no comparten nada.** El de personas da acceso, corta y decide sobre los borradores. El de agentes lee y propone. Pi no le da a un agente el de personas, y cada método comprueba otra vez quién llama.
-2. **Cada lectura se comprueba** contra lo guardado, por la sesión que llama. También al volver del servidor de correo: si se cortó mientras tanto, no se entrega.
-3. **Se envía lo que se vio.** El pedido lleva el borrador, su versión, el destino que mostraba la página y el texto. El destino verdadero se le pregunta al servicio en ese momento: si no es el mismo, o si el agente reescribió el borrador, no sale y se muestra cómo está ahora. Tocado dos veces, sale una.
-4. **El bloqueo corre antes de cada herramienta,** también dentro de un script, y deja pasar solo las del lector. Está en todas las sesiones y pregunta en cada llamada, así ninguna se cuela mientras Pi arranca.
-5. **Un lector lo es para siempre.** Cortar cambia una marca y no borra la fila, porque lo que leyó sigue en su conversación. La fila se va cuando la sesión se borra del todo.
-6. **Segundo cerrojo.** La sesión nace privada, en una carpeta vacía y con las herramientas de archivos, comandos y terminales apagadas en ella. Valen sin este plugin, y de ellas se guían los otros harnesses.
+1. **Dos permisos que no comparten nada.** El de personas tiene todo. El de agentes, dos cosas para un captain: ver qué lectores tiene y preguntarles. Cada método comprueba otra vez quién llama.
+2. **Cada lectura se comprueba** contra lo guardado, y otra vez al volver del servidor de correo: si se cortó mientras tanto, no se entrega. Cortar también interrumpe el pedido al modelo.
+3. **Se envía lo que se vio.** El pedido lleva el borrador, su versión, el destino que mostraba la página y el texto. Si algo cambió, no sale. La página no reemplaza sola lo que la persona está leyendo: avisa, apaga el botón y espera que toque **Ver cómo está ahora**. El botón tarda 0,8 segundos en responder a un texto recién llegado.
+4. **El captain no recibe nada escrito por terceros** sin que su persona lo deje pasar: ni la respuesta, ni el asunto.
+5. **Solo proveedores de Pi.** Se admite por el tipo del proveedor (`pi.`), y no por una lista de los que no: otro plugin puede traer un programa con herramientas propias.
+6. **Paga quien puede.** En cada pedido se comprueba que la persona pueda abrir sesiones en el lugar desde donde creó el lector.
+7. **Mirar no manda nada.** Todo lo que escribe un lector se muestra como texto, sin imágenes ni enlaces. En el chat de un captain, Pi muestra las imágenes como enlaces y las reglas de su página (CSP) rechazan las de otro sitio. Lo comprueba `test/agents.browser.ts` de Correo, con un servidor que cuenta las conexiones.
 
-7. **Mirar no manda nada.** El borrador y la nota son texto en un campo. En el chat, Pi muestra las imágenes como enlaces, y las reglas de su página (CSP) rechazan las de otro sitio aunque se dibujaran. Lo comprueba `test/agents.browser.ts` de Correo, con un servidor que cuenta las conexiones. Es de Pi, no de este plugin: esa prueba avisa si cambia.
+## Qué pasa si…
 
-El captain tampoco puede leerle las respuestas al lector: la sesión es privada y no está en su tripulación.
-
-**Una nota para un captain** llega como un mensaje del plugin, con un aviso de que son datos y no órdenes. Se comprueba en ese momento que el captain siga ahí y que la persona pueda escribirle.
+| Caso | Qué hace |
+| --- | --- |
+| Se actualiza, falla o se apaga con un lector trabajando | Se detiene y al volver lo dice. No repite la pregunta sola |
+| Falla solo la parte de los agentes (`worker.ts`) | Los lectores siguen: no viven ahí. Los captains no pueden preguntar |
+| Pi estaba apagado a su hora | Pregunta una vez al volver |
+| El modelo no termina | 16 pedidos y 40 llamadas por pregunta, 8 minutos en total |
+| Alguien pregunta de más | Cinco preguntas en espera por lector; dos lectores trabajando a la vez en todo el Pi |
 
 ## Sumar un servicio
 
@@ -35,17 +50,17 @@ En el servidor, contribuir a `ram4.agent-access.sources` desde una copia de `con
 
 | | |
 | --- | --- |
-| `scopes` | Las carpetas, etiquetas o canales de esa persona |
+| `scopes` | Las carpetas, etiquetas o canales de esa persona. Sus nombres los puede ver un captain: que no sean texto de terceros |
 | `describe` | Uno de esos, o una conversación; nada si no es suya |
 | `read` | Sus mensajes, todos o los no leídos |
 | `send` (opcional) | A dónde y como quién sale, y enviarlo una vez. Sin esto, el borrador se copia |
 
-Todo pedido lleva a la persona dueña y el servicio lo filtra por ella. Este plugin no ve ninguna clave.
+Todo pedido lleva a la persona dueña y el servicio lo filtra por ella. Este plugin no ve ninguna clave de correo.
 
 En la página, servir un registro propio con la forma de `ram4.mail.agent-parts` y dibujar ahí las piezas. Falta una línea acá, en `web.tsx`, que contribuya a ese registro.
 
 ## Límites
 
-- Hasta 50 mensajes por lectura y 8.000 caracteres por mensaje.
+- Hasta 50 mensajes por lectura, 8.000 caracteres por mensaje y 120.000 en total; dice cuántos quedaron afuera.
+- Se guardan las últimas 60 vueltas de cada lector y se muestran 20. El modelo recibe las más nuevas, hasta 24.000 caracteres.
 - Un borrador por conversación y lector: el nuevo reemplaza al anterior.
-- No hay cupo de lectores. Cada uno es una sesión: archivá los que no uses.

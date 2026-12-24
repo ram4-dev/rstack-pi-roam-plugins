@@ -3,23 +3,14 @@
 
 import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import {
-	AddIcon,
-	ErrorLine,
-	SmartToyIcon,
-	useAction,
-	useLinks,
-	useMessages,
-	useSheet,
-	VisibilityIcon,
-} from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, SmartToyIcon, useMessages, useSheet } from "@earendil-works/pi-roam/v1/web";
 import styles from "./access.module.css";
-import type { Access } from "./contract.ts";
+import { ReaderChat } from "./chat.tsx";
 import { DraftCard } from "./drafts.tsx";
 import type { AgentParts, Of } from "./mail.web.ts";
 import { messages } from "./messages.ts";
 import { OpenSheet } from "./open-sheet.tsx";
-import { type Mine, useAccess } from "./use-access.ts";
+import { useAccess } from "./use-access.ts";
 
 function Hand({ workspace, ...of }: Of) {
 	const { t } = useMessages(messages);
@@ -59,65 +50,18 @@ function Waiting({ workspace, source, scope }: Of) {
 	if (access === undefined) return null;
 	const here = (each: { readonly source: string; readonly scope: string } | undefined) =>
 		each?.source === source && each.scope === scope;
-	const readers = access.mine.accesses.filter(({ scopes }) => scopes.some(here));
-	const drafts = access.mine.drafts.filter((draft) => here(draft.scope));
+	const readers = access.desk.readers.filter(({ scopes }) => scopes.some(here));
+	const drafts = access.desk.drafts.filter((draft) => here(draft.scope));
 	if (readers.length + drafts.length === 0) return null;
 	return (
 		<div className={styles.waiting} data-access-waiting="">
 			{readers.map((reader) => (
-				<Reader access={reader} can={access.can} key={reader.id} />
+				<ReaderChat access={access} key={reader.id} reader={reader} whole={false} workspace={workspace} />
 			))}
 			{drafts.map((draft) => (
 				<DraftCard can={access.can} draft={draft} key={draft.id} />
 			))}
 		</div>
-	);
-}
-
-/** Who reads a conversation, beside what stops it. */
-function Reader({ access, can }: { readonly access: Access; readonly can: Mine["can"] }) {
-	const { t } = useMessages(messages);
-	return (
-		<div className={styles.reader}>
-			<VisibilityIcon />
-			<span className={styles.cutName}>{t("readBy", access.captain)}</span>
-			<OpenLink access={access} />
-			<Cut access={access} can={can} />
-		</div>
-	);
-}
-
-function OpenLink({ access }: { readonly access: Access }) {
-	const { t } = useMessages(messages);
-	const links = useLinks();
-	return (
-		<a
-			className={styles.link}
-			data-access-open=""
-			href={links.href({ kind: "workspace", workspace: access.session })}
-		>
-			{t("open")}
-		</a>
-	);
-}
-
-function Cut({ access, can }: { readonly access: Access; readonly can: Mine["can"] }) {
-	const { t } = useMessages(messages);
-	const action = useAction();
-	return (
-		<>
-			<Button
-				aria-label={t("cutOf", access.name)}
-				data-access-cut={access.name}
-				density="compact"
-				hierarchy="secondary"
-				onClick={() => void action.run(async (ctx) => void (await can.cut({ access: access.id }, ctx)))}
-				pending={action.pending}
-			>
-				{t("cut")}
-			</Button>
-			<ErrorLine text={action.error} />
-		</>
 	);
 }
 
@@ -132,7 +76,7 @@ function Overview({
 	const access = useAccess(workspace);
 	const sheet = useSheet();
 	if (access === undefined) return null;
-	const { drafts, accesses } = access.mine;
+	const { drafts, readers } = access.desk;
 	return (
 		<div className={styles.overview} data-access-overview="">
 			<section className={styles.group}>
@@ -164,23 +108,9 @@ function Overview({
 						{t("letIn")}
 					</Button>
 				</div>
-				{accesses.length === 0 ? <p className={styles.muted}>{t("noReading")}</p> : null}
-				{accesses.map((each) => (
-					<div className={styles.access} data-access-row={each.name} key={each.id}>
-						<span className={styles.name}>{each.name}</span>
-						<div className={styles.acts}>
-							<OpenLink access={each} />
-							<Cut access={each} can={access.can} />
-						</div>
-						<div className={styles.scopes}>
-							{each.scopes.map(({ source, scope, name, account }) => (
-								<span className={styles.chip} key={`${source} ${scope}`}>{`${account} · ${name}`}</span>
-							))}
-						</div>
-						<span className={styles.muted}>
-							{`${each.once ? t("once") : each.until === 0 ? t("forever") : t("until", each.until)} · ${t("lastRead", each.read)}`}
-						</span>
-					</div>
+				{readers.length === 0 ? <p className={styles.muted}>{t("noReading")}</p> : null}
+				{readers.map((reader) => (
+					<ReaderChat access={access} key={reader.id} reader={reader} whole workspace={workspace} />
 				))}
 			</section>
 			{sheet.isOpen("agent-access") ? (
@@ -190,9 +120,11 @@ function Overview({
 	);
 }
 
+/** Drafts that wait, and answers nobody saw. */
 function Count({ workspace, look }: { readonly workspace: WorkspaceId; readonly look: "count" | "sign" }) {
 	const { t } = useMessages(messages);
-	const count = useAccess(workspace)?.mine.drafts.length ?? 0;
+	const desk = useAccess(workspace)?.desk;
+	const count = (desk?.drafts.length ?? 0) + (desk?.readers.filter(({ unseen }) => unseen > 0).length ?? 0);
 	if (count === 0) return null;
 	return (
 		<span

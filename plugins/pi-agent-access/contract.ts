@@ -1,42 +1,31 @@
-// What agents may do with a person's messages, whatever service they are of. One thing in Pi, with two ticks that share
-// nothing: a person's gives access, takes it back and decides on drafts; an agent's reads what it was let into and
-// proposes. No method an agent has sends, deletes, forwards or lets anyone in.
+// What agents may do with a person's messages, whatever service they are of. A reader is no session of Pi's: it is this
+// plugin asking a model on the server (`reader.ts`), with four tools and no more. So nothing here is an agent's but a
+// captain's question; all the rest is a person's.
 
-import {
-	arr,
-	bool,
-	int,
-	method,
-	obj,
-	oneOf,
-	opt,
-	SessionId,
-	type Static,
-	str,
-	viewer,
-	WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { messages } from "./messages.ts";
+import { AccessKindV1, Draft, Said, Scope, TEXT_MAX } from "./contract-v1.ts";
 import { accessPlugin } from "./plugin.ts";
 
+export { Draft, Said, Scope, TEXT_MAX };
 export const AccessView = accessPlugin.view("access");
 
-/** A conversation, a folder, a label or a channel: `scope` means something to its source alone. */
-export const Scope = obj({
-	source: str({ min: 1, max: 60 }),
-	scope: str({ min: 1, max: 1_000 }),
-	name: str({ max: 300 }),
-	account: str({ max: 200 }),
-});
-export type Scope = Static<typeof Scope>;
-const WHICH = { source: str({ min: 1, max: 60 }), scope: str({ min: 1, max: 1_000 }) };
+/** Why a reader gave no answer. */
+export const TROUBLES = ["noModel", "provider", "model", "stopped", "interrupted", "long", "gone"] as const;
+export type Trouble = (typeof TROUBLES)[number];
 
-export const Access = obj({
+export const Turn = obj({
 	id: str(),
-	name: str(),
-	/** The reader: the only one who reads. */
-	session: SessionId,
+	/** `schedule`: its own hour came. */
+	who: oneOf("person", "captain", "schedule", "reader"),
+	at: int(),
+	text: str(),
+	trouble: opt(oneOf(...TROUBLES)),
+});
+export type Turn = Static<typeof Turn>;
+
+export const Reader = obj({
+	id: str(),
 	/** The captain it reads for; `""`: for the person alone. */
 	captain: str(),
 	scopes: arr(Scope),
@@ -46,103 +35,79 @@ export const Access = obj({
 	until: int(),
 	/** When it last read; 0: never. */
 	read: int(),
+	/** The hour it is asked by itself each day, `"07:30"`; `""`: never. */
+	daily: str(),
+	/** `null`: one of 0.1, which has to be given one. */
+	model: union([ModelChoice, nul()]),
+	busy: bool(),
+	/** Answers its person hasn't seen. */
+	unseen: int(),
+	/** The newest, oldest first. */
+	turns: arr(Turn),
 });
-export type Access = Static<typeof Access>;
+export type Reader = Static<typeof Reader>;
 
-export const Draft = obj({
-	id: str(),
-	access: str(),
-	/** The reader's name. */
-	by: str(),
-	/** `answer`: to send in `scope`; `note`: for the captain. */
-	kind: oneOf("answer", "note"),
-	scope: opt(Scope),
-	captain: str(),
-	text: str(),
-	/** Goes up when the agent writes it again. */
-	revision: int(),
-	at: int(),
-	/** Its source can send it: else it is copied. */
-	sends: bool(),
-	/** Who it would go out as, and where, in the source's words; a note's captain. `""`: it is copied. */
-	to: str(),
-});
-export type Draft = Static<typeof Draft>;
-
-export const Said = obj({ who: str(), at: int(), text: str(), unread: bool() });
-export type Said = Static<typeof Said>;
-
-export const TEXT_MAX = 20_000;
 const Id = str({ min: 1, max: 100 });
-const Text = str({ min: 1, max: TEXT_MAX });
-/** A draft as the person saw it, where it was going (`Draft.to`) included. */
-const Seen = obj({ draft: Id, revision: int(), to: str({ max: 1_000 }), text: Text });
-const Outcome = oneOf("done", "changed", "gone");
+const Which = obj({ source: str({ min: 1, max: 60 }), scope: str({ min: 1, max: 1_000 }) });
+export const Ask = str({ min: 1, max: 10_000 });
+/** Each day at an hour, where the person is. */
+const Daily = obj({ time: str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }), zone: str({ min: 1, max: 60 }) });
 
-export const AccessKind = accessPlugin.thing("access", {
-	version: 1,
-	state: {
-		mine: obj({
-			accesses: arr(Access),
-			drafts: arr(Draft),
-			/** Model providers a reader can't work with: another program's harness gets none of Pi's tools. */
-			harnesses: arr(str()),
-		}),
-		/** For the agent that asks. `known`: false while the server starts, when nothing may be concluded. */
-		shared: obj({
-			known: bool(),
-			/** It reads, or did: it has no way out, for good. */
-			reader: bool(),
-			forCaptain: bool(),
-			open: arr(Scope),
-			/** The readers that work for it, when it is a captain. */
-			leads: arr(obj({ reader: str(), name: str(), scopes: arr(str()) })),
-		}),
-	},
-	methods: {
-		/** The folders, labels and channels that can be opened as a whole. */
-		scopes: method(obj({}), arr(Scope)),
-		/** Makes a reader and tells it what the person wants. `captain`: its place, or `""`. */
-		open: method(
+/** Version 2: a reader is no session any more. What a page or an agent of version 1 called is gone, not changed. */
+export const AccessKind = AccessKindV1.evolve((e) =>
+	e
+		.addState(
+			"desk",
 			obj({
-				place: WorkspaceId,
+				readers: arr(Reader),
+				drafts: arr(Draft),
+			}),
+		)
+		/** For the captain that asks: its readers. Neither what they read nor a word of it is in their names. */
+		.addState("leads", arr(obj({ reader: str(), name: str(), scopes: arr(str()) })))
+		/** Which of these model providers a reader can use. */
+		.addMethod("usable", obj({ providers: arr(str({ max: 100 }), { max: 200 }) }), arr(str()))
+		.addMethod(
+			"start",
+			obj({
 				captain: str({ max: 100 }),
-				scopes: arr(obj(WHICH), { min: 1, max: 30 }),
+				scopes: arr(Which, { min: 1, max: 30 }),
 				once: bool(),
 				days: int({ min: 0, max: 365 }),
-				ask: str({ min: 1, max: 10_000 }),
+				daily: union([Daily, nul()]),
+				ask: Ask,
 				model: ModelChoice,
 			}),
-			obj({ session: SessionId, name: str() }),
-		),
-		cut: method(obj({ access: Id })),
-		discard: method(obj({ draft: Id })),
-		/** Sends an answer where it was written for, or a note to its captain. */
-		send: method(Seen, Outcome),
-
-		read: method(
-			obj({ ...WHICH, unread: bool(), limit: int({ min: 1, max: 50 }) }),
-			obj({ messages: arr(Said), left: int() }),
-		),
-		propose: method(obj({ ...WHICH, text: Text }), obj({ draft: str(), revision: int() })),
-		note: method(obj({ text: Text }), obj({ draft: str(), revision: int() })),
-		/** A captain's question to a reader of its own. */
-		ask: method(obj({ reader: Id, question: str({ min: 1, max: 10_000 }) })),
-	},
-	ticks: {
-		own: {
-			label: messages.message("tickMine"),
-			for: "people",
-			gives: ["mine", "scopes", "open", "cut", "discard", "send"],
-			atLeast: viewer,
-		},
-		use: {
-			label: messages.message("tickUse"),
-			for: "agents",
-			gives: ["shared", "read", "propose", "note", "ask"],
-			atLeast: viewer,
-		},
-	},
-	seed: { name: "Agent access", input: {} },
-	input: obj({}),
-});
+			obj({ reader: str() }),
+		)
+		/** The person's next question, answered after what it is at. */
+		.addMethod("say", obj({ reader: Id, text: Ask }), nul())
+		.addMethod("stop", obj({ reader: Id }), nul())
+		.addMethod("choose", obj({ reader: Id, model: ModelChoice }), nul())
+		.addMethod("seen", obj({ reader: Id }), nul())
+		/** Takes a reader that was cut, or not, away with its answers. */
+		.addMethod("remove", obj({ reader: Id }), nul())
+		.removeState("mine")
+		.removeState("shared")
+		.removeMethod("open")
+		.removeMethod("read")
+		.removeMethod("propose")
+		.removeMethod("note")
+		.changeTick("own", {
+			gives: [
+				"desk",
+				"scopes",
+				"usable",
+				"start",
+				"say",
+				"stop",
+				"choose",
+				"seen",
+				"cut",
+				"remove",
+				"discard",
+				"send",
+			],
+		})
+		.changeTick("use", { gives: ["leads", "ask"] }),
+);

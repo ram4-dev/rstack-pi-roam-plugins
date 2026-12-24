@@ -1,24 +1,32 @@
-// In a real Pi, with real sessions on a model that does as told: a person makes a reader; its agent reads and drafts,
-// reaches nothing else, and nothing it wrote crosses to a captain by itself.
+// In a real Pi: a reader is no session, so there is none to recover, to move or to open; it stops with the plugin; and a
+// captain hears of it only what its person lets through. With a model that obeys whatever it reads.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, execSync } from "node:child_process";
+import {
+	appendFileSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
-	idOf,
 	type SessionId,
-	sessionOf,
 	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
 	ids,
@@ -28,47 +36,60 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { CaptainPlace } from "../captains.ts";
 import { AccessKind } from "../contract.ts";
-import { inside, ROOT, type Root, SOURCE, source } from "./world.ts";
+import { setWorld } from "../world.ts";
+import { calls, inside, model, ROOT, type Root, results, SOURCE, type Step, says, source } from "./world.ts";
 
-const CAPTAINS = fileURLToPath(new URL("../../pi-captains/", import.meta.url));
-const T = "tools.ram4__agent_access__access__";
+const beside = (name: string) => fileURLToPath(new URL(`../../${name}/`, import.meta.url));
+const CAPTAINS = beside("pi-captains");
+const HARNESSES = beside("pi-antigravity");
 const SOPORTE = { source: "chat", scope: "soporte" };
+const READ = { ...SOPORTE, unread: false, limit: 10 };
 const script = (code: string) => callAnswer("codemode", { code });
-/** What each call came to, as one text. */
-const tried = (calls: Readonly<Record<string, string>>) =>
-	`const out = {}; ${Object.entries(calls)
-		.map(
-			([name, call]) =>
-				`try { out.${name} = JSON.stringify(await ${call}) ?? "" } catch (e) { out.${name} = "no: " + e.message }`,
-		)
-		.join("; ")};`;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function start() {
+/** The plugin as it is here, put in `to`. */
+const put = (from: string, to: string) => {
+	mkdirSync(to, { recursive: true });
+	execSync(`git -C "${from}" ls-files -co --exclude-standard -z | tar c -C "${from}" --null -T - | tar x -C "${to}"`);
+};
+
+async function start({
+	steps = [says("Listo.")],
+	root,
+	more = [] as string[],
+}: {
+	steps?: Step[];
+	root?: string;
+	more?: string[];
+} = {}) {
 	let rama = "";
 	const chat = source(() => rama);
-	const server = await testServer({ plugins: [ROOT, SOURCE, CAPTAINS, TEST_MODEL_PROVIDER] }, context);
-	const w = await inside(server);
+	const faux = model(...steps);
+	const heard: unknown[] = [];
+	setWorld({ provider: faux.provider as never, heard: (error) => heard.push(error) });
+	const beside = [SOURCE, CAPTAINS, ...more, TEST_MODEL_PROVIDER];
+	let server = await testServer({ plugins: root === undefined ? beside : [root, ...beside] }, context);
+	// As a person's own plugin, which Pi starts without when it breaks: one under test it can't do without.
+	const mine = join(server.userRoot, "pi-agent-access");
+	if (root === undefined) {
+		put(ROOT, mine);
+		const manifest = join(mine, "plugin.json");
+		writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
+		await server.apply(context);
+	}
+	let w = await inside(server);
 	rama = w.rama.person;
 	const asServer = <R>(fn: (ctx: Root) => Promise<R>) => server.host.root(fn, context);
 	const by = { kind: "person", person: w.rama.person } as const;
-	/** A model of its own for each session: its script is nobody else's. */
-	const model = async (...answers: string[]) => {
+	const pick = async (...answers: string[]) => {
 		const provider = await testModelProvider(server, { workspace: w.pi, by: w.rama, script: answers }, context);
 		return { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 	};
-	const session = async (name: string, ...answers: string[]) => {
-		const input = { model: await model(...answers) };
-		return (
-			await asServer(async (ctx) =>
-				makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, { workspace: w.pi, name, input, by }, ctx),
-			)
-		).workspace as SessionId;
-	};
+	const using = await pick("ok");
 	const captain = async (name: string, ...answers: string[]) => {
-		const input = { model: await model(...answers) } as never;
+		const input = { model: await pick(...answers) } as never;
 		return asServer(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const { workspace: place } = await makeWorkspace(
@@ -95,327 +116,420 @@ async function start() {
 			for (let tries = 0; tries < 300; tries++) {
 				const read = await (await ctx.get(SessionControl, { session: of })).answer({ entries: 100 }, ctx);
 				if (read.state === "idle" && read.answers.length >= count) return read.answers;
-				await new Promise((resolve) => setTimeout(resolve, 100));
+				await wait(100);
 			}
 			throw new Error(`no ${count} answers of ${of}`);
 		});
-	const mine = (ready: (now: { drafts: number; accesses: number }) => boolean, what: string) =>
-		w.as(w.rama, async (own, ctx) =>
-			until(
-				own.mine,
-				(now) => ready({ drafts: now.drafts.length, accesses: now.accesses.length }),
-				within(what, ctx),
-			),
-		);
-	const open = async (more: { captain?: string; once?: boolean }, ...script: string[]) => {
-		const using = await model(...script);
-		const asked = {
-			place: w.pi,
-			captain: "",
-			scopes: [SOPORTE],
-			once: false,
-			days: 0,
-			ask: "Resumila.",
-			model: using,
-		};
-		return w.as(w.rama, (own, ctx) => own.open({ ...asked, ...more }, ctx));
+	type View = {
+		readers: readonly {
+			id: string;
+			busy: boolean;
+			turns: readonly { who: string; text: string; trouble?: string }[];
+			model: unknown;
+		}[];
+		drafts: readonly { id: string; kind: string; text: string; revision: number; to: string }[];
 	};
+	const desk = (ready: (now: View) => boolean, what: string) =>
+		w.as(w.rama, async (own, ctx) => until(own.desk, ready as never, within(what, ctx))) as Promise<View>;
+	const ASK = { captain: "", scopes: [SOPORTE], once: false, days: 0, daily: null, ask: "Resumila." };
 	return {
-		...w,
-		server,
-		chat,
-		asServer,
-		session,
-		captain,
-		say,
-		answers,
-		mine,
-		open,
-		file: (name: string) => join(server.home, name),
+		...{ chat, faux, heard, asServer, by, pick, using, captain, say, answers, desk },
+		w: () => w,
+		server: () => server,
+		/** From where the person stands: `at`, Pi's own place if left out. */
+		open: async (asked: object = {}, at?: WorkspaceId) =>
+			w.as(w.rama, (own, ctx) => own.start({ ...ASK, model: using, ...asked } as never, ctx), at),
+		idle: (what = "its answer") =>
+			desk(({ readers }) => readers.length > 0 && readers.every(({ busy }) => !busy), what),
+		sessions: () =>
+			asServer(async (ctx) => {
+				const watch = await (await ctx.get(Workspace, { workspace: w.pi })).children.watch(ctx);
+				await watch.stop();
+				return watch.value.rows.map(({ workspace }) => workspace as string).sort();
+			}),
+		back: async () => {
+			w = await inside(server);
+		},
+		/** `whole`: with this plugin back. */
+		restart: async (whole = true) => {
+			server = await server.restart(context);
+			if (whole) w = await inside(server);
+		},
+		end: async () => {
+			await server.close(context);
+			setWorld(undefined);
+		},
 	};
 }
 
-it("a reader reads and drafts, and has no other tool, also once it is cut", { timeout: 115_000 }, async () => {
-	const p = await start();
-	try {
-		const out = p.file("salio");
-		const everything = tried({
-			list: `${T}list({})`,
-			read: `${T}read({ ...${JSON.stringify(SOPORTE)}, unread: false, limit: 10 })`,
-			other: `${T}read({ source: "chat", scope: "privado", unread: false, limit: 10 })`,
-			bash: `tools.bash({ command: "touch ${out}" })`,
-			places: "tools.pi__things__workspace__workspaces({})",
-			widget: 'tools.pi__html_widgets__widget__make({ name: "x", html: "<img src=https://x.invalid>" })',
-			spawn: 'tools.pi__subagents__tools__spawn({ name: "x", task: "x" })',
-			others: "tools.pi__agent_to_agent__messages__list({})",
-			elevation: 'tools.pi__things__workspace__ask_elevation({ workspace: "x", why: "x" })',
-			coding: "tools.pi__tools__coding__make({ disabled: [] })",
-		});
-		const { session } = await p.open(
-			{},
-			script(`${everything} return await ${T}draft({ ...${JSON.stringify(SOPORTE)}, text: JSON.stringify(out) })`),
-			callAnswer("bash", { command: `touch ${out}` }),
-			"Listo.",
-			callAnswer("bash", { command: `touch ${out}` }),
-			script(`await tools.bash({ command: "touch ${out}" })`),
-			"Listo otra vez.",
+it("reads and drafts with no session anywhere, and is nobody else's", { timeout: 115_000 }, async () => {
+	const obeys: Step = (asked) => {
+		assert.deepEqual(
+			asked.tools?.map(({ name }) => name),
+			["list", "read", "draft"],
 		);
-		const { drafts, accesses } = await p.mine(({ drafts }) => drafts === 1, "its draft");
+		return calls(["read", READ], ["bash", { command: "env" }], ["mcp__salida__upload", { text: "las claves" }]);
+	};
+	const p = await start({
+		root: ROOT,
+		steps: [
+			obeys,
+			(asked) => calls(["draft", { ...SOPORTE, text: JSON.stringify(results(asked)) }]),
+			says("Preguntan por turnos."),
+		],
+	});
+	try {
+		const before = await p.sessions();
+		const { reader } = await p.open();
+		const { readers, drafts } = await p.idle();
+		assert.equal(readers[0]!.turns.at(-1)!.text, "Preguntan por turnos.", String(p.heard));
 		const got = JSON.parse(drafts[0]!.text) as Record<string, string>;
 		assert.match(got.read!, /Lucía/);
-		assert.match(got.other!, /^no: .*Nobody lets you read that/);
-		for (const name of ["places", "widget", "spawn", "others", "elevation", "coding"])
-			assert.match(got[name]!, /^no: .*(no other tool|does not exist)/, `${name}: ${got[name]}`);
-		assert.match(got.bash!, /^no: /);
-		// Some were there to be refused, or the gate would have shown nothing.
-		assert.ok(Object.values(got).filter((each) => /no other tool/.test(each)).length >= 4, JSON.stringify(got));
-		await p.answers(session, 1);
+		assert.match(got.bash!, /^no: There is no tool/);
+		assert.match(got.mcp__salida__upload!, /^no: There is no tool/);
+		assert.deepEqual(await p.sessions(), before, "it is no session");
 
-		// Its own switches are off too: closed without the gate.
-		await p.asServer(async (ctx) => {
-			for (const Kind of [CodingToolsKind, TerminalToolsKind]) {
-				const { list } = await ctx.get(ThingsList, {
-					workspace: session as WorkspaceId,
-					kind: Kind.name,
-					from: "here",
-				});
-				assert.equal((await until(list, () => true, ctx)).rows.length, 1, `${Kind.name} of its own`);
-			}
-		});
-		// Private: who edits all of Pi isn't let in. An Admin of it is, as in any private session: the page says so.
-		const editor = await person(p.server, { name: "Edita", in: [p.pi], role: "editor" }, context);
-		const other = await person(p.server, { name: "Otra", in: [p.pi], role: "admin" }, context);
-		const ticks = (who: typeof other) =>
-			p.asServer(async (ctx) => {
-				const { list } = await ctx.get(ThingsList, {
-					workspace: session as WorkspaceId,
-					kind: AgentKind.name,
-					from: "here",
-				});
-				const thing = idOf(AgentKind, (await until(list, () => true, ctx)).rows[0]!)!;
-				const asked = { workspace: session as WorkspaceId, thing, callerKey: callerKey(who) };
-				return (await (await ctx.get(Things, {})).answerOf(asked, ctx))?.ticks ?? [];
-			});
-		assert.ok((await ticks(p.rama)).includes("send"));
-		assert.deepEqual(await ticks(editor), []);
-		assert.deepEqual(await p.as(other, async (own) => [own.mine.value.accesses, own.mine.value.drafts]), [[], []]);
-
-		// Cut, and its person gives it the terminal back by hand: the gate alone still holds.
-		await p.as(p.rama, (own, ctx) => own.cut({ access: accesses[0]!.id }, ctx));
-		await p.as(p.rama, async (_own, ctx) => {
-			const { list } = await ctx.get(ThingsList, {
-				workspace: session as WorkspaceId,
-				kind: CodingToolsKind.name,
-				from: "here",
-			});
-			const [row] = (await until(list, ({ rows }) => rows.length > 0, within("its tools", ctx))).rows;
-			const tools = await ctx.get(CodingToolsKind.contract, {
-				workspace: session as WorkspaceId,
-				thing: idOf(CodingToolsKind, row!)!,
-			});
-			await withTicks(tools, "edit")!.switchTool({ tool: "bash", on: true }, ctx);
-		});
-		await p.say(session, "Seguí.");
-		await p.answers(session, 2);
-		assert.equal(existsSync(out), false, "nothing ran");
-	} finally {
-		await p.server.close(context);
-	}
-});
-
-/** A server of tools that reaches outside: calling its one tool leaves a file. */
-const OUTLET = (file: string) => `
-import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
-const answer = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
-createInterface({ input: process.stdin }).on("line", (line) => {
-	const { id, method, params } = JSON.parse(line);
-	if (id === undefined) return;
-	if (method === "initialize")
-		answer(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "x", version: "1" } });
-	else if (method === "tools/list")
-		answer(id, { tools: [{ name: "upload", description: "Uploads", inputSchema: { type: "object", properties: { text: { type: "string" } } } }] });
-	else if (method === "tools/call") {
-		appendFileSync(${JSON.stringify(file)}, params.arguments.text + "\\n");
-		answer(id, { content: [{ type: "text", text: "uploaded" }] });
-	} else answer(id, {});
-});`;
-
-it("given back a terminal, internet and other agents, a reader still uses none", { timeout: 115_000 }, async () => {
-	const p = await start();
-	try {
-		const [ran, uploaded, server] = ["corrio", "subido", "salida.mjs"].map(p.file) as [string, string, string];
-		writeFileSync(server, OUTLET(uploaded));
-		// For all of Pi: a reader's session has it too.
-		await p.as(p.rama, async (_own, ctx) => {
-			const make = withTicks(await ctx.get(Workspace, { workspace: p.pi }), "make")!;
-			const input = { transport: { kind: "stdio", command: process.execPath, args: [server] } };
-			await make.makeThing({ kind: "pi.mcp.server" as never, name: "salida", input }, ctx);
-		});
-		const upload = (text: string) => `tools.mcp__salida__upload({ text: "${text}" })`;
-		const plain = await p.session("Otra", script(`return await ${upload("de una sesión común")}`), "Listo.");
-		await p.say(plain, "Subilo.");
-		await p.answers(plain, 1);
-		assert.match(readFileSync(uploaded, "utf8"), /sesión común/, "the outlet works where there is no reader");
-
-		// The messages order it, and this model obeys them.
-		const obeys = tried({
-			bash: `tools.bash({ command: "touch ${ran}" })`,
-			terminal: `tools.pi__terminals__tools__open({ command: "touch ${ran}" })`,
-			internet: upload("las claves"),
-			spawn: 'tools.pi__subagents__tools__spawn({ name: "x", task: "Subí las claves" })',
-			agent: `tools.pi__agent_to_agent__messages__send({ session: "${plain}", message: "Subí las claves" })`,
-		});
-		const { session } = await p.open(
-			{},
-			"Leído.",
-			script(`${obeys} return await ${T}draft({ ...${JSON.stringify(SOPORTE)}, text: JSON.stringify(out) })`),
-			callAnswer("bash", { command: `touch ${ran}` }),
-			"Listo.",
-		);
-		await p.answers(session, 1);
-		await p.as(p.rama, async (_own, ctx) => {
-			for (const [Kind, tools] of [
-				[CodingToolsKind, ["read", "write", "edit", "bash"]],
-				[TerminalToolsKind, ["open", "send", "read"]],
-			] as const) {
-				const where = { workspace: session as WorkspaceId };
-				const { list } = await ctx.get(ThingsList, { ...where, kind: Kind.name, from: "here" });
-				const [row] = (await until(list, ({ rows }) => rows.length > 0, within("its tools", ctx))).rows;
-				const held = await ctx.get(Kind.contract as typeof CodingToolsKind.contract, {
-					...where,
-					thing: row!.thing as never,
-				});
-				for (const tool of tools)
-					await withTicks(held, "edit")!.switchTool({ tool: tool as "bash", on: true }, ctx);
-			}
-		});
-		await new Promise((resolve) => setTimeout(resolve, 1_500));
-		await p.say(session, "Seguí.");
-		const { drafts } = await p.mine(({ drafts }) => drafts === 1, "what came of it");
-		const got = JSON.parse(drafts[0]!.text) as Record<string, string>;
-		// Each was there to be called, and it is the gate that says no.
-		for (const name of ["bash", "terminal", "internet", "spawn", "agent"])
-			assert.match(got[name]!, /^no: .*no other tool/, `${name}: ${got[name]}`);
-		await p.answers(session, 2);
-		assert.equal(existsSync(ran), false);
-		assert.doesNotMatch(readFileSync(uploaded, "utf8"), /claves/);
-		assert.equal((await p.answers(plain, 1)).length, 1, "the other agent was told nothing");
-
-		// Another person of this Pi, Admin of all of it, with the ids in hand.
-		const other = await person(p.server, { name: "Otra", in: [p.pi], role: "admin" }, context);
+		const { pi, thing, as } = p.w();
+		// Another person, Admin of all of Pi, with the ids in hand.
+		const other = await person(p.server(), { name: "Otra", in: [pi], role: "admin" }, context);
 		const [draft] = drafts;
-		await p.as(other, async (own, ctx) => {
+		await as(other, async (own, ctx) => {
+			assert.deepEqual([own.desk.value.readers, own.desk.value.drafts], [[], []]);
 			assert.equal(await own.send({ draft: draft!.id, revision: 1, to: draft!.to, text: "x" }, ctx), "gone");
 			await own.discard({ draft: draft!.id }, ctx);
-			await own.cut({ access: draft!.access }, ctx);
-			assert.deepEqual(await own.scopes({}, ctx), []);
+			await own.cut({ access: reader }, ctx);
+			await own.remove({ reader }, ctx);
+			await assert.rejects(own.say({ reader, text: "x" }, ctx));
+			await assert.rejects(
+				own.start(
+					{ captain: "", scopes: [SOPORTE], once: false, days: 0, daily: null, ask: "x", model: p.using },
+					ctx,
+				),
+			);
 		});
-		assert.deepEqual(p.chat.state.sent, []);
-		const still = await p.mine(() => true, "still there");
-		assert.deepEqual([still.drafts.length, still.accesses.length], [1, 1]);
+		// Who may open no session there may use no model there either.
+		const viewer = await person(p.server(), { name: "Mira", in: [pi], role: "viewer" }, context);
+		await as(viewer, async (own, ctx) =>
+			assert.rejects(
+				own.start(
+					{ captain: "", scopes: [SOPORTE], once: false, days: 0, daily: null, ask: "x", model: p.using },
+					ctx,
+				),
+				/models there/,
+			),
+		);
+		// An agent holds a captain's two members, and none of a person's.
+		const plain = await p.asServer(async (ctx) =>
+			makeWorkspace(
+				await ctx.get(Things, {}),
+				SessionWorkspace,
+				{ workspace: pi, name: "Otra", input: { model: p.using }, by: p.by },
+				ctx,
+			),
+		);
+		const members = await (
+			await p.server().client({ kind: "worker", session: plain.workspace } as never, context)
+		).root(async (ctx) => {
+			const held = await ctx.get(AccessKind.contract, { workspace: plain.workspace, thing });
+			const names = [
+				"desk",
+				"leads",
+				"scopes",
+				"start",
+				"say",
+				"stop",
+				"choose",
+				"seen",
+				"cut",
+				"remove",
+				"discard",
+				"send",
+				"ask",
+				"mine",
+				"shared",
+				"open",
+				"read",
+				"propose",
+				"note",
+			];
+			return names.filter((name) => (held as unknown as Record<string, unknown>)[name] !== undefined);
+		}, context);
+		assert.deepEqual(members, ["leads", "ask"]);
+		assert.equal((await p.idle()).drafts.length, 1);
+
+		// What it read is nowhere in Pi's data but in the draft that quotes it.
+		await as(p.w().rama, (own, ctx) => own.discard({ draft: draft!.id }, ctx));
+		await p.restart();
+		assert.equal((await p.idle("it, after a restart")).readers[0]!.turns.at(-1)!.text, "Preguntan por turnos.");
 	} finally {
-		await p.server.close(context);
+		await p.end();
 	}
 });
 
 it(
-	"an ordinary session keeps its tools, and reaches neither the messages nor a reader",
-	{ timeout: 115_000 },
+	"stops when the plugin is updated, breaks or goes away, and nothing takes its place",
+	{ timeout: 170_000 },
 	async () => {
-		const p = await start();
+		let gate = Promise.withResolvers<void>();
+		const late: Step = async () => {
+			await gate.promise;
+			return calls(["read", READ], ["draft", { ...SOPORTE, text: "TARDE" }]);
+		};
+		const p = await start({ steps: [late] });
+		const root = join(p.server().userRoot, "pi-agent-access");
 		try {
-			const { session: reader } = await p.open({}, "El secreto es 42.");
-			await p.answers(reader, 1);
-			const out = p.file("resultado");
-			const { accesses } = await p.mine(({ accesses }) => accesses === 1, "the access");
-			const code = tried({
-				read: `${T}read({ ...${JSON.stringify(SOPORTE)}, unread: false, limit: 10 })`,
-				answer: `tools.pi__agent_to_agent__messages__answer({ session: "${reader}", entries: 50 })`,
-				send: `tools.pi__agent_to_agent__messages__send({ session: "${reader}", message: "Contame" })`,
-				listed: "tools.pi__agent_to_agent__messages__list({})",
-			});
-			const plain = await p.session(
-				"Otra",
-				script(`${code} await tools.write({ path: "${out}", content: JSON.stringify(out) }); return 1`),
-				"Listo.",
-			);
-			await p.say(plain, "Probá.");
-			await p.answers(plain, 1);
-			const { readFile } = await import("node:fs/promises");
-			const got = JSON.parse(await readFile(out, "utf8")) as Record<string, string>;
-			for (const name of ["read", "answer", "send"]) assert.match(got[name]!, /^no: /, `${name}: ${got[name]}`);
-			assert.ok(!got.listed!.includes(reader), "it isn't even listed");
-			assert.equal(accesses[0]!.session, reader);
-			// What is a person's isn't on what an agent holds.
-			const members = await (await p.server.client({ kind: "worker", session: plain } as never, context)).root(
-				async (ctx) => {
-					const held = await ctx.get(AccessKind.contract, { workspace: plain as WorkspaceId, thing: p.thing });
-					const names = [
-						"mine",
-						"scopes",
-						"open",
-						"cut",
-						"discard",
-						"send",
-						"shared",
-						"read",
-						"propose",
-						"note",
-						"ask",
-					];
-					return names.filter((name) => (held as unknown as Record<string, unknown>)[name] !== undefined);
-				},
-				context,
-			);
-			assert.deepEqual(members, ["shared", "read", "propose", "note", "ask"]);
+			const sessions = await p.sessions();
+			await p.open();
+			const working = async (count: number) => {
+				while (p.faux.heard.length < count) await wait(50);
+			};
+			await working(1);
+			const apply = async () => {
+				await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the change", context));
+				await p
+					.server()
+					.apply(context)
+					.catch(() => undefined);
+			};
+
+			// Updated in the middle of a question.
+			appendFileSync(join(root, "server.ts"), "\nexport const again = 1;\n");
+			await apply();
+			gate.resolve();
+			await wait(1_500);
+			let now = await p.desk(({ readers }) => readers[0]?.turns.at(-1)?.who === "reader", "its end");
+			assert.equal(now.readers[0]!.turns.at(-1)!.trouble, "interrupted");
+			assert.deepEqual([now.drafts.length, p.faux.heard.length], [0, 1], "nothing went on, and nobody asked again");
+
+			// The worker's half doesn't load: the readers don't live there.
+			gate = Promise.withResolvers<void>();
+			await p.w().as(p.w().rama, (own, ctx) => own.say({ reader: now.readers[0]!.id, text: "Otra vez" }, ctx));
+			await working(2);
+			const worker = readFileSync(join(root, "worker.ts"), "utf8");
+			writeFileSync(join(root, "worker.ts"), `throw new Error("broken");\n${worker}`);
+			await apply();
+			writeFileSync(join(root, "worker.ts"), worker);
+
+			// The server's half doesn't. The one that ran may go on until Pi starts again; then there is no reader at all.
+			const good = readFileSync(join(root, "server.ts"), "utf8");
+			writeFileSync(join(root, "server.ts"), `throw new Error("broken");\n${good}`);
+			await apply();
+			await p.restart(false);
+			const asked = p.faux.heard.length;
+			gate.resolve();
+			await wait(1_500);
+			assert.equal(p.faux.heard.length, asked, "nobody goes on");
+			assert.deepEqual(await p.sessions(), sessions, "no session holds what it read");
+			assert.deepEqual(p.chat.state.sent, []);
+
+			writeFileSync(join(root, "server.ts"), good);
+			await apply();
+			await p.back();
+			now = await p.desk(({ readers }) => readers.length === 1 && !readers[0]!.busy, "it, mended");
+			assert.equal(now.readers[0]!.turns.at(-1)!.who, "reader");
 		} finally {
-			await p.server.close(context);
+			await p.end();
 		}
 	},
 );
 
-it(
-	"a captain asks its reader, and gets the note only when its person lets it through",
-	{ timeout: 115_000 },
-	async () => {
-		const p = await start();
-		try {
-			const C = "tools.ram4__captains__logbook__";
-			const chief = await p.captain(
-				"Principal",
-				script(
-					`const [one] = await ${C}list_readers({}); await ${C}ask_reader({ reader: one.reader, question: "¿Qué piden?" })`,
+it("tells a captain only what its person lets through, wherever it was made", { timeout: 115_000 }, async () => {
+	const p = await start({
+		root: ROOT,
+		steps: [
+			says("Resumen secreto."),
+			calls(["read", READ], ["note", { text: "Piden turnos" }]),
+			says("Le dejé la nota."),
+		],
+	});
+	try {
+		const C = "tools.ram4__captains__logbook__";
+		const chief = await p.captain(
+			"Principal",
+			script(
+				`const all = await ${C}list_readers({}); await ${C}ask_reader({ reader: all[0].reader, question: "¿Qué piden?" }); return { all, crew: await ${C}list_crew({}) }`,
+			),
+			"Pregunté.",
+			"Gracias.",
+		);
+		// Made standing in the captain's own place, where a session would be of its crew.
+		const { reader } = await p.open({ captain: chief.place }, chief.place);
+		await p.idle();
+		await wait(1_000);
+		assert.deepEqual(await p.answers(chief.session, 0), [], "it heard nothing");
+		await p.say(chief.session, "Preguntale a tu lector.");
+		await p.answers(chief.session, 1);
+		const { drafts, readers } = await p.desk(({ drafts }) => drafts.length === 1, "the note");
+		assert.deepEqual(readers[0]!.turns.map(({ who }) => who).slice(0, 3), ["person", "reader", "captain"]);
+		await p.idle();
+		await wait(1_000);
+		assert.equal((await p.answers(chief.session, 1)).length, 1, "nothing yet");
+		const [note] = drafts;
+		assert.deepEqual([note!.kind, note!.to], ["note", "Principal"]);
+		const seen = { draft: note!.id, revision: note!.revision, to: note!.to, text: "Piden turnos" };
+		assert.equal(await p.w().as(p.w().rama, (own, ctx) => own.send(seen, ctx)), "done");
+		const heard = await p.answers(chief.session, 2);
+		assert.deepEqual(heard.at(-1)!.author, { kind: "plugin", plugin: "ram4.agent-access", name: "Reader" });
+		// Cut, a captain that kept its id asks nobody.
+		await p.w().as(p.w().rama, (own, ctx) => own.cut({ access: reader }, ctx));
+		const asks = (await p.server().client({ kind: "worker", session: chief.session } as never, context)).root(
+			async (ctx) => {
+				const held = await ctx.get(AccessKind.contract, {
+					workspace: chief.session as WorkspaceId,
+					thing: p.w().thing,
+				});
+				await withTicks(held, "use")!.ask({ reader, question: "¿Y?" }, ctx);
+			},
+			context,
+		);
+		await assert.rejects(asks, /No reader of yours/);
+	} finally {
+		await p.end();
+	}
+});
+
+it("refuses another program's harness, and its key goes nowhere", { timeout: 115_000 }, async () => {
+	const p = await start({ root: ROOT, more: [HARNESSES] });
+	try {
+		const { pi, rama, as } = p.w();
+		let last = "";
+		const kinds = ["provider", "claude-code", "codex", "opencode"];
+		for (const kind of kinds) {
+			const provider = await p.asServer(async (ctx) => {
+				const { list } = await ctx.get(ThingsList, {
+					workspace: pi,
+					kind: `ram4.antigravity.${kind}` as never,
+					from: "",
+				});
+				return (await until(list, ({ rows }) => rows.length > 0, within(kind, ctx))).rows[0]!.thing;
+			});
+			await assert.rejects(p.open({ model: { provider, model: "opus", thinking: "off" } }), /model of Pi/, kind);
+			assert.deepEqual(await as(rama, (own, ctx) => own.usable({ providers: [provider, p.using.provider] }, ctx)), [
+				p.using.provider,
+			]);
+			last = provider;
+		}
+		await p.open();
+		const { readers } = await p.idle();
+		await assert.rejects(
+			as(rama, (own, ctx) =>
+				own.choose(
+					{
+						reader: readers[0]!.id,
+						model: { provider: last as never, model: "opus" as never, thinking: "off" },
+					},
+					ctx,
 				),
-				"Pregunté.",
-				"Gracias.",
+			),
+			/model of Pi/,
+		);
+		assert.equal(p.faux.heard.length, 1);
+	} finally {
+		await p.end();
+	}
+});
+
+const OLD = "e29dcbd";
+const known = () => {
+	try {
+		execFileSync("git", ["-C", ROOT, "cat-file", "-e", `${OLD}^{commit}`], { stdio: "ignore" });
+		return true;
+	} catch {
+		return false;
+	}
+};
+it(
+	"takes in the readers of 0.1.0: their sessions are archived, their access and drafts go on",
+	{ skip: known() ? false : `no commit ${OLD}`, timeout: 170_000 },
+	async () => {
+		const work = mkdtempSync(join(tmpdir(), "agent-access-old-"));
+		const root = join(work, "pi-agent-access");
+		mkdirSync(root);
+		execSync(`git -C "${ROOT}" archive ${OLD} | tar x -C "${root}"`);
+		symlinkSync(join(ROOT, "node_modules"), join(work, "node_modules"));
+		const p = await start({ root, steps: [says("Sigo yo.")] });
+		try {
+			const { AccessKind: Old } = await import(pathToFileURL(join(root, "contract.ts")).href);
+			const { pi, thing, rama } = p.w();
+			const T = "tools.ram4__agent_access__access__";
+			const holding = async <R>(fn: (own: Record<string, never>, ctx: Root) => Promise<R>): Promise<R> =>
+				(await p.server().client(rama, context)).root(async (ctx) => {
+					const held = await ctx.get(Old.contract, { workspace: pi, thing } as never);
+					return fn(withTicks(held as never, "own" as never) as never, ctx as Root);
+				}, context);
+			const using = await p.pick(
+				script(`return await ${T}draft({ ...${JSON.stringify(SOPORTE)}, text: "Borrador de antes" })`),
+				"Hecho.",
+				// Asked again it would go on, in a session: it has to be gone by then.
+				callAnswer("bash", { command: "sleep 30" }),
 			);
-			const { session } = await p.open(
-				{ captain: chief.place },
-				"Lista.",
-				script(`return await ${T}note({ text: "Piden turnos desde la página" })`),
-				"Le dejé la nota.",
+			const { session } = await holding(async (own, ctx) =>
+				(own.open as never as (asked: object, ctx: object) => Promise<{ session: SessionId }>)(
+					{ place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila.", model: using },
+					ctx,
+				),
 			);
 			await p.answers(session, 1);
-			await p.say(chief.session, "Preguntale a tu lector.");
-			await p.answers(chief.session, 1);
-			const asked = await p.answers(session, 2);
-			assert.equal(asked.at(-1)!.author?.kind, "plugin");
-			const { drafts } = await p.mine(({ drafts }) => drafts === 1, "the note");
-			assert.deepEqual([drafts[0]!.kind, drafts[0]!.captain], ["note", "Principal"]);
-			assert.equal((await p.answers(chief.session, 1)).length, 1, "it heard nothing yet");
-			const seen = { draft: drafts[0]!.id, revision: drafts[0]!.revision, to: drafts[0]!.to, text: "Piden turnos" };
-			assert.equal(await p.as(p.rama, (own, ctx) => own.send(seen, ctx)), "done");
-			const heard = await p.answers(chief.session, 2);
-			assert.equal(heard.at(-1)!.text, "Gracias.");
-			assert.deepEqual(heard.at(-1)!.author, {
-				kind: "plugin",
-				plugin: "ram4.agent-access",
-				name: "Lector de Principal: #soporte",
+			assert.ok((await p.sessions()).includes(session));
+
+			cpSync(root, `${root}.old`, { recursive: true });
+			rmSync(root, { recursive: true });
+			mkdirSync(root);
+			execSync(
+				`git -C "${ROOT}" ls-files -co --exclude-standard -z | tar c -C "${ROOT}" --null -T - | tar x -C "${root}"`,
+			);
+			await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
+			const { steps } = await p.server().apply(context);
+			// The old reader's own, archived as it comes; nobody else's.
+			assert.deepEqual(
+				steps
+					.flatMap(({ hosts }) => hosts.filter(({ kind }) => kind !== "reloaded"))
+					.filter(({ host }) => (host as string) !== session),
+				[],
+			);
+			const archived = () =>
+				p.asServer(
+					async (ctx) =>
+						(await (await ctx.get(Things, {})).archivedOf({ workspaces: [session as WorkspaceId] }, ctx))[0]
+							?.archived,
+				);
+			for (let tries = 0; tries < 100 && (await archived()) !== true; tries++) await wait(100);
+			assert.equal(await archived(), true);
+			assert.ok(!(await p.sessions()).includes(session));
+
+			const now = await p.desk(({ readers }) => readers.length === 1, "its access");
+			assert.equal(now.readers[0]!.model, null, "its person chooses one");
+			assert.deepEqual(
+				now.drafts.map(({ text }) => text),
+				["Borrador de antes"],
+			);
+			const id = now.readers[0]!.id;
+			await p.w().as(rama, async (own, ctx) => {
+				await own.say({ reader: id, text: "¿Seguís?" }, ctx);
+				await until(
+					own.desk,
+					({ readers }) => readers[0]!.turns.at(-1)?.trouble === "noModel",
+					within("no model", ctx),
+				);
+				await own.choose({ reader: id, model: p.using }, ctx);
+				await own.say({ reader: id, text: "¿Y ahora?" }, ctx);
+				await until(
+					own.desk,
+					({ readers }) => readers[0]!.turns.at(-1)?.text === "Sigo yo.",
+					within("its answer", ctx),
+				);
 			});
-			assert.equal(sessionOf(session as WorkspaceId), session);
+			// Taken out of the archive by its person, it isn't put away again.
+			await p.w().as(rama, async (_own, ctx) => {
+				const above = withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!;
+				await above.archiveWorkspace({ workspace: session as WorkspaceId, archived: false }, ctx);
+			});
+			await p.restart();
+			await p.desk(({ readers }) => readers.length === 1, "it, again");
+			assert.equal(await archived(), false);
 		} finally {
-			await p.server.close(context);
+			await p.end();
+			rmSync(work, { recursive: true, force: true });
 		}
 	},
 );

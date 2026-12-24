@@ -3,7 +3,7 @@
 // repository's history; skipped without it.
 import assert from "node:assert/strict";
 import { execFileSync, execSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -28,6 +28,8 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { model as asModel, calls, results, says } from "../../pi-agent-access/test/world.ts";
+import { setWorld } from "../../pi-agent-access/world.ts";
 import { mail } from "./imap-server.ts";
 import { APP_PASSWORD, GOOGLE_PASSWORD, inside, outside, ROOT, type Root } from "./world.ts";
 
@@ -150,6 +152,9 @@ it(
 				put("pi-mail");
 				put("pi-captains");
 				put("pi-agent-access", join(server.userRoot, "pi-agent-access"));
+				// Off until its person turns it on: here, on.
+				const manifest = join(server.userRoot, "pi-agent-access", "plugin.json");
+				writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
 				await until(server.plugins, ({ dirty }) => dirty.length >= 2, within("the new code", ctx));
 				const { steps } = await server.apply(context);
 				assert.deepEqual(
@@ -179,19 +184,24 @@ it(
 				const own = withTicks(access, "own")!;
 				const scopes = await own.scopes({}, ctx);
 				assert.deepEqual([...new Set(scopes.map(({ account }) => account))].sort(), ["gmail", "icloud"]);
-				const T = "tools.ram4__agent_access__access__";
 				for (const account of ["icloud", "gmail"]) {
 					const { source, scope } = scopes.find((each) => each.account === account && each.name === "Bandeja")!;
-					const code = `const { messages } = await ${T}read({ source: "${source}", scope: ${JSON.stringify(scope)}, unread: true, limit: 5 }); return await ${T}draft({ source: "${source}", scope: ${JSON.stringify(scope)}, text: messages[0].text })`;
-					await own.open(
+					const faux = asModel(
+						calls(["read", { source, scope, unread: true, limit: 5 }]),
+						(asked) =>
+							calls(["draft", { source, scope, text: JSON.parse(results(asked).read!).messages[0].text }]),
+						says("Listo."),
+					);
+					setWorld({ provider: faux.provider as never });
+					await own.start(
 						{
-							...{ place: w.pi, captain: "", scopes: [{ source, scope }], once: false, days: 0, ask: "Leé." },
-							model: await model(callAnswer("codemode", { code }), "Listo."),
+							...{ captain: "", scopes: [{ source, scope }], once: false, days: 0, daily: null, ask: "Leé." },
+							model: await model("ok"),
 						},
 						ctx as Root,
 					);
 					const { drafts } = await until(
-						own.mine,
+						own.desk,
 						(now) => now.drafts.some((each) => each.scope?.scope === scope),
 						within(`a draft of ${account}`, ctx),
 					);

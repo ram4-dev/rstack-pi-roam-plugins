@@ -4,16 +4,18 @@ import { Button, Checkbox, Radio, TextArea } from "@earendil-works/elanor-react"
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ErrorLine, RowList, SheetFrame, useAction, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
-import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { firstOffered, ModelPicker } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useId, useState } from "react";
 import styles from "./access.module.css";
 import { CaptainPlace } from "./captains.ts";
 import type { Scope } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CaptainsBelow } from "./selections.ts";
-import type { Mine } from "./use-access.ts";
+import { type Held, useReaderModels } from "./use-access.ts";
 
 const ME = "me";
+/** Where the person is: their hour is theirs. */
+const here = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function OpenSheet({
 	workspace,
@@ -22,27 +24,26 @@ export function OpenSheet({
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
-	readonly access: Mine;
+	readonly access: Held;
 	/** The conversation handed over; without it the person chooses folders. */
 	readonly of?: { readonly source: string; readonly scope: string; readonly name: string };
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { can, mine } = access;
+	const { can } = access;
 	const action = useAction();
 	const below = useSelection(CaptainsBelow, { workspace });
 	const captains = below.kind === "ready" ? below.rows.filter((row) => row.kind === CaptainPlace.name) : [];
 	const [what, setWhat] = useState(of === undefined ? "live" : "now");
 	const [captain, setCaptain] = useState(ME);
 	const [days, setDays] = useState("0");
+	const [each, setEach] = useState("no");
+	const [hour, setHour] = useState("08:00");
 	const [ask, setAsk] = useState<string>();
 	const [chosen, setChosen] = useState<readonly string[]>([]);
 	const [scopes, setScopes] = useState<readonly Scope[]>();
 	const [picked, setPicked] = useState<ModelChoice>();
-	const models = useSessionModels(workspace, "new");
-	// Only Pi's own: in another program's harness an agent has none of the reader's tools.
-	const rows =
-		models.kind === "ready" ? models.rows.filter(({ provider }) => !mine.harnesses.includes(provider)) : undefined;
+	const { rows, error: unlisted } = useReaderModels(workspace, can);
 	const model = picked ?? (rows === undefined ? undefined : (firstOffered(rows) ?? undefined));
 	const load = action.run;
 	const whole = of === undefined;
@@ -51,16 +52,17 @@ export function OpenSheet({
 	}, [whole, load, can]);
 	const words = ask ?? t(captain !== ME ? "askCaptain" : whole ? "askFolder" : "askStart");
 	const which = whole
-		? (scopes ?? []).filter((each) => chosen.includes(keyOf(each))).map(({ source, scope }) => ({ source, scope }))
+		? (scopes ?? []).filter((one) => chosen.includes(keyOf(one))).map(({ source, scope }) => ({ source, scope }))
 		: [{ source: of.source, scope: of.scope }];
 	const accounts = [...new Set((scopes ?? []).map(({ account }) => account))];
 	const give = () =>
 		void action
 			.run((ctx) =>
-				can.open(
+				can.start(
 					{
-						...{ place: workspace, scopes: which, once: what === "now", ask: words, model: model! },
+						...{ scopes: which, once: what === "now", ask: words, model: model! },
 						...{ captain: captain === ME ? "" : captain, days: what === "now" ? 0 : Number(days) },
+						daily: what === "live" && each === "yes" ? { time: hour, zone: here() } : null,
 					},
 					ctx,
 				),
@@ -135,6 +137,31 @@ export function OpenSheet({
 						value={days}
 					/>
 				)}
+				{what === "now" ? null : (
+					<>
+						<Options
+							label={t("daily")}
+							name="daily"
+							onChange={setEach}
+							options={[
+								{ value: "no", name: t("dailyNever") },
+								{ value: "yes", name: t("dailyEach") },
+							]}
+							value={each}
+						/>
+						{each === "no" ? null : (
+							<label className={styles.hour}>
+								{t("hour")}
+								<input
+									data-access-hour=""
+									onChange={(event) => setHour(event.target.value)}
+									type="time"
+									value={hour}
+								/>
+							</label>
+						)}
+					</>
+				)}
 				<div className={styles.group}>
 					<span className={styles.label}>{t("ask")}</span>
 					<TextArea aria-label={t("ask")} data-access-ask="" onValueChange={setAsk} rows={2} value={words} />
@@ -151,11 +178,13 @@ export function OpenSheet({
 					{captain === ME ? null : <p>{t("ruleCaptain")}</p>}
 					<p className={styles.muted}>{t("copied")}</p>
 				</div>
-				<ErrorLine text={action.error ?? (models.kind === "failed" ? models.error : undefined)} />
+				<ErrorLine text={action.error ?? unlisted} />
 				<div className={styles.foot}>
 					<Button
 						data-access-give=""
-						disabled={which.length === 0 || model === undefined || words.trim() === ""}
+						disabled={
+							which.length === 0 || model === undefined || words.trim() === "" || (each === "yes" && hour === "")
+						}
 						onClick={give}
 						pending={action.pending}
 					>

@@ -2,42 +2,44 @@
 
 import { Button, Notice, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, SmartToyIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./access.module.css";
 import type { Draft } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { Mine } from "./use-access.ts";
+import type { Held } from "./use-access.ts";
+import { hidden, sites } from "./warnings.ts";
 
-const LINK = /https?:\/\/([^\s/?#)\]>"]+)/gi;
-/** What shows as nothing, or turns around what is beside it. */
-const HIDDEN =
-	/\u00ad|\u034f|\u061c|[\u115f\u1160\u180e\u3164\ufeff\uffa0]|[\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f]|[\u{e0000}-\u{e0fff}]/u;
+/** For so long what just came under a finger doesn't answer to it: it was on its way to something else. */
+const SETTLE_MS = 800;
 
-export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can: Mine["can"] }) {
+export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can: Held["can"] }) {
 	const { t } = useMessages(messages);
-	/** What the person reads: it goes only if it is still what the agent left. */
+	/** What the person reads, until they ask for another: nothing takes its place by itself, under their eyes or finger. */
 	const [seen, setSeen] = useState(draft);
 	const [text, setText] = useState(draft.text);
-	const [changed, setChanged] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [settled, setSettled] = useState(false);
 	const action = useAction();
-	const newer = draft.revision !== seen.revision || draft.to !== seen.to;
+	const newer = draft.revision !== seen.revision || draft.to !== seen.to || draft.sends !== seen.sends;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each draft that comes to show waits again.
+	useEffect(() => {
+		setSettled(false);
+		const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+		return () => clearTimeout(timer);
+	}, [seen]);
 	const show = () => {
 		setSeen(draft);
 		setText(draft.text);
-		setChanged(true);
 		setCopied(false);
 	};
-	// Written again while the person hadn't touched it: the new one shows, and says so.
-	if (newer && text === seen.text) show();
+	// The server says no by itself if it isn't what is seen: what it is now shows as soon as it is known.
 	const send = () =>
 		void action.run(async (ctx) => {
-			const answer = await can.send({ draft: seen.id, revision: seen.revision, to: seen.to, text }, ctx);
-			if (answer === "changed") show();
+			await can.send({ draft: seen.id, revision: seen.revision, to: seen.to, text }, ctx);
 		});
 	const field = useRef<HTMLTextAreaElement>(null);
 	const copy = async () => setCopied(await copiedFrom(text, field.current));
-	const links = [...new Set([...text.matchAll(LINK)].map(([, name]) => name!))];
+	const links = sites(text);
 	const note = draft.kind === "note";
 	return (
 		<section
@@ -62,11 +64,19 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 				value={text}
 			/>
 			{links.length === 0 ? null : <p className={styles.muted}>{t("links", links.join(", "))}</p>}
-			{HIDDEN.test(text) ? <Warn text={t("hidden")} /> : null}
-			{changed ? <Warn text={t("changed")} /> : null}
+			{hidden(text) ? <Warn text={t("hidden")} /> : null}
+			{newer ? (
+				<Notice.Root data-access-newer="" live semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{t("newer")}</Notice.Title>
+					<Notice.Actions>
+						<Notice.Action onClick={show}>{t("showNewer")}</Notice.Action>
+					</Notice.Actions>
+				</Notice.Root>
+			) : null}
 			<div className={styles.foot}>
 				<span className={styles.goes} data-access-goes="">
-					{!draft.sends ? t("noSend") : note ? null : seen.to}
+					{!seen.sends ? t("noSend") : note ? null : seen.to}
 				</span>
 				<Button
 					data-access-discard=""
@@ -75,8 +85,13 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 				>
 					{t("discard")}
 				</Button>
-				{draft.sends ? (
-					<Button data-access-send="" disabled={text.trim() === ""} onClick={send} pending={action.pending}>
+				{seen.sends ? (
+					<Button
+						data-access-send=""
+						disabled={newer || !settled || text.trim() === ""}
+						onClick={send}
+						pending={action.pending}
+					>
 						{t(note ? "pass" : "send")}
 					</Button>
 				) : (
