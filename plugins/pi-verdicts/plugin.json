@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.verdicts",
+	"version": "0.1.0",
+	"title": "Verdicts",
+	"description": "Puts the verdict of a captain's verifier on GitHub as a check, by a GitHub App of your own, so a repository can refuse to merge what nobody verified.",
+	"requires": ["pi.secrets", "pi.sessions"]
+}

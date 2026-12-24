@@ -2,7 +2,7 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { serveForAutomations } from "./automations.ts";
 import { serveCaptain } from "./captain.ts";
-import { CrewPlacers } from "./contract.server.ts";
+import { CrewListeners, CrewPlacers } from "./contract.server.ts";
 import { CaptainSessions, Captains } from "./contract.ts";
 import { serveIconLibrary } from "./icon-library.ts";
 import { library } from "./library.ts";
@@ -15,6 +15,7 @@ export default defineFacet((host) => {
 	servePosts(host);
 	serveForAutomations(host);
 	host.serve(CrewPlacers, { compose: ([first]) => first?.value });
+	host.serve(CrewListeners, { compose: (table) => table.map(({ value }) => value) });
 	serveIconLibrary(host, () => [...library().values()]);
 	serveSelections(host, [Captains, CaptainSessions]);
 });
