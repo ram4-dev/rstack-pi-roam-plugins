@@ -193,7 +193,7 @@ const options = () =>
 
 it("in a session: the companies its machine has, each harness with its status in the filter, and a harness it lacks says why", async () => {
 	await open(session, "es");
-	await waitFor(() => assert.deepEqual(stops(), ["Otros", "Anthropic"]));
+	await waitFor(() => assert.deepEqual(stops(), ["Anthropic", "Otros"]));
 	assert.ok(checks > 0);
 	assert.deepEqual(models(), ["claude-x | Pi"]);
 	await filterTo("claude-code");

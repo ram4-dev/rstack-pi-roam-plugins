@@ -31,7 +31,7 @@ import {
 } from "react";
 import { AccessButton } from "./access-view.tsx";
 import { messages } from "./messages.ts";
-import { ModelCard, StopMark, useProviderKinds } from "./model-card.tsx";
+import { CompanyMark, ModelCard, useProviderKinds } from "./model-card.tsx";
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import type { Stop } from "./picker-scope.ts";
@@ -367,7 +367,7 @@ function ChoiceLabel({
 	);
 }
 
-/** The company's mark of the choice, from the provider it is chosen through. */
+/** The company's mark of the choice, from the provider it is chosen through (`CompanyMark`). */
 function ChoiceMark({
 	at,
 	chosen,
@@ -378,8 +378,13 @@ function ChoiceMark({
 	readonly provider: string;
 }) {
 	const kinds = useProviderKinds(at);
-	const stop: Stop = { id: chosen.company.key, name: chosen.company.name, provider: provider as Stop["provider"] };
-	return <StopMark kinds={kinds} stop={stop} />;
+	const stop: Stop = {
+		id: chosen.company.key,
+		name: chosen.company.name,
+		provider: provider as Stop["provider"],
+		own: chosen.runner.id === "pi",
+	};
+	return <CompanyMark kinds={kinds} stop={stop} />;
 }
 
 /** A model's name (or the text in its place), cut short first. */

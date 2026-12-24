@@ -128,7 +128,7 @@ const offered = (where: Parameters<typeof scopedRows>[1], company: string) =>
 
 test("each company is one rail stop, and a harness's models go to their maker", () => {
 	const names = stopsOf(scopedRows(rows)).map(({ name }) => name);
-	assert.deepEqual(names, ["OpenAI", "Others", "Anthropic"], "nearest first, each once");
+	assert.deepEqual(names, ["Anthropic", "OpenAI", "Others"], "Pi's own first, each once, Others last");
 	assert.deepEqual(
 		scopedRows(rows)
 			.filter((row) => row.company.key === "anthropic")

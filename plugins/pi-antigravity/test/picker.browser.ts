@@ -30,7 +30,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const LOOK = process.env.PICKER_LOOK === "1" ? [fileURLToPath(new URL("../../pi-ram4-look/", import.meta.url))] : [];
+/** RAM4 look: the identity the pictures are taken in. */
+const LOOK = [fileURLToPath(new URL("../../pi-ram4-look/", import.meta.url))];
 const TRIGGER = "[data-providers-model-trigger]";
 const CARD = "[data-providers-models]";
 const model = (id: string, name: string) => ({ id, name, reasoning: true, contextWindow: 200000, maxTokens: 8000 });
@@ -101,7 +102,7 @@ for (const [name, viewport] of [
 			await browser.wait(`document.querySelectorAll("[data-providers-stop]").length >= 4`);
 			await shot(`${name}-2-tarjeta`);
 			// Anthropic: Pi's own models and Claude Code's, together, each saying what runs it.
-			await browser.evaluate(`document.querySelector("[title=Anthropic]").click()`);
+			await browser.evaluate(`document.querySelector("[data-providers-stop=anthropic]").click()`);
 			await browser.wait(`${RUNNER("Claude Code")} && ${RUNNER("Pi")}`);
 			await shot(`${name}-3-anthropic-mixto`);
 			await browser.evaluate(`document.querySelector("[data-harness-filter]").click()`);
@@ -120,8 +121,8 @@ for (const [name, viewport] of [
 			await browser.evaluate(
 				`document.querySelector("[data-harness-options]:not([data-closed]) [data-harness-option=all]").click()`,
 			);
-			await browser.wait(`document.querySelector("[title=nan]") !== null`);
-			await browser.evaluate(`document.querySelector("[title=nan]").click()`);
+			await browser.wait(`document.querySelector("[data-providers-stop=nan]") !== null`);
+			await browser.evaluate(`document.querySelector("[data-providers-stop=nan]").click()`);
 			await browser.wait(`document.querySelector("[data-providers-model='kimi-k3']") !== null`);
 			await browser.click("[data-providers-model='kimi-k3']");
 			await browser.wait(`document.querySelector("[data-speed=standard]") !== null`);

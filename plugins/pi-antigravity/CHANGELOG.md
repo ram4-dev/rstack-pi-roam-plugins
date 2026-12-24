@@ -4,6 +4,9 @@
 - The rail lists companies (Anthropic, OpenAI, Google, Radius…), each once. A harness's models go under their maker, and each row says what runs it: Pi, Claude Code, Codex…
 - A Harness filter above the models narrows the rail and the list. A harness the session's machine can't use stays in the filter, with its status and why.
 - The chosen model's button says what runs it.
+- Each company's mark is its logo (the provider's own, whoever offers its models), or its initials where it has none: no two marks of the rail are alike. Pi's own providers keep their own mark.
+- The rail lists Pi's companies first, those that come only through a harness next, and "Others" last. It scrolls, with the chosen company in view; the company under the pointer or the focus is named above the list, and on a phone the one browsed.
+- Makers read from OpenCode's catalog: Amazon (Nova, Ergo), NVIDIA (Nemotron), StepFun, Longcat and Tencent added. Of its 136 models, 20 still fall in "Others".
 
 ## [0.2.0]
 - The model picker is one card: providers and harnesses in a rail, models with search and favorites, thinking levels, Standard/Fast and the session's access. It replaces the two selects and the separate thinking menu.

@@ -23,6 +23,7 @@ One card, from the composer, a form or Settings:
 
 - **The rail:** favorites, then each company that makes or offers a model, once: Anthropic, OpenAI, Google, Radius… Browsing it changes nothing.
 - **Under each company, its models.** Each row says what runs it: `Pi`, or the harness (`Claude Code`, `Codex`…). A harness's model goes under its maker: Claude Code's under Anthropic, Codex's under OpenAI, and OpenCode's and Antigravity's under the maker their id names (`Others` when it doesn't say). The same model by two paths is two rows, and the button of the chosen model says which one it is.
+- **Marks:** a company's logo, or its initials where it has none, so no two marks of the rail look alike. Pi's own providers keep their own mark. The company under the pointer or the focus is named above the list; on a phone, the one browsed.
 - **Harness** above the models narrows the rail and the list to Pi's own, or to one harness. A harness that can't be used on the session's machine stays in that list, marked with its status, and says why.
 - **The models** of the one browsed, newest first. Typing searches every company at once, within the Harness filter. The star keeps a model in favorites, per device. `Alt`/`⌥` + `1`…`9` picks one of the first nine and closes; a click leaves the card open, to set the rest.
 - **Thinking:** the levels, for a model that has them. A harness uses its CLI's own.

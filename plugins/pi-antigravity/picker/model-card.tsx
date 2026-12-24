@@ -11,6 +11,7 @@ import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import {
 	type KeyboardEvent,
 	memo,
+	type ReactNode,
 	type Ref,
 	useCallback,
 	useContext,
@@ -21,7 +22,7 @@ import {
 } from "react";
 import { HARNESSES } from "../harnesses.ts";
 import { AccessButton } from "./access-view.tsx";
-import { runsIn } from "./companies.ts";
+import { initialsOf, logoKindOf, runsIn } from "./companies.ts";
 import { speedsOf } from "./fast.ts";
 import { messages } from "./messages.ts";
 import { type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
@@ -59,9 +60,20 @@ export function useProviderKinds(workspace: WorkspaceId): ReadonlyMap<string, Ki
 	return useMemo(() => new Map((rows ?? []).map(({ thing, kind }) => [thing as string, kind])), [rows]);
 }
 
-/** A company's mark: its provider's logo or icon, or its first letter. */
-export function StopMark({ stop, kinds }: { readonly stop: Stop; readonly kinds: ReadonlyMap<string, KindName> }) {
-	return <ProviderMark kind={kinds.get(stop.provider) ?? ("" as KindName)} name={stop.name} />;
+/**
+ * A company's mark: its logo when it has one (the built-in kind of its provider type, whoever offers the model), else
+ * Pi's own mark of its provider when Pi offers its models, else its initials (`initialsOf`).
+ */
+export function CompanyMark({ stop, kinds }: { readonly stop: Stop; readonly kinds: ReadonlyMap<string, KindName> }) {
+	const logo = logoKindOf(stop.id);
+	if (logo !== undefined) return <ProviderMark kind={logo as KindName} name={stop.name} />;
+	const own = stop.own ? kinds.get(stop.provider) : undefined;
+	if (own !== undefined) return <ProviderMark kind={own} name={stop.name} />;
+	return (
+		<span aria-label={stop.name} className={styles.initials} data-company-initials="" role="img">
+			{initialsOf(stop.name)}
+		</span>
+	);
 }
 
 export type ModelCardProps = {
@@ -96,6 +108,8 @@ export function ModelCard({
 	const [favorites, setFavorites] = usePageSlot(Favorites);
 	const [query, setQuery] = useState("");
 	const [browsed, setBrowsed] = useState<string>();
+	// The stop the pointer or the focus is over: named above the list until they leave it.
+	const [peeked, setPeek] = useState<string>();
 	const [filter, setFilter] = useState<HarnessFilter>("all");
 	const rows = useMemo(() => scopedRows(offers, where), [offers, where]);
 	// The Harness filter keeps what runs in one runner (or Pi's own); the rail, the list and the search all read it.
@@ -165,6 +179,8 @@ export function ModelCard({
 	}, [stop?.id, chosenStop]);
 
 	const numberOf = new Map(shown.map((each, index) => [each, index]));
+	const nameOfStop = (id: string | undefined) =>
+		id === FAVORITES || id === undefined ? t("favorites") : (stops.find((each) => each.id === id)?.name ?? "");
 	const harness = filter === "all" || filter === "pi" ? undefined : filter;
 	const chosenFacts = chosenRow?.runner.facts;
 	return (
@@ -179,11 +195,16 @@ export function ModelCard({
 			>
 				<Rail
 					at={found === undefined ? (stop?.id ?? FAVORITES) : undefined}
+					chosen={chosenStop}
 					kinds={kinds}
 					onBrowse={browse}
+					onPeek={setPeek}
 					stops={stops}
 				/>
 				<div className={styles.models}>
+					<div className={styles.stopName} data-stop-name="">
+						{nameOfStop(peeked ?? at)}
+					</div>
 					<div className={styles.filter}>
 						<HarnessMenu
 							onChange={(next) => {
@@ -351,47 +372,85 @@ function HarnessMenu({
 	);
 }
 
-/** The companies, one above the other (a phone's in a row); `at`: the one browsed. */
+/**
+ * The companies, one above the other (a phone's in a row), scrolled to the chosen one; each names itself on hover and
+ * focus (`Tooltip`). `at`: the one browsed; `chosen`: the one the choice is made in.
+ */
 function Rail({
 	stops,
 	at,
+	chosen,
 	kinds,
 	onBrowse,
+	onPeek,
 }: {
 	readonly stops: readonly Stop[];
 	readonly at: string | undefined;
+	readonly chosen: string | undefined;
 	readonly kinds: ReadonlyMap<string, KindName>;
 	readonly onBrowse: (id: string) => void;
+	readonly onPeek: (id: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
+	const nav = useRef<HTMLElement>(null);
+	useEffect(() => {
+		const target = [...(nav.current?.querySelectorAll<HTMLElement>("[data-providers-stop]") ?? [])].find(
+			(each) => each.dataset.providersStop === chosen,
+		);
+		target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [chosen]);
 	return (
-		<nav aria-label={t("providers")} className={styles.rail}>
-			<button
-				aria-label={t("favorites")}
-				aria-pressed={at === FAVORITES}
-				className={styles.stop}
-				data-providers-stop={FAVORITES}
-				onClick={() => onBrowse(FAVORITES)}
-				title={t("favorites")}
-				type="button"
-			>
+		<nav aria-label={t("providers")} className={styles.rail} ref={nav}>
+			<Stopper id={FAVORITES} name={t("favorites")} onBrowse={onBrowse} onPeek={onPeek} pressed={at === FAVORITES}>
 				<Star filled />
-			</button>
+			</Stopper>
 			{stops.map((stop) => (
-				<button
-					aria-label={stop.name}
-					aria-pressed={at === stop.id}
-					className={styles.stop}
-					data-providers-stop={stop.id}
+				<Stopper
+					id={stop.id}
 					key={stop.id}
-					onClick={() => onBrowse(stop.id)}
-					title={stop.name}
-					type="button"
+					name={stop.name}
+					onBrowse={onBrowse}
+					onPeek={onPeek}
+					pressed={at === stop.id}
 				>
-					<StopMark kinds={kinds} stop={stop} />
-				</button>
+					<CompanyMark kinds={kinds} stop={stop} />
+				</Stopper>
 			))}
 		</nav>
+	);
+}
+
+/** One stop of the rail: its press browses it; the pointer or the focus over it names it (`onPeek`). */
+function Stopper({
+	id,
+	name,
+	pressed,
+	onBrowse,
+	onPeek,
+	children,
+}: {
+	readonly id: string;
+	readonly name: string;
+	readonly pressed: boolean;
+	readonly onBrowse: (id: string) => void;
+	readonly onPeek: (id: string | undefined) => void;
+	readonly children: ReactNode;
+}) {
+	return (
+		<button
+			aria-label={name}
+			aria-pressed={pressed}
+			className={styles.stop}
+			data-providers-stop={id}
+			onBlur={() => onPeek(undefined)}
+			onClick={() => onBrowse(id)}
+			onFocus={() => onPeek(id)}
+			onPointerEnter={() => onPeek(id)}
+			onPointerLeave={() => onPeek(undefined)}
+			type="button"
+		>
+			{children}
+		</button>
 	);
 }
 

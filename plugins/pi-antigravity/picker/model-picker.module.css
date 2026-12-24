@@ -113,6 +113,7 @@
 }
 
 .rail {
+	scrollbar-width: thin;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -120,7 +121,6 @@
 	padding-block: var(--semantic-dimension-space-padding-small);
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	overflow: auto;
-	scrollbar-width: none;
 }
 
 .card button {
@@ -553,4 +553,29 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A company with no logo: its initials, in a mark of the same size as the logos. */
+.initials {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--provider-mark-size, 1.25rem);
+	block-size: var(--provider-mark-size, 1.25rem);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: 700 0.5625rem / 1 var(--semantic-font-family-code);
+	letter-spacing: -0.03em;
+}
+
+/* The company the pointer or the focus is over, or the one browsed, named over its list: on a phone there is no pointer. */
+.stopName {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium) 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }

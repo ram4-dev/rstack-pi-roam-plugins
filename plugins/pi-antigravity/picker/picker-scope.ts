@@ -3,7 +3,7 @@
 // session's machine is known, only what that machine has can be chosen, and why not is told (`HarnessNote`).
 import type { ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { HarnessThere, MachineHarnesses } from "../contract.ts";
-import { type Company, companyOf, harnessOf, type Runner, runnerOf, runsIn } from "./companies.ts";
+import { type Company, companyOf, harnessOf, OTHERS, type Runner, runnerOf, runsIn } from "./companies.ts";
 
 /**
  * Where the choice is for: the session's machine (`machine`; undefined: none chosen, or not known), and what every
@@ -25,11 +25,15 @@ export type ScopedRows = ProviderRows & {
 	readonly on?: ReadonlyMap<string, string>;
 };
 
-/** One stop of the rail: a company, by its key, with a provider of its to draw its mark. */
+/**
+ * One stop of the rail: a company, by its key, with a provider of its to draw its mark, and whether Pi itself offers its
+ * models (`own`: its own mark, when it has no logo).
+ */
 export type Stop = {
 	readonly id: string;
 	readonly name: string;
 	readonly provider: ProviderId;
+	readonly own: boolean;
 };
 
 /** The Harness filter's choice: every runner, Pi's own only, or one harness. */
@@ -75,8 +79,8 @@ function namesOf({ machines }: Where, harness: string): ReadonlyMap<string, stri
 }
 
 /**
- * The rail: each company with models among `rows` (those the Harness filter keeps), nearest first, once each. `others`:
- * the name of the company of models whose maker the id doesn't tell.
+ * The rail: each company with models among `rows` (those the Harness filter keeps), once each. Order: the companies Pi
+ * offers, nearest first; then those that come only through a harness; "Others" last. `others`: its name.
  */
 export function stopsOf(
 	rows: readonly ScopedRows[],
@@ -85,11 +89,22 @@ export function stopsOf(
 ): readonly Stop[] {
 	const seen = new Map<string, Stop>();
 	for (const row of [...rows].reverse()) {
-		if (row.models.length === 0 || !runsIn(row.runner, filter) || seen.has(row.company.key)) continue;
-		const name = row.company.key === "others" ? others : row.company.name;
-		seen.set(row.company.key, { id: row.company.key, name, provider: row.provider });
+		if (row.models.length === 0 || !runsIn(row.runner, filter)) continue;
+		const own = row.runner.id === "pi";
+		const found = seen.get(row.company.key);
+		if (found !== undefined) {
+			if (own && !found.own) seen.set(row.company.key, { ...found, own, provider: row.provider });
+			continue;
+		}
+		const name = row.company.key === OTHERS.key ? others : row.company.name;
+		seen.set(row.company.key, { id: row.company.key, name, provider: row.provider, own });
 	}
-	return [...seen.values()];
+	const stops = [...seen.values()];
+	const rank = (stop: Stop) => (stop.id === OTHERS.key ? 2 : stop.own ? 0 : 1);
+	return stops
+		.map((stop, at) => ({ stop, at }))
+		.sort((a, b) => rank(a.stop) - rank(b.stop) || a.at - b.at)
+		.map(({ stop }) => stop);
 }
 
 /** Whether a row's models are at `stop`. */
