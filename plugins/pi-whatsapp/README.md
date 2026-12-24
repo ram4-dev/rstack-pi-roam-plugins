@@ -65,11 +65,12 @@ No necesita `npm install`. **Antes de desinstalarlo, desvinculá el teléfono** 
 ## Desarrollo
 
 ```sh
-npm install --ignore-scripts
+npm ci --ignore-scripts
 npm run check
 npm test
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser
-npm run vendor          # rehace vendor/ tras cambiar una versión en package.json
+npm run vendor          # rehace vendor/ con lo que fija package-lock.json
+npm run vendor:check    # comprueba que vendor/ salga de ahí, byte por byte
 ```
 
 Cómo está hecho y por qué: [DESIGN.md](DESIGN.md).

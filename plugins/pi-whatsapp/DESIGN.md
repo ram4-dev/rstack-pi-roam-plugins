@@ -46,7 +46,7 @@ WhatsApp nombra a cada uno por su teléfono o por un número propio (`@lid`). Ac
 
 ## Biblioteca
 
-`vendor/whatsapp-libs.cjs` es Baileys y un generador de QR, en las versiones fijas de `package.json`, con su WebAssembly adentro. Pesa 6 MB y suma unos 63 MB de memoria al cargar (medido en Node 26, Linux x86_64).
+`vendor/whatsapp-libs.cjs` es Baileys y un generador de QR, en las versiones que fija `package-lock.json`, también las indirectas, con su WebAssembly adentro. Con las mismas versiones sale el mismo archivo: `npm run vendor:check` lo comprueba. Pesa 7 MB y suma unos 63 MB de memoria al cargar (medido en Node 26, Linux x86_64).
 
 ## Medido
 
