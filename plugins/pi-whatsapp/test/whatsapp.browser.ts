@@ -74,10 +74,42 @@ for (const [language, scheme] of [
 			await has("[data-wa-qr]");
 			await shot("02-qr");
 			await browser.click("[data-wa-by-code]");
-			await fill("[data-wa-number]", "+54 9 11 0000 0000");
+			await fill("[data-wa-number]", "15 0000 0000");
+			await browser.wait(`${q("[data-wa-will]")}?.dataset.waWill === undefined`);
+			await fill("[data-wa-number]", "+54 11 1234 5678");
+			await browser.wait(`${q("[data-wa-will]")}?.dataset.waWill === "5491112345678"`);
+			await says("[data-wa-will]", "+54 9 11 1234 5678");
+			assert.deepEqual(out.state.asked, []);
+			// Refused: why it may be, and what tells it apart for who helps.
+			out.state.answers = 400;
 			await browser.click("[data-wa-get-code]");
-			await says("[data-wa-code]", "ABCD-1234");
-			await shot("03-codigo");
+			await has("[data-wa-stopped=codeRefused]");
+			await browser.click("[data-wa-details] summary");
+			await says("[data-wa-details]", "refused 400");
+			await shot("03-rechazado");
+			out.state.answers = undefined;
+
+			// On the phone that has WhatsApp, the code goes first; it is there again after the page is.
+			await browser.size(PHONE);
+			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
+			await has("[data-wa-open]");
+			await browser.evaluate(`${q("[data-wa-open]")}.click()`);
+			await has("[data-wa-number]");
+			assert.equal(await browser.evaluate(`${q("[data-wa-link]")}.checkVisibility()`), false);
+			await fill("[data-wa-number]", "+54 9 11 1234 5678");
+			await shot("03-celular-numero");
+			await browser.click("[data-wa-get-code]");
+			await says("[data-wa-code]", "ABCD-1232");
+			await browser.wait(`Number(${q("[data-wa-left]")}?.dataset.waLeft) > 150`);
+			assert.ok(await browser.evaluate(fits), "the code fits a phone");
+			await shot("03-celular-codigo");
+			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
+			await has("[data-wa-open]");
+			await browser.evaluate(`${q("[data-wa-open]")}.click()`);
+			await says("[data-wa-code]", "ABCD-1232");
+			await browser.click("[data-wa-another]");
+			await says("[data-wa-code]", "ABCD-1233");
+			await browser.size(DESKTOP);
 			await out.scan();
 			await out.emit("messaging-history.set", HISTORY());
 			await has("[data-wa-row='Ana Ríos']");

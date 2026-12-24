@@ -10,6 +10,13 @@ export const TROUBLES = [
 	"vault",
 	"gone",
 	"phone",
+	"codeRefused",
+	"codeLate",
+	"cutOff",
+	"codeOver",
+	"tooMany",
+	"passkey",
+	"pairing",
 	"unsure",
 	"media",
 	"tooBig",
@@ -28,11 +35,15 @@ export class WhatsappError extends Error {
 		this.trouble = trouble;
 	}
 }
-/** Why a connection ended, by the code Baileys gives it; `undefined`: it comes back by itself. */
-export function troubleOfCode(code: number | undefined, linked: boolean): Trouble | undefined {
+/**
+ * Why a connection ended, by the code Baileys gives it; `undefined`: it comes back by itself. `ours`: Baileys ended it
+ * and not WhatsApp or the network, as when the QRs run out or the last step of linking fails.
+ */
+export function troubleOfCode(code: number | undefined, linked: boolean, ours = false): Trouble | undefined {
 	if (code === 401) return "loggedOut";
 	if (code === 440) return "replaced";
 	if (code === 405) return "outdated";
 	if (code === 403 || code === 411) return "refused";
-	return linked ? undefined : "qrOver";
+	if (linked || !ours) return undefined;
+	return code === 408 ? "qrOver" : "pairing";
 }

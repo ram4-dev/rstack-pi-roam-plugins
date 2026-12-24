@@ -54,8 +54,12 @@ export const Line = obj({
 	trouble: opt(oneOf(...TROUBLES)),
 	/** What the phone scans: how many squares a side, and the dark ones as an SVG path. */
 	qr: opt(obj({ size: int(), path: str() })),
-	/** What is typed in the phone, instead of scanning. */
-	code: opt(str()),
+	/** What is typed in the phone, instead of scanning; for which number, and until when it is surely good. */
+	code: opt(obj({ text: str(), phone: str(), until: int(), cut: bool() })),
+	/** WhatsApp gives no more codes until then. */
+	rest: opt(int()),
+	/** What happened, for who helps: a stage and codes, with no number, name or word of WhatsApp's. */
+	details: opt(str()),
 	name: str(),
 	phone: str(),
 	unread: int(),
@@ -176,8 +180,11 @@ export const DeskKind = whatsappPlugin.thing("desk", {
 		unlink: method(obj({})),
 		/** Links the person's phone: the QR comes in `mine`. */
 		link: method(obj({}), union([obj({ kind: lit("done") }), Failed])),
-		/** For who can't scan: a code to type in the phone with this number. */
-		code: method(obj({ phone: str({ min: 6, max: 30 }) }), union([obj({ kind: lit("done") }), Failed])),
+		/** For who can't scan: a code to type in the phone with this number, whole (`phoneIn`). Asked again, another. */
+		code: method(
+			obj({ phone: str({ min: 8, max: 15, pattern: "^[1-9][0-9]+$" }) }),
+			union([obj({ kind: lit("done") }), Failed]),
+		),
 	},
 	ticks: {
 		read: {

@@ -53,6 +53,21 @@ const statusOf = (status: number | null | undefined): number =>
 const BATCH = 300;
 const FILLING_MS = 3 * 60_000;
 const SEND_MS = 45_000;
+export const VERSION = "0.1.2";
+/** WhatsApp Web shows each code for three minutes, or until WhatsApp asks for another. */
+export const CODE_MS = 3 * 60_000;
+/** WhatsApp ended an unlinked connection at 210 s (seen on 2026-12-24): a code isn't waited for much longer. */
+export const HOLD_MS = CODE_MS + 30_000;
+/** After too many codes: WhatsApp doesn't say for how long. */
+const REST_MS = 30 * 60_000;
+/** What WhatsApp answers to a code asked for, that is safe to tell: anything else is only "other". */
+const ANSWERS = new Set([400, 401, 403, 404, 405, 406, 409, 429, 500, 501, 503]);
+const READY_MS = 25_000;
+/** How often a cut is tried again while linking: some five minutes. */
+const LINK_TRIES = 12;
+type Pending = { readonly code: string; readonly phone: string; readonly at: number };
+type Stage = "start" | "connecting" | "qr" | "asking" | "code" | "typed" | "passkey" | "accepted" | "on";
+type Heard = { readonly tag: string; readonly attrs: Readonly<Record<string, string>>; readonly content?: unknown };
 const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class Line {
@@ -63,7 +78,20 @@ export class Line {
 	#state: Status["state"] = "off";
 	#trouble: Trouble | undefined;
 	#qr: Status["qr"];
-	#code: string | undefined;
+	/** The code asked for: with it the QRs are not shown, and don't end the wait. */
+	#pending: Pending | undefined;
+	#cut = false;
+	#wantsCode = false;
+	/** What is known of the last try to link, for `details`. */
+	#stage: Stage = "start";
+	#end = "";
+	#refused = "";
+	#asked = false;
+	/** No more codes until then. */
+	#rest = 0;
+	#over: NodeJS.Timeout | undefined;
+	/** Told once WhatsApp is ready to give a code, or that it won't. */
+	#ready: (() => void)[] = [];
 	#me = { id: "", name: "" };
 	#filling: NodeJS.Timeout | undefined;
 	#version: UserFacingSocketConfig["version"];
@@ -82,24 +110,66 @@ export class Line {
 			state: this.#state,
 			...(this.#trouble === undefined ? {} : { trouble: this.#trouble }),
 			...(this.#qr === undefined ? {} : { qr: this.#qr }),
-			...(this.#code === undefined ? {} : { code: this.#code }),
+			...(this.#pending === undefined || this.#state !== "linking"
+				? {}
+				: {
+						code: {
+							...{ text: this.#pending.code, phone: this.#pending.phone },
+							...{ until: this.#pending.at + CODE_MS, cut: this.#cut },
+						},
+					}),
+			...(this.#rest > Date.now() ? { rest: this.#rest } : {}),
+			...(this.#trouble === undefined ? {} : { details: this.#details() }),
 			...{ name: this.#me.name, phone: phoneOf(this.#me.id), unread: this.copy.total() },
 			filling: this.#filling !== undefined,
 		};
 	}
-	/** After Pi started: only what a phone let in goes back; anything else waits for its person. */
+	/** After Pi started: what a phone let in goes back, and a code still being typed goes on. */
 	async resume(): Promise<void> {
 		if (letIn(this.#keys.state().creds)) return this.start();
+		const pending = this.#keys.pending<Pending>();
+		if (pending !== undefined && Date.now() < pending.at + HOLD_MS) {
+			this.#pending = pending;
+			this.#asked = true;
+			return this.start();
+		}
 		this.#is("stopped", "loggedOut");
+	}
+	/** Where it got to and how it ended, in words and codes of ours. */
+	#details(): string {
+		const pending = this.#pending;
+		return [
+			`whatsapp ${VERSION}`,
+			this.#stage,
+			...(this.#end === "" ? [] : [`end ${this.#end}`]),
+			this.#asked ? `code asked${this.#refused === "" ? "" : `, refused ${this.#refused}`}` : "no code",
+			...(pending === undefined ? [] : [`${Math.round((Date.now() - pending.at) / 1_000)}s`]),
+		].join(" · ");
 	}
 	#is(state: Status["state"], trouble?: Trouble): void {
 		this.#state = state;
 		this.#trouble = trouble;
-		if (state !== "linking") {
-			this.#qr = undefined;
-			this.#code = undefined;
-		}
+		if (state !== "linking") this.#qr = undefined;
 		this.#changed();
+	}
+	/** Links by a QR, from the start: a code asked before is of no use. */
+	async showQr(): Promise<void> {
+		if (this.#state === "on" || this.#state === "waiting") return;
+		if (this.#pending === undefined && (this.#state === "linking" || this.#state === "connecting")) return;
+		this.#forget();
+		this.#asked = false;
+		this.#refused = "";
+		await this.start(true);
+	}
+	#forget(): void {
+		clearTimeout(this.#over);
+		this.#pending = undefined;
+		this.#cut = false;
+		this.#keys.setPending(undefined);
+	}
+	/** Whoever waits for WhatsApp to be ready looks at how it is now. */
+	#wake(): void {
+		for (const go of this.#ready.splice(0)) go();
 	}
 
 	/** `fresh`: from the start, with keys of its own. */
@@ -109,13 +179,21 @@ export class Line {
 		if (fresh) this.#keys.clear();
 		const auth = this.#keys.state();
 		const linked = letIn(auth.creds);
-		// A code that was never typed leaves a name with no account: from the start again.
-		if (!linked && auth.creds.me !== undefined) return this.start(true);
+		const byCode = !linked && (this.#pending !== undefined || this.#wantsCode);
+		// A name with no account is of a code nobody waits for any more: from the start again.
+		if (!linked && !byCode && auth.creds.me !== undefined) return this.start(true);
 		if (!linked) {
 			this.copy.empty();
 			this.#me = { id: "", name: "" };
 		} else this.#me = { id: this.copy.is(auth.creds.me!.id), name: auth.creds.me!.name ?? "" };
-		this.#is("connecting");
+		this.#stage = "connecting";
+		this.#end = "";
+		if (this.#pending !== undefined && !linked) {
+			// A code already shown stays in sight while its connection comes back.
+			this.#cut = true;
+			this.#is("linking");
+			this.#hold(this.#pending);
+		} else this.#is("connecting");
 		const socket = (world().socket ?? makeWASocket)({
 			auth,
 			logger: QUIET,
@@ -123,6 +201,8 @@ export class Line {
 			// As WhatsApp's own app for a computer: that is what the phone gives its history to.
 			browser: Browsers.macOS("Desktop"),
 			...{ autoConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: false },
+			// Baileys ends the connection when its QRs run out, in under three minutes, and the code would die with them.
+			...(byCode ? { qrTimeout: HOLD_MS * 2 } : {}),
 			// The phone goes on ringing.
 			markOnlineOnConnect: false,
 			shouldIgnoreJid: (jid) => !isChat(jid) && !jid.endsWith("@call"),
@@ -131,10 +211,11 @@ export class Line {
 				return raw === undefined ? undefined : (proto.WebMessageInfo.decode(raw).message ?? undefined);
 			},
 			reconnect: (context) => {
-				const { statusCode, attempt } = context;
+				const { statusCode, attempt, initiatedBy } = context;
 				if (statusCode === 515) return 0;
-				if (troubleOfCode(statusCode, letIn(auth.creds)) !== undefined) return false;
-				const wait = defaultReconnectPolicy(context);
+				if (troubleOfCode(statusCode, letIn(auth.creds), initiatedBy === "local") !== undefined) return false;
+				if (!letIn(auth.creds) && attempt > LINK_TRIES) return false;
+				const wait = defaultReconnectPolicy({ ...context, isLoggedIn: true });
 				// Half a minute at first; five when it has been long.
 				return wait === false || attempt < 10 ? wait : 5 * 60_000;
 			},
@@ -160,12 +241,44 @@ export class Line {
 			Object.assign(creds, part);
 			this.#keys.saveCreds(creds);
 		});
-		ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
+		// What Baileys doesn't tell while linking.
+		const heard = (event: string, fn: (node: Heard) => void) =>
+			socket.ws.on(event, (node: Heard) => {
+				if (mine() && !letIn(creds)) fn(node);
+			});
+		heard("CB:notification,type:link_code_companion_reg", ({ content }) => {
+			const inside = Array.isArray(content)
+				? (content as Heard[]).find(({ tag }) => tag === "link_code_companion_reg")
+				: undefined;
+			if (inside?.attrs.stage === "primary_hello") this.#stage = "typed";
+			// WhatsApp says itself that this code is over.
+			if (inside?.attrs.stage === "refresh_code" && this.#pending !== undefined) {
+				this.#pending = { ...this.#pending, at: Math.min(this.#pending.at, Date.now() - CODE_MS) };
+				this.#keys.setPending(this.#pending);
+				this.#changed();
+			}
+		});
+		heard("CB:notification,type:passkey_prologue_request", () => {
+			this.#stage = "passkey";
+			void this.#stopped("passkey");
+		});
+		let tries = 0;
+		ev.on("connection.update", ({ connection, lastDisconnect, qr, isNewLogin }) => {
 			if (!mine()) return;
+			if (isNewLogin) this.#stage = "accepted";
 			if (qr !== undefined) {
-				this.#qr = squares(qr);
-				this.#state = "linking";
-				this.#trouble = undefined;
+				tries = 0;
+				this.#cut = false;
+				if (this.#pending !== undefined) this.#stage = "code";
+				else {
+					this.#stage = "qr";
+					if (!this.#wantsCode) {
+						this.#qr = squares(qr);
+						this.#state = "linking";
+						this.#trouble = undefined;
+					}
+				}
+				this.#wake();
 				this.#changed();
 			}
 			if (connection === "open") {
@@ -174,10 +287,16 @@ export class Line {
 					this.copy.same(me.id, me.lid);
 					this.#me = { id: this.copy.is(me.id), name: me.name ?? me.notify ?? this.#me.name };
 				}
+				this.#stage = "on";
+				this.#forget();
 				this.#is("on");
 				void this.#groups(socket);
 			}
-			if (connection === "close") void this.#ended(lastDisconnect?.error, letIn(creds));
+			if (connection === "close") {
+				tries += 1;
+				const { error, initiatedBy } = lastDisconnect ?? {};
+				void this.#ended(error, letIn(creds), initiatedBy, tries > LINK_TRIES);
+			}
 		});
 		ev.on("messaging-history.set", (history) =>
 			then(async () => {
@@ -261,12 +380,21 @@ export class Line {
 			}),
 		);
 	}
-	async #ended(error: unknown, linked: boolean): Promise<void> {
-		const code = (error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+	async #ended(error: unknown, linked: boolean, by: string | undefined, enough: boolean): Promise<void> {
+		const code = codeOf(error);
 		world().heard?.(error);
+		this.#end = `${code ?? "none"}${by === undefined ? "" : ` ${by}`}`;
 		if (code === 515) return this.#is("connecting");
-		const trouble = troubleOfCode(code, linked);
-		if (trouble === undefined) return this.#is("waiting", "network");
+		const trouble = troubleOfCode(code, linked, by === "local") ?? (!linked && enough ? "cutOff" : undefined);
+		if (trouble === undefined) {
+			if (linked) return this.#is("waiting", "network");
+			// A cut while linking: the code stays in sight, and it goes back by itself.
+			this.#cut = true;
+			if (this.#stage === "asking") this.#wake();
+			if (this.#pending === undefined) this.#is("connecting");
+			else this.#changed();
+			return;
+		}
 		if (trouble === "outdated" && this.#version === undefined) {
 			// WhatsApp retires old versions: once, with the one its page has now.
 			const { version, isLatest } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(15_000) });
@@ -277,7 +405,26 @@ export class Line {
 		}
 		// The keys are worth nothing any more; the copy goes when it is linked again, maybe to another number.
 		if (trouble === "loggedOut") this.#keys.clear();
+		if (linked) this.#is("stopped", trouble);
+		else await this.#stopped(trouble);
+	}
+	/** Ends a try to link; `details` still tells how it was. */
+	async #stopped(trouble: Trouble): Promise<void> {
+		clearTimeout(this.#over);
+		// Nothing half made stays: the next try begins with keys of its own.
+		this.#keys.clear();
 		this.#is("stopped", trouble);
+		this.#wake();
+		await this.#leave();
+	}
+	#hold(pending: Pending): void {
+		clearTimeout(this.#over);
+		this.#over = setTimeout(
+			() => {
+				if (this.#pending?.code === pending.code && this.#state === "linking") void this.#stopped("codeOver");
+			},
+			Math.max(pending.at + HOLD_MS - Date.now(), 0),
+		).unref();
 	}
 	#fill(progress: number, type: unknown): void {
 		if (type === proto.HistorySync.HistorySyncType.ON_DEMAND) return;
@@ -395,17 +542,60 @@ export class Line {
 		if (this.#socket === undefined || this.#state !== "on") throw new WhatsappError("network");
 		return this.#socket;
 	}
-	async requestCode(phone: string): Promise<void> {
-		const digits = phone.replace(/\D/g, "").replace(/^00/, "");
-		if (digits.length < 8 || digits.length > 15) throw new WhatsappError("phone");
-		if (this.#socket === undefined || this.#state !== "linking") throw new WhatsappError("network");
+	/** A code for `digits`, on a connection that lasts as long as it does. Asked again, another in its place. */
+	async requestCode(digits: string): Promise<void> {
+		if (this.#state === "on" || this.#state === "waiting" || this.#wantsCode) throw new WhatsappError("busy");
+		if (this.#rest > Date.now()) throw new WhatsappError("tooMany");
+		if (/^54(?!9\d{10}$)/.test(digits)) throw new WhatsappError("phone");
+		this.#asked = true;
+		this.#refused = "";
+		this.#wantsCode = true;
+		let asking = false;
 		try {
-			this.#code = await this.#socket.requestPairingCode(digits);
+			if (this.#pending === undefined || this.#state !== "linking" || this.#cut) {
+				this.#forget();
+				const ready = new Promise<void>((resolve) => this.#ready.push(resolve));
+				await this.start(true);
+				await within(READY_MS, ready).catch(none);
+			}
+			const socket = this.#socket;
+			if (socket === undefined || this.#stage === "connecting") throw new WhatsappError(this.#trouble ?? "cutOff");
+			this.#stage = "asking";
+			asking = true;
+			const broken = new Promise<void>((resolve) => this.#ready.push(resolve)).then(() => {
+				throw new WhatsappError(this.#trouble ?? "cutOff");
+			});
+			const code = await within(READY_MS, Promise.race([socket.requestPairingCode(digits), broken]));
+			if (this.#socket !== socket) throw new WhatsappError(this.#trouble ?? "cutOff");
+			this.#pending = { code, phone: digits, at: Date.now() };
+			this.#keys.setPending(this.#pending);
+			this.#stage = "code";
+			this.#hold(this.#pending);
+			this.#is("linking");
 		} catch (error) {
 			world().heard?.(error);
-			throw new WhatsappError("phone");
+			if (this.#closed) throw new WhatsappError("network");
+			// What WhatsApp answered, when it did: Baileys puts its code in `data`.
+			const { data } = (error ?? {}) as { data?: unknown };
+			const answered = typeof data === "number" ? data : undefined;
+			if (answered !== undefined) this.#refused = ANSWERS.has(answered) ? String(answered) : "other";
+			if (answered === 429) this.#rest = Date.now() + REST_MS;
+			const trouble =
+				answered === 429
+					? "tooMany"
+					: answered !== undefined
+						? "codeRefused"
+						: error instanceof WhatsappError && error.trouble !== "unsure"
+							? error.trouble
+							: asking && (error instanceof WhatsappError || codeOf(error) === 408)
+								? "codeLate"
+								: "cutOff";
+			this.#pending = undefined;
+			await this.#stopped(trouble);
+			throw new WhatsappError(trouble);
+		} finally {
+			this.#wantsCode = false;
 		}
-		this.#changed();
 	}
 	async send(chat: string, text: string, quote: string | undefined): Promise<string> {
 		const socket = this.#open();
@@ -538,6 +728,8 @@ export class Line {
 	async stop(): Promise<void> {
 		this.#closed = true;
 		clearTimeout(this.#filling);
+		clearTimeout(this.#over);
+		this.#wake();
 		await this.#leave();
 		await Promise.allSettled(this.#bringing.values());
 		this.copy.close();
@@ -547,6 +739,10 @@ export class Line {
 /** Whether a phone let this device in. */
 const letIn = ({ me, account }: ReturnType<Keys["state"]>["creds"]): boolean =>
 	me !== undefined && account !== undefined;
+const codeOf = (error: unknown): number | undefined => {
+	const code = (error as { output?: { statusCode?: unknown } } | undefined)?.output?.statusCode;
+	return typeof code === "number" ? code : undefined;
+};
 const mutedUntil = (until: number): number =>
 	until < 0 ? Number.MAX_SAFE_INTEGER : until > 0 && until < 1e11 ? until * 1_000 : until;
 function within<T>(ms: number, promise: Promise<T>): Promise<T> {

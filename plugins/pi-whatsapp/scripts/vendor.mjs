@@ -54,6 +54,18 @@ const { outputFiles } = await build({
 							resolveDir: dirname(path),
 						};
 					}
+					// WhatsApp answers bad-request to a code asked as "Desktop (Mac OS)", and gives it to "Chrome (Mac OS)" (seen
+					// on 2026-12-24). Only that request says Chrome: the device is still linked as Desktop, for its history.
+					if (/baileys\/lib\/Utils\/companion-reg-client-utils\.js$/.test(path)) {
+						const source = readFileSync(path, "utf8");
+						const desktop = "const name = browserName === 'Desktop' || ";
+						if (!source.includes(desktop)) throw new Error("Baileys changed: look at getPairingCodePlatform");
+						return {
+							contents: source.replace(desktop, "const name = "),
+							loader: "js",
+							resolveDir: dirname(path),
+						};
+					}
 					used.add(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)/.exec(path)[1]);
 					return {
 						contents: readFileSync(path, "utf8")
