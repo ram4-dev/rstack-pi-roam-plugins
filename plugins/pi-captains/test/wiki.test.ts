@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { lineDiff } from "../line-diff.ts";
 import {
+	dated,
 	dropPage,
 	EMPTY_WIKI,
 	editPage,
@@ -256,7 +257,11 @@ describe("the index", () => {
 		).wiki;
 		assert.deepEqual(marks(40 * day)[0], "a: like b");
 		assert.equal(marks(40 * day + PAGE_OLD_MS + 1)[0], "a: old,like b");
-		// Unlike ones aren't alike; and those from before there were pages have no age.
+		// Those from before there were pages count from when they were first kept.
+		const kept = dated(migrated(), day);
+		assert.equal(dated(kept, 50 * day), kept);
+		assert.ok(indexOf(kept).pages.every((each) => marksOf(each, 40 * day)[0] === "old"));
+		// Unlike ones aren't alike; and with nothing kept yet there is no age.
 		assert.ok(
 			indexOf(migrated()).pages.every((each) => each.like === null && marksOf(each, day * 1e4)[0] === "undescribed"),
 		);

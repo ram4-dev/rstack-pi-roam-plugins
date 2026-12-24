@@ -115,14 +115,7 @@ function Panel({
 		);
 	return (
 		<div className={styles.logbook} data-captain-logbook="" ref={list}>
-			<Tabs
-				book={book}
-				crew={crew}
-				onTab={setTab}
-				pages={held.data.wiki.pages.length}
-				tab={tab}
-				tracker={held.data.tracker}
-			/>
+			<Tabs book={book} crew={crew} onTab={setTab} tab={tab} tracker={held.data.tracker} />
 			{tab === "issues" ? (
 				<IssueList
 					crew={crew.rows ?? []}
@@ -150,9 +143,7 @@ function Tabs({
 	book,
 	tracker,
 	crew,
-	pages,
 }: {
-	readonly pages: number;
 	readonly tab: Tab;
 	readonly onTab: (tab: Tab) => void;
 	readonly book: Book;
@@ -165,7 +156,7 @@ function Tabs({
 			tracker.repos.reduce((sum, repo) => sum + repo.open, 0) +
 			book.issues.filter(({ status }) => status !== "done").length,
 		crew: crew.rows?.length ?? 0,
-		memory: pages,
+		memory: 0,
 		setup: 0,
 	};
 	return (

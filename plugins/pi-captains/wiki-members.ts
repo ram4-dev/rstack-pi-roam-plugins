@@ -15,6 +15,7 @@ import type { Book, BookFile, LogbookKind } from "./contract.ts";
 import { lines } from "./lines.ts";
 import {
 	changed,
+	dated,
 	dropPage,
 	editPage,
 	indexOf,
@@ -86,7 +87,7 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 		const { notes } = book.value.value;
 		const next = joinNotes(wiki.pages);
 		// Both are told, so that one written without the other, by a server that stopped in between, is no one's change.
-		await kept.update(() => ({ ...wiki, notes: { now: hash(next), was: hash(notes) } }), ctx);
+		await kept.update(() => ({ ...dated(wiki, epochNow()), notes: { now: hash(next), was: hash(notes) } }), ctx);
 		if (next !== notes)
 			await book.update((all) => {
 				all.notes = next;

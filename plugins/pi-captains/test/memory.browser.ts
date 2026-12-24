@@ -43,6 +43,8 @@ it("shows the pages, and saves none over another's change unseen", { skip: BROWS
 				ctx,
 			),
 		);
+		for (let n = 1; n <= 12; n++) await lead((book, ctx) => book.issue({ title: `Issue ${n}` }, ctx));
+		await lead((book, ctx) => book.start({ name: "Login", brief: "Go.", call: "1" }, ctx));
 		await browser.call("Emulation.setUserAgentOverride", SPANISH);
 		await page.show();
 		await browser.wait(`document.querySelector("[data-captain-tab=memory]") !== null`);
@@ -50,9 +52,9 @@ it("shows the pages, and saves none over another's change unseen", { skip: BROWS
 		await browser.click("[data-captain-tab=memory]");
 		await has("[data-captain-memory]", "Dónde corre la tienda");
 		assert.equal(await browser.evaluate(`document.querySelectorAll("[data-captain-page-row]").length`), 14);
-		const wide = `[...document.querySelectorAll("[data-captain-side], .tabs")].every((e) => e.scrollWidth <= e.clientWidth)`;
-		assert.ok(await browser.evaluate(wide), "nothing is wider than the panel");
+		const wide = `[document.querySelector("[data-captain-side]"), ...document.querySelectorAll("[data-captain-tab]")].every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth)`;
 		await shot("index");
+		assert.ok(await browser.evaluate(wide), "nothing is wider than the panel");
 
 		await browser.click('[data-captain-page-row="servidor"]');
 		await has('[data-captain-page="servidor"]', "faroctl restart tienda");

@@ -198,6 +198,12 @@ export function pagesOf(wiki: Wiki, notes: string, hash: (text: string) => strin
 	return writeNotes(wiki, notes, { by: { kind: "before", person: null }, at: 0 });
 }
 
+/** Pages from before there were any count their age from the first time they are kept. */
+export function dated(wiki: Wiki, at: number): Wiki {
+	if (wiki.pages.every(({ checked }) => checked > 0)) return wiki;
+	return { ...wiki, pages: wiki.pages.map((page) => (page.checked > 0 ? page : { ...page, checked: at })) };
+}
+
 /** Whether a change goes on: `false` when the page isn't as whoever asks it read it. */
 const isRead = (page: StoredPage | undefined, rev: number | undefined) =>
 	page === undefined ? rev === undefined : page.rev === rev;

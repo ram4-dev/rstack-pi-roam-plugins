@@ -312,8 +312,16 @@
 	background: inherit;
 }
 
+.tabs > * {
+	inline-size: 100%;
+}
+
+/* Four of them, with their counts, in a panel's width. */
 .tabs button {
-	gap: 6px;
+	flex: 1 1 auto;
+	gap: 4px;
+	padding-inline: 4px;
+	font-size: 0.875rem;
 }
 
 .count {
