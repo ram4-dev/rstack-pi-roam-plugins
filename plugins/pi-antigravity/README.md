@@ -21,7 +21,7 @@ A keyring can hide a sign-in made in a desktop session: with Antigravity on Linu
 ## The picker
 One card, from the composer, a form or Settings:
 
-- **The rail:** favorites, Pi's own providers, then the four harnesses, each marked with two letters (`CC`, `CX`, `OC`, `AG`). Browsing it changes nothing.
+- **The rail:** favorites, then each model provider: Pi's own, and the four harnesses, which Pi makes providers too (marked `CC`, `CX`, `OC`, `AG`). **Harness** above the models keeps one kind: all, Pi's own only, or one harness. Browsing changes nothing.
 - **The models** of the one browsed, newest first. Typing searches every provider at once. The star keeps a model in favorites, per device. `Alt`/`⌥` + `1`…`9` picks one of the first nine and closes; a click leaves the card open, to set the rest.
 - **Thinking:** the levels, for a model that has them. A harness uses its CLI's own.
 - **Standard / Fast:** Pi has no fast switch, but some providers offer a faster way to run a model as another model with `-fast` at the end of its id. The card shows the pair as one model. Off where there is no such pair. A fast model may cost more.

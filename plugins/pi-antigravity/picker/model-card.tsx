@@ -25,7 +25,16 @@ import { messages } from "./messages.ts";
 import { type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
 import { offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
-import { isAt, machineOf, type Stop, scopedRows, stopFor, stopsOf, thereOf, type Where } from "./picker-scope.ts";
+import {
+	type HarnessFilter,
+	isAt,
+	machineOf,
+	type Stop,
+	scopedRows,
+	stopsOf,
+	thereOf,
+	type Where,
+} from "./picker-scope.ts";
 import { providersWeb } from "./web-plugin.ts";
 import { WhereContext } from "./where.ts";
 
@@ -58,7 +67,7 @@ export function useProviderKinds(workspace: WorkspaceId): ReadonlyMap<string, Ki
 
 /** A stop's mark: its provider's logo, or its harness's. */
 export function StopMark({ stop, kinds }: { readonly stop: Stop; readonly kinds: ReadonlyMap<string, KindName> }) {
-	const harness = HARNESS_MARKS[stop.id];
+	const harness = stop.harness === undefined ? undefined : HARNESS_MARKS[stop.harness];
 	if (harness !== undefined)
 		return (
 			<span className={styles.harnessMark}>
@@ -103,15 +112,17 @@ export function ModelCard({
 	const [query, setQuery] = useState("");
 	const [browsed, setBrowsed] = useState<string>();
 	const rows = useMemo(() => scopedRows(offers, where), [offers, where]);
+	const [filter, setFilter] = useState<HarnessFilter>("all");
 	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
 	const [listing, setListing] = useState(() => ({ rows, listed: listedProviders(rows) }));
 	if (listing.rows !== rows) setListing({ rows, listed: listedProviders(rows, listing.listed) });
 	const { listed } = listing;
-	const stops = useMemo(() => stopsOf(rows), [rows]);
+	const stops = useMemo(() => stopsOf(offers, filter), [offers, filter]);
 
-	const chosenStop = value === null ? undefined : stopFor(offers, value.provider);
+	const chosenStop = value === null ? undefined : value.provider;
 	const at = browsed ?? chosenStop;
 	const stop = stops.find(({ id }) => id === at) ?? (at === FAVORITES ? undefined : stops[0]);
+	// Where the list is for a harness's filter: its providers' models, as the rail has them.
 	const all = useMemo(() => listed.flatMap((group) => group.models), [listed]);
 	const groups = useMemo(
 		() => (stop === undefined ? [] : listed.filter((group) => isAt(group.row, stop))),
@@ -196,6 +207,27 @@ export function ModelCard({
 					where={where}
 				/>
 				<div className={styles.models}>
+					<div className={styles.filter}>
+						<label>
+							<span>{t("harness")}</span>
+							<select
+								data-harness-filter=""
+								onChange={(event) => {
+									setFilter(event.currentTarget.value);
+									setBrowsed(undefined);
+								}}
+								value={filter}
+							>
+								<option value="all">{t("allHarnesses")}</option>
+								<option value="pi">{t("piOnly")}</option>
+								{HARNESSES.map(({ id, name }) => (
+									<option key={id} value={id}>
+										{name}
+									</option>
+								))}
+							</select>
+						</label>
+					</div>
 					<SearchableDropdown.Root
 						autoHighlight
 						filteredItems={shown}
@@ -241,8 +273,8 @@ export function ModelCard({
 							shown.length > 0 ? null : (
 								<Text className={styles.note}>{t("noFavorites")}</Text>
 							)
-						) : stop.provider === undefined ? (
-							<HarnessNote harness={stop.id} offered={shown.length > 0} where={where} />
+						) : stop.harness !== undefined ? (
+							<HarnessNote harness={stop.harness} offered={shown.length > 0} where={where} />
 						) : null}
 						{all.length > 0 || add === undefined ? null : (
 							<div className={styles.none} data-providers-no-models="">
@@ -286,7 +318,12 @@ export function ModelCard({
 						</SegmentedControl.Item>
 					</SegmentedControl.Root>
 					{workspace === undefined ? null : (
-						<AccessButton workspace={workspace} {...(chosenStop === undefined ? {} : { harness: chosenStop })} />
+						<AccessButton
+							workspace={workspace}
+							{...(chosenStop === undefined
+								? {}
+								: { harness: stopsOf(offers).find(({ id }) => id === chosenStop)?.harness })}
+						/>
 					)}
 				</div>
 			</div>
@@ -323,7 +360,7 @@ function Rail({
 				<Star filled />
 			</button>
 			{stops.map((stop) => {
-				const status = stop.provider === undefined ? thereOf(where, stop.id)?.status : undefined;
+				const status = stop.harness === undefined ? undefined : thereOf(where, stop.harness)?.status;
 				const name =
 					status === undefined || status === "ready" ? stop.name : `${stop.name} · ${t("statusShort", status)}`;
 				return (
@@ -358,7 +395,10 @@ function Levels({
 }) {
 	const { t } = useMessages(messages);
 	const chosen = value === null ? undefined : offeredModel(offers, value);
-	const harness = value === null ? undefined : HARNESSES.find(({ id }) => id === stopFor(offers, value.provider));
+	const harness =
+		value === null
+			? undefined
+			: HARNESSES.find(({ id }) => id === stopsOf(offers).find((each) => each.id === value.provider)?.harness);
 	const none =
 		value === null
 			? t("chooseFirst")
@@ -433,11 +473,11 @@ function HarnessNote({
 	const said = lines.filter((line) => line !== undefined);
 	if (said.length === 0) return offered ? null : <Text className={styles.note}>{t("noneListed", facts.name)}</Text>;
 	return (
-		<div className={styles.note} data-harness-note="" role="status">
+		<output className={styles.note} data-harness-note="">
 			{said.map((line) => (
 				<Text key={line}>{line}</Text>
 			))}
-		</div>
+		</output>
 	);
 }
 
@@ -489,7 +529,7 @@ const ModelRow = memo(function ModelRow({
 				<Star filled={starred} />
 			</button>
 			{number === undefined ? null : (
-				<kbd aria-hidden="true" className={styles.number}>
+				<kbd className={styles.number}>
 					{ALT}
 					{number}
 				</kbd>

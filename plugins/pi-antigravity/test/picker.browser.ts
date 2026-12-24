@@ -11,7 +11,17 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	BROWSER_SKIP, callAnswer, DESKTOP, ids, openPage, owner, PHONE, SHOTS, TEST_MODEL_PROVIDER, testModelProvider, type Viewport,
+	BROWSER_SKIP,
+	callAnswer,
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	PHONE,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -24,7 +34,9 @@ const MODELS = {
 		anthropic: { apiKey: "none" },
 		openai: { apiKey: "none" },
 		nan: {
-			baseUrl: "http://localhost:9/v1", api: "openai-completions", apiKey: "none",
+			baseUrl: "http://localhost:9/v1",
+			api: "openai-completions",
+			apiKey: "none",
 			models: [model("kimi-k3", "Kimi K3"), model("kimi-k3-fast", "Kimi K3 Fast"), model("glm5.4", "GLM 5.4")],
 		},
 	},
@@ -38,7 +50,11 @@ async function start(viewport: Viewport, script: (folder: string) => string[] = 
 		async (ctx: Ctx<PiRoamPrincipal>) => (await ctx.get(Things, {})).pi({}, ctx),
 		context,
 	);
-	const provider = await testModelProvider(page.server, { workspace: pi, by: page.as, script: script(page.server.dataDir) }, context);
+	const provider = await testModelProvider(
+		page.server,
+		{ workspace: pi, by: page.as, script: script(page.server.dataDir) },
+		context,
+	);
 	const session = await page.server.host.root(async (ctx: Ctx<PiRoamPrincipal>) => {
 		const things = await ctx.get(Things, {});
 		const input = { model: { provider, model: ids.model("faux-thinking"), thinking: "medium" } };
@@ -54,7 +70,10 @@ async function start(viewport: Viewport, script: (folder: string) => string[] = 
 	return { ...page, session, shot };
 }
 
-for (const [name, viewport] of [["escritorio", DESKTOP], ["celular", PHONE]] as const)
+for (const [name, viewport] of [
+	["escritorio", DESKTOP],
+	["celular", PHONE],
+] as const)
 	it(`${name}: the card, a pick and its level`, { skip: BROWSER_SKIP }, async () => {
 		const page = await start(viewport);
 		const { browser, shot, session } = page;
@@ -71,7 +90,10 @@ for (const [name, viewport] of [["escritorio", DESKTOP], ["celular", PHONE]] as 
 			await browser.wait(`document.querySelectorAll("[data-providers-model]").length === 2`);
 			await browser.click("[data-providers-model='kimi-k3']");
 			await browser.wait(`document.querySelector("[data-speed=standard]") !== null`);
-			assert.ok(await browser.evaluate(`document.querySelector("${CARD}") !== null`), "a press leaves the card open");
+			assert.ok(
+				await browser.evaluate(`document.querySelector("${CARD}") !== null`),
+				"a press leaves the card open",
+			);
 			await browser.click("[data-providers-level=high]");
 			await browser.wait(`document.querySelector("${TRIGGER}").textContent.includes("High")`);
 			await browser.click("[data-speed] button:last-child");

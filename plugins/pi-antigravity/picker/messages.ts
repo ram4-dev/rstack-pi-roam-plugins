@@ -1,8 +1,9 @@
 // The picker's texts.
-import type { HarnessStatus } from "../harnesses.ts";
-import type { Mode } from "./access.ts";
+
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { HarnessStatus } from "../harnesses.ts";
 import { antigravityPlugin } from "../plugin.ts";
+import type { Mode } from "./access.ts";
 
 type Why = Exclude<HarnessStatus, "ready">;
 type Level = ModelChoice["thinking"];
@@ -26,12 +27,23 @@ export const messages = antigravityPlugin.messages({
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		modelsTitle: "Models",
 		providers: "Providers",
+		harness: "Harness",
+		allHarnesses: "All harnesses",
+		piOnly: "Pi's own only",
 		favorites: "Favorites",
 		noFavorites: "Mark a model with its star to keep it here.",
 		addFavorite: (name: string) => `Add ${name} to favorites`,
 		removeFavorite: (name: string) => `Remove ${name} from favorites`,
 		level: (level: Level) =>
-			({ off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" })[level],
+			({
+				off: "Off",
+				minimal: "Minimal",
+				low: "Low",
+				medium: "Medium",
+				high: "High",
+				xhigh: "Extra high",
+				max: "Max",
+			})[level],
 		ownLevel: (name: string) => `${name} uses its own level.`,
 		noLevels: "This model has no levels.",
 		chooseFirst: "Choose a model first.",
@@ -54,7 +66,9 @@ export const messages = antigravityPlugin.messages({
 		accessPlace: "This is what a new session starts with here. Change it in the session, once it exists.",
 		accessRole: "You can't change it in this session.",
 		statusShort: (status: Why) =>
-			({ notInstalled: "not installed", signedOut: "sign-in missing", offline: "offline", failed: "not usable" })[status],
+			({ notInstalled: "not installed", signedOut: "sign-in missing", offline: "offline", failed: "not usable" })[
+				status
+			],
 		unusable: (status: Why, harness: string, machine: string, signIn: string, detail: string) =>
 			({
 				notInstalled: `${harness} is not installed on ${machine}.`,
@@ -91,14 +105,23 @@ export const messages = antigravityPlugin.messages({
 		pickedLevel: (level: string) => `Nivel de razonamiento: ${level}`,
 		modelsTitle: "Modelos",
 		providers: "Proveedores",
+		harness: "Harness",
+		allHarnesses: "Todos los harness",
+		piOnly: "Solo los de Pi",
 		favorites: "Favoritos",
 		noFavorites: "Marca un modelo con su estrella para tenerlo aquí.",
 		addFavorite: (name: string) => `Agregar ${name} a favoritos`,
 		removeFavorite: (name: string) => `Quitar ${name} de favoritos`,
 		level: (level: Level) =>
-			({ off: "Sin razonar", minimal: "Mínimo", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto", max: "Máximo" })[
-				level
-			],
+			({
+				off: "Sin razonar",
+				minimal: "Mínimo",
+				low: "Bajo",
+				medium: "Medio",
+				high: "Alto",
+				xhigh: "Muy alto",
+				max: "Máximo",
+			})[level],
 		ownLevel: (name: string) => `${name} usa su propio nivel.`,
 		noLevels: "Este modelo no tiene niveles.",
 		chooseFirst: "Elige antes un modelo.",
@@ -121,9 +144,12 @@ export const messages = antigravityPlugin.messages({
 		accessPlace: "Con esto empieza aquí una sesión nueva. Se cambia en la sesión, una vez creada.",
 		accessRole: "No puedes cambiarlo en esta sesión.",
 		statusShort: (status: Why) =>
-			({ notInstalled: "no instalado", signedOut: "falta iniciar sesión", offline: "sin conexión", failed: "no se puede usar" })[
-				status
-			],
+			({
+				notInstalled: "no instalado",
+				signedOut: "falta iniciar sesión",
+				offline: "sin conexión",
+				failed: "no se puede usar",
+			})[status],
 		unusable: (status: Why, harness: string, machine: string, signIn: string, detail: string) =>
 			({
 				notInstalled: `${harness}: no instalado en ${machine}.`,

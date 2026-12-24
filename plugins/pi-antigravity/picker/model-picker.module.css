@@ -63,6 +63,8 @@
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	padding-inline: 0;
+	/* Beats Elanor's ghost fill of the button this row is. */
+	/* biome-ignore lint/complexity/noImportantStyles: Elanor's ghost button fill */
 	background: none !important;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -530,4 +532,28 @@
 	.level {
 		gap: var(--semantic-dimension-space-gap-x-small);
 	}
+}
+
+/* The harness filter, above the search. */
+.filter {
+	display: flex;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium) 0;
+}
+
+.filter label {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.filter select {
+	min-block-size: 1.75rem;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: inherit;
 }

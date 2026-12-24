@@ -34,7 +34,7 @@ import { messages } from "./messages.ts";
 import { ModelCard, StopMark, useProviderKinds } from "./model-card.tsx";
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
-import { stopFor } from "./picker-scope.ts";
+import { type Stop, stopsOf } from "./picker-scope.ts";
 import { useReturnFocus } from "./return-focus.ts";
 import { useWhere, WhereContext } from "./where.ts";
 
@@ -355,9 +355,13 @@ function ChoiceMark({
 	provider,
 }: { readonly at: WorkspaceId } & { readonly models: readonly ProviderRows[]; readonly provider: string }) {
 	const kinds = useProviderKinds(at);
-	const id = stopFor(models, provider);
-	const name = models.find((row) => row.provider === provider)?.name ?? "";
-	return <StopMark kinds={kinds} stop={{ id, name }} />;
+	const stop = stopsOf(models).find(({ id }) => id === provider) ?? {
+		id: provider,
+		name: models.find((row) => row.provider === provider)?.name ?? "",
+		provider: provider as Stop["provider"],
+		harness: undefined,
+	};
+	return <StopMark kinds={kinds} stop={stop} />;
 }
 
 /** A model's name (or the text in its place), cut short first. */

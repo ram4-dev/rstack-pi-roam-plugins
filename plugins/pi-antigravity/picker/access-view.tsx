@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
 import { CODEX } from "../harnesses.ts";
-import { type Mode, MODES, useAccess } from "./access.ts";
+import { MODES, type Mode, useAccess } from "./access.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-picker.module.css";
 

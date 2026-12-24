@@ -5,8 +5,8 @@
 import type { ModelInfo, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { withoutFast } from "./fast.ts";
 import type { ScopedRows } from "./picker-scope.ts";
-import { searchWords } from "./search.ts";
 import { releasedAt } from "./release-dates.ts";
+import { searchWords } from "./search.ts";
 
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
@@ -64,7 +64,8 @@ export function listedProviders(
 				const key = `${provider}\n${info.model}`;
 				const on = row.on?.get(info.model);
 				const last = kept.get(key);
-				if (last !== undefined && last.providerLabel === providerLabel && last.info === info && last.on === on) return last;
+				if (last !== undefined && last.providerLabel === providerLabel && last.info === info && last.on === on)
+					return last;
 				return {
 					key,
 					provider,
