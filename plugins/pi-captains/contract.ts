@@ -28,6 +28,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from "./github-contract.ts";
+import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import {
@@ -352,11 +353,18 @@ const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 		.result("listCrew", arr(CrewRow)),
 );
 
+/** Version 7: the way each issue of GitHub came, for the map. */
+const LogbookKindV7 = LogbookKindV6.evolve((e) =>
+	e
+		.addMethod("history", obj({ force: opt(bool()) }), arr(RepoHistory))
+		.changeTick("read", { gives: ["book", "captain", "icon", "tracker", "refresh", "showIssue", "history"] }),
+);
+
 /**
- * Version 7: the notes are pages, one per topic, with an index and a history. `book.notes` stays, all pages as one text,
+ * Version 8: the notes are pages, one per topic, with an index and a history. `book.notes` stays, all pages as one text,
  * and `write` and `setFile` still take it: for whoever is on an older version, and to go back to one.
  */
-export const LogbookKind = LogbookKindV6.evolve((e) =>
+export const LogbookKind = LogbookKindV7.evolve((e) =>
 	e
 		.addState("wiki", WikiIndex)
 		/** Whole pages by name, and the files `mission`, `rules` and `crew`. */
@@ -370,7 +378,18 @@ export const LogbookKind = LogbookKindV6.evolve((e) =>
 		/** A person's: an earlier version becomes a new one. */
 		.addMethod("restorePage", obj({ key: str({ min: 1, max: 100 }), rev: int({ min: 0 }) }), nul())
 		.changeTick("read", {
-			gives: ["book", "captain", "icon", "tracker", "refresh", "showIssue", "wiki", "readPages", "pageHistory"],
+			gives: [
+				"book",
+				"captain",
+				"icon",
+				"tracker",
+				"refresh",
+				"showIssue",
+				"history",
+				"wiki",
+				"readPages",
+				"pageHistory",
+			],
 		})
 		.changeTick("edit", {
 			gives: [

@@ -1,0 +1,619 @@
+/* The map of a captain's issues. Its colors are the interface's own, so it follows each person's theme and palette; the
+ * `--ram4-…` ones are RAM4's look, where it is on. */
+
+.map {
+	--action: var(--semantic-color-text-information);
+	--back: var(--semantic-color-text-negative);
+	--waits: var(--ram4-accent, var(--semantic-color-text-warning));
+	--block: var(--ram4-block, var(--semantic-color-background-fill-primary));
+	--on-block: var(--ram4-onBlock, var(--semantic-color-text-on-primary-fill));
+	--pixel-1: var(--ram4-mark-1, var(--action));
+	--pixel-2: var(--ram4-mark-2, var(--action));
+	--pixel-3: var(--ram4-mark-3, var(--action));
+	--edge: var(--semantic-color-border-primary);
+	--quiet: var(--semantic-color-text-secondary);
+	--row: 28px;
+
+	display: grid;
+	align-content: start;
+	gap: 14px;
+	box-sizing: border-box;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large)
+		var(--semantic-dimension-space-padding-x-large);
+	overflow: hidden auto;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.map p {
+	margin: 0;
+}
+
+.quiet {
+	display: block;
+	padding: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+}
+
+.none {
+	display: grid;
+	align-content: center;
+	gap: 14px;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.problem {
+	padding: 8px 12px;
+	border-inline-start: 4px solid var(--semantic-color-text-warning);
+	background: var(--semantic-color-background-surface);
+}
+
+.waiting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 10px 14px;
+	align-items: center;
+	padding: 10px 12px 10px 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-inline-start: 4px solid var(--waits);
+	background: var(--semantic-color-background-surface);
+}
+
+.waiting p {
+	color: var(--quiet);
+}
+
+.timeline {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 14px;
+	align-items: end;
+	padding: 8px 12px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.track {
+	position: relative;
+	block-size: 58px;
+	margin-inline: 28px;
+}
+
+.track:has(:focus-visible) {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 4px;
+}
+
+.track::before,
+.past {
+	content: "";
+	position: absolute;
+	inset-block-end: 6px;
+	inset-inline: 0;
+	block-size: 2px;
+	background: var(--semantic-color-border-secondary);
+}
+
+.past {
+	inset-inline-end: auto;
+	background: var(--action);
+}
+
+.track > i {
+	position: absolute;
+	inset-block-end: 4px;
+	inline-size: 4px;
+	block-size: 6px;
+	margin-inline-start: -2px;
+	background: var(--edge);
+}
+
+.track > i[data-back] {
+	block-size: 10px;
+	background: var(--back);
+}
+
+.track > input {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: -28px;
+	inline-size: calc(100% + 56px);
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: ew-resize;
+}
+
+/* The sign of an agent at work, at twice its size: whole pixels stay whole. */
+.marker {
+	position: absolute;
+	inset-block-end: 12px;
+	display: flex;
+	translate: -50% 0;
+	scale: 2;
+	transform-origin: 50% 100%;
+	pointer-events: none;
+}
+
+.marker > * {
+	margin: 0;
+}
+
+.when {
+	min-inline-size: 5.5em;
+	min-block-size: 2.7em;
+	color: var(--quiet);
+	font-family: var(--semantic-font-family-code);
+	font-size: 12px;
+	text-align: end;
+}
+
+.when b {
+	display: block;
+	color: var(--semantic-color-text-primary);
+	font-size: 14px;
+}
+
+.board {
+	display: grid;
+	gap: 18px;
+	align-items: start;
+}
+
+.board[data-beside] {
+	grid-template-columns: minmax(0, 1fr) 20rem;
+}
+
+.stages {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 58px 56px;
+	align-items: start;
+	/* What an arrow at the end says. */
+	padding-inline-end: 44px;
+}
+
+.intro,
+.followed {
+	grid-area: 1 / 1 / 2 / 3;
+}
+
+.intro {
+	align-self: center;
+	max-inline-size: 46ch;
+	color: var(--quiet);
+}
+
+.stage {
+	position: relative;
+	min-inline-size: 0;
+	padding-block: 10px 4px;
+	border: 1px solid var(--edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	transition: opacity 0.2s;
+}
+
+.stage > header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	padding-inline: 12px;
+}
+
+.stage > header b,
+.card b,
+.since,
+.block {
+	font-family: var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+}
+
+.stage > p {
+	padding: 0 12px 5px;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.stage[data-stage="idea"] {
+	grid-area: 2 / 1;
+}
+
+.stage[data-stage="ready"] {
+	grid-area: 2 / 2;
+}
+
+.stage[data-stage="work"] {
+	grid-area: 2 / 3;
+}
+
+.stage[data-stage="design"] {
+	grid-area: 1 / 3;
+}
+
+.stage[data-stage="verify"] {
+	grid-area: 3 / 3;
+}
+
+.stage[data-stage="merge"] {
+	grid-area: 3 / 2;
+}
+
+.stage[data-stage="done"] {
+	grid-area: 3 / 1;
+}
+
+/* Pixels run along the top of where agents work. */
+.stage[data-works]::before {
+	content: "";
+	position: absolute;
+	inset-block-start: -2px;
+	inset-inline: 0;
+	block-size: 4px;
+	background: repeating-linear-gradient(
+		90deg,
+		var(--block) 0 12px,
+		var(--pixel-1) 12px 20px,
+		var(--pixel-2) 20px 24px,
+		transparent 24px 28px,
+		var(--pixel-3) 28px 32px,
+		transparent 32px 64px
+	);
+	background-size: calc(100% + 64px) 100%;
+}
+
+/* The room of four cards and "more" always, so the arrows stand still while issues come and go. */
+.cards {
+	min-block-size: calc(var(--row) * 5);
+}
+
+[data-stage="design"] .cards {
+	min-block-size: calc(var(--row) * 2);
+}
+
+.card {
+	position: relative;
+	/* Over every stage while it moves. */
+	z-index: 2;
+	block-size: var(--row);
+	background: var(--semantic-color-background-surface);
+}
+
+.card > button,
+.more {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: var(--row);
+	padding: 0 12px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.card > button:hover,
+.card[data-on] > button {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.card > button:focus-visible,
+.more:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.more {
+	z-index: 2;
+	color: var(--action);
+}
+
+.seed {
+	position: absolute;
+	inset: 0;
+}
+
+.dot {
+	flex: none;
+	inline-size: 8px;
+	block-size: 8px;
+	background: var(--pixel-1);
+}
+
+.dot[data-waits] {
+	background: var(--waits);
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.since {
+	flex: none;
+	color: var(--quiet);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.nothing {
+	display: block;
+	padding: 4px 12px;
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.lines {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.line {
+	fill: none;
+	stroke: var(--edge);
+	stroke-width: 2;
+}
+
+.head {
+	fill: var(--edge);
+}
+
+.lines text {
+	fill: var(--quiet);
+	font: 500 11.5px var(--semantic-font-family-code);
+	paint-order: stroke;
+	stroke: var(--semantic-color-background-canvas);
+	stroke-width: 6px;
+}
+
+.lines [data-back] .line {
+	stroke: var(--back);
+	stroke-dasharray: 6 4;
+}
+
+.lines [data-back] :is(.head, text) {
+	fill: var(--back);
+}
+
+.stages[data-following] :is(.stage, .lines g):not([data-passed]) {
+	opacity: 0.4;
+}
+
+.lines [data-passed] .line {
+	stroke-width: 4;
+}
+
+.lines [data-passed]:not([data-back]) .line {
+	stroke: var(--action);
+}
+
+.lines [data-passed]:not([data-back]) .head {
+	fill: var(--action);
+}
+
+.flight {
+	position: absolute;
+	z-index: 3;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	pointer-events: none;
+}
+
+.flight > i {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 8px;
+	block-size: 8px;
+	background: var(--pixel-1);
+	opacity: 0;
+}
+
+.flight > i:nth-child(2) {
+	background: var(--pixel-2);
+}
+
+.flight > i:nth-child(3) {
+	background: var(--pixel-3);
+}
+
+.block {
+	position: absolute;
+	padding-inline: 6px;
+	background: var(--block);
+	color: var(--on-block);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 20px;
+	white-space: nowrap;
+	translate: -50% -50%;
+}
+
+.block[data-back] {
+	background: var(--semantic-color-background-fill-primary-negative);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+.followed {
+	position: relative;
+	z-index: 4;
+	align-self: start;
+	/* It may be taller than its row: it lies over the arrows' room below, and moves nothing. */
+	margin-block-end: -58px;
+	padding: 12px 14px;
+	border: 1px solid var(--edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+}
+
+.followed p {
+	color: var(--quiet);
+}
+
+.followed .why {
+	margin-block-start: 8px;
+	padding: 2px 0 2px 11px;
+	border-inline-start: 4px solid var(--edge);
+	color: inherit;
+}
+
+.followed .why[data-waits] {
+	border-color: var(--waits);
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
+	margin-block-start: 10px;
+}
+
+.acts a {
+	color: var(--semantic-color-text-link);
+}
+
+.history {
+	min-inline-size: 0;
+	padding: 14px;
+	border: 1px solid var(--edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+}
+
+.history ol {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.history li {
+	position: relative;
+	padding: 0 0 11px 24px;
+}
+
+.history li::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 5px;
+	inset-inline-start: 2px;
+	box-sizing: border-box;
+	inline-size: 10px;
+	block-size: 10px;
+	background: var(--action);
+}
+
+.history li:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	inset-block: 17px -3px;
+	inset-inline-start: 6px;
+	inline-size: 2px;
+	background: var(--semantic-color-border-secondary);
+}
+
+.history li[data-back]::before {
+	background: var(--back);
+}
+
+.history li[data-guessed]::before {
+	border: 2px dotted var(--edge);
+	background: none;
+}
+
+.history li[data-now] {
+	color: var(--action);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.history small {
+	display: block;
+	color: var(--quiet);
+	font: 12px var(--semantic-font-family-code);
+}
+
+.stages[data-narrow] {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 42px;
+	padding-inline-end: 40px;
+}
+
+.stages[data-narrow] > :is(.stage, .intro, .followed) {
+	grid-area: auto;
+	margin-block-end: 0;
+}
+
+.stages[data-narrow] > .stage[data-stage="design"] {
+	margin-inline-start: 34%;
+}
+
+.stages[data-narrow] .cards {
+	min-block-size: calc(var(--row) * 2);
+}
+
+@media (width < 48rem) {
+	.map {
+		--row: 40px;
+	}
+
+	.timeline {
+		grid-template-columns: auto 1fr;
+	}
+
+	.track {
+		grid-area: 1 / 1 / 2 / 3;
+	}
+
+	.waiting {
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: start;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.stage[data-works]::before {
+		animation: run 0.96s steps(16) infinite;
+	}
+
+	.card[data-landed]::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: var(--pixel-1);
+		opacity: 0;
+		animation: land 0.55s ease-out;
+	}
+}
+
+@keyframes run {
+	from {
+		background-position: -64px 0;
+	}
+
+	to {
+		background-position: 0 0;
+	}
+}
+
+@keyframes land {
+	from {
+		opacity: 0.6;
+	}
+}

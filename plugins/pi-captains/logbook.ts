@@ -121,7 +121,15 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, LogbookKind, {
 		values: [Books, Looks, Links, Copies, Wikis],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
-		accepts: { 1: BEFORE_PLACES, 2: BEFORE_PLACES, 3: BEFORE_PLACES, 4: BEFORE_PLACES, 5: BEFORE_BALANCER, 6: {} },
+		accepts: {
+			1: BEFORE_PLACES,
+			2: BEFORE_PLACES,
+			3: BEFORE_PLACES,
+			4: BEFORE_PLACES,
+			5: BEFORE_BALANCER,
+			6: {},
+			7: {},
+		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : library().get(input.icon);
 			if (icon !== undefined) await Looks.start(thing, { icon: { name: icon.name, nodes: icon.nodes } }, ctx);

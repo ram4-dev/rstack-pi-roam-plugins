@@ -1,0 +1,371 @@
+/* The limits' bar and panel. Every color is the theme's, and every corner is square. */
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	overflow: hidden;
+	block-size: var(--semantic-dimension-size-medium);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: var(--semantic-dimension-border-width-default) solid transparent;
+	border-radius: 0;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+	--app-region: no-drag;
+}
+.bar:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.bar[aria-expanded="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+.bar:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.window {
+	display: inline-flex;
+	gap: 0.25em;
+}
+.name {
+	color: var(--semantic-color-text-secondary);
+}
+.percent {
+	color: var(--semantic-color-text-primary);
+}
+.chip svg {
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+}
+[data-level="near"]:is(.window, .meterRow) :is(.percent, .figure),
+.chip[data-level="near"] > svg:last-of-type {
+	color: var(--semantic-color-text-warning);
+}
+[data-level="reached"]:is(.window, .meterRow) :is(.percent, .figure),
+.chip[data-level="reached"] > svg:last-of-type {
+	color: var(--semantic-color-text-negative);
+}
+.chip[data-stale] .percent {
+	color: var(--semantic-color-text-secondary);
+	text-decoration: underline dotted;
+}
+.old {
+	color: var(--semantic-color-text-warning);
+}
+.rest {
+	color: var(--semantic-color-text-secondary);
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.panel {
+	--semantic-dimension-radius-default: 0;
+	--semantic-dimension-radius-small: 0;
+	--semantic-dimension-radius-medium: 0;
+	--semantic-dimension-radius-full: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+/* The dialog around it, which Pi draws, and its close button. */
+[data-sheet-frame]:has(.panel),
+[data-sheet-frame]:has(.panel) [data-sheet-close] {
+	border-radius: 0;
+}
+.panel :is(p, h3, h4, ul, ol, dl, dd, figure) {
+	margin: 0;
+	padding: 0;
+}
+.panel :is(ul, ol) {
+	list-style: none;
+}
+.panel a {
+	color: var(--semantic-color-text-link);
+}
+.top,
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.title,
+.caption {
+	flex: 1;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.note {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.note[data-old] {
+	color: var(--semantic-color-text-warning);
+}
+
+.providers,
+.provider,
+.line,
+.consumed,
+.report {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.report,
+.providers {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+.provider {
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+.provider .head svg {
+	flex: none;
+}
+.machine {
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.meterRow {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
+}
+.meterRow > :is(.meter, .reset) {
+	grid-column: 1 / -1;
+}
+.windowName::first-letter {
+	text-transform: uppercase;
+}
+.figure {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	white-space: nowrap;
+}
+.figure svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+.reset {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.meter {
+	block-size: 6px;
+	background: var(--semantic-color-background-fill-secondary);
+}
+.fill {
+	block-size: 100%;
+	background: var(--semantic-color-text-secondary);
+}
+[data-level="near"] .fill {
+	background: var(--semantic-color-text-warning);
+}
+[data-level="reached"] .fill {
+	background: var(--semantic-color-text-negative);
+}
+
+.consumed {
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+.report[aria-busy="true"] {
+	opacity: 0.6;
+}
+.figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+.figures dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.figures dd {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.chart {
+	--axis: 3rem;
+}
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.key::before {
+	content: "";
+	display: inline-block;
+	inline-size: 8px;
+	block-size: 8px;
+	margin-inline-end: 0.4em;
+	background: var(--part);
+}
+[data-part="cache"] {
+	--part: var(--semantic-color-background-fill-data-viz-100);
+}
+[data-part="input"] {
+	--part: var(--semantic-color-background-fill-data-viz-200);
+}
+[data-part="output"] {
+	--part: var(--semantic-color-background-fill-data-viz-300);
+}
+.plot {
+	position: relative;
+	block-size: 8rem;
+	margin-inline-start: var(--axis);
+}
+.tick {
+	position: absolute;
+	inset-inline: calc(-1 * var(--axis)) 0;
+	block-size: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: 0;
+}
+.bars {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	gap: 2px;
+}
+.column {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+}
+.column > div {
+	background: var(--part);
+}
+.axis {
+	display: flex;
+	gap: 2px;
+	margin-inline-start: var(--axis);
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.axis > span {
+	flex: 1;
+	inline-size: 0;
+	white-space: nowrap;
+}
+
+.scroll {
+	overflow-x: auto;
+}
+.table {
+	inline-size: 100%;
+	border-collapse: collapse;
+}
+.table caption {
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	text-align: start;
+}
+.table :is(th, td) {
+	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font-weight: inherit;
+	text-align: end;
+	white-space: nowrap;
+}
+.table th:first-child {
+	inline-size: 100%;
+	max-inline-size: 0;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+}
+.table :is(td, th):last-child {
+	padding-inline-end: 0;
+}
+.table thead th {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.table .group {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.sessions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+.sessions > li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
+}
+.sessions a {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.sessions .meter {
+	grid-column: 1 / -1;
+}
+
+.preference {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	list-style: none;
+}
+.preference p {
+	margin: 0;
+}
+
+@media (max-width: 48rem) {
+	.meter {
+		block-size: 8px;
+	}
+	.table :is(th, td):nth-child(4) {
+		display: none;
+	}
+	.table .group:only-child {
+		display: table-cell;
+	}
+}
+@media (forced-colors: active) {
+	.fill,
+	.column > div {
+		forced-color-adjust: none;
+	}
+}

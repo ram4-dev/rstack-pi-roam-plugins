@@ -1,6 +1,6 @@
 // A captain's place: its own session's chat, and its plan and crew beside it (on a phone, one or the other).
 
-import { Button, IconButton, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { nul, type SessionId, str, union } from "@earendil-works/pi-roam/v1";
 import {
 	DockToRightIcon,
@@ -22,6 +22,7 @@ import { CaptainOwnIcon } from "./icon.tsx";
 import { IconPicker } from "./icon-picker.tsx";
 import { type CaptainRoute, LIST } from "./issue-route.ts";
 import { LOGBOOK_READ, LogbookPanel, type OpenIssue } from "./logbook-panel.tsx";
+import { CaptainMap } from "./map-view.tsx";
 import { messages } from "./messages.ts";
 import { type Peek, usePeek } from "./peek.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -129,20 +130,27 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	if (thing.kind === "failed") return <ErrorLine text={thing.error} />;
 	if (thing.kind === "loading") return null;
 	const { captain } = thing.held.data.book;
-	const { issue, full } = route.value;
+	const { issue, full, map } = route.value;
 	// On a phone the panel is as wide as the screen already.
 	const whole = full && issue !== null && !narrow;
 	// Full screen is a step of its own: Back, Escape and the button all return to where it was asked for.
 	const setFull = (next: boolean) => {
 		if (next) {
 			stepped.current = true;
-			route.go({ issue, full: true });
+			route.go({ issue, full: true, map });
 		} else if (stepped.current) history.back();
-		else route.replace({ issue, full: false });
+		else route.replace({ issue, full: false, map });
+	};
+	const setMap = (next: boolean) => {
+		if (narrow) setPlan(false);
+		if (next !== map) route.go({ issue: narrow ? null : issue, full: false, map: next });
 	};
 	const linked = issue !== null && issue !== hidden && !looked.current.has(issue);
-	/** Whether the panel has its place beside the chat (on a phone, in the place of it). */
-	const fixed = narrow ? plan : hidden === null || linked;
+	/**
+	 * Whether the panel has its place beside the chat (on a phone, in the place of it). The map shows the issues itself, so
+	 * beside it the panel is there for an open one alone.
+	 */
+	const fixed = narrow ? plan : map ? issue !== null : hidden === null || linked;
 	const peeking = peek.peeking && !narrow && !fixed;
 	const shown = fixed || whole;
 	leave.current = () => setFull(false);
@@ -150,8 +158,9 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	const togglePlan = () => {
 		peek.end();
 		looked.current.clear();
+		if (map) return issue === null ? undefined : route.replace({ ...LIST, map });
 		setHidden(shown ? (issue ?? "") : null);
-		if (whole) route.replace({ issue, full: false });
+		if (whole) route.replace({ issue, full: false, map });
 	};
 	const opened: OpenIssue = {
 		issue,
@@ -160,11 +169,12 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 				looked.current.add(next);
 				setHidden(next);
 			}
-			route.go({ issue: next, full: false });
+			if (narrow) setPlan(true);
+			route.go({ issue: next, full: false, map });
 		},
 		frame: {
 			full: whole,
-			onBack: () => route.replace(LIST),
+			onBack: () => route.replace({ ...LIST, map }),
 			onFull: narrow ? undefined : setFull,
 		},
 	};
@@ -191,11 +201,19 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 					{narrow ? (
 						<>
 							<Button
-								aria-pressed={!plan}
-								hierarchy={plan ? "tertiary" : "secondary"}
-								onClick={() => setPlan(false)}
+								aria-pressed={!plan && !map}
+								hierarchy={plan || map ? "tertiary" : "secondary"}
+								onClick={() => setMap(false)}
 							>
 								{t("chat")}
+							</Button>
+							<Button
+								aria-pressed={!plan && map}
+								data-captain-view="map"
+								hierarchy={plan || !map ? "tertiary" : "secondary"}
+								onClick={() => setMap(true)}
+							>
+								{t("map")}
 							</Button>
 							<Button
 								aria-pressed={plan}
@@ -207,16 +225,35 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 							</Button>
 						</>
 					) : (
-						<IconButton
-							aria-label={label}
-							aria-pressed={shown}
-							data-captain-plan=""
-							hierarchy="tertiary"
-							onClick={togglePlan}
-							title={label}
-						>
-							<DockToRightIcon />
-						</IconButton>
+						<>
+							<SegmentedControl.Root<"chat" | "map">
+								aria-label={t("view")}
+								density="compact"
+								onValueChange={([next]) => {
+									if (next !== undefined) setMap(next === "map");
+								}}
+								value={[map ? "map" : "chat"]}
+							>
+								<SegmentedControl.Item data-captain-view="chat" value="chat">
+									{t("chat")}
+								</SegmentedControl.Item>
+								<SegmentedControl.Item data-captain-view="map" value="map">
+									{t("map")}
+								</SegmentedControl.Item>
+							</SegmentedControl.Root>
+							{map && issue === null ? null : (
+								<IconButton
+									aria-label={label}
+									aria-pressed={shown}
+									data-captain-plan=""
+									hierarchy="tertiary"
+									onClick={togglePlan}
+									title={label}
+								>
+									<DockToRightIcon />
+								</IconButton>
+							)}
+						</>
 					)}
 				</div>
 			</header>
@@ -227,7 +264,17 @@ export function CaptainScreen({ workspace, route }: WorkspaceViewProps<readonly 
 					narrow && plan ? null : captain === null ? (
 						<Text className={styles.waiting}>{t("startingUp")}</Text>
 					) : (
-						<SessionFrame session={captain} />
+						<>
+							{/* Under the map the chat stays as it is: its scroll and what is being typed. */}
+							<div className={styles.under} data-hidden={map ? "" : undefined} inert={map}>
+								<SessionFrame session={captain} />
+							</div>
+							{map ? (
+								<div className={styles.over}>
+									<CaptainMap held={thing.held} open={opened.open} />
+								</div>
+							) : null}
+						</>
 					)
 				}
 				fixed={fixed}
