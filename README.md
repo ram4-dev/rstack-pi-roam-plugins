@@ -17,7 +17,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
 | [RAM4 look](plugins/pi-ram4-look/README.md) | Viste todo Pi con la identidad de RAM4: íconos, siete paletas y el collie mini contando en qué anda el agente |
-| [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía |
+| [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía. **Viene apagado**: se enciende en Plugins |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
 | [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |

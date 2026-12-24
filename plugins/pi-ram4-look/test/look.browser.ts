@@ -170,25 +170,46 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 	}
 });
 
-it("the start is quiet, and its scene comes out only when left alone", { skip: BROWSER_SKIP }, async () => {
+it("the start has its scene until the first message is sent", { skip: BROWSER_SKIP }, async () => {
 	const page = await start(DESKTOP);
 	const { browser, shot } = page;
 	const scene = `document.querySelector("[data-ram4-scene]")`;
+	const drawn = `${scene}.querySelector("pre").textContent`;
+	const lines = `${drawn}.split("\\n").length`;
 	try {
 		await browser.colorScheme("dark");
 		await page.open(`/?app=${CodingApp}`);
-		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
-		await new Promise((done) => setTimeout(done, 5_000));
-		assert.equal(await browser.evaluate(scene), null, "quiet at first");
 		await browser.wait(`${scene} !== null`);
-		const drawn = `${scene}.querySelector("pre").textContent`;
 		const first = await browser.evaluate<string>(drawn);
 		assert.ok(first.includes("#"));
 		await browser.wait(`${drawn} !== ${JSON.stringify(first)}`);
 		await new Promise((done) => setTimeout(done, 2_000));
-		await shot("inicio-solo");
-		await browser.type(FIELD, "h");
+		await shot("inicio-colinas");
+
+		// Writing keeps it, under the field: what grows takes its room.
+		const clear = `${scene}.getBoundingClientRect().top >= document.querySelector("[data-coding-start-composer]").getBoundingClientRect().bottom`;
+		assert.equal(await browser.evaluate(clear), true);
+		await browser.type(FIELD, "Contame qué hay en esta carpeta");
+		await new Promise((done) => setTimeout(done, 600));
+		assert.equal(await browser.evaluate(clear), true, "it stays while one writes");
+		assert.equal(await browser.evaluate(lines), 13);
+		await browser.call("Emulation.setDeviceMetricsOverride", {
+			width: 1280,
+			height: 420,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
 		await browser.wait(`${scene} === null`);
+		await browser.call("Emulation.setDeviceMetricsOverride", {
+			width: 1280,
+			height: 800,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+		await browser.wait(`${scene} !== null`);
+
+		await browser.click("[data-composer-send]");
+		await browser.wait(`document.querySelector("[data-coding-session]") !== null && ${scene} === null`);
 	} finally {
 		await page.close(context);
 	}

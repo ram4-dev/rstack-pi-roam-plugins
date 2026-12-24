@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1]
+
+- The hills at the start's foot are there from the first moment and stay, the mini on its walk, until the first message is sent. They take the lines that fit under the field, so a phone and a small window have them too; who asked for less motion has them still.
+
 ## [0.4.0]
 
 - Quieter: the start is the logo, the question and the field. Left alone for 20 seconds, hills of ASCII come up at its foot and the mini goes for its walk; any act takes them away.

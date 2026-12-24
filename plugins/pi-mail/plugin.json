@@ -1,8 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.mail",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Mail",
 	"description": "Read your Gmail and iCloud mail in the sidebar, each person their own: one inbox, search, attachments, archive, trash, labels and folders.",
+	"default": "off",
 	"requires": ["pi.coding", "pi.secrets", "pi.sign-in"]
 }
