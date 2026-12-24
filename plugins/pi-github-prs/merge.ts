@@ -56,6 +56,14 @@ const READINESS = `query($owner: String!, $repo: String!, $number: Int!) {
 	}
 }`;
 
+const DRAFT = `query($owner: String!, $repo: String!, $number: Int!) {
+	repository(owner: $owner, name: $repo) { pullRequest(number: $number) { id state isDraft } }
+}`;
+/** REST has no way to do it. */
+const READY = `mutation($id: ID!) {
+	markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
+}`;
+
 /** Rules a merge of a PR doesn't touch, and those checked below. */
 const HARMLESS = new Set(["creation", "deletion", "non_fast_forward", "copilot_code_review", "tag_name_pattern"]);
 const CHECKED = new Set(["pull_request", "required_status_checks", "required_linear_history", "merge_queue", "update"]);
@@ -267,6 +275,28 @@ export function merging(request: GithubRequest, { pollMs = 1_500, polls = 16 } =
 
 	return {
 		readiness,
+
+		/** Takes the PR out of draft. Nothing is written when it is out already: a second press, someone else's. */
+		async markReady(ref: Ref): Promise<null> {
+			repoEndpoint(ref);
+			const data = await graphql(request, DRAFT, { ...ref }, opSignal());
+			const pr = object(object(data.repository).pullRequest);
+			if (pr.state !== "OPEN") throw new GithubError(say("notReadyClosed"));
+			if (pr.isDraft !== true) return null;
+			let after: Record<string, unknown>;
+			try {
+				after = await graphql(request, READY, { id: text(pr.id) }, opSignal());
+			} catch (error) {
+				if (!(error instanceof GithubError) || error.status === undefined || error.status >= 500)
+					throw new GithubError(say("readyUnconfirmed"));
+				throw error.said === ""
+					? new GithubError(say("notReady"), { more: [error.text] })
+					: new GithubError(say("notReadySaid", error.said));
+			}
+			if (object(object(after.markPullRequestReadyForReview).pullRequest).isDraft !== false)
+				throw new GithubError(say("readyUnconfirmed"));
+			return null;
+		},
 
 		/** Run it on a context of the server's own: a page closed meanwhile must not lose GitHub's answer. */
 		async merge({ pr: ref, sha, base, how }: MergeArgs): Promise<Merged> {

@@ -146,3 +146,34 @@ test("says what GitHub answered, and never tries another way or twice", async ()
 	}
 	assert.deepEqual(await given({ mergeResult: "pending" }).merge(ASK), { kind: "pending", sha: "" });
 });
+
+test("takes a draft out of draft, and then it can be merged", async () => {
+	const { at, markReady, merge, readiness } = given({ draft: true, merge: "DRAFT" });
+	assert.deepEqual((await readiness(REF)).blockers.map(english), ["It is a draft: mark it ready for review first."]);
+	await markReady(REF);
+	assert.deepEqual(at.writes, [{ method: "POST", endpoint: "graphql", body: { id: "PR_127" } }]);
+	const now = await readiness(REF);
+	assert.deepEqual([now.draft, now.blockers], [false, []]);
+	await markReady(REF);
+	assert.equal(at.writes.length, 1, "one that is ready is left alone");
+	assert.equal((await merge(ASK)).kind, "merged");
+	await assert.rejects(markReady(REF), /Only an open pull request/);
+});
+
+test("says why a draft stays one, and when it can't tell", async () => {
+	const cases: [() => void, RegExp][] = [
+		[
+			() => {
+				// GraphQL refuses with a 200 and its reasons.
+				throw refusal(200, "rama does not have permission");
+			},
+			/It is still a draft. GitHub says: rama does not/,
+		],
+		[() => assert.fail("lost"), /Could not confirm whether it is still a draft/],
+	];
+	for (const [before, why] of cases) {
+		const { at, markReady } = given({ draft: true, merge: "DRAFT", before });
+		await assert.rejects(markReady(REF), why);
+		assert.equal(at.writes.length, 1);
+	}
+});

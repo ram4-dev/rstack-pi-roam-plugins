@@ -142,7 +142,7 @@ export type Recent = Static<typeof RecentSchema>;
 
 /** Held only by a signed-in owner; writes require a separate explicit method call. */
 export const PrRemote = githubPrsPlugin.remote("pr", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -152,6 +152,8 @@ export const PrRemote = githubPrsPlugin.remote("pr", {
 		load: method(RefSchema, SnapshotSchema),
 		publish: method(PublishSchema, str()),
 		readiness: method(RefSchema, ReadinessSchema),
+		/** Takes a draft out of draft: GitHub then asks its reviewers. */
+		markReady: method(RefSchema),
 		/** Merges, or adds to the merge queue, exactly commit `sha`; never past a rule. */
 		merge: method(MergeSchema, MergedSchema),
 	},

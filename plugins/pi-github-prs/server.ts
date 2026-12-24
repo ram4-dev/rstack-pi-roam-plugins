@@ -20,7 +20,8 @@ export default defineFacet((host) => {
 		PrRemote,
 		() => ({
 			readiness: (ref, ctx) => safely(() => merges.readiness(ref, ctx.abortSignal)),
-			// Not the call's signal: a page closed now must not lose what GitHub answers.
+			// Not the call's signal, here and in the merge: a page closed now must not lose what GitHub answers.
+			markReady: (ref) => safely(() => merges.markReady(ref)),
 			merge: (args) => safely(() => merges.merge(args)),
 			recent: (_args, ctx) => safely(() => api.recent(ctx.abortSignal)),
 			load: (ref, ctx) => safely(() => api.load(ref, ctx.abortSignal)),

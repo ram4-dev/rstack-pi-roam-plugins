@@ -343,14 +343,20 @@ it(
 		const { browser, github, press, shows, shot, text } = page;
 		try {
 			await shows("Merge…");
-			Object.assign(github.at, { draft: true, merge: "BLOCKED", viewer: "alice" });
+			Object.assign(github.at, { draft: true, merge: "DRAFT", viewer: "alice" });
 			await press("Refresh");
 			await press("Check again");
 			await shows("It is a draft");
 			assert.equal(await browser.evaluate(`document.querySelector("[data-merge-open]")`), null);
 			assert.ok(await page.fits());
 			await shot("celular-1-bloqueada");
-			Object.assign(github.at, { draft: false, merge: "CLEAN", queue: true });
+			await press("Mark ready for review");
+			await shows("It is no longer a draft");
+			await browser.wait(`document.querySelector("[data-merge-open]") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-mark-ready]")`), null);
+			assert.deepEqual([github.at.draft, github.at.writes.length], [false, 1]);
+			await shot("celular-1b-lista");
+			Object.assign(github.at, { queue: true });
 			await press("Check again");
 			await press("Add to merge queue…");
 			await browser.settled("[data-merge-confirm]");
