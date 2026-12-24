@@ -52,10 +52,21 @@ const base = (issue) => ({
 	state: issue.state,
 	url: issue.url,
 	updatedAt: issue.updatedAt,
-	createdAt: issue.updatedAt,
+	createdAt: issue.createdAt ?? issue.updatedAt,
+	closedAt: issue.state === "CLOSED" ? (issue.closedAt ?? issue.updatedAt) : null,
 	author: { login: issue.author },
 	labels: nodes(issue.labels.map((name) => ({ name }))),
+	timelineItems: nodes((issue.labelled ?? []).map(([createdAt, name]) => ({ createdAt, label: { name } }))),
+	blockedBy: nodes(issue.blockedBy ?? []),
+	closedByPullRequestsReferences: nodes(issue.pulls ?? []),
 });
+
+/** What the map asks: a pull request's files and checks, by `p<number>`. */
+const asked = [...(given.query ?? "").matchAll(/p(\d+):pullRequest/g)].map((each) => Number(each[1]));
+if (path === "graphql" && state.mode === "heavy" && asked.length > 0)
+	fail(1, "gh: Resource limits for this query exceeded.", {
+		errors: [{ message: "Resource limits for this query exceeded." }],
+	});
 
 if (path === "graphql") {
 	const name = `${given.owner}/${given.name}`;
@@ -76,6 +87,19 @@ if (path === "graphql") {
 				visibility: repo.visibility,
 				open: nodes(repo.issues.filter((each) => each.state === "OPEN").map(base)),
 				closed: nodes(repo.issues.filter((each) => each.state === "CLOSED").map(base)),
+				...Object.fromEntries(
+					asked.map((number) => {
+						const pull = repo.issues.flatMap((each) => each.pulls ?? []).find((each) => each.number === number);
+						return [
+							`p${number}`,
+							{
+								state: pull.state,
+								files: nodes((pull.files ?? []).map((path) => ({ path }))),
+								commits: nodes([{ commit: { statusCheckRollup: { contexts: nodes(pull.checks ?? []) } } }]),
+							},
+						];
+					}),
+				),
 				...(issue === undefined
 					? {}
 					: {

@@ -30,6 +30,7 @@ import {
 	readIssue,
 	readIssues,
 	readRepo,
+	readTrails,
 	removeLabel,
 } from "./github-cli.ts";
 import {
@@ -48,6 +49,7 @@ import {
 	statusOf,
 	type Tracker,
 } from "./github-contract.ts";
+import type { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 
@@ -103,6 +105,34 @@ export type NewIssue = {
 	/** Whoever asks knows the repository is public. */
 	readonly mayBePublic: boolean;
 };
+
+/** The ways of each repository's issues as read last, and a reading under way: of the server's life, for all captains. */
+const ways = new Map<string, { known: RepoHistory; reading: Promise<RepoHistory> | undefined }>();
+
+/** Reads `repo`'s ways, once for all who ask at a time; one that fails keeps the last known, with why. */
+function waysOf(repo: string, force: boolean): Promise<RepoHistory> {
+	const key = repo.toLowerCase();
+	const never = { repo, trails: [], more: false, at: null, problem: null };
+	const entry = ways.get(key) ?? { known: never, reading: undefined };
+	ways.set(key, entry);
+	if (entry.reading !== undefined) return entry.reading;
+	const { at } = entry.known;
+	if (!force && at !== null && entry.known.problem === null && epochNow() - at < FRESH_MS)
+		return Promise.resolve(entry.known);
+	entry.reading = readTrails(repo)
+		.then(
+			(read): RepoHistory => ({ repo, ...read, at: epochNow(), problem: null }),
+			(error): RepoHistory => ({ ...entry.known, problem: problemOf(error) }),
+		)
+		.then((next) => {
+			entry.known = next;
+			return next;
+		})
+		.finally(() => {
+			entry.reading = undefined;
+		});
+	return entry.reading;
+}
 
 /** The writes of each captain, one after another: two of the same issue never cross. */
 const queues = new Map<string, Promise<unknown>>();
@@ -428,6 +458,9 @@ export function trackerOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 				}),
 			);
 		},
+		/** The way every issue of the linked repositories came. */
+		history: (force: boolean): Promise<RepoHistory[]> =>
+			Promise.all(links.value.value.repos.map((repo) => waysOf(repo, force))),
 		/** An issue for a page: what was read a moment ago, else read now. */
 		show: async (ref: string, force: boolean, ctx: Root): Promise<IssueReading> => {
 			const at = locate(ref);

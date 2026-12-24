@@ -149,10 +149,25 @@
 }
 
 .chat {
+	position: relative;
 	isolation: isolate;
 	flex: 1;
 	min-inline-size: 0;
 	min-block-size: 0;
+}
+
+.under {
+	block-size: 100%;
+}
+
+.under[data-hidden] {
+	visibility: hidden;
+}
+
+/* The map, in the chat's place. */
+.over {
+	position: absolute;
+	inset: 0;
 }
 
 .waiting {

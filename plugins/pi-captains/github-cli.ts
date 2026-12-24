@@ -4,7 +4,16 @@
 import { homedir } from "node:os";
 import { epochNow } from "@earendil-works/pi-roam/v1";
 import { ProgramFailed, runProgram } from "@earendil-works/pi-roam/v1/server/shell-env";
-import type { GithubDetail, GithubIssue, GithubProblem, RepoCopy, Visibility } from "./github-contract.ts";
+import {
+	type GithubDetail,
+	type GithubIssue,
+	type GithubProblem,
+	type RepoCopy,
+	refOf,
+	type Visibility,
+} from "./github-contract.ts";
+import { type IssueFacts, type PullFacts, pullOf, stepsOf, stuckOf } from "./history.ts";
+import type { Trail } from "./map-contract.ts";
 
 /** How many open and closed issues, and comments, are read. */
 const OPEN = 100;
@@ -210,6 +219,146 @@ export async function readIssue(repo: string, number: number): Promise<GithubDet
 			url: address(node.url),
 		})),
 	};
+}
+
+/** How many issues the map shows, and how many pull requests one question asks more of. */
+const MAP_OPEN = 60;
+const MAP_CLOSED = 30;
+const PULLS_AT_ONCE = 15;
+
+const PULL = `number state isDraft url createdAt mergedAt headRefOid repository{nameWithOwner}
+	timelineItems(last:30,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename
+		... on ReadyForReviewEvent{createdAt} ... on ConvertToDraftEvent{createdAt}}}
+	comments(last:10){nodes{createdAt authorAssociation body}}`;
+const WAY = `number title state url createdAt closedAt labels(first:20){nodes{name}}
+	blockedBy(first:10){nodes{number state repository{nameWithOwner}}}
+	timelineItems(last:40,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}
+	closedByPullRequestsReferences(first:3,includeClosedPrs:true){nodes{${PULL}}}`;
+
+const time = (value: unknown): number => Date.parse(text(value)) || 0;
+const timeOr = (value: unknown): number | undefined => time(value) || undefined;
+/** Who may write in a repository: in a public one anyone comments. */
+const WRITERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+type PullMore = Pick<PullFacts, "failing" | "signed">;
+
+function pullFacts(node: Json, more: PullMore | undefined): PullFacts {
+	return {
+		number: count(node.number),
+		url: address(node.url),
+		state: node.state === "MERGED" ? "MERGED" : node.state === "CLOSED" ? "CLOSED" : "OPEN",
+		draft: node.isDraft === true,
+		createdAt: time(node.createdAt),
+		mergedAt: timeOr(node.mergedAt),
+		head: text(node.headRefOid),
+		turns: list(node.timelineItems?.nodes).map((each) => ({
+			at: time(each.createdAt),
+			to: each.__typename === "ReadyForReviewEvent" ? ("ready" as const) : ("draft" as const),
+		})),
+		comments: list(node.comments?.nodes)
+			.filter((each) => WRITERS.has(text(each.authorAssociation)))
+			.map((each) => ({ at: time(each.createdAt), body: text(each.body) })),
+		...more,
+	};
+}
+
+/** rstack's receipt of a signed design. */
+const RECEIPT = ".rstack/ael/accept.json";
+const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
+/** Whether a merged pull request brought a signed design, by its ref: that changes no more. */
+const merged = new Map<string, boolean>();
+
+/**
+ * What a pull request's files and checks say, by number: the checks of open ones alone. Apart from the issues, or
+ * GitHub refuses it all as too much; what can't be read is left out, and the map still says where everything is.
+ */
+async function readPulls(
+	repo: string,
+	pulls: readonly { readonly number: number; readonly open: boolean }[],
+): Promise<ReadonlyMap<number, PullMore>> {
+	const more = new Map<number, PullMore>();
+	const ask: string[][] = [];
+	for (const { number, open } of pulls) {
+		const known = open ? undefined : merged.get(refOf(repo, number));
+		if (known !== undefined) {
+			more.set(number, { signed: known });
+			continue;
+		}
+		if (ask.length === 0 || ask.at(-1)!.length === PULLS_AT_ONCE) ask.push([]);
+		const checks = `commits(last:1){nodes{commit{statusCheckRollup{contexts(last:40){nodes{__typename
+			... on CheckRun{name conclusion annotations(first:2){nodes{message}}} ... on StatusContext{context state}}}}}}}`;
+		ask.at(-1)!.push(
+			`p${number}:pullRequest(number:${number}){state files(first:100){nodes{path}} ${open ? checks : ""}}`,
+		);
+	}
+	await Promise.all(
+		ask.map(async (part) => {
+			const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${part.join(" ")}}}`;
+			const found = await graph(query, repo).catch(() => ({}));
+			for (const [key, pull] of Object.entries<Json>(found)) {
+				if (typeof pull !== "object" || pull === null) continue;
+				const number = Number(key.slice(1));
+				const signed = list(pull.files?.nodes).some(({ path }) => path === RECEIPT);
+				if (pull.state === "MERGED") merged.set(refOf(repo, number), signed);
+				const checks = list(pull.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes);
+				const failing = checks
+					.filter((check) => FAILED.has(text(check.conclusion ?? check.state)))
+					.map((check) => ({
+						name: text(check.name ?? check.context),
+						said: list(check.annotations?.nodes).map((note) => text(note.message)),
+					}));
+				more.set(number, { signed, failing });
+			}
+		}),
+	);
+	return more;
+}
+
+/** The way every issue of `repo` came: all open ones up to a limit, and the newest closed. */
+export async function readTrails(repo: string): Promise<{ readonly trails: Trail[]; readonly more: boolean }> {
+	const order = "orderBy:{field:UPDATED_AT,direction:DESC}";
+	const found = await graph(
+		`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+			open:issues(first:${MAP_OPEN},states:[OPEN],${order}){totalCount nodes{${WAY}}}
+			closed:issues(first:${MAP_CLOSED},states:[CLOSED],${order}){nodes{${WAY}}}}}`,
+		repo,
+	);
+	const nodes = [...list(found.open?.nodes), ...list(found.closed?.nodes)];
+	const here = (node: Json) => (text(node.repository?.nameWithOwner) || repo).toLowerCase() === repo.toLowerCase();
+	const pullsOf = (node: Json) => list(node.closedByPullRequestsReferences?.nodes);
+	const asked = new Map(
+		nodes
+			.flatMap((node) => pullsOf(node).filter((pull) => pull.state !== "CLOSED" && here(pull)))
+			.map((pull) => [count(pull.number), { number: count(pull.number), open: pull.state === "OPEN" }]),
+	);
+	const more = await readPulls(repo, [...asked.values()]);
+	const trails = nodes.map((node): Trail => {
+		const facts: IssueFacts = {
+			createdAt: time(node.createdAt),
+			closedAt: timeOr(node.closedAt),
+			open: node.state === "OPEN",
+			labels: list(node.labels?.nodes).map((label) => text(label.name)),
+			labelled: list(node.timelineItems?.nodes).map((each) => ({
+				at: time(each.createdAt),
+				label: text(each.label?.name),
+			})),
+			blockedBy: list(node.blockedBy?.nodes)
+				.filter((each) => each.state === "OPEN")
+				.map((each) => refOf(text(each.repository?.nameWithOwner) || repo, count(each.number))),
+			pulls: pullsOf(node).map((pull) => pullFacts(pull, here(pull) ? more.get(count(pull.number)) : undefined)),
+		};
+		const steps = stepsOf(facts);
+		const pull = pullOf(facts.pulls);
+		return {
+			ref: refOf(repo, count(node.number)),
+			title: text(node.title),
+			url: address(node.url),
+			pull: pull === undefined ? null : { number: pull.number, url: pull.url },
+			steps,
+			stuck: stuckOf(facts, steps),
+		};
+	});
+	return { trails, more: count(found.open?.totalCount) > list(found.open?.nodes).length };
 }
 
 /** What a write's own answer says of an issue, for when it can't be read again right after. */
