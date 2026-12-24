@@ -41,7 +41,7 @@ export type Candidate<Id extends string = string> = {
 };
 
 const BARRED: Record<Barred, string> = {
-	captain: "only a captain's, by dispatch.json",
+	captain: "only a collie's, by dispatch.json",
 	absent: "not in dispatch.json",
 	invalid: "dispatch.json was never valid: nothing opens until it is",
 };

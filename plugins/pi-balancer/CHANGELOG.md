@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).
+
 ## [Unreleased]
 
 - **CPU and RAM decide, not a number of sessions.** A machine with no number set, or without `maxSessions` in rstack's file, takes sessions while it has both. The number worked out from its cores and memory is gone; one a person set still holds.

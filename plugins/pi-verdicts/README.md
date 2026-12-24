@@ -1,14 +1,14 @@
 # Verdicts
 
-Publica en GitHub el veredicto del verifier de cada captain, como el check **`rstack/verifier`**. Si lo hacés obligatorio en un repo, nada se mergea sin verificar.
+Publica en GitHub el veredicto del verifier de cada collie, como el check **`rstack/verifier`**. Si lo hacés obligatorio en un repo, nada se mergea sin verificar.
 
 ## Cómo funciona
 
-1. Un captain abre una sesión con el rol `verifier`, y su informe termina con `VEREDICTO: PASS` (o `FAIL`) y `HEAD:` con el commit completo, como pide [rstack](https://github.com/ram4-dev/rstack).
-2. El plugin busca ese commit en los repos vinculados al captain y publica el check con tu GitHub App.
-3. El captain recibe el informe con una línea más: qué se publicó, o por qué no.
+1. Un collie abre una sesión con el rol `verifier`, y su informe termina con `VEREDICTO: PASS` (o `FAIL`) y `HEAD:` con el commit completo, como pide [rstack](https://github.com/ram4-dev/rstack).
+2. El plugin busca ese commit en los repos vinculados al collie y publica el check con tu GitHub App.
+3. El collie recibe el informe con una línea más: qué se publicó, o por qué no.
 
-- **Solo cuenta un verifier.** El rol lo anota Pi cuando el captain abre la sesión: un worker que escribe `PASS` no publica nada.
+- **Solo cuenta un verifier.** El rol lo anota Pi cuando el collie abre la sesión: un worker que escribe `PASS` no publica nada.
 - **Vale para un commit.** Uno nuevo queda sin check hasta que lo verifiquen. Uno que falló no pasa después: hace falta otro commit.
 - **Merge queue:** los commits que arma GitHub en la cola pasan solos si su PR pasó. Puede tardar hasta un minuto.
 - **El informe no se publica,** porque puede nombrar cosas que un repo público no debería mostrar.
@@ -28,8 +28,8 @@ Obligatorio quiere decir para todas, también las tuyas. En **Veredictos → Dej
 
 - **Si Pi está apagado, no se publica nada** y las PRs esperan.
 - **Quien administra el repo puede cambiar la regla.** Si tus agentes usan tu cuenta, ellos también.
-- Necesita Captains 0.9.1 o posterior.
+- Necesita Collies 0.9.1 o posterior.
 
 ## Desarrollo
 
-`npm run check` y `npm test`. El test con Captains usa la carpeta de al lado, o la de `CAPTAINS_DIR`.
+`npm run check` y `npm test`. El test con Collies usa la carpeta de al lado, o la de `CAPTAINS_DIR`.

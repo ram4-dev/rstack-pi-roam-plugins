@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.captains",
-	"version": "0.9.1",
-	"title": "Captains",
-	"description": "Long-lived agents that direct a crew of sessions, track the work as issues and keep their plan and rules, in a sidebar section of their own.",
+	"version": "0.10.0",
+	"title": "Collies",
+	"description": "Long-lived agents that direct a flock of sessions, track the work as issues and keep their plan and rules, in a sidebar section of their own.",
 	"requires": ["pi.coding", "pi.sessions", "pi.harness"]
 }

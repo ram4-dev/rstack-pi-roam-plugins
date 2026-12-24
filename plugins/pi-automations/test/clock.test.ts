@@ -128,7 +128,7 @@ it("opens a captain's session in its crew, and waits while the crew is full", { 
 	await w.poke();
 	const waiting = await w.card(auto, (card) => card.runs[0]?.note === "room", "no room", place);
 	assert.equal(waiting.runs[0]!.state, "waiting");
-	assert.match(waiting.runs[0]!.text, /crew is full: 1 of 1/);
+	assert.match(waiting.runs[0]!.text, /flock is full: 1 of 1/);
 	const count = async () => (await w.childrenOf(place)).filter(({ name }) => name.startsWith("Check · ")).length;
 	assert.equal(await count(), 0);
 	// Its owner is told that it waits, once.

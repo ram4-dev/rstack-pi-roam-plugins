@@ -1,13 +1,13 @@
 # Automations
 
-Mensajes y sesiones que arrancan solos en Pi Roam, a la hora que elijas, para vos o para un captain.
+Mensajes y sesiones que arrancan solos en Pi Roam, a la hora que elijas, para vos o para un collie.
 
 ## Uso
 
 - **Entrar:** **Automatizaciones** en la barra abre la lista. Cada una que tocás se abre en una pestaña al lado; en el celular ocupa la pantalla.
-- **Crear:** **+** entre las pestañas o en el panel de un captain. Elegís cuándo y qué hace; el formulario lo dice en palabras y muestra las próximas tres ejecuciones.
+- **Crear:** **+** entre las pestañas o en el panel de un collie. Elegís cuándo y qué hace; el formulario lo dice en palabras y muestra las próximas tres ejecuciones.
 - **Cuándo:** una vez, cada tanto, por días y hora, o cron. Como mínimo cada 5 minutos.
-- **Qué hace:** manda un mensaje a un captain o a una sesión, o abre una sesión nueva con un encargo.
+- **Qué hace:** manda un mensaje a un collie o a una sesión, o abre una sesión nueva con un encargo.
 - **Probar ahora** la corre en el momento. El interruptor la pausa. **Pausar todas** frena todo el Pi.
 - **Al abrirla** ves lo que sigue y las últimas ejecuciones: cuándo tocaba, cuándo corrió, cómo terminó y la sesión.
 - **Sin guardar:** lo que escribiste queda aunque cambies de pestaña o recargues; la pestaña lo marca con •. Cerrarla pregunta.
@@ -16,7 +16,7 @@ Mensajes y sesiones que arrancan solos en Pi Roam, a la hora que elijas, para vo
 - **Terminadas:** las que ya no van a correr se pliegan al final de la lista. Se borran todas juntas o de a una.
 - **La sección muestra las del lugar actual** y las de más abajo. Desde Root, todas.
 
-El captain tiene sus propias herramientas (`list_automations`, `save_automation`, `remove_automation`). Pedile «despertate cada 2 horas y mirá el CI» y la crea.
+El collie tiene sus propias herramientas (`list_automations`, `save_automation`, `remove_automation`). Pedile «despertate cada 2 horas y mirá el CI» y la crea.
 
 ## Qué pasa si…
 
@@ -38,7 +38,7 @@ Los avisos llegan a la bandeja de entrada. **Avisarme cuando termina** agrega un
 
 - Corre con los permisos de quien la creó, comprobados antes de cada ejecución.
 - Una persona puede cambiar la de otra solo si ella también puede hacer lo que la automatización hace.
-- La de un captain despierta solo a ese captain o a su tripulación, y él cambia solo las que creó. Si abre una sesión, vale el tamaño de su tripulación.
+- La de un collie despierta solo a ese collie o a su rebaño, y él cambia solo las que creó. Si abre una sesión, vale el tamaño de su rebaño.
 - El mensaje llega con el nombre de la automatización, nunca como de una persona.
 
 ## Si copiás o restaurás el Pi
@@ -62,13 +62,13 @@ En la cosa **Automations** de Root, solo para personas: el tiempo mínimo entre 
 pi-roam plugin install ./pi-automations
 ```
 
-No necesita `npm install`. Captains y Balancer son opcionales; para que se integren hacen falta sus versiones con `ram4.automations` en el CHANGELOG.
+No necesita `npm install`. Collies y Balancer son opcionales; para que se integren hacen falta sus versiones con `ram4.automations` en el CHANGELOG.
 
 **Si usás `pi-recordatorios`,** pasa a mano los pendientes como «Una vez» y recién después quitá ese plugin y sus timers: si quedan los dos, el recordatorio llega dos veces.
 
 ## Desarrollo
 
-Con Node 26.15.1 o posterior, y Captains y Balancer al lado (`../pi-captains`, `../pi-balancer`) o en `CAPTAINS_DIR` y `BALANCER_DIR`:
+Con Node 26.15.1 o posterior, y Collies y Balancer al lado (`../pi-captains`, `../pi-balancer`) o en `CAPTAINS_DIR` y `BALANCER_DIR`:
 
 ```sh
 npm install --ignore-scripts

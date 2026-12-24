@@ -48,7 +48,7 @@ export function trackerMembers(tracking: Tracking, { thing, book, localIssue, ch
 	const trackLocal = async (id: number | undefined, asked: Asked, ctx: Root): Promise<IssueAnswer> => {
 		const { title, description, status, session } = asked;
 		if (status === "ready" || status === "failed")
-			throw invalid("args", `captains: the status "${status}" is for issues of GitHub alone`);
+			throw invalid("args", `collies: the status "${status}" is for issues of GitHub alone`);
 		const issue = await localIssue(
 			{
 				...(id === undefined ? {} : { id }),
@@ -69,11 +69,11 @@ export function trackerMembers(tracking: Tracking, { thing, book, localIssue, ch
 		const all = repos.join(", ");
 		if (named === undefined) {
 			if (repos.length === 1) return repos[0]!;
-			throw invalid("args", `captains: name the \`repo\` of a new issue, one of: ${all}`);
+			throw invalid("args", `collies: name the \`repo\` of a new issue, one of: ${all}`);
 		}
 		const found = repos.find((each) => sameRepo(each, named));
 		if (found === undefined)
-			throw invalid("args", `captains: ${named} is not linked to this captain. Linked: ${all || "none"}`);
+			throw invalid("args", `collies: ${named} is not linked to this collie. Linked: ${all || "none"}`);
 		return found;
 	};
 
@@ -83,7 +83,7 @@ export function trackerMembers(tracking: Tracking, { thing, book, localIssue, ch
 		let written: IssueReading["detail"] = null;
 		const notes: string[] = [];
 		if (ref === undefined) {
-			if (title === undefined) throw invalid("args", "captains: a new issue needs a title");
+			if (title === undefined) throw invalid("args", "collies: a new issue needs a title");
 			const repo = repoFor(asked.repo);
 			const body = description ?? "";
 			const made = await tracking.create({ key: call, repo, title, body, mayBePublic: asked.public === true }, ctx);
@@ -162,7 +162,7 @@ export function trackerMembers(tracking: Tracking, { thing, book, localIssue, ch
 			if (already !== undefined) return { ref: already.ref };
 			const issue = book.value.value.issues.find((each) => each.id === id);
 			if (issue === undefined)
-				throw invalid("args", `captains: no issue ${id}`, { message: messages.message("issueGone") });
+				throw invalid("args", `collies: no issue ${id}`, { message: messages.message("issueGone") });
 			const repo = repoFor(asked.repo);
 			const body = description.slice(0, TEXT_MAX);
 			const made = await tracking.create(

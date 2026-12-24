@@ -24,7 +24,7 @@ En la página de Pi, en computadora y celular, con los modelos que corren direct
 
 - con Claude Code, Codex, OpenCode ni Antigravity: ahí contestan en texto, como siempre;
 - en la app Mobile, que muestra solo el nombre de la herramienta;
-- en un subagente, que informa en texto. El informe de una sesión a su captain tampoco lleva el dibujo, así que el texto tiene que alcanzar solo.
+- en un subagente, que informa en texto. El informe de una sesión a su collie tampoco lleva el dibujo, así que el texto tiene que alcanzar solo.
 
 ## Apagarlo
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3]
+
+- Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).
+
 ## [0.1.2]
 
 - El workspace por defecto: Root, para lo que no está en ninguno, es el primero de la fila, con nombre («Principal»), ícono y color que se cambian sin tocar Root. Está siempre, también recién instalado.

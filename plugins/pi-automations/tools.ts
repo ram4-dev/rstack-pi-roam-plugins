@@ -6,10 +6,10 @@ import { answered, defineTool, type HarnessTool } from "@earendil-works/pi-roam/
 import { CaptainAct, Captaincy, Listed } from "./contract.ts";
 import { When } from "./schedule.ts";
 
-export const ABOUT = "Wake yourself or your crew at a time, once or again and again (automations).";
+export const ABOUT = "Wake yourself or your flock at a time, once or again and again (automations).";
 export const PROMPT =
 	"To be woken at a time, or again and again (check the CI every 2 hours, report on Fridays), save an automation with " +
-	"`save_automation`; `list_automations` shows them with their next and last runs. It wakes only you or your crew. " +
+	"`save_automation`; `list_automations` shows them with their next and last runs. It wakes only you or your flock. " +
 	"Remove those no longer needed.";
 
 const FROM = "`automation` from `list_automations`";
@@ -36,7 +36,7 @@ export function captainTools(named: (verb: string) => string): readonly HarnessT
 				`(${FROM}). \`when\`: \`{ kind: "once", at: "2026-12-24T18:00", zone }\`, \`{ kind: "every", minutes, from: 0, ` +
 				'zone }`, `{ kind: "weekly", days: [1, 5], time: "09:00", zone }` (1 is Monday) or `{ kind: "cron", ' +
 				"expression, zone }`; `zone` is your owner's, as `America/Argentina/Buenos_Aires`: ask when you don't know it. At " +
-				"least 5 minutes between two runs. `act`: a message to you, or to a session of your crew with `to`, or a new crew " +
+				"least 5 minutes between two runs. `act`: a message to you, or to a session of your flock with `to`, or a new flock " +
 				"session on `brief`, which must stand alone. The message comes as from the automation. `missed`: when Pi was off at " +
 				"its time, run once later (`once`, the default) or not (`skip`). `overlap`: while the run before goes on, `skip` " +
 				"(the default) or `wait`. `on: false` pauses it, `on: true` resumes it. Answers it as it is then: check `next`.",

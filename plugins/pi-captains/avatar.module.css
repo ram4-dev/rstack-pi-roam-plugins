@@ -1,0 +1,79 @@
+/* A collie's face, as big as the place it stands in says (`--face`), an icon's size elsewhere. */
+.face {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--face, var(--semantic-dimension-size-icon));
+	block-size: var(--face, var(--semantic-dimension-size-icon));
+	overflow: hidden;
+	border-radius: 12%;
+}
+
+.collie {
+	background: var(--ground) center bottom / 94% no-repeat;
+}
+
+.emoji {
+	container-type: size;
+	line-height: 1;
+}
+
+.emoji > span {
+	font-size: 80cqmin;
+}
+
+.collie[data-collie="astro"] {
+	background-image: url("./collies/astro.webp");
+}
+
+.collie[data-collie="auris"] {
+	background-image: url("./collies/auris.webp");
+}
+
+.collie[data-collie="boina"] {
+	background-image: url("./collies/boina.webp");
+}
+
+.collie[data-collie="capucha"] {
+	background-image: url("./collies/capucha.webp");
+}
+
+.collie[data-collie="chef"] {
+	background-image: url("./collies/chef.webp");
+}
+
+.collie[data-collie="clasico"] {
+	background-image: url("./collies/clasico.webp");
+}
+
+.collie[data-collie="contento"] {
+	background-image: url("./collies/contento.webp");
+}
+
+.collie[data-collie="corona"] {
+	background-image: url("./collies/corona.webp");
+}
+
+.collie[data-collie="fachero"] {
+	background-image: url("./collies/fachero.webp");
+}
+
+.collie[data-collie="gorra"] {
+	background-image: url("./collies/gorra.webp");
+}
+
+.collie[data-collie="lentes"] {
+	background-image: url("./collies/lentes.webp");
+}
+
+.collie[data-collie="mago"] {
+	background-image: url("./collies/mago.webp");
+}
+
+.collie[data-collie="mate"] {
+	background-image: url("./collies/mate.webp");
+}
+
+.collie[data-collie="navidad"] {
+	background-image: url("./collies/navidad.webp");
+}

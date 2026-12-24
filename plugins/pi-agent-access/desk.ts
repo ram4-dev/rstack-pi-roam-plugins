@@ -211,7 +211,7 @@ export class Desk {
 	async note(session: SessionId, text: string): Promise<{ draft: string; revision: number }> {
 		const row = this.#reader(session);
 		if (row === undefined || row.captain === "" || !this.#open(row))
-			throw new Refused("You read for no captain: answer in your chat.");
+			throw new Refused("You read for no collie: answer in your chat.");
 		return this.#write(row, "note", text);
 	}
 	/** One waits for each agent and place: written again, it takes the other's place with a higher revision. */

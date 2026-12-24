@@ -1,5 +1,5 @@
 {
 	"root": true,
 	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
-	"files": { "includes": ["**", "!lucide/icons.ts", "!vendor"] }
+	"files": { "includes": ["**", "!lucide/icons.ts", "!emoji/emojis.ts", "!vendor"] }
 }
