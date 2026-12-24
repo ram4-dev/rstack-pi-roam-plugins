@@ -453,12 +453,18 @@
 .row[data-unread] {
 	--unread: var(--semantic-color-text-information);
 
-	background: color-mix(in oklab, var(--unread) 24%, transparent);
+	background: light-dark(
+		color-mix(in oklab, var(--unread) 24%, transparent),
+		color-mix(in oklab, var(--unread) 17%, transparent)
+	);
 }
 
 .row[data-unread]:hover,
 .item:hover > .row[data-unread] {
-	background: color-mix(in oklab, var(--unread) 32%, transparent);
+	background: light-dark(
+		color-mix(in oklab, var(--unread) 32%, transparent),
+		color-mix(in oklab, var(--unread) 24%, transparent)
+	);
 }
 
 .item + .item {
@@ -488,9 +494,12 @@
 	line-height: 1.25rem;
 }
 
-/* On that ground a quiet text is read badly: all of it is in full, an account's color left in its letter's edge. */
+/*
+ * On that ground a quiet text is read badly: it is only a little greyer than the rest, and still 4.5 to 1 in every
+ * palette, under the pointer too. An account's color is left in its letter's edge.
+ */
 .row[data-unread] :is(.many, .start, .when, .label, .letter) {
-	color: var(--semantic-color-text-primary);
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
 }
 
 .waiting {
