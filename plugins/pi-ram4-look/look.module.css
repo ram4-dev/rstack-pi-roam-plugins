@@ -1,0 +1,273 @@
+/*
+ * What RAM4's look does beyond the tokens: titles, buttons, the mini collie and motion. Elanor's parts are named by the
+ * stable start of their classes (`button-module_root__`), Pi's by their `data-` marks: where a version of Pi changes
+ * one, that detail goes back to Pi's own and nothing else breaks.
+ */
+
+/* Titles lean, as the logo's letters do. */
+[class*="heading-module_heading__"],
+[class*="modal-module_title__"],
+[class*="drawer-module_title__"],
+[class*="popover-module_title__"],
+[class*="empty-state-module_title__"],
+[class*="prose-module_root__"] :is(h1, h2, h3, h4) {
+	font-family: var(--semantic-font-family-ui);
+	font-style: italic;
+	font-weight: 600;
+	letter-spacing: -0.015em;
+}
+
+[class*="button-module_root__"]:not([class*="copy-button"], [class*="icon-button"]) {
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+[class*="message-module_bubble__"] {
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+/* The composer is a panel; its edge takes the action's color while it is written in. */
+[class*="composer-module_inputGroup__"] {
+	--composer-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+	transition:
+		border-color 160ms,
+		box-shadow 160ms,
+		scale var(--semantic-transition-movement-release);
+}
+
+[class*="composer-module_inputGroup__"]:is(:hover, [data-pressed]):not([data-disabled]) {
+	background: var(--semantic-color-background-surface);
+	border-color: var(--semantic-color-border-primary);
+}
+
+[class*="composer-module_inputGroup__"]:focus-within:not([data-disabled]) {
+	border-color: var(--semantic-color-border-information);
+	box-shadow: 0 0 0 3px var(--semantic-color-focus-halo);
+}
+
+:is(input, textarea, [contenteditable="true"]) {
+	caret-color: light-dark(var(--ram4-electric), var(--ram4-pink));
+}
+
+/* Pi's own mark, in RAM4's colors. */
+svg[viewBox="0 0 4 4"] rect[fill="rgb(228 138 122)"] {
+	fill: light-dark(#2413f0, #a9a4ff);
+}
+
+svg[viewBox="0 0 4 4"] rect[fill="rgb(79 142 179)"] {
+	fill: light-dark(#8f86ff, #6155ff);
+}
+
+svg[viewBox="0 0 4 4"] rect[fill="rgb(234 182 93)"] {
+	fill: #ff9cc4;
+}
+
+/*
+ * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, on a light panel in the dark theme so its
+ * outline shows. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the transcript's
+ * running line draws it without its token).
+ */
+span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
+:root [data-session-mark="failed"] {
+	--mini-panel: light-dark(transparent, var(--ram4-mist));
+
+	display: inline-block;
+	flex: none;
+	inline-size: 28px;
+	block-size: 24px;
+	margin-block: -4px;
+	border-radius: 6px;
+	background: url("./assets/mini-rest.png") -28px 0 / 84px 24px no-repeat var(--mini-panel);
+	image-rendering: pixelated;
+	opacity: 1;
+}
+
+/* Pi names its own comet in the dark theme with more weight than two attributes: hence the root, tripled. */
+:root:root:root span[aria-hidden="true"][data-working] {
+	background: url("./assets/mini-walk.png") 0 0 / 112px 24px no-repeat var(--mini-panel);
+	animation: walk 560ms steps(4) infinite;
+}
+
+@keyframes walk {
+	to {
+		background-position: -112px 0;
+	}
+}
+
+/* A session that failed: the mini on its back, in the dot's place. Its words stay in the mark's label. */
+:root [data-session-mark="failed"] {
+	background: url("./assets/mini-broken.png") 0 0 / 28px 24px no-repeat var(--mini-panel);
+}
+
+:root [data-session-mark="failed"] > * {
+	display: none;
+}
+
+/* Nothing here: the mini on the scent, on a light panel in the dark theme so its outline shows. */
+[class*="empty-state-module_root__"]:not(:has([class*="empty-state-module_illustration__"]))::before {
+	content: "";
+	display: block;
+	flex: none;
+	inline-size: 56px;
+	block-size: 48px;
+	padding: 12px;
+	border-radius: var(--semantic-dimension-radius-large);
+	background: url("./assets/mini-search.png") center / 56px 48px no-repeat light-dark(transparent, var(--ram4-mist));
+	image-rendering: pixelated;
+	box-sizing: content-box;
+}
+
+/* The start: the mini at three times, or the logo with the collie where the window has the room (200 px of dog). */
+[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+	inline-size: 84px;
+	block-size: 72px;
+	background: url("./assets/mini-rest.png") 0 0 / 252px 72px no-repeat;
+	image-rendering: pixelated;
+}
+
+[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] rect {
+	display: none;
+}
+
+@container (width >= 44rem) and (height >= 46rem) {
+	[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+		inline-size: 602px;
+		block-size: 228px;
+		margin-block: -110px 12px;
+		background: url("./assets/logo-light.webp") center / contain no-repeat;
+		image-rendering: auto;
+	}
+
+	:root[data-color-scheme="dark"] [data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+		background-image: url("./assets/logo-dark.webp");
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-color-scheme]) [data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+			background-image: url("./assets/logo-dark.webp");
+		}
+	}
+}
+
+/* The stroke: a line by hand, drawn under what is in front, the start's question and the tab in use. */
+[data-coding-start-composer] h2,
+[data-pane-tabs][data-focused] [data-active] {
+	position: relative;
+}
+
+[data-coding-start-composer] h2::after,
+[data-pane-tabs][data-focused] [data-active]::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: calc(100% + 2px);
+	block-size: 14px;
+	background: light-dark(var(--ram4-electric), var(--ram4-pink));
+	mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
+	pointer-events: none;
+}
+
+[data-pane-tabs][data-focused] [data-active]::after {
+	inset-block: auto 2px;
+	inset-inline: 12px;
+	block-size: 7px;
+}
+
+/* The stroke says which tab is in use, in place of Pi's line over it. */
+[data-pane-tabs][data-focused] [data-active]::before {
+	border-block-start-color: var(--semantic-color-border-secondary);
+}
+
+/* Motion: things land with a small bounce, and what appears does it in steps, like pixels. Tokens first. */
+@media (prefers-reduced-motion: no-preference) {
+	:root:root:root {
+		--semantic-transition-movement-popup-duration: 260ms;
+		--semantic-transition-movement-popup-timing-function: cubic-bezier(0.2, 1.45, 0.4, 1);
+		--semantic-transition-movement-indicator-duration: 320ms;
+		--semantic-transition-movement-indicator-timing-function: cubic-bezier(0.2, 1.37, 0.4, 1);
+		--semantic-transition-movement-release-timing-function: cubic-bezier(0.2, 1.6, 0.4, 1);
+		--semantic-number-scale-popup: 0.94;
+		--semantic-dimension-travel-popup: 8px;
+	}
+
+	[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+		animation: draw 700ms steps(18) both;
+	}
+
+	[data-coding-start-composer] h2::after {
+		animation: draw 420ms 650ms cubic-bezier(0.65, 0, 0.35, 1) both;
+	}
+
+	[data-pane-tabs][data-focused] [data-active]::after {
+		animation: draw 320ms cubic-bezier(0.65, 0, 0.35, 1) both;
+	}
+
+	/* Asleep: the Z comes and goes. */
+	span[aria-hidden="true"][data-ram4-mini]:not([data-working]) {
+		animation: sleep 2400ms steps(2) infinite;
+	}
+
+	@keyframes sleep {
+		to {
+			background-position: -84px 0;
+		}
+	}
+
+	/* An answer that ended before the reader: the mini hops beside its buttons, then goes. */
+	[data-transcript-answer-foot][data-arrived]::after {
+		content: "";
+		flex: none;
+		inline-size: 28px;
+		block-size: 24px;
+		margin-block: -4px;
+		border-radius: 6px;
+		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat light-dark(transparent, var(--ram4-mist));
+		image-rendering: pixelated;
+		pointer-events: none;
+		animation:
+			hop 420ms 200ms steps(4) 4,
+			leave 300ms 3200ms both;
+	}
+
+	@keyframes hop {
+		50% {
+			translate: 0 -6px;
+		}
+	}
+
+	@keyframes leave {
+		to {
+			opacity: 0;
+			visibility: hidden;
+		}
+	}
+
+	/* A message sent just now (`arrivals.tsx` marks it), never one scrolled to. */
+	[data-ram4-arrived] [class*="message-module_bubble__"] {
+		animation: land 320ms cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+	}
+
+	@keyframes land {
+		from {
+			opacity: 0;
+			translate: 0 12px;
+			scale: 0.97;
+		}
+	}
+
+	@keyframes draw {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+
+		to {
+			clip-path: inset(0);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root:root:root span[aria-hidden="true"][data-working] {
+		animation: none;
+	}
+}

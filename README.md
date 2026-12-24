@@ -16,6 +16,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus captains y sesiones |
 | [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
+| [RAM4 look](plugins/pi-ram4-look/README.md) | Viste todo Pi con la identidad de RAM4, con el collie mini contando en qué anda el agente |
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
@@ -65,4 +66,5 @@ npm run check && npm test
 
 - el selector de modelos de Pi Roam, en [Harnesses](plugins/pi-antigravity/picker/LICENSE) y [Modelos por fecha](plugins/pi-model-order/LICENSE);
 - los íconos de [Lucide](plugins/pi-captains/lucide/LICENSE);
+- Rubik y JetBrains Mono, OFL, en [RAM4 look](plugins/pi-ram4-look/README.md#licencias). El logo y el collie que trae son la marca de RAM4 y quedan fuera de la licencia MIT;
 - las [bibliotecas de Mail](plugins/pi-mail/vendor/LICENSES.txt).
