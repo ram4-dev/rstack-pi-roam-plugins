@@ -1,0 +1,503 @@
+/*
+ * The drawings in the chat. Colors are the theme's own tokens (Elanor's), so they follow each person's theme and
+ * palette; corners are square. It answers to its own width, not the window's: a chat beside a panel is as narrow as a
+ * phone.
+ */
+
+.visual {
+	--ink: var(--semantic-color-text-primary);
+	--quiet: var(--semantic-color-text-secondary);
+	--edge: var(--semantic-color-border-primary);
+	--accent: var(--semantic-color-background-fill-primary-information);
+	container-type: inline-size;
+	/* A container has no width of its own content: in the transcript's row it must be told to fill it. */
+	box-sizing: border-box;
+	inline-size: 100%;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-large);
+	border: 1px solid var(--edge);
+	border-radius: 0;
+	background: var(--semantic-color-background-surface);
+	color: var(--ink);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.title {
+	margin-block-end: var(--semantic-dimension-space-gap-large);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-wrap: balance;
+}
+
+.quiet,
+.missing {
+	color: var(--quiet);
+}
+
+.quiet {
+	margin: var(--semantic-dimension-space-gap-medium) 0 0;
+}
+
+.missing {
+	font-style: italic;
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A series by its place: a color, and a pattern or a dash for who can't tell the colors apart. */
+.visual [data-series] {
+	--series: var(--accent);
+}
+
+.visual [data-series="1"] {
+	--series: color-mix(in oklab, var(--semantic-color-background-fill-data-viz-200) 80%, var(--ink));
+	--dash: 7 4;
+}
+
+.visual [data-series="2"] {
+	--series: color-mix(in oklab, var(--semantic-color-background-fill-data-viz-500) 80%, var(--ink));
+	--dash: 2 4;
+}
+
+.visual [data-series="3"] {
+	--series: color-mix(in oklab, var(--semantic-color-background-fill-data-viz-300) 80%, var(--ink));
+	--dash: 10 3 2 3;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+	margin: 0 0 var(--semantic-dimension-space-gap-medium);
+	padding: 0;
+	list-style: none;
+}
+
+.legend li {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.swatch {
+	flex: none;
+	inline-size: 12px;
+	block-size: 12px;
+	border: 1px solid var(--series);
+}
+
+.swatch,
+.fill {
+	background: var(--series);
+}
+
+[data-series="1"] :is(.swatch, .fill) {
+	background: repeating-linear-gradient(
+		135deg,
+		var(--series) 0 5px,
+		color-mix(in oklab, var(--series) 45%, transparent) 5px 8px
+	);
+}
+
+[data-series="2"] :is(.swatch, .fill) {
+	background: repeating-linear-gradient(
+		90deg,
+		var(--series) 0 3px,
+		color-mix(in oklab, var(--series) 45%, transparent) 3px 6px
+	);
+}
+
+[data-series="3"] :is(.swatch, .fill) {
+	background: repeating-linear-gradient(
+		0deg,
+		var(--series) 0 2px,
+		color-mix(in oklab, var(--series) 45%, transparent) 2px 4px
+	);
+}
+
+.sample {
+	flex: none;
+	inline-size: 24px;
+	block-size: 8px;
+}
+
+/* Bars. */
+.bars {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.bar {
+	display: grid;
+	grid-template-columns: minmax(0, 28%) minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-large);
+	align-items: center;
+}
+
+.barName {
+	text-align: end;
+}
+
+.tracks {
+	display: grid;
+	gap: 3px;
+}
+
+.barLine {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 6.5em;
+	gap: var(--semantic-dimension-space-gap-medium);
+	align-items: center;
+}
+
+.track {
+	position: relative;
+	block-size: 16px;
+}
+
+/* Zero, where every bar starts: a bar of zero is this line alone, and a missing one has its words. */
+.track::before {
+	content: "";
+	position: absolute;
+	inset-block: -4px;
+	inset-inline-start: var(--zero);
+	inline-size: 1px;
+	background: var(--quiet);
+}
+
+.fill {
+	position: absolute;
+	inset-block: 0;
+	transform-origin: left;
+}
+
+.fill[data-below] {
+	transform-origin: right;
+}
+
+.value {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Lines. */
+.plot {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0 var(--semantic-dimension-space-gap-medium);
+	padding: 10px 6px 0 0;
+}
+
+.scale {
+	position: relative;
+	color: var(--quiet);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.scale span {
+	position: absolute;
+	inset-inline-end: 0;
+	transform: translateY(-50%);
+}
+
+.scale b {
+	visibility: hidden;
+	font-weight: inherit;
+}
+
+.field {
+	position: relative;
+	block-size: 180px;
+}
+
+.field > i {
+	position: absolute;
+	inset-inline: 0;
+	block-size: 1px;
+	background: var(--semantic-color-border-secondary);
+}
+
+.field > i[data-zero] {
+	background: var(--quiet);
+}
+
+.field > svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.stroke {
+	fill: none;
+	stroke: var(--series);
+	stroke-width: 2;
+	stroke-dasharray: var(--dash);
+	vector-effect: non-scaling-stroke;
+}
+
+.point {
+	position: absolute;
+	inline-size: 6px;
+	block-size: 6px;
+	background: var(--series);
+	transform: translate(-50%, -50%);
+}
+
+.names {
+	position: relative;
+	grid-column: 2;
+	block-size: 1.6em;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	color: var(--quiet);
+}
+
+.names span {
+	position: absolute;
+	max-inline-size: 24%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transform: translateX(-50%);
+}
+
+.names [data-edge="start"] {
+	transform: none;
+}
+
+.names [data-edge="end"] {
+	transform: translateX(-100%);
+}
+
+/* Flow. */
+.flow {
+	max-inline-size: 40rem;
+	margin-inline: auto;
+}
+
+/* The arrows meet the middle of equal columns, so the columns have no gap: each step keeps its own margin. */
+.layer {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
+	justify-self: center;
+	box-sizing: border-box;
+	inline-size: min(18rem, 100% - 8px);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: 1px solid var(--edge);
+	background: var(--semantic-color-background-canvas);
+	text-align: center;
+}
+
+.step b {
+	color: var(--semantic-color-text-information);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.step small {
+	color: var(--quiet);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.arrows {
+	position: relative;
+	block-size: 26px;
+}
+
+.arrows[data-labelled] {
+	block-size: 48px;
+}
+
+.arrows svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: calc(100% - 5px);
+}
+
+.arrows path {
+	fill: none;
+	stroke: var(--quiet);
+	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
+}
+
+.arrows i {
+	position: absolute;
+	inset-block-end: 0;
+	inline-size: 11px;
+	block-size: 7px;
+	background: var(--quiet);
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
+	transform: translateX(-50%);
+}
+
+.arrows span {
+	position: absolute;
+	inset-block-start: 14px;
+	box-sizing: border-box;
+	padding-inline: 5px;
+	overflow: hidden;
+	background: var(--semantic-color-background-surface);
+	color: var(--ink);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transform: translateX(-50%);
+}
+
+/* Tables: the comparison, and what can't be drawn. */
+.scroll {
+	overflow-x: auto;
+}
+
+.table,
+.compare {
+	inline-size: 100%;
+	border-collapse: collapse;
+}
+
+.table :is(th, td),
+.compare :is(th, td) {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	text-align: start;
+	vertical-align: top;
+	font-weight: inherit;
+}
+
+.table thead th,
+.compare thead th {
+	border-block-end-color: var(--edge);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.compare {
+	table-layout: fixed;
+}
+
+.compare tbody th {
+	color: var(--quiet);
+}
+
+.compare [data-pick] {
+	background: color-mix(in oklab, var(--accent) 10%, transparent);
+}
+
+.compare thead [data-pick] {
+	box-shadow: inset 0 3px var(--accent);
+}
+
+.compare em {
+	display: block;
+	color: var(--semantic-color-text-information);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.option {
+	display: none;
+}
+
+.lines {
+	margin: 0;
+	padding-inline-start: 1.5em;
+}
+
+@container (inline-size < 30rem) {
+	.bar {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+
+	.barName {
+		text-align: start;
+	}
+
+	.compare,
+	.compare :is(tbody, tr, th, td) {
+		display: block;
+	}
+
+	/* Its options are said in each cell; the recommended one's tag keeps its place on top. */
+	.compare :is(thead, thead tr) {
+		display: block;
+	}
+
+	.compare thead :is(td, th:not([data-pick])) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.compare tbody th {
+		padding: var(--semantic-dimension-space-padding-medium) 0 2px;
+		border: 0;
+	}
+
+	.compare tbody td {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		gap: var(--semantic-dimension-space-gap-medium);
+	}
+
+	.option {
+		display: block;
+		font-weight: var(--semantic-font-weight-ui-selected);
+	}
+}
+
+/* Once, as it arrives (`arrival.ts`). Whoever asked for less motion gets it still. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-moves] .fill {
+		animation: grow 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+
+	[data-moves] :is(.field > svg, .compare tbody tr, .step, .arrows) {
+		animation: appear 450ms ease-out both;
+	}
+
+	[data-moves] .field > svg {
+		animation-name: unroll;
+	}
+}
+
+@keyframes grow {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes unroll {
+	from {
+		clip-path: inset(-10px 100% -10px 0);
+	}
+
+	to {
+		clip-path: inset(-10px 0 -10px 0);
+	}
+}

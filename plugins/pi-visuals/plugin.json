@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.visuals",
+	"version": "0.1.0",
+	"title": "Visuals",
+	"description": "Lets the agents answer with a chart, a flow or a comparison drawn in the chat, from data alone.",
+	"requires": ["pi.harness", "pi.transcript"]
+}
