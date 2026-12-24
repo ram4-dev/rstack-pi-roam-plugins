@@ -66,6 +66,10 @@ export const messages = antigravityPlugin.messages({
 		codexReads: "In this mode Codex only reads.",
 		accessPlace: "This is what a new session starts with here. Change it in the session, once it exists.",
 		accessRole: "You can't change it in this session.",
+		machine: "Machine",
+		chooseMachine: "Choose a machine",
+		machineOffline: "offline",
+		machineGives: (pick: "preset" | "scratch") => ({ preset: "default", scratch: "scratch folder" })[pick],
 		statusShort: (status: Why) =>
 			({ notInstalled: "not installed", signedOut: "sign-in missing", offline: "offline", failed: "not usable" })[
 				status
@@ -145,6 +149,10 @@ export const messages = antigravityPlugin.messages({
 		codexReads: "En este modo Codex solo lee.",
 		accessPlace: "Con esto empieza aquí una sesión nueva. Se cambia en la sesión, una vez creada.",
 		accessRole: "No puedes cambiarlo en esta sesión.",
+		machine: "Máquina",
+		chooseMachine: "Elegir una máquina",
+		machineOffline: "sin conexión",
+		machineGives: (pick: "preset" | "scratch") => ({ preset: "por defecto", scratch: "carpeta temporal" })[pick],
 		statusShort: (status: Why) =>
 			({
 				notInstalled: "no instalado",

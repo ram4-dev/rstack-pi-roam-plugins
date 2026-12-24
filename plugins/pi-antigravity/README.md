@@ -46,6 +46,8 @@ Pi never asks before a command, so there is no mode that does. A mode is which o
 - On the start screen it shows what a new session gets there, and can't be changed: the session doesn't exist yet.
 
 ### Machines
+On the start screen, the button beside the access names the machine the session will work on, and changes it before the first message: a new scratch folder there or, on the machine a project works on by default, the project's folder. An offline machine can't be chosen. For another folder, use the "Work in…" sentence above the composer, which shows the choice too. Untouched, a session starts where the place's session defaults say.
+
 Every harness is always listed. In a session, the picker says what is wrong on the session's machine (not installed, sign-in missing, offline) and offers only the models that machine has. On the start screen, where the machine may still change, it offers all, each with its machines. A subagent's picker reads the main conversation's machine. Each harness's Settings show every machine.
 
 Machines are asked when a picker opens: again after 10 minutes where ready, after 20 seconds where not. **Refresh models** asks at once. Each question ends after 30 seconds, and one machine never holds another; each change of what a harness is on a machine is a line of the server's log (`harnesses: …`). Whatever the picker shows, a turn checks the machine again.
@@ -79,6 +81,6 @@ Only what the session's agent may, by its `read`, `edit`/`write` and `bash` tool
 ## The code
 `harnesses.ts` names them; `cli/` has one file for each (how to ask about it, how to start it, how to read it) and `cli/launch.ts`, how any of them starts; `turn.ts` runs a turn; `prober.ts` asks the machines. To add one: its facts, its `Cli`, its kind in `contract.ts`, and its line in `server.ts`, `worker.ts` and `web.tsx`.
 
-`picker/` started as Pi Roam 1.10.0's model picker (MIT, `picker/LICENSE`): `model-card.tsx` is the card, `companies.ts` the companies and the runners, `access.ts` the modes, `fast.ts` the pairs. It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
+`picker/` started as Pi Roam 1.10.0's model picker (MIT, `picker/LICENSE`): `model-card.tsx` is the card, `companies.ts` the companies and the runners, `access.ts` the modes, `fast.ts` the pairs, `start-machine.tsx` the start screen's machine. That one reads the screen's location from what Pi's own Change location… command answers, the only way a plugin has to it: if a later Pi changes that shape, the button goes away and nothing else breaks (`test/machine.browser.ts` tells). It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
 
 Tests: `test/*.test.ts` with `node --import @earendil-works/pi-roam/v1/testing/register --test`, `test/*.test.tsx` with `/v1/testing/page`, `test/*.browser.ts` with `PI_ROAM_BROWSER_TESTS=1`. `test/captured/` has real turns of each CLI.
