@@ -5,7 +5,7 @@ import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { Runs } from "../cli/ask.ts";
 import type { MachineHarnesses } from "../contract.ts";
 import { CODEX, HARNESSES, OPENCODE } from "../harnesses.ts";
-import { ALL, harnessFor, scopedRows, scopeModels, thereOf } from "../picker/picker-scope.ts";
+import { isAt, scopedRows, stopFor, stopsOf, thereOf } from "../picker/picker-scope.ts";
 import { Prober } from "../prober.ts";
 
 const machine = (id: string) => ({ machine: id, workspace: "w" }) as never;
@@ -86,21 +86,23 @@ const machines = [
 	{ machine: "b", name: "patio", at: 1, harnesses: [there("opencode", "ready", ["opencode/x", "nan/y"]), there("codex", "ready", ["gpt-6-luna"])] },
 ] as unknown as MachineHarnesses[];
 const offered = (where: Parameters<typeof scopedRows>[1], harness: string) =>
-	scopeModels(scopedRows(rows, where), { harness }).models.flatMap(({ models }) => models.map(({ model }) => String(model)));
+	scopedRows(rows, where)
+		.filter((row) => isAt(row, stopsOf(scopedRows(rows, where)).find(({ id }) => id === harness)!))
+		.flatMap(({ models }) => models.map(({ model }) => String(model)));
 
 test("the picker lists every harness always, and only what the session's machine has", () => {
-	assert.deepEqual(ALL.map(({ name }) => name), ["Pi", "Claude Code", "Codex", "OpenCode", "Antigravity"]);
-	assert.equal(HARNESSES.length, 4);
 	const onA = { machine: "a", machines };
+	const names = stopsOf(scopedRows(rows, onA)).map(({ name }) => name);
+	assert.deepEqual(names, ["Anthropic", "Claude Code", "Codex", "OpenCode", "Antigravity"]);
+	assert.equal(HARNESSES.length, 4);
 	assert.deepEqual(offered(onA, "opencode"), ["opencode/x"]);
 	assert.deepEqual(offered(onA, "codex"), []);
-	assert.equal(scopeModels(scopedRows(rows, onA), { harness: "codex" }).harness.name, "Codex");
 	assert.equal(thereOf(onA, "codex")?.status, "signedOut");
-	assert.deepEqual(offered(onA, "pi"), ["claude-x"]);
+	assert.deepEqual(offered(onA, "p"), ["claude-x"]);
 	assert.deepEqual(offered({ machine: "b", machines }, "codex"), ["gpt-6-luna"]);
 	// The choice made stays its harness's, also where the machine lacks it.
-	assert.equal(harnessFor(rows, "c"), "codex");
-	assert.equal(harnessFor(rows, "p"), "pi");
+	assert.equal(stopFor(rows, "c"), "codex");
+	assert.equal(stopFor(rows, "p"), "p");
 });
 
 test("where no machine is chosen all is offered, with the machines that have it", () => {

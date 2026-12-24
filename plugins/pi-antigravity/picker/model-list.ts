@@ -1,8 +1,9 @@
 // The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
 // A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
-// are Radius). The picker and Change model… score each field separately, folded once per change of the rows.
+// are Radius). A model and its fast half are one row (fast.ts). The picker scores each field separately, folded once per change of the rows.
 
 import type { ModelInfo, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { withoutFast } from "./fast.ts";
 import type { ScopedRows } from "./picker-scope.ts";
 import { searchWords } from "./search.ts";
 import { releasedAt } from "./release-dates.ts";
@@ -27,10 +28,11 @@ export type ListedModel = {
 
 /**
  * One model provider's models as the picker lists them, by name, headed by its name as people know it
- * (`providerLabel`), with its names' folded words (its own and its pi-ai provider's).
+ * (`providerLabel`), with its names' folded words (its own and its pi-ai provider's) and its place in the rail (`row`).
  */
 export type ModelGroup = {
 	readonly group: string;
+	readonly row: ScopedRows;
 	readonly provider: ProviderId;
 	readonly providerLabel: string;
 	readonly accountText: string;
@@ -54,7 +56,7 @@ export function listedProviders(
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
 		const { provider, name: providerLabel } = row;
-		const models = row.models
+		const models = withoutFast(row.models)
 			.slice()
 			.sort(byName)
 			.map((info): ListedModel => {
@@ -75,7 +77,7 @@ export function listedProviders(
 			});
 		const accountText = folded(providerLabel);
 		const providerText = providerLabel === row.providerName ? accountText : folded(row.providerName);
-		groups.push({ group: row.group, provider, providerLabel, accountText, providerText, models });
+		groups.push({ group: row.group, row, provider, providerLabel, accountText, providerText, models });
 	}
 	return groups;
 }
@@ -90,27 +92,6 @@ export function byName(a: ModelInfo, b: ModelInfo): number {
 		b.name.localeCompare(a.name, undefined, { numeric: true }) ||
 		a.model.localeCompare(b.model)
 	);
-}
-
-/**
- * The groups before anything is typed, in the list's order: the provider in use first, then by when one of their models
- * was last chosen (the most recent first), then those never chosen here nearest first (`listed` comes nearest last).
- */
-export function groupedModels(
-	listed: readonly ModelGroup[],
-	recent: ReadonlyMap<ProviderId, number>,
-	current: ProviderId | undefined,
-): readonly ModelGroup[] {
-	const used = (group: ModelGroup): number =>
-		group.provider === current ? Number.POSITIVE_INFINITY : (recent.get(group.provider) ?? Number.NEGATIVE_INFINITY);
-	// Nearest first, then a stable sort by use keeps that order among the unused.
-	return listed
-		.slice()
-		.reverse()
-		.sort((a, b) => {
-			const [x, y] = [used(a), used(b)];
-			return x === y ? 0 : y > x ? 1 : -1;
-		});
 }
 
 /** Fold accents as the server does and treat separators alike: "GPT-5.2" and "GPT 5-2" become "gpt 5 2". */

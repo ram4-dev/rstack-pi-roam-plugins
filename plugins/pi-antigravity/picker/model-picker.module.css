@@ -1,55 +1,42 @@
 /*
- * The model picker's triggers, texts and selection marks (`model-picker.tsx`). The two triggers sit
- * in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first, cut short,
- * then the thinking level. Both looks' triggers are as wide as their values.
+ * The model picker: its trigger, and its card (`model-card.tsx`), a grid of the rail, the models and the levels over a
+ * foot. The card follows its own width, not the window's: narrow (a phone, a sheet), the rail lies on top and the levels
+ * go under the models.
  */
 
 /* A `fieldset` (the picker's group in a form) without a fieldset's own border, margin and padding. */
 .picker {
 	display: inline-flex;
+	min-inline-size: 0;
+	max-inline-size: 100%;
 	margin: 0;
-	border: 0;
 	padding: 0;
+	border: 0;
+}
+
+.model {
 	flex: 0 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 	max-inline-size: 100%;
 }
 
-/* Shrinks far ahead of the thinking level, which gives way only once the model's name is gone. */
-.model {
-	flex: 0 1000 auto;
-	min-inline-size: 0;
-}
-
-.thinking {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-}
-
-/* Elanor's field trigger fills its container: here, as wide as its value. */
 .field {
 	inline-size: auto;
 }
 
-/* A toolbar's parts read in its secondary text (Max's Composer spec: the footer's pickers, 14px/20px). */
 .ghost {
+	align-self: center;
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
 }
 
-/*
- * A toolbar's choice as plain text (read-only) stands where a trigger's text does: a small control's padding inside, as
- * Elanor's composer example sets its footer's figures, so the footer's edge and its gaps between texts hold for it too.
- */
+/* A toolbar's read-only choice stands where a trigger's text does. */
 .ghost.text {
 	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
 }
 
-/* The model's name and its provider in brackets after it. */
-.modelLabel,
-.rowLabel {
+.modelLabel {
 	display: flex;
 	align-items: center;
 	min-inline-size: 0;
@@ -63,88 +50,20 @@
 	white-space: nowrap;
 }
 
-/* The provider, and the mark of a model no longer offered. */
-.modelProvider,
-.notAvailable {
-	flex: 0 1000 auto;
-	min-inline-size: 0;
-	overflow: hidden;
+.levelText,
+.quiet {
 	color: var(--semantic-color-text-secondary);
-	text-overflow: ellipsis;
+	font-weight: 400;
 	white-space: nowrap;
 }
 
-/*
- * A toolbar's picker in a narrow container (the composer, whose panel is the nearest container, up to the 40rem at
- * which Elanor keeps its footer on one line) leaves the provider out: the list shows it. Unnamed: CSS modules would
- * rename Elanor's container name `composer`. The thinking level shows its short form where it has one (`LevelText`).
- */
-@container (inline-size <= 40rem) {
-	.ghost .modelProvider {
-		display: none;
-	}
-
-	.ghost .levelFull {
-		display: none;
-	}
-
-	.ghost .levelShort {
-		display: inline;
-	}
-}
-
-/* A thinking level's short form ("med" for "medium", `LevelText`): only in a narrow toolbar (above). */
-.levelShort {
-	display: none;
-}
-
-/* As in the sidebar's choice sheets, scroll a long list inside the drawer, leaving search in reach. */
-.sheet {
-	display: flex;
-	flex-direction: column;
-	max-block-size: min(calc((100dvh - var(--drawer-keyboard-inset, 0px)) * 0.6), 36rem);
-}
-
-/* In Settings rows and their drawer, shorten or wrap the model name before splitting a short provider name. */
-.rowLabel .modelProvider,
-.sheet .provider {
-	flex-shrink: 0;
-	max-inline-size: 50%;
-}
-
-/* Elanor starts the check on the first text line. Centre it with the provider when a name wraps. */
-.option > :last-child {
-	align-self: center;
-}
-
-/* A listed model's provider, after its name. */
-.provider {
-	color: var(--semantic-color-text-secondary);
-}
-
-/* A list with no models: what it says, and the way to add a model provider. */
-.none {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-medium);
-}
-
-/*
- * A settings row's value as its list's trigger: the row's value look (muted, small, with the dropdown's icon),
- * its press area stretched over the whole row (the row's item is its containing block), so the row is what a pointer
- * and the keyboard mark, as a pressable row (rows.module.css) and the folder picker's row look: the ghost fill over the
- * row under a pointer, and for the keyboard Elanor's focus halo around the row, inset so the separators under the rows
- * (drawn after this one) never cut it; the trigger itself keeps no fill, border or ring of its own.
- */
+/* A settings row's value as a trigger: its press area is the whole row (the row's item is its containing block). */
 .row {
 	position: static;
-	justify-content: flex-end;
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	padding-inline: 0;
-	background: none;
+	background: none !important;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
@@ -162,10 +81,6 @@
 	}
 }
 
-.row:active::after {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-}
-
 .row:focus-visible {
 	border-color: transparent;
 	outline: none;
@@ -176,18 +91,310 @@
 	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
-/* "No model", first in a list that offers it: an item's look (its check at the end while chosen). */
-.noModel {
+/* The card. */
+.popup {
+	inline-size: min(41rem, var(--available-width));
+	max-inline-size: none;
+	padding: 0;
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.frame {
+	container-type: inline-size;
+}
+
+.card {
+	display: grid;
+	grid-template: minmax(0, 1fr) auto / 3.25rem minmax(0, 1fr) 12.5rem;
+	inline-size: 100%;
+	block-size: min(29rem, var(--available-height, 70dvh));
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	overflow: auto;
+	scrollbar-width: none;
+}
+
+.card button {
+	-webkit-tap-highlight-color: transparent;
+}
+
+.stop {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 2.25rem;
+	block-size: 2.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+
+	--provider-mark-size: 1.25rem;
+}
+
+.stop > svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+.stop[data-unusable] {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.6;
+}
+
+.stop[aria-pressed="true"] {
+	opacity: 1;
+}
+
+/* Where the rail is: a bar at its edge. */
+.stop[aria-pressed="true"]::after {
+	position: absolute;
+	inset-block: 0.5rem;
+	inset-inline-end: -0.4375rem;
+	inline-size: 3px;
+	border-radius: 3px;
+	background: var(--semantic-color-text-link);
+	content: "";
+}
+
+.harnessMark {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+}
+
+.harnessMark > span:last-child {
+	position: absolute;
+	inset-block-end: -0.3125rem;
+	inset-inline-end: -0.4375rem;
+	padding: 0 0.125rem;
+	border-radius: 0.25rem;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-secondary);
+	font: 700 0.5rem / 0.75rem var(--semantic-font-family-code);
+}
+
+/* In the trigger the mark is small and its name beside it: the letters would only crowd it. */
+.modelLabel .harnessMark > span:last-child {
+	display: none;
+}
+
+.models {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.list {
+	flex: 1;
+	min-block-size: 0;
+	max-block-size: none;
+	overflow: auto;
+}
+
+.option {
 	display: flex;
 	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.optionName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.option > svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.provider {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.star {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin-inline-start: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.star > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.star[aria-pressed="true"] {
+	color: var(--semantic-color-text-primary);
+}
+
+@media (hover: hover) {
+	.star[aria-pressed="false"] {
+		opacity: 0;
+	}
+
+	.option:is(:hover, [data-highlighted]) .star {
+		opacity: 1;
+	}
+
+	.star:hover,
+	.stop:hover,
+	.level:hover,
+	.access:hover,
+	.noModel:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.number {
+	flex: none;
+	min-inline-size: 1.75rem;
+	padding: 0.0625rem 0.25rem;
+	border-radius: 0.25rem;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: 0.6875rem / 1rem var(--semantic-font-family-code);
+	text-align: center;
+}
+
+@media (pointer: coarse) {
+	.number {
+		display: none;
+	}
+}
+
+.levels {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* As tall as the search beside it, their lines one. */
+.levelsHead {
+	display: flex;
+	flex: none;
+	align-items: center;
 	justify-content: space-between;
-	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-large);
-	/* This button is outside the list. Include both the list's inset and the option's padding. */
-	padding-inline: calc(
-		var(--semantic-dimension-space-padding-x-small) +
-		var(--semantic-dimension-space-control-padding-inline-small)
-	);
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	block-size: 2.625rem;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.levelsOf {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.levelList {
+	display: flex;
+	flex-direction: column;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	overflow: auto;
+}
+
+.level {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: 2.25rem;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.level > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.foot {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.foot [aria-pressed] {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.foot svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+/* What a list says of itself: why a harness can't be used, its command to be selected. */
+.note {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+.none {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+/* "No model", first in a list that offers it. */
+.noModel {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: 2.25rem;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
 	border: 0;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	background: none;
@@ -197,56 +404,130 @@
 	cursor: pointer;
 }
 
-@media (hover: hover) {
-	.noModel:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	}
+.noModel > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
 }
 
-.noModel:active {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-}
-
-.noModel:focus-visible {
+.card button:focus-visible,
+.access:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
-.noModel > svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-}
-
-/* Filters are inside the existing picker, above search, on desktop and in the sheet. */
-.scope {
-	display: flex;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	flex-wrap: wrap;
-}
-
-.scope label {
-	display: grid;
-	flex: 1;
-	min-inline-size: 0;
+/* The access button and its card. */
+.access {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	align-self: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 1.75rem;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+	cursor: pointer;
 }
 
-.scope select {
+.access > svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+/* In a narrow composer its icon is enough: the model needs the room. The card's foot has it whole. */
+@container (inline-size <= 40rem) {
+	:not(.foot) > .access > :not(svg:first-child) {
+		display: none;
+	}
+}
+
+.accessCard {
+	border-radius: var(--semantic-dimension-radius-large);
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(19rem, var(--available-width));
+}
+
+.accessCard .quiet {
+	font: var(--semantic-typography-ui-secondary);
+	white-space: normal;
+}
+
+.modes {
+	display: flex;
 	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-medium);
-	font: inherit;
 }
 
-/* Why the harness can't be used: read before the search, wrapped whole, its command to be selected. */
-.note {
+.modes > * {
+	flex: 1;
+	justify-content: center;
+}
+
+.modes svg {
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+}
+
+.modeWords {
 	display: grid;
+}
+
+.modeWords > * {
+	display: grid;
+	grid-area: 1 / 1;
+	align-content: start;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	max-inline-size: min(28rem, var(--available-width, 100%));
-	padding: 0 var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
-	color: var(--semantic-color-text-secondary);
-	overflow-wrap: anywhere;
-	user-select: text;
+}
+
+.modeWords > :not([data-shown]) {
+	visibility: hidden;
+}
+
+/* A phone, a sheet: the rail on top, the levels in a row under the models. */
+@container (inline-size < 34rem) {
+	.card {
+		grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+	}
+
+	.rail {
+		flex-direction: row;
+		padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+		border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+		border-inline-end: 0;
+	}
+
+	.stop {
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+	}
+
+	.stop[aria-pressed="true"]::after {
+		inset-block: auto -0.25rem;
+		inset-inline: 0.5rem;
+		inline-size: auto;
+		block-size: 3px;
+	}
+
+	.levels {
+		border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+		border-inline-start: 0;
+	}
+
+	.levelsHead {
+		block-size: 2rem;
+		border: 0;
+	}
+
+	.levelList {
+		flex-direction: row;
+		scrollbar-width: none;
+	}
+
+	.level {
+		gap: var(--semantic-dimension-space-gap-x-small);
+	}
 }

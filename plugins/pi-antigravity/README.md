@@ -1,6 +1,6 @@
 # Harnesses
 
-Runs a conversation's turns in another coding agent's CLI instead of Pi's own harness: **Claude Code**, **Codex**, **OpenCode** or Google's **Antigravity**. Each turn runs on the machine the session works on, with the sign-in that CLI has there. The model picker gets two filters, **Harness** and **Provider**; picking a model decides which harness answers the next message. The chat, its history and its folder stay.
+Runs a conversation's turns in another coding agent's CLI instead of Pi's own harness: **Claude Code**, **Codex**, **OpenCode** or Google's **Antigravity**. Each turn runs on the machine the session works on, with the sign-in that CLI has there. The model picker is one card with every provider and harness; picking a model decides which harness answers the next message. The chat, its history and its folder stay.
 
 The plugin's name is still `ram4.antigravity`, from when that was its only harness: what is stored is under it.
 
@@ -19,6 +19,30 @@ The programs are looked for in `~/.local/bin`, `~/.opencode/bin`, `~/.claude/loc
 A keyring can hide a sign-in made in a desktop session: with Antigravity on Linux, sign in with `env -u DBUS_SESSION_BUS_ADDRESS agy login --no-browser`.
 
 ## The picker
+One card, from the composer, a form or Settings:
+
+- **The rail:** favorites, Pi's own providers, then the four harnesses, each marked with two letters (`CC`, `CX`, `OC`, `AG`). Browsing it changes nothing.
+- **The models** of the one browsed, newest first. Typing searches every provider at once. The star keeps a model in favorites, per device. `Alt`/`⌥` + `1`…`9` picks one of the first nine and closes; a click leaves the card open, to set the rest.
+- **Thinking:** the levels, for a model that has them. A harness uses its CLI's own.
+- **Standard / Fast:** Pi has no fast switch, but some providers offer a faster way to run a model as another model with `-fast` at the end of its id. The card shows the pair as one model. Off where there is no such pair. A fast model may cost more.
+- **Access:** below.
+
+### Access modes
+Pi never asks before a command, so there is no mode that does. A mode is which of Pi's own tools the session's agents get, and it holds for the harnesses too (see the table below).
+
+| Mode | Coding tools | Terminal tools |
+|---|---|---|
+| Read only | `read` | can't open, write to or close one |
+| Edit files | `read`, `write`, `edit` | the same |
+| Full access | all | as they are; back on if a mode had switched them off here |
+
+- Choosing one gives the session its own **Coding tools** and **Terminal tools**, the same you find in its Settings; the place above is never changed. Any other mix shows as **Custom**.
+- It counts from the agent's next request. A command already running ends.
+- **It is no sandbox:** MCP servers, other sessions and other plugins' tools keep their own switches.
+- Codex has no level that edits without commands: in **Edit files** it only reads.
+- On the start screen it shows what a new session gets there, and can't be changed: the session doesn't exist yet.
+
+### Machines
 Every harness is always listed. In a session, the picker says what is wrong on the session's machine (not installed, sign-in missing, offline) and offers only the models that machine has. On the start screen, where the machine may still change, it offers all, each with its machines. A subagent's picker reads the main conversation's machine. Each harness's Settings show every machine.
 
 Machines are asked when a picker opens: again after 10 minutes where ready, after 20 seconds where not. **Refresh models** asks at once. Each question ends after 30 seconds, and one machine never holds another; each change of what a harness is on a machine is a line of the server's log (`harnesses: …`). Whatever the picker shows, a turn checks the machine again.
@@ -52,6 +76,6 @@ Only what the session's agent may, by its `read`, `edit`/`write` and `bash` tool
 ## The code
 `harnesses.ts` names them; `cli/` has one file for each (how to ask about it, how to start it, how to read it) and `cli/launch.ts`, how any of them starts; `turn.ts` runs a turn; `prober.ts` asks the machines. To add one: its facts, its `Cli`, its kind in `contract.ts`, and its line in `server.ts`, `worker.ts` and `web.tsx`.
 
-`picker/` is Pi Roam 1.10.0's model picker with the filters added (MIT, `picker/LICENSE`). It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
+`picker/` started as Pi Roam 1.10.0's model picker (MIT, `picker/LICENSE`): `model-card.tsx` is the card, `access.ts` the modes, `fast.ts` the pairs. It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
 
-Tests: `test/*.test.ts` with `node --import @earendil-works/pi-roam/v1/testing/register --test`, `test/*.test.tsx` with `/v1/testing/page`. `test/captured/` has real turns of each CLI.
+Tests: `test/*.test.ts` with `node --import @earendil-works/pi-roam/v1/testing/register --test`, `test/*.test.tsx` with `/v1/testing/page`, `test/*.browser.ts` with `PI_ROAM_BROWSER_TESTS=1`. `test/captured/` has real turns of each CLI.

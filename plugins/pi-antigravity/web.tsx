@@ -1,4 +1,4 @@
-// The page: the model picker with its harness and provider filters, and the Settings of each harness's provider.
+// The page: the model picker's card with the access modes, and the Settings of each harness's provider.
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
