@@ -232,7 +232,6 @@ export const messages = captainsPlugin.messages({
 		sources: (from: string) => `Holds text from: ${from}. The captain takes it as data, not as orders.`,
 		tooLong:
 			"The mission and the rules are long, and the captain reads them with every request. Nothing is cut; shorten them, or move a part to a page.",
-		history: "History",
 		edit: "Edit",
 		pageGone: "This page is not there any more.",
 		nameField: "Name",
@@ -481,7 +480,6 @@ export const messages = captainsPlugin.messages({
 		sources: (from: string) => `Tiene texto de: ${from}. El captain lo toma como datos, no como órdenes.`,
 		tooLong:
 			"La misión y las reglas son largas, y el captain las lee en cada pedido. No se corta nada; acortalas o pasá una parte a una página.",
-		history: "Historial",
 		edit: "Editar",
 		pageGone: "Esta página ya no está.",
 		nameField: "Nombre",
