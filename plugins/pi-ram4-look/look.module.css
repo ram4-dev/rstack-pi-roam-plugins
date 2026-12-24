@@ -49,17 +49,99 @@
 	caret-color: light-dark(var(--ram4-electric), var(--ram4-pink));
 }
 
-/* Pi's own mark, in RAM4's colors. */
-svg[viewBox="0 0 4 4"] rect[fill="rgb(228 138 122)"] {
-	fill: light-dark(#2413f0, #a9a4ff);
+/* Pi's own mark: the logo's last stroke, the one it is known by when there is room for no other. */
+svg[viewBox="0 0 4 4"] {
+	background: var(--semantic-color-text-link);
+	mask: url("./assets/four.svg") center / contain no-repeat;
 }
 
-svg[viewBox="0 0 4 4"] rect[fill="rgb(79 142 179)"] {
-	fill: light-dark(#8f86ff, #6155ff);
+svg[viewBox="0 0 4 4"] > rect {
+	display: none;
 }
 
-svg[viewBox="0 0 4 4"] rect[fill="rgb(234 182 93)"] {
-	fill: #ff9cc4;
+/* A label is data: small, bold and in the code's type. */
+[class*="groupLabel__"],
+[class*="_captains_label"],
+[class*="_rail_sectionTitle"] {
+	font: 700 0.6875rem / 1.45 var(--semantic-font-family-code);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+:root :is(time, kbd, [data-coding-session-time], [data-composer-figures]) {
+	font-family: var(--semantic-font-family-code);
+	letter-spacing: -0.02em;
+}
+
+/* Full blocks of the brand's blue: the row in use and what the reader said. */
+:root [data-coding-item] > :has(> [data-active]),
+:root [data-transcript-user="own"] [class*="message-module_bubble__"] {
+	--semantic-color-text-primary: var(--ram4-paper);
+	--semantic-color-text-secondary: var(--ram4-mist);
+	--semantic-color-text-link: var(--ram4-paper);
+	--semantic-color-icon-primary: var(--ram4-paper);
+	--semantic-color-icon-secondary: var(--ram4-mist);
+	--semantic-color-background-fill-secondary: rgb(255 255 255 / 0.16);
+	--semantic-color-background-fill-ghost-neutral-hover: rgb(255 255 255 / 0.18);
+	--semantic-color-background-fill-ghost-neutral-active: rgb(255 255 255 / 0.28);
+
+	background: linear-gradient(var(--ram4-electric), var(--ram4-electric)) no-repeat;
+	color: var(--ram4-paper);
+}
+
+/* Code in the identity's terminal: a frame, its bar with three dots, dark in both themes. */
+:root [data-code-snippet][data-variant="block"] {
+	--semantic-color-background-fill-secondary: var(--ram4-panel);
+
+	color-scheme: dark;
+	padding-block-start: 28px;
+	border: 2px solid var(--ram4-raised);
+	border-radius: 10px;
+	background: var(--ram4-panel);
+}
+
+[data-code-snippet][data-variant="block"]::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	block-size: 28px;
+	border-radius: 8px 8px 0 0;
+	background:
+		radial-gradient(circle at 18px 50%, var(--ram4-pink) 4px, transparent 4.5px),
+		radial-gradient(circle at 34px 50%, var(--ram4-lilac) 4px, transparent 4.5px),
+		radial-gradient(circle at 50px 50%, var(--ram4-violet) 4px, transparent 4.5px), var(--ram4-raised);
+}
+
+[data-code-snippet][data-variant="block"] > [class*="code-snippet-module_actions__"] {
+	inset-block-start: 28px;
+}
+
+/* A tooltip: words on a full block. */
+[class*="tooltip-module_popup__"] {
+	border-color: var(--ram4-violet);
+	border-radius: 3px;
+	background: var(--ram4-black);
+	color: var(--ram4-paper);
+	font: 400 0.75rem / 1.45 var(--semantic-font-family-code);
+}
+
+/* What acts leans as the titles do. */
+[class*="button-module_root__"][data-hierarchy="primary"],
+[class*="button-module_root__"][data-hierarchy="secondary"] {
+	font-style: italic;
+	font-weight: 600;
+}
+
+[class*="button-module_root__"][data-density="compact"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]) {
+	padding-inline: 10px;
+}
+
+/* Send is the action: full while there is something to send. */
+[data-composer-send]:not([disabled], [data-disabled]) {
+	border-radius: 9px;
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
 }
 
 /*
@@ -122,11 +204,8 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	inline-size: 84px;
 	block-size: 72px;
 	background: url("./assets/mini-rest.png") 0 0 / 252px 72px no-repeat;
+	mask: none;
 	image-rendering: pixelated;
-}
-
-[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] rect {
-	display: none;
 }
 
 @container (width >= 44rem) and (height >= 46rem) {
@@ -146,6 +225,42 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 		:root:not([data-color-scheme]) [data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
 			background-image: url("./assets/logo-dark.webp");
 		}
+	}
+}
+
+/* The start's ground: pixels rising from its foot, below any text, and the mini out on its walk. */
+[data-coding-start] {
+	position: relative;
+	isolation: isolate;
+}
+
+@container (width >= 20rem) and (height >= 46rem) {
+	[data-coding-start]::before {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset-block-end: 0;
+		inset-inline: 0;
+		block-size: 224px;
+		background: light-dark(var(--ram4-lilac), var(--ram4-electric));
+		mask: url("./assets/ground.png") 0 100% / 1024px 224px repeat-x;
+		pointer-events: none;
+	}
+
+	[data-coding-start]::after {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset-block-end: 16px;
+		inset-inline-start: 24px;
+		inline-size: 56px;
+		block-size: 48px;
+		background: url("./assets/mini-walk.png") 0 0 / 224px 48px no-repeat;
+		image-rendering: pixelated;
+		/* The light edge of its sticker: blue on blue, it would be lost. */
+		filter: drop-shadow(2px 0 var(--ram4-paper)) drop-shadow(-2px 0 var(--ram4-paper))
+			drop-shadow(0 2px var(--ram4-paper)) drop-shadow(0 -2px var(--ram4-paper));
+		pointer-events: none;
 	}
 }
 
@@ -176,98 +291,4 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 /* The stroke says which tab is in use, in place of Pi's line over it. */
 [data-pane-tabs][data-focused] [data-active]::before {
 	border-block-start-color: var(--semantic-color-border-secondary);
-}
-
-/* Motion: things land with a small bounce, and what appears does it in steps, like pixels. Tokens first. */
-@media (prefers-reduced-motion: no-preference) {
-	:root:root:root {
-		--semantic-transition-movement-popup-duration: 260ms;
-		--semantic-transition-movement-popup-timing-function: cubic-bezier(0.2, 1.45, 0.4, 1);
-		--semantic-transition-movement-indicator-duration: 320ms;
-		--semantic-transition-movement-indicator-timing-function: cubic-bezier(0.2, 1.37, 0.4, 1);
-		--semantic-transition-movement-release-timing-function: cubic-bezier(0.2, 1.6, 0.4, 1);
-		--semantic-number-scale-popup: 0.94;
-		--semantic-dimension-travel-popup: 8px;
-	}
-
-	[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-		animation: draw 700ms steps(18) both;
-	}
-
-	[data-coding-start-composer] h2::after {
-		animation: draw 420ms 650ms cubic-bezier(0.65, 0, 0.35, 1) both;
-	}
-
-	[data-pane-tabs][data-focused] [data-active]::after {
-		animation: draw 320ms cubic-bezier(0.65, 0, 0.35, 1) both;
-	}
-
-	/* Asleep: the Z comes and goes. */
-	span[aria-hidden="true"][data-ram4-mini]:not([data-working]) {
-		animation: sleep 2400ms steps(2) infinite;
-	}
-
-	@keyframes sleep {
-		to {
-			background-position: -84px 0;
-		}
-	}
-
-	/* An answer that ended before the reader: the mini hops beside its buttons, then goes. */
-	[data-transcript-answer-foot][data-arrived]::after {
-		content: "";
-		flex: none;
-		inline-size: 28px;
-		block-size: 24px;
-		margin-block: -4px;
-		border-radius: 6px;
-		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat light-dark(transparent, var(--ram4-mist));
-		image-rendering: pixelated;
-		pointer-events: none;
-		animation:
-			hop 420ms 200ms steps(4) 4,
-			leave 300ms 3200ms both;
-	}
-
-	@keyframes hop {
-		50% {
-			translate: 0 -6px;
-		}
-	}
-
-	@keyframes leave {
-		to {
-			opacity: 0;
-			visibility: hidden;
-		}
-	}
-
-	/* A message sent just now (`arrivals.tsx` marks it), never one scrolled to. */
-	[data-ram4-arrived] [class*="message-module_bubble__"] {
-		animation: land 320ms cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
-	}
-
-	@keyframes land {
-		from {
-			opacity: 0;
-			translate: 0 12px;
-			scale: 0.97;
-		}
-	}
-
-	@keyframes draw {
-		from {
-			clip-path: inset(0 100% 0 0);
-		}
-
-		to {
-			clip-path: inset(0);
-		}
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	:root:root:root span[aria-hidden="true"][data-working] {
-		animation: none;
-	}
 }

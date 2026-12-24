@@ -1,46 +1,51 @@
 /*
- * RAM4's two themes on Elanor's color tokens, each `light-dark(light, dark)`: it follows the person's Theme (System,
+ * RAM4's two themes, the dark one on black, on Elanor's color tokens, each `light-dark(light, dark)`: it follows the person's Theme (System,
  * Light, Dark), which sets the root's `color-scheme`. The tripled `:root` wins over the brand's own dark blocks,
  * wherever this sheet lands among the page's. Blue acts, pink is the detail. A failure keeps Pi's red: the identity
  * has none, and an error must read as one.
  */
 
 :root:root:root {
+	/* The palette: everything below, the drawings and the textures take their color from these. */
 	--ram4-electric: #2413f0;
+	--ram4-midnight: #1509a8;
+	--ram4-violet: #6155ff;
 	--ram4-lilac: #a9a4ff;
-	--ram4-pink: #ffb3d1;
 	--ram4-mist: #dad7ff;
-	--ram4-ink: #140b33;
-	--ram4-night: #0f0a45;
+	--ram4-paper: #fdfdff;
+	--ram4-pink: #ffb3d1;
+	--ram4-black: #08070f;
+	--ram4-panel: #131120;
+	--ram4-raised: #1e1b33;
 
 	/* Background, panel, text. */
-	--semantic-color-background-canvas: light-dark(#f3eeff, #0f0a45);
-	--semantic-color-background-surface: light-dark(#ffffff, #1c1568);
-	--semantic-color-text-primary: light-dark(#140b33, #fdfdff);
-	--semantic-color-text-secondary: light-dark(#574c7a, #c9c5ff);
-	--semantic-color-border-primary: light-dark(#7d72b8, #8f86ff);
-	--semantic-color-border-secondary: light-dark(#d5cff5, #362b9c);
+	--semantic-color-background-canvas: light-dark(#f3eeff, var(--ram4-black));
+	--semantic-color-background-surface: light-dark(#ffffff, var(--ram4-panel));
+	--semantic-color-text-primary: light-dark(var(--ram4-black), var(--ram4-paper));
+	--semantic-color-text-secondary: light-dark(#524a70, #b7b2d9);
+	--semantic-color-border-primary: light-dark(#7d72b8, #7c74c9);
+	--semantic-color-border-secondary: light-dark(#d5cff5, #2b2745);
 	--semantic-color-border-edge: light-dark(rgb(36 19 240 / 0.16), rgb(169 164 255 / 0.28));
 	--semantic-color-background-activity: light-dark(rgb(36 19 240 / 0.05), rgb(169 164 255 / 0.08));
-	--semantic-color-background-backdrop: light-dark(rgb(20 11 51 / 0.28), rgb(4 2 26 / 0.55));
-	--semantic-color-background-skeleton: light-dark(#dad7ff, #2b2288);
+	--semantic-color-background-backdrop: light-dark(rgb(20 11 51 / 0.28), rgb(0 0 0 / 0.6));
+	--semantic-color-background-skeleton: light-dark(#dad7ff, #1e1b33);
 
 	/* The action. */
-	--semantic-color-background-fill-primary: light-dark(#2413f0, #a9a4ff);
+	--semantic-color-background-fill-primary: light-dark(var(--ram4-electric), var(--ram4-lilac));
 	--semantic-color-background-fill-primary-hover: light-dark(#1509a8, #c9c5ff);
 	--semantic-color-background-fill-primary-active: light-dark(#0b0647, #dad7ff);
-	--semantic-color-background-fill-primary-information: light-dark(#2413f0, #a9a4ff);
+	--semantic-color-background-fill-primary-information: light-dark(var(--ram4-electric), var(--ram4-lilac));
 	--semantic-color-background-fill-primary-information-hover: light-dark(#1509a8, #c9c5ff);
 	--semantic-color-background-fill-primary-information-active: light-dark(#0b0647, #dad7ff);
-	--semantic-color-background-fill-selected: light-dark(#2413f0, #a9a4ff);
+	--semantic-color-background-fill-selected: light-dark(var(--ram4-electric), var(--ram4-lilac));
 	--semantic-color-background-fill-selected-hover: light-dark(#1509a8, #c9c5ff);
 	--semantic-color-background-fill-selected-active: light-dark(#0b0647, #dad7ff);
-	--semantic-color-text-on-primary-fill: light-dark(#fdfdff, #0f0a45);
-	--semantic-color-icon-on-selected-fill: light-dark(#fdfdff, #0f0a45);
-	--semantic-color-text-link: light-dark(#2413f0, #a9a4ff);
-	--semantic-color-text-information: light-dark(#2413f0, #a9a4ff);
-	--semantic-color-border-information: light-dark(#2413f0, #a9a4ff);
-	--semantic-color-focus-ring: light-dark(#2413f0, #ffb3d1);
+	--semantic-color-text-on-primary-fill: light-dark(var(--ram4-paper), var(--ram4-black));
+	--semantic-color-icon-on-selected-fill: light-dark(var(--ram4-paper), var(--ram4-black));
+	--semantic-color-text-link: light-dark(var(--ram4-electric), var(--ram4-lilac));
+	--semantic-color-text-information: light-dark(var(--ram4-electric), var(--ram4-lilac));
+	--semantic-color-border-information: light-dark(var(--ram4-electric), var(--ram4-lilac));
+	--semantic-color-focus-ring: light-dark(var(--ram4-electric), var(--ram4-pink));
 	--semantic-color-focus-halo: light-dark(rgb(36 19 240 / 0.28), rgb(255 179 209 / 0.35));
 
 	/* On the dark theme text on a full fill is dark, so its other fills are light ones. */
@@ -76,13 +81,13 @@
 	--semantic-color-background-fill-primary-neutral-active: light-dark(#352c51, #ecebff);
 
 	/* The quiet fills. */
-	--semantic-color-background-fill-secondary: light-dark(#e3deff, #2b2288);
-	--semantic-color-background-fill-secondary-hover: light-dark(#d5d0ff, #352b9c);
-	--semantic-color-background-fill-secondary-active: light-dark(#c9c5ff, #4034b4);
+	--semantic-color-background-fill-secondary: light-dark(#e3deff, var(--ram4-raised));
+	--semantic-color-background-fill-secondary-hover: light-dark(#d5d0ff, #2a2649);
+	--semantic-color-background-fill-secondary-active: light-dark(#c9c5ff, #383262);
 	--semantic-color-text-on-secondary-fill: light-dark(#463c66, #dad7ff);
-	--semantic-color-background-fill-secondary-information: light-dark(#dad7ff, #2b2288);
-	--semantic-color-background-fill-secondary-information-hover: light-dark(#c9c5ff, #352b9c);
-	--semantic-color-background-fill-secondary-information-active: light-dark(#b9b4ff, #4034b4);
+	--semantic-color-background-fill-secondary-information: light-dark(#dad7ff, #1c1568);
+	--semantic-color-background-fill-secondary-information-hover: light-dark(#c9c5ff, #271d86);
+	--semantic-color-background-fill-secondary-information-active: light-dark(#b9b4ff, #3428a3);
 	--semantic-color-text-on-secondary-fill-information: light-dark(#1509a8, #dad7ff);
 	--semantic-color-background-fill-ghost-hover: light-dark(rgb(36 19 240 / 0.08), rgb(169 164 255 / 0.16));
 	--semantic-color-background-fill-ghost-active: light-dark(rgb(36 19 240 / 0.15), rgb(169 164 255 / 0.27));
@@ -93,10 +98,10 @@
 		rgb(36 19 240 / 0.15),
 		rgb(169 164 255 / 0.27)
 	);
-	--semantic-color-background-fill-inverse: light-dark(#0f0a45, #ecebff);
-	--semantic-color-background-fill-inverse-hover: light-dark(#1c1568, #dad7ff);
-	--semantic-color-background-fill-inverse-active: light-dark(#2b2288, #c9c5ff);
-	--semantic-color-text-on-inverse-fill: light-dark(#fdfdff, #140b33);
+	--semantic-color-background-fill-inverse: light-dark(#08070f, #ecebff);
+	--semantic-color-background-fill-inverse-hover: light-dark(#1e1b33, #dad7ff);
+	--semantic-color-background-fill-inverse-active: light-dark(#2a2649, #c9c5ff);
+	--semantic-color-text-on-inverse-fill: light-dark(var(--ram4-paper), #140b33);
 	--semantic-color-background-switch: light-dark(#7d72b8, #6155ff);
 
 	/* States, in the palette's green and yellow where they read. */
@@ -105,26 +110,26 @@
 
 	/* Code: blue words, pink strings, as the identity's terminal. */
 	--semantic-color-text-code: light-dark(#140b33, #ecebff);
-	--semantic-color-text-code-comment: light-dark(#60558a, #a39cdb);
-	--semantic-color-text-code-keyword: light-dark(#2413f0, #a9a4ff);
+	--semantic-color-text-code-comment: light-dark(#60558a, #8f88b8);
+	--semantic-color-text-code-keyword: light-dark(var(--ram4-electric), var(--ram4-lilac));
 	--semantic-color-text-code-string: light-dark(#a8235f, #ffb3d1);
 	--semantic-color-text-code-function: light-dark(#1509a8, #dad7ff);
 	--semantic-color-text-code-number: light-dark(#2f6b25, #9fd694);
 	--semantic-color-text-code-type: light-dark(#5b2fc9, #c9b5ff);
 	--semantic-color-text-code-variable: light-dark(#463c66, #fdfdff);
-	--semantic-color-text-code-punctuation: light-dark(#60558a, #a39cdb);
-	--semantic-color-text-message-sender-1: light-dark(#2413f0, #a9a4ff);
+	--semantic-color-text-code-punctuation: light-dark(#60558a, #8f88b8);
+	--semantic-color-text-message-sender-1: light-dark(var(--ram4-electric), var(--ram4-lilac));
 
 	/* Pi's drawn logos. One plain color for both themes: Pi reads some of these as text and paints a canvas with them. */
-	--semantic-color-logo-symbol-1: #6155ff;
+	--semantic-color-logo-symbol-1: var(--ram4-violet);
 	--semantic-color-logo-symbol-2: #8f86ff;
 	--semantic-color-logo-symbol-3: #ff9cc4;
-	--semantic-color-logo-symbol-4: #a9a4ff;
-	--semantic-color-logo-wordmark: light-dark(#140b33, #fdfdff);
-	--semantic-color-logo-monochrome: light-dark(#140b33, #fdfdff);
+	--semantic-color-logo-symbol-4: var(--ram4-lilac);
+	--semantic-color-logo-wordmark: light-dark(var(--ram4-black), var(--ram4-paper));
+	--semantic-color-logo-monochrome: light-dark(var(--ram4-black), var(--ram4-paper));
 
-	--semantic-shadow-popup: 0 12px 32px -8px light-dark(rgb(36 19 240 / 0.28), rgb(4 2 26 / 0.7));
-	--semantic-shadow-sticky: 0 6px 16px -4px light-dark(rgb(36 19 240 / 0.18), rgb(4 2 26 / 0.55));
+	--semantic-shadow-popup: 0 12px 32px -8px light-dark(rgb(36 19 240 / 0.28), rgb(0 0 0 / 0.8));
+	--semantic-shadow-sticky: 0 6px 16px -4px light-dark(rgb(36 19 240 / 0.18), rgb(0 0 0 / 0.6));
 
 	/* Type and corners. */
 	--primitive-font-family-sans-serif: "Rubik", "Helvetica Neue", "Arial", sans-serif;
@@ -139,5 +144,5 @@
 
 ::selection {
 	background: var(--ram4-pink);
-	color: var(--ram4-ink);
+	color: var(--ram4-black);
 }

@@ -1,5 +1,5 @@
 /** The two themes' background, as `colors.module.css` has it: what is drawn before, or outside, that sheet. */
-export const CANVAS = { light: "#f3eeff", dark: "#0f0a45" } as const;
+export const CANVAS = { light: "#f3eeff", dark: "#08070f" } as const;
 
 /**
  * Runs in the page's head, before the plugins' code: the background at once, or every load would flash Pi's own. A
