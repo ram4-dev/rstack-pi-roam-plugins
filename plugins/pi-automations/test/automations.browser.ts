@@ -147,7 +147,7 @@ for (const language of ["es", "en"] as const) {
 			await shows(MORNING);
 
 			// A new one is a tab too: too often is said before it is saved.
-			await browser.click("[data-automations-new]");
+			await browser.click("[data-automations-tab-new]");
 			await has("[data-automation-form]");
 			await tabs(4);
 			await browser.type("[data-automation-name]", "Build nocturno");

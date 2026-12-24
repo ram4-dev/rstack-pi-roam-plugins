@@ -4,6 +4,7 @@ Agentes de larga vida que dirigen una tripulación de sesiones, como los Captain
 
 ## Uso
 
+- El título **Captains** pliega y despliega la sección, y al recargar queda como la dejaste.
 - **+** en la sección crea un captain: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el captain y su tripulación leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
 - Al abrirlo ves su chat y, al costado, un panel con tres pestañas: **Issues**, **Tripulación** y **Ajustes** (sus instrucciones, el tamaño de la tripulación y sus automatizaciones).

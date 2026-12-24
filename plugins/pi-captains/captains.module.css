@@ -3,10 +3,45 @@
 	align-items: center;
 	justify-content: space-between;
 	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
+	padding-inline-end: var(--rail-row-end, 0);
 }
 
-.label,
+.head > .sectionFold {
+	flex: 1;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start, 0) 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.sectionChevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.sectionFold[aria-expanded="false"] .sectionChevron {
+	rotate: -90deg;
+}
+
+@media (width < 48rem) {
+	.head > .sectionFold {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sectionChevron {
+		transition: none;
+	}
+}
+
 .empty,
 .more {
 	color: var(--semantic-color-text-secondary);

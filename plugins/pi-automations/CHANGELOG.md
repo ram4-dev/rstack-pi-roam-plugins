@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- The sidebar's entry has no **+** any more: a new automation starts from the section's tabs or a captain's panel.
+
 ## [0.1.1]
 
 - The sidebar has one entry, **Automations**, and lists none below it. A sign on it says when one paused by itself, failed since you last looked at it, or has waited long for room.

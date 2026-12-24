@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0]
+
+- The title of the sidebar's **Captains** section folds and unfolds it, and a reload keeps it as you left it.
+
 ## [0.7.0]
 
 - The panel has three tabs: issues, crew and setup. Issues of every repository and local ones are one list, with what needs a person first (blocked, failed, in review), then what is in progress and what waits; the done ones are folded. Each has the sign and color of its state, who is on it and when it changed; nine or more can be searched.
