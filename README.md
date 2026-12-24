@@ -22,6 +22,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
 | [RAM4 look](plugins/pi-ram4-look/README.md) | Viste todo Pi con la identidad de RAM4: íconos, siete paletas y el collie mini contando en qué anda el agente |
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía. **Viene apagado**: se enciende en Plugins |
+| [WhatsApp](plugins/pi-whatsapp/README.md) | Tu WhatsApp en la barra, con una IA que resume y propone respuestas. Cliente no oficial. **Viene apagado** |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |
 | [Recordatorios](plugins/pi-recordatorios/README.md) | Mensajes programados desde la terminal. Automations lo reemplaza |
@@ -58,4 +59,4 @@ pi-roam plugin install ./plugins/pi-balancer
 - el selector de modelos de Pi Roam, en [Harnesses](plugins/pi-antigravity/picker/LICENSE) y [Modelos por fecha](plugins/pi-model-order/LICENSE);
 - los íconos de [Lucide](plugins/pi-captains/lucide/LICENSE);
 - Rubik y JetBrains Mono, OFL, en [RAM4 look](plugins/pi-ram4-look/README.md#licencias). El logo y el collie que trae son la marca de RAM4 y quedan fuera de la licencia MIT;
-- las [bibliotecas de Mail](plugins/pi-mail/vendor/LICENSES.txt).
+- las bibliotecas de [Mail](plugins/pi-mail/vendor/LICENSES.txt) y de [WhatsApp](plugins/pi-whatsapp/vendor/LICENSES.txt).
