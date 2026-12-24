@@ -203,7 +203,7 @@ export function ModelCard({
 				/>
 				<div className={styles.models}>
 					<div className={styles.stopName} data-stop-name="">
-						{nameOfStop(peeked ?? at)}
+						{nameOfStop(peeked ?? stop?.id)}
 					</div>
 					<div className={styles.filter}>
 						<HarnessMenu
