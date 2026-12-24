@@ -1,10 +1,12 @@
 // How the PR stands for a merge, and the merge itself behind a confirmation that names exactly what will happen. With
 // anything in the way there is no button to press: the reasons are shown instead.
-import { SheetFrame, useMessageText, useSheet } from "@earendil-works/pi-roam/v1/web";
+import { IconButton } from "@earendil-works/elanor-react";
+import { RefreshIcon, SheetFrame, useMessageText, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useId, useState } from "react";
 import { useCall, useT, wordsOf } from "./calls.ts";
 import type { MergeArgs, Merged, MergeMethod, Readiness, Ref } from "./contract.ts";
 import styles from "./panel.module.css";
+import { Act, StateIcon, type Tone } from "./parts.tsx";
 
 const METHODS = { merge: "methodMerge", squash: "methodSquash", rebase: "methodRebase" } as const satisfies Record<
 	MergeMethod,
@@ -53,14 +55,14 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 	const heading = (
 		<div className={styles.row}>
 			<h3>{t(now?.queue ? "mergeQueue" : "merge")}</h3>
-			<button
-				type="button"
-				className={styles.subtleButton}
+			<IconButton
+				aria-label={t("checkAgain")}
+				title={t("checkAgain")}
 				disabled={now === undefined && error === undefined}
 				onClick={again}
 			>
-				{t("checkAgain")}
-			</button>
+				<RefreshIcon />
+			</IconButton>
 		</div>
 	);
 	if (error !== undefined)
@@ -69,9 +71,9 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 				{heading}
 				<div role="alert" className={styles.notice}>
 					{t("standingFailed")} {error}{" "}
-					<button type="button" className={styles.button} onClick={again}>
+					<Act act="plain" onClick={again}>
 						{t("retry")}
-					</button>
+					</Act>
 				</div>
 			</section>
 		);
@@ -79,7 +81,7 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 		return (
 			<section className={styles.card} aria-label={t("merge")}>
 				{heading}
-				<output>{t("standingChecking")}</output>
+				<output className={styles.quiet}>{t("standingChecking")}</output>
 			</section>
 		);
 	const stale = now.sha !== sha;
@@ -101,22 +103,16 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 			{stale && (
 				<div className={styles.notice} role="alert">
 					{t("newHead", now.sha.slice(0, 7), sha.slice(0, 7))}{" "}
-					<button type="button" className={styles.button} onClick={onReload}>
+					<Act act="plain" onClick={onReload}>
 						{t("refresh")}
-					</button>
+					</Act>
 				</div>
 			)}
 			{ready && (
-				<div>
-					<button
-						type="button"
-						className={styles.action}
-						data-merge-open=""
-						disabled={disabled}
-						onClick={() => sheet.open("merge")}
-					>
+				<div className={styles.toolbar}>
+					<Act act="go" data-merge-open="" disabled={disabled} onClick={() => sheet.open("merge")}>
 						{t(now.queue ? "addToQueue" : "mergeOpen")}
-					</button>
+					</Act>
 				</div>
 			)}
 			{sheet.isOpen("merge") && ready && (
@@ -142,46 +138,78 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 	);
 }
 
-const CONFLICTS = { none: "none", conflicts: "yes", unknown: "stillChecking" } as const;
+const CONFLICTS = {
+	none: ["good", "noConflicts"],
+	conflicts: ["bad", "hasConflicts"],
+	unknown: ["pending", "stillChecking"],
+} as const;
 
+/** What a merge waits for, one line each: only what this pull request has. */
 function Standing({ now }: { now: Readiness }) {
 	const t = useT();
-	const { checks, reviews } = now;
+	const { checks, reviews, queue } = now;
 	const ran = checks.passed + checks.failed + checks.pending;
-	const verdict = [
-		reviews.required > 0
-			? t("approvalsRequired", reviews.approvals, reviews.required)
-			: t("approvalsFree", reviews.approvals),
-		...(reviews.changesRequestedBy.length > 0 ? [t("changesBy", reviews.changesRequestedBy.join(", "))] : []),
-		...(reviews.unresolvedThreads > 0 ? [t("openConversations", reviews.unresolvedThreads)] : []),
-	].join(" · ");
-	const rows: [string, string][] = [
-		[t("rowChecks"), ran === 0 ? t("noneRan") : t("checksRan", checks.passed, checks.failed, checks.pending)],
-		...(checks.required.length > 0
-			? ([
-					[
-						t("rowRequired"),
-						checks.required.map(({ name, state }) => `${name}: ${t("status", state)}`).join(" · "),
-					],
-				] as [string, string][])
+	const short = reviews.approvals < reviews.required;
+	const [conflictTone, conflictWords] = CONFLICTS[now.conflicts];
+	const lines: { key: string; tone: Tone; words: string }[] = [
+		{
+			key: "checks",
+			tone: ran === 0 ? "neutral" : checks.failed > 0 ? "bad" : checks.pending > 0 ? "pending" : "good",
+			words: ran === 0 ? t("noneRan") : t("checksRan", checks.passed, checks.failed, checks.pending),
+		},
+		...checks.required
+			.filter(({ state }) => state !== "passed")
+			.map(({ name, state }) => ({
+				key: `required ${name}`,
+				tone: state === "failed" ? ("bad" as const) : ("pending" as const),
+				words: t("requiredCheck", name, state),
+			})),
+		{
+			key: "reviews",
+			tone: short ? "pending" : reviews.approvals > 0 ? "good" : "neutral",
+			words:
+				reviews.required > 0
+					? t("approvalsRequired", reviews.approvals, reviews.required)
+					: t("approvalsFree", reviews.approvals),
+		},
+		...(reviews.changesRequestedBy.length > 0
+			? [
+					{
+						key: "changes",
+						tone: "bad" as const,
+						words: t("changesBy", reviews.changesRequestedBy.join(", ")),
+					},
+				]
 			: []),
-		[t("rowConflicts"), t(CONFLICTS[now.conflicts])],
-		[t("draft"), t(now.draft ? "yes" : "no")],
-		[t("rowReviews"), verdict],
-		[
-			t("mergeQueue"),
-			now.queue === null ? t("queueUnused") : now.queue.entered ? t("queueIn") : t("queueUsedBy", now.base),
-		],
+		...(reviews.unresolvedThreads > 0
+			? [
+					{
+						key: "threads",
+						tone: "pending" as const,
+						words: t("openConversations", reviews.unresolvedThreads),
+					},
+				]
+			: []),
+		{ key: "conflicts", tone: conflictTone, words: t(conflictWords, now.base) },
+		...(queue === null
+			? []
+			: [
+					{
+						key: "queue",
+						tone: queue.entered ? ("pending" as const) : ("neutral" as const),
+						words: queue.entered ? t("queueIn") : t("queueUsedBy", now.base),
+					},
+				]),
 	];
 	return (
-		<dl className={styles.standing}>
-			{rows.map(([name, value]) => (
-				<div key={name}>
-					<dt>{name}</dt>
-					<dd>{value}</dd>
-				</div>
+		<ul className={styles.standing}>
+			{lines.map(({ key, tone, words }) => (
+				<li key={key}>
+					<StateIcon tone={tone} />
+					{words}
+				</li>
 			))}
-		</dl>
+		</ul>
 	);
 }
 
@@ -216,7 +244,7 @@ function Confirm({
 				});
 			}}
 		>
-			<dl className={styles.standing}>
+			<dl className={styles.facts}>
 				{(
 					[
 						[t("repository"), `${pr.owner}/${pr.repo}`],
@@ -270,18 +298,18 @@ function Confirm({
 			{error && (
 				<div role="alert" className={styles.notice}>
 					{error}{" "}
-					<button type="button" className={styles.button} onClick={onRefused}>
+					<Act act="plain" onClick={onRefused}>
 						{t("checkStanding")}
-					</button>
+					</Act>
 				</div>
 			)}
-			<button type="submit" className={styles.action} data-merge-go="" disabled={busy}>
+			<Act type="submit" act="go" data-merge-go="" disabled={busy}>
 				{busy
 					? t("askingGithub")
 					: queue === null
 						? t("mergeGo", t(METHODS[method]), now.base)
 						: t("queueGo", now.base)}
-			</button>
+			</Act>
 		</form>
 	);
 }

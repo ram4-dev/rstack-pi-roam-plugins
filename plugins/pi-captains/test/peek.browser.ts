@@ -176,6 +176,7 @@ it("stays while it is used, and Escape takes it away", { skip: BROWSER_SKIP }, a
 
 		// A file of its own, written in a dialog over the page.
 		await edge();
+		await browser.click("[data-captain-tab=setup]");
 		await browser.click('[data-captain-file="rules"]');
 		await browser.wait(`document.querySelector("[role=dialog] textarea") !== null`);
 		await browser.type("[role=dialog] textarea", "Ask before merging.");

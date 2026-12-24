@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CATALOGS, english, say } from "../messages.ts";
 
-const SAME = new Set(["merge", "mergeQueue", "commit", "tabChecks", "rowChecks", "rowReviews", "no", "methodMerge"]);
+const SAME = new Set(["merge", "mergeQueue", "commit", "tabChecks", "methodMerge"]);
 const ALSO = new Set(["methodSquash", "methodRebase", "prEyebrow", "wholePr"]);
 
 test("every text has its Spanish, with the same values in it", () => {

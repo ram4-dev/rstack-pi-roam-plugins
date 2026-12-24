@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0]
+
+- Quieter: the start is the logo, the question and the field. Left alone for 20 seconds, hills of ASCII come up at its foot and the mini goes for its walk; any act takes them away.
+- In a chat the figures, Share and an older answer's buttons wait for the pointer or the keyboard; the figures come by themselves when the context is close to full. Your messages are a quiet bubble: the one full block is where you are.
+- What stands beside the main view (the rail, a session's panes, a captain's panel, a pull request) has a ground a shade off it, in every palette.
+- Motion gone over: nothing that is used all day makes you wait. Menus open whole and fast, icons no longer turn under the pointer, nothing goes past its place.
+- In palettes other than the blue ones, the logo is in one ink.
+
 ## [0.3.0]
 
 - Seven palettes, each whole in both themes: RAM4, Midnight, Ember, Forest, Arcade, Ink and Pi's own. Each person picks theirs in Preferences, under Theme, or with the Palette command; the page is swept with the new one.

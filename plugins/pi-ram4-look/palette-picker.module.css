@@ -122,9 +122,8 @@
 	position: absolute;
 	inset-block-end: 0;
 	inset-inline: 30% 0;
-	block-size: 22px;
-	background: var(--ram4-ground);
-	mask: url("./assets/ground.png") 0 100% / 256px 56px repeat-x;
+	block-size: 14px;
+	background: radial-gradient(circle at 2px 2px, var(--ram4-ground) 1px, transparent 1.4px) 0 0 / 5px 5px;
 }
 
 .name {

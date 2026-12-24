@@ -6,8 +6,9 @@ Agentes de larga vida que dirigen una tripulación de sesiones, como los Captain
 
 - **+** en la sección crea un captain: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el captain y su tripulación leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
-- Al abrirlo ves su chat y, al costado, su tripulación, sus issues y sus archivos.
-- Al tocar un issue, se abre en ese mismo panel: estado, sesión que lo trabaja y su último informe. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
+- Al abrirlo ves su chat y, al costado, un panel con tres pestañas: **Issues**, **Tripulación** y **Ajustes** (sus instrucciones, el tamaño de la tripulación y sus automatizaciones).
+- Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
+- Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
 - El captain abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
 - El ícono se elige al crearlo, tocando el recuadro junto al nombre. Después, tocá el que está arriba de su chat o usá **Cambiar ícono** en su menú (⋯) de la barra lateral. Trae toda la biblioteca de [Lucide](https://lucide.dev), con búsqueda en español e inglés.
 - Una sesión que muevas al lugar del captain pasa a ser parte de la tripulación.

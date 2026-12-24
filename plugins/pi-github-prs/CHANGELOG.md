@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0]
+
+- The panel is drawn with Pi's own buttons and colors, so it follows the theme. A button says what it does by its color: merging and approving are green, asking for changes and throwing away are red.
+- Overview says in one box whether it can be merged and what it waits for, a line each with its sign; what this pull request does not have is not listed. Descriptions and comments are read with their format, and a comment's place opens its file.
+- Files are a list, each opening its changes under it and staying in sight while they are read. Checks that failed come first.
+- The review bar stays in sight only while there is something in it or a diff is read.
+- Refresh and Open on GitHub are in the panel's bar.
+- Beside the chat, the panel's ground is a shade off it.
+
 ## [0.3.0]
 
 - A pull request opens from anywhere Pi names one: any link, and plain text with its address or `owner/repo#N` (messages, steps, a captain's logbook, an issue).

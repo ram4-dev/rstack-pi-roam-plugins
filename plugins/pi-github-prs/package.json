@@ -1,6 +1,6 @@
 {
 	"name": "ram4-github-prs",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -13,6 +13,8 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
+		"@earendil-works/elanor-markdown": "0.3.0",
+		"@earendil-works/elanor-react": "0.3.0",
 		"@earendil-works/pi-roam": "1.11.0",
 		"@testing-library/dom": "10.4.2",
 		"@testing-library/user-event": "14.6.14",

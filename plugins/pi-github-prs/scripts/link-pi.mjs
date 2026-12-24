@@ -32,6 +32,7 @@ const link = (at, to) => {
 	symlinkSync(to, at);
 };
 const { bin, version } = JSON.parse(readFileSync(join(pi, "package.json"), "utf8"));
-link(join(plugin, "node_modules/@earendil-works/pi-roam"), pi);
+for (const name of ["pi-roam", "elanor-react", "elanor-markdown"])
+	link(join(plugin, "node_modules/@earendil-works", name), join(dirname(pi), name));
 link(join(plugin, "node_modules/.bin/pi-roam"), join(pi, typeof bin === "string" ? bin : bin["pi-roam"]));
 console.log(`Pi Roam ${version}: ${pi}`);

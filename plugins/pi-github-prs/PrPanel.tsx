@@ -1,5 +1,17 @@
-import { SheetFrame, useMessageText, useSheet } from "@earendil-works/pi-roam/v1/web";
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import {
+	AddIcon,
+	ChevronRightIcon,
+	createPortal,
+	OpenInNewIcon,
+	RefreshIcon,
+	SheetFrame,
+	useMessageText,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AskSession } from "./AskSession.tsx";
 import { CallError, type Texts, useCall, useT, wordsOf } from "./calls.ts";
 import type { Draft, MergeArgs, Merged, Readiness, Ref, Snapshot, Submitted } from "./contract.ts";
@@ -7,8 +19,12 @@ import { commentLine, parsePatch, startsFor } from "./diff.ts";
 import { keptSnapshot } from "./kept.ts";
 import { MergeCard } from "./MergeCard.tsx";
 import styles from "./panel.module.css";
+import { Act, capital, Prose, StateIcon, toneOf } from "./parts.tsx";
 import { type PrRef, parsePr, prName } from "./pr-route.ts";
-import { DraftCard, type Review, ReviewBar, rangeLabel, SentReviews } from "./ReviewParts.tsx";
+import { DraftCard, isLost, type Review, ReviewBar, rangeLabel, SentReviews } from "./ReviewParts.tsx";
+
+/** The place in the bar for what is done with the pull request; `null` until the bar is drawn. */
+export const BarActs = createContext<HTMLElement | null>(null);
 
 type Side = "LEFT" | "RIGHT";
 type Anchor = { path: string | null; startLine: number | null; line: number | null; side: Side | null };
@@ -53,32 +69,47 @@ function anchorLabel(t: Texts, { path, startLine, line, side }: Anchor) {
 	return rangeLabel(t, { path, side, startLine: startLine ?? line, line });
 }
 
-function dateLabel(value: string) {
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(undefined, { dateStyle: "medium" });
-}
+const timeOf = (value: string) => {
+	const at = Date.parse(value);
+	return Number.isNaN(at) ? undefined : (at as EpochMs);
+};
 
-function CommentCard({ comment }: { comment: Comment }) {
+function CommentCard({ comment, onPlace }: { comment: Comment; onPlace?: ((path: string) => void) | undefined }) {
 	const t = useT();
 	const url = httpsLink(comment.url);
+	const { path } = comment;
 	return (
-		<article className={styles.comment}>
+		<article className={styles.comment} data-settled={comment.resolved || comment.outdated ? "" : undefined}>
 			<div className={styles.commentByline}>
 				<strong>{comment.author || t("unknownAuthor")}</strong>
-				{comment.path && <span className={styles.location}>{anchorLabel(t, comment)}</span>}
+				{path &&
+					(onPlace ? (
+						<button type="button" className={styles.goTo} onClick={() => onPlace(path)}>
+							{anchorLabel(t, comment)}
+						</button>
+					) : (
+						<span className={styles.location}>{anchorLabel(t, comment)}</span>
+					))}
 				{comment.resolved !== null && (
-					<span className={styles.badge} data-tone={comment.resolved ? "good" : "neutral"}>
+					<span className={styles.state} data-tone={comment.resolved ? "good" : "pending"}>
 						{t(comment.resolved ? "resolved" : "unresolved")}
 					</span>
 				)}
-				{comment.outdated && <span className={styles.badge}>{t("outdated")}</span>}
+				{comment.outdated && <span className={styles.state}>{t("outdated")}</span>}
 				{url && (
-					<a href={url} target="_blank" rel="noopener noreferrer" className={styles.commentLink}>
-						{t("viewOnGithub")} ↗
+					<a
+						href={url}
+						target="_blank"
+						rel="noopener noreferrer"
+						className={styles.commentLink}
+						aria-label={t("viewOnGithub")}
+						title={t("viewOnGithub")}
+					>
+						<OpenInNewIcon size={16} />
 					</a>
 				)}
 			</div>
-			<div className={styles.prose}>{comment.body || t("noCommentText")}</div>
+			{comment.body ? <Prose text={comment.body} /> : <p className={styles.quiet}>{t("noCommentText")}</p>}
 		</article>
 	);
 }
@@ -122,9 +153,9 @@ function Composer({
 				<label htmlFor={field}>
 					<strong>{t("writeNote")}</strong>
 				</label>
-				<button type="button" className={styles.subtleButton} disabled={busy} onClick={onCancel}>
+				<Act act="quiet" disabled={busy} onClick={onCancel}>
 					{t("discard")}
-				</button>
+				</Act>
 			</div>
 			<div className={styles.location}>{anchorLabel(t, draft)}</div>
 			{stale && <output className={styles.notice}>{t("noteStale")}</output>}
@@ -143,9 +174,9 @@ function Composer({
 			<div className={styles.destinations}>
 				{chat && (
 					<div className={styles.destination}>
-						<button type="button" className={styles.action} disabled={!ready} onClick={() => onSubmit("chat")}>
+						<Act act="plain" disabled={!ready} onClick={() => onSubmit("chat")}>
 							{t("toChat")}
-						</button>
+						</Act>
 						<small>{t("toChatLine")}</small>
 					</div>
 				)}
@@ -159,9 +190,8 @@ function Composer({
 						/>
 						{t(publicationUncertain ? "postAgainConsent" : "postConsent")}
 					</label>
-					<button
-						type="button"
-						className={styles.button}
+					<Act
+						act="plain"
 						disabled={!ready || !consent}
 						onClick={() => {
 							setConsent(false);
@@ -169,7 +199,7 @@ function Composer({
 						}}
 					>
 						{t("post")}
-					</button>
+					</Act>
 				</div>
 			</div>
 		</section>
@@ -258,17 +288,17 @@ function LineComposer({
 				</p>
 			)}
 			<div className={styles.toolbar}>
-				<button type="submit" className={styles.action} disabled={!ready || review === undefined}>
+				<Act type="submit" act="main" disabled={!ready || review === undefined}>
 					{t(busy ? "saving" : "addToReview")}
-				</button>
+				</Act>
 				{onChat && (
-					<button type="button" className={styles.button} disabled={!ready} onClick={onChat}>
+					<Act act="plain" disabled={!ready} onClick={onChat}>
 						{t("toChat")}
-					</button>
+					</Act>
 				)}
-				<button type="button" className={styles.subtleButton} disabled={busy} onClick={onClose}>
+				<Act act="quiet" disabled={busy} onClick={onClose}>
 					{t("cancel")}
-				</button>
+				</Act>
 			</div>
 			<small>{t("addedLine")}</small>
 		</form>
@@ -324,12 +354,17 @@ function Diff({
 	return (
 		<div>
 			{rows.length === 0 ? (
-				<p className={styles.empty}>{t("noPatch")}</p>
+				<p className={styles.quiet}>{t("noPatch")}</p>
 			) : (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll even a non-commentable diff.
 				<section className={styles.diffScroller} aria-label={t("diffFor", file.path)} tabIndex={0}>
 					<table className={styles.diff} aria-label={t("linesIn", file.path)}>
-						<thead>
+						<colgroup>
+							<col className={styles.lineNumbers} />
+							<col className={styles.lineNumbers} />
+							<col />
+						</colgroup>
+						<thead className={styles.unseen}>
 							<tr>
 								<th scope="col">{t("oldLine")}</th>
 								<th scope="col">{t("newLine")}</th>
@@ -415,37 +450,82 @@ function Diff({
 			>
 				<span>{line}</span>
 				<span className={styles.plus} aria-hidden="true">
-					+
+					<AddIcon size={12} />
 				</span>
 			</button>
 		);
 	}
 }
 
-function tone(status: string) {
-	switch (status.toLowerCase().replaceAll(" ", "_")) {
-		case "open":
-		case "success":
-		case "passed":
-			return "good";
-		case "merged":
-			return "accent";
-		case "failure":
-		case "failed":
-		case "timed_out":
-		case "action_required":
-		case "startup_failure":
-			return "bad";
-		case "pending":
-		case "queued":
-		case "in_progress":
-		case "waiting":
-		case "requested":
-			return "pending";
-		default:
-			return "neutral";
-	}
+/** The files changed, each a row that opens its changes under it. */
+function Files({
+	files,
+	chosen,
+	pendingOf,
+	onChoose,
+	children,
+}: {
+	files: readonly File[];
+	chosen: string | undefined;
+	pendingOf: (path: string) => number;
+	onChoose: (path: string | null) => void;
+	/** The changes of the chosen one. */
+	children: React.ReactNode;
+}) {
+	const t = useT();
+	return (
+		<ul className={styles.files}>
+			{files.map(({ path, status, additions, deletions }) => {
+				const open = path === chosen;
+				const pending = pendingOf(path);
+				const cut = path.lastIndexOf("/") + 1;
+				return (
+					<li key={path} className={styles.file} data-pr-file={path}>
+						<button
+							type="button"
+							aria-expanded={open}
+							className={styles.fileHead}
+							onClick={(event) => {
+								const head = event.currentTarget;
+								onChoose(open ? null : path);
+								// The one that was open above it gives its room back: this one stays where it can be read.
+								if (!open) requestAnimationFrame(() => head.scrollIntoView({ block: "nearest" }));
+							}}
+						>
+							<ChevronRightIcon className={styles.fold} size={16} />
+							<span className={styles.filePath}>
+								<span className={styles.fileFolder}>{path.slice(0, cut)}</span>
+								<strong>{path.slice(cut)}</strong>
+							</span>
+							{pending > 0 && (
+								<span className={styles.state} data-tone="pending">
+									{t("filePending", pending)}
+								</span>
+							)}
+							{status !== "modified" && (
+								<span className={styles.state} data-tone={toneOf(status)}>
+									{capital(t("status", status))}
+								</span>
+							)}
+							<span className={styles.fileStats}>
+								<span className={styles.additions} title={t("additions", additions)}>
+									+{number.format(additions)}
+								</span>
+								<span className={styles.deletions} title={t("deletions", deletions)}>
+									−{number.format(deletions)}
+								</span>
+							</span>
+						</button>
+						{open && children}
+					</li>
+				);
+			})}
+		</ul>
+	);
 }
+
+/** Failed first, then those still on, then the rest: what is wrong is read without looking for it. */
+const WEIGHT = { bad: 0, pending: 1, neutral: 2, accent: 3, good: 4 } as const;
 
 export function PrPanel(props: Props) {
 	const { owner, repo, number: prNumber } = props.pr;
@@ -456,7 +536,6 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 	const t = useT();
 	const text = useMessageText();
 	const heading = useId();
-	const filePicker = useId();
 	const [tab, setTab] = useState<Tab>("tabOverview");
 	const [snapshot, setSnapshot] = useState<Snapshot | null>(() => keptSnapshot(pr) ?? null);
 	const [refresh, setRefresh] = useState(0);
@@ -465,7 +544,9 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 	// Whether this load goes on longer than one usually takes, and how to stop it.
 	const [slow, setSlow] = useState(false);
 	const loadNow = useRef<AbortController>(undefined);
-	const [chosenFile, setChosenFile] = useState<string | null>(null);
+	// The file whose changes show: the first until one is chosen, `null` once it was closed.
+	const [chosenFile, setChosenFile] = useState<string | null>();
+	const acts = useContext(BarActs);
 	const [draft, setDraft] = useState<Note | null>(null);
 	const [composerKey, setComposerKey] = useState(0);
 	const [busy, setBusy] = useState<"chat" | "github" | null>(null);
@@ -629,16 +710,33 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 	const outdated = snapshot ? (review?.drafts ?? []).filter(({ sha }) => sha !== snapshot.sha) : [];
 	const own = snapshot?.viewer != null && snapshot.viewer.toLowerCase() === snapshot.author.toLowerCase();
 
-	const selected = snapshot?.files.find((file) => file.path === chosenFile) ?? snapshot?.files[0];
+	const selected =
+		chosenFile === null
+			? undefined
+			: (snapshot?.files.find((file) => file.path === chosenFile) ?? snapshot?.files[0]);
 	const activeFile = !!selected && selected.path === draft?.path;
 	const fileMissing = !!draft?.path && !snapshot?.files.some((file) => file.path === draft.path);
-	const updated = snapshot && dateLabel(snapshot.updatedAt);
+	const updated = snapshot === null ? undefined : timeOf(snapshot.updatedAt);
 	const url = `https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`;
-	const status = snapshot
-		? snapshot.draft && snapshot.state.toLowerCase() === "open"
-			? "draft"
-			: snapshot.state
-		: "";
+	const state = snapshot?.state.toLowerCase() ?? "";
+	const status = snapshot?.draft && state === "open" ? "draft" : state;
+	const toFile = (path: string) => {
+		setChosenFile(path);
+		setTab("tabFiles");
+	};
+	// Always in sight while something waits in it or a diff is read; else only offered, beside how the PR stands.
+	const reviewing =
+		tab === "tabFiles" || (review !== undefined && (review.drafts.length > 0 || review.submissions.some(isLost)));
+	const reviewBar = review && snapshot && (
+		<ReviewBar
+			review={review}
+			sha={snapshot.sha}
+			own={own}
+			docked={reviewing}
+			disabled={loading || !!loadError}
+			onSent={sentReview}
+		/>
+	);
 	// A repository that changed its name says the new one: a press goes there.
 	const movedTo = loadError instanceof CallError && loadError.text?.key === "prMoved" ? loadError.text.params : null;
 	const movedRef = movedTo && parsePr(`${movedTo[0]}#${movedTo[1]}`);
@@ -689,40 +787,55 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 	const draftInView = tab === "tabOverview" ? draft?.path === null : tab === "tabFiles" && (activeFile || fileMissing);
 	return (
 		<section className={styles.panel} aria-labelledby={heading}>
+			{acts !== null &&
+				createPortal(
+					<>
+						<IconButton
+							density="default"
+							aria-label={t(loading ? "refreshing" : "refresh")}
+							title={t("refresh")}
+							onClick={reload}
+							disabled={loading || !!busy}
+						>
+							<RefreshIcon />
+						</IconButton>
+						<IconButton
+							density="default"
+							aria-label={t("openOnGithub")}
+							title={t("openOnGithub")}
+							nativeButton={false}
+							render={
+								<a href={url} target="_blank" rel="noopener noreferrer">
+									<OpenInNewIcon />
+								</a>
+							}
+						/>
+					</>,
+					acts,
+				)}
 			<header className={styles.header}>
-				<div className={styles.row}>
-					<span className={styles.eyebrow}>{t("prEyebrow")}</span>
-					<div className={styles.toolbar}>
-						<button type="button" className={styles.button} onClick={reload} disabled={loading || !!busy}>
-							{t(loading ? "refreshing" : "refresh")}
-						</button>
-						<a className={styles.button} href={url} target="_blank" rel="noopener noreferrer">
-							{t("openOnGithub")} ↗
-						</a>
-					</div>
-				</div>
-				<h2 id={heading}>{snapshot?.title || prName(pr)}</h2>
 				<div className={styles.metadata}>
 					{status && (
-						<span className={styles.badge} data-tone={tone(status)}>
-							{t("status", status)}
+						<span className={styles.state} data-tone={status === "draft" ? "neutral" : toneOf(status)}>
+							<StateIcon state={status} tone={status === "draft" ? "neutral" : toneOf(status)} />
+							{capital(t("status", status))}
 						</span>
 					)}
-					{snapshot && (
-						<strong>
-							{pr.owner}/{pr.repo} #{pr.number}
-						</strong>
-					)}
-					{snapshot?.author && <span>{t("by", snapshot.author)}</span>}
-					{updated && snapshot && <time dateTime={snapshot.updatedAt}>{t("updated", updated)}</time>}
+					{snapshot && <span className={styles.location}>{prName(pr)}</span>}
 				</div>
+				<h2 id={heading}>{snapshot?.title || prName(pr)}</h2>
 				{snapshot && (
-					<div className={styles.branches}>
-						<code title={snapshot.head}>{snapshot.head}</code>
-						<span>{t("into")}</span>
-						<code title={snapshot.base}>{snapshot.base}</code>
+					<div className={styles.metadata}>
+						{snapshot.author && <span>{t("by", snapshot.author)}</span>}
+						{updated !== undefined && <TimeAgo at={updated} />}
+						<span className={styles.branches}>
+							<code title={snapshot.head}>{snapshot.head}</code>
+							<span aria-hidden="true">→</span>
+							<span className={styles.unseen}>{t("into")}</span>
+							<code title={snapshot.base}>{snapshot.base}</code>
+						</span>
 						{snapshot.sha && (
-							<span title={snapshot.sha} className={styles.sha}>
+							<span title={snapshot.sha} className={styles.location}>
 								{snapshot.sha.slice(0, 7)}
 							</span>
 						)}
@@ -735,9 +848,9 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 						{!snapshot && t("loadingPr")} {slow && t("loadingSlow")}
 					</span>
 					{slow && (
-						<button type="button" className={styles.button} onClick={() => loadNow.current?.abort()}>
+						<Act act="plain" onClick={() => loadNow.current?.abort()}>
 							{t("cancel")}
-						</button>
+						</Act>
 					)}
 				</output>
 			)}
@@ -749,13 +862,13 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 					</p>
 					<div className={styles.toolbar}>
 						{movedRef && (
-							<button type="button" className={styles.action} onClick={() => onPr(movedRef)}>
+							<Act act="main" onClick={() => onPr(movedRef)}>
 								{t("openMoved", prName(movedRef))}
-							</button>
+							</Act>
 						)}
-						<button type="button" className={styles.button} onClick={reload}>
+						<Act act="plain" onClick={reload}>
 							{t("retry")}
-						</button>
+						</Act>
 					</div>
 				</div>
 			)}
@@ -766,16 +879,25 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 			)}
 			{snapshot && (
 				<>
-					<nav className={styles.tabs} aria-label={t("views")}>
+					<SegmentedControl.Root<Tab>
+						aria-label={t("views")}
+						density="compact"
+						value={[tab]}
+						onValueChange={([next]) => {
+							if (next !== undefined) setTab(next);
+						}}
+					>
 						{tabs.map((item) => (
-							<button type="button" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
+							<SegmentedControl.Item key={item} value={item} className={styles.tab}>
 								{t(item)}
 								{item !== "tabOverview" && (
-									<span>{item === "tabChecks" ? snapshot.checks.length : snapshot.files.length}</span>
+									<span className={styles.count}>
+										{item === "tabChecks" ? snapshot.checks.length : snapshot.files.length}
+									</span>
 								)}
-							</button>
+							</SegmentedControl.Item>
 						))}
-					</nav>
+					</SegmentedControl.Root>
 					{snapshot.warnings.length > 0 && (
 						<aside className={styles.notice} aria-label={t("dataWarnings")}>
 							<strong>{t("mayBeIncomplete")}</strong>
@@ -801,27 +923,26 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 								</>
 							)}
 							{notice?.sent && (
-								<button type="button" className={styles.button} onClick={() => ask(notice.sent!)}>
+								<Act act="plain" onClick={() => ask(notice.sent!)}>
 									{t("askForChanges")}
-								</button>
+								</Act>
 							)}
 						</div>
 					)}
 					{moving && (
 						<output className={styles.feedback}>
 							{t("chooseLineFor", moving.body.split("\n")[0] ?? "")}
-							<button type="button" className={styles.subtleButton} onClick={() => setMoving(null)}>
+							<Act act="quiet" onClick={() => setMoving(null)}>
 								{t("cancel")}
-							</button>
+							</Act>
 						</output>
 					)}
 					{publicationUncertain && <p className={styles.notice}>{t("mayBePosted")}</p>}
 					{draft && !draftInView && (
 						<div className={styles.feedback}>
 							<span>{t("draftNote", anchorLabel(t, draft))}</span>
-							<button
-								type="button"
-								className={styles.subtleButton}
+							<Act
+								act="quiet"
 								onClick={() => {
 									if (draft.path) {
 										setChosenFile(draft.path);
@@ -830,7 +951,7 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 								}}
 							>
 								{t("returnToDraft")}
-							</button>
+							</Act>
 						</div>
 					)}
 					{tab === "tabOverview" && (
@@ -854,57 +975,73 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 									reload();
 								}}
 							/>
-							<section className={styles.card} aria-label={t("description")}>
-								<h3>{t("description")}</h3>
-								<div className={styles.prose}>{snapshot.body.trim() ? snapshot.body : t("noDescription")}</div>
-							</section>
+							{!reviewing && reviewBar}
 							{review && <SentReviews review={review} onAsk={ask} />}
+							<section aria-label={t("description")}>
+								<h3>{t("description")}</h3>
+								{snapshot.body.trim() ? (
+									<Prose text={snapshot.body} />
+								) : (
+									<p className={styles.quiet}>{t("noDescription")}</p>
+								)}
+							</section>
 							<section className={styles.stack} aria-label={t("comments")}>
 								<div className={styles.row}>
 									<h3>
-										{t("comments")} <span className={styles.count}>{snapshot.comments.length}</span>
+										{t("comments")}
+										{snapshot.comments.length > 0 && (
+											<span className={styles.count}>{snapshot.comments.length}</span>
+										)}
 									</h3>
-									<button
-										type="button"
-										className={styles.button}
+									<Act
+										act="quiet"
+										density="compact"
+										iconStart={<AddIcon />}
 										disabled={!!busy}
 										onClick={() => chooseAnchor(overviewAnchor)}
 									>
 										{t(draft?.path === null && draft.sha !== snapshot.sha ? "draftOnHead" : "addNote")}
-									</button>
+									</Act>
 								</div>
 								{draft?.path === null && composer}
-								{snapshot.comments.length === 0 && <p className={styles.empty}>{t("noComments")}</p>}
+								{snapshot.comments.length === 0 && <p className={styles.quiet}>{t("noComments")}</p>}
 								{snapshot.comments.map((comment) => (
-									<CommentCard key={comment.id} comment={comment} />
+									<CommentCard
+										key={comment.id}
+										comment={comment}
+										onPlace={snapshot.files.some(({ path }) => path === comment.path) ? toFile : undefined}
+									/>
 								))}
 							</section>
 						</div>
 					)}
 					{tab === "tabChecks" && (
 						<section className={styles.content} aria-label={t("ciChecks")}>
-							<h3>{t("ciChecks")}</h3>
 							{snapshot.checks.length === 0 ? (
-								<p className={styles.empty}>{t("noChecks")}</p>
+								<p className={styles.quiet}>{t("noChecks")}</p>
 							) : (
 								<ul className={styles.checks}>
-									{snapshot.checks.map((check) => {
-										const href = httpsLink(check.url);
-										return (
-											<li key={JSON.stringify([check.name, check.url, check.status])}>
-												{href ? (
-													<a href={href} target="_blank" rel="noopener noreferrer">
-														{check.name} ↗
-													</a>
-												) : (
-													<span>{check.name}</span>
-												)}
-												<span className={styles.badge} data-tone={tone(check.status)}>
-													{check.status ? t("status", check.status) : t("unknown")}
-												</span>
-											</li>
-										);
-									})}
+									{[...snapshot.checks]
+										.sort((one, other) => WEIGHT[toneOf(one.status)] - WEIGHT[toneOf(other.status)])
+										.map((check) => {
+											const href = httpsLink(check.url);
+											const tone = toneOf(check.status);
+											return (
+												<li key={JSON.stringify([check.name, check.url, check.status])}>
+													<StateIcon tone={tone} />
+													{href ? (
+														<a href={href} target="_blank" rel="noopener noreferrer">
+															{check.name}
+														</a>
+													) : (
+														<span>{check.name}</span>
+													)}
+													<span className={styles.state} data-tone={tone}>
+														{check.status ? capital(t("status", check.status)) : t("unknown")}
+													</span>
+												</li>
+											);
+										})}
 								</ul>
 							)}
 						</section>
@@ -925,40 +1062,16 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 									{outdated.map(drawDraft)}
 								</section>
 							)}
-							{!selected ? (
-								<p className={styles.empty}>{t("noFiles")}</p>
+							{snapshot.files.length === 0 ? (
+								<p className={styles.quiet}>{t("noFiles")}</p>
 							) : (
-								<>
-									<div className={styles.fileControls}>
-										<label htmlFor={filePicker}>{t("changedFile")}</label>
-										<select
-											id={filePicker}
-											value={selected.path}
-											onChange={(event) => setChosenFile(event.target.value)}
-										>
-											{snapshot.files.map(({ path }) => {
-												const pending = (review?.drafts ?? []).filter((each) => each.path === path).length;
-												return (
-													<option key={path} value={path}>
-														{pending > 0 ? t("filePending", path, pending) : path}
-													</option>
-												);
-											})}
-										</select>
-									</div>
-									<div className={styles.fileCard}>
-										<div className={styles.fileHeader}>
-											<h3>{selected.path}</h3>
-											<div className={styles.fileStats}>
-												<span className={styles.badge}>{t("status", selected.status)}</span>
-												<span className={styles.additions} title={t("additions", selected.additions)}>
-													+{number.format(selected.additions)}
-												</span>
-												<span className={styles.deletions} title={t("deletions", selected.deletions)}>
-													−{number.format(selected.deletions)}
-												</span>
-											</div>
-										</div>
+								<Files
+									files={snapshot.files}
+									chosen={selected?.path}
+									pendingOf={(path) => (review?.drafts ?? []).filter((each) => each.path === path).length}
+									onChoose={setChosenFile}
+								>
+									{selected && (
 										<Diff
 											key={selected.path}
 											file={selected}
@@ -972,20 +1085,12 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 											)}
 											drawDraft={drawDraft}
 										/>
-									</div>
-								</>
+									)}
+								</Files>
 							)}
 						</section>
 					)}
-					{review && (
-						<ReviewBar
-							review={review}
-							sha={snapshot.sha}
-							own={own}
-							disabled={loading || !!loadError}
-							onSent={sentReview}
-						/>
-					)}
+					{reviewing && reviewBar}
 					{review && sheet.isOpen("ask") && (
 						<SheetFrame title={t("askTitle")} onClose={sheet.close}>
 							<AskSession

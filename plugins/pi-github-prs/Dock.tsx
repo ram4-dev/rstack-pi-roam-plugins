@@ -2,6 +2,7 @@
 // there is none (a captain's view, a sheet, Home). The dock stands at the window's side and the page makes room for it,
 // so the chat and what is beside it stay in sight; on a narrow window it covers them, and Back uncovers them.
 
+import { IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -177,16 +178,15 @@ function OwnerHold() {
 	return (
 		<>
 			<TitleBarItem id={web.id("open")}>
-				<button
-					type="button"
-					className={styles.barButton}
+				<IconButton
+					density="default"
 					aria-label={t("openTitle")}
 					title={t("openTitle")}
 					onClick={() => open(undefined)}
 					data-open-pr=""
 				>
 					<CallSplitIcon />
-				</button>
+				</IconButton>
 			</TitleBarItem>
 			{shown &&
 				room !== undefined &&

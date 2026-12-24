@@ -91,6 +91,7 @@ it("makes a captain from the sidebar and shows it with its crew", { skip: BROWSE
 		await browser.click("[data-things-make-go]");
 		await browser.wait(`document.querySelector("[data-captain-screen] [data-coding-session]") !== null`);
 		await browser.wait(`document.body.innerText.includes("Login is ready for you to look at.")`);
+		await browser.click("[data-captain-tab=crew]");
 		await browser.wait(`document.querySelector("[data-captain-logbook]").innerText.includes("12 tests")`);
 		// The captain and its crew show in the section, and the captain's place no longer in the tree.
 		assert.equal(
@@ -118,7 +119,10 @@ it("makes a captain from the sidebar and shows it with its crew", { skip: BROWSE
 		await shot("no-plan");
 		await browser.click("[data-captain-plan]");
 		await browser.wait(`document.querySelector("[data-captain-logbook]") !== null`);
+		// It slides in: a press before it stands still falls beside its tab.
+		await browser.settled("[data-captain-logbook]");
 		await shot("desktop");
+		await browser.click("[data-captain-tab=setup]");
 		await browser.click('[data-captain-file="rules"]');
 		await browser.wait(`document.querySelector("[role=dialog] textarea") !== null`);
 		await browser.type("[role=dialog] textarea", "Ask before merging.");

@@ -1,10 +1,12 @@
 // The panel with no pull request yet: one written or pasted, one seen lately, or one open now.
-import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { IconButton } from "@earendil-works/elanor-react";
+import { RefreshIcon, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useT, wordsOf } from "./calls.ts";
 import type { Recent, Ref } from "./contract.ts";
 import { keyOf, SeenPrs } from "./kept.ts";
 import styles from "./panel.module.css";
+import { Act, StateIcon } from "./parts.tsx";
 import { type PrRef, parsePr, prName } from "./pr-route.ts";
 
 export function PrStart({ recent, onOpen }: { recent: () => Promise<Recent>; onOpen: (pr: PrRef) => void }) {
@@ -68,9 +70,9 @@ export function PrStart({ recent, onOpen }: { recent: () => Promise<Recent>; onO
 							setTyped(event.target.value);
 						}}
 					/>
-					<button type="submit" className={styles.action} disabled={!typed.trim()}>
+					<Act type="submit" act="main" disabled={!typed.trim()}>
 						{t("openGo")}
-					</button>
+					</Act>
 				</div>
 				{bad ? (
 					<p role="alert" className={styles.notice}>
@@ -93,20 +95,25 @@ export function PrStart({ recent, onOpen }: { recent: () => Promise<Recent>; onO
 			<section className={styles.stack} aria-label={t("recentOpen")} data-open-prs={open.kind}>
 				<div className={styles.row}>
 					<h3>{t("recentOpen")}</h3>
-					<button type="button" className={styles.subtleButton} disabled={open.kind === "loading"} onClick={ask}>
-						{t("refreshList")}
-					</button>
+					<IconButton
+						aria-label={t("refreshList")}
+						title={t("refreshList")}
+						disabled={open.kind === "loading"}
+						onClick={ask}
+					>
+						<RefreshIcon />
+					</IconButton>
 				</div>
-				{open.kind === "loading" && <output className={styles.empty}>{t("recentLoading")}</output>}
+				{open.kind === "loading" && <output className={styles.quiet}>{t("recentLoading")}</output>}
 				{open.kind === "failed" && (
 					<div role="alert" className={styles.notice}>
 						<p>{t("recentFailed", open.why)}</p>
-						<button type="button" className={styles.button} onClick={ask}>
+						<Act act="plain" onClick={ask}>
 							{t("retry")}
-						</button>
+						</Act>
 					</div>
 				)}
-				{open.kind === "ready" && open.prs.length === 0 && <p className={styles.empty}>{t("recentNone")}</p>}
+				{open.kind === "ready" && open.prs.length === 0 && <p className={styles.quiet}>{t("recentNone")}</p>}
 				{open.kind === "ready" && open.prs.length > 0 && (
 					<ul className={styles.prs}>
 						{open.prs.map((pr) => (
@@ -135,10 +142,13 @@ function Row({
 	return (
 		<li>
 			<button type="button" onClick={() => onOpen(ref)} data-pr={prName(ref)}>
-				<strong>{title}</strong>
-				<span className={styles.location}>
-					{prName(ref)}
-					{draft && ` · ${t("draft")}`}
+				<StateIcon state={draft ? "draft" : "open"} tone={draft ? "neutral" : "good"} />
+				<span className={styles.prWords}>
+					<strong>{title}</strong>
+					<span className={styles.location}>
+						{prName(ref)}
+						{draft && ` · ${t("draft")}`}
+					</span>
 				</span>
 			</button>
 		</li>

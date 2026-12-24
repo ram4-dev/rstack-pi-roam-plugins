@@ -45,9 +45,9 @@ export async function deploy(name: string) {
 \`\`\`
 `;
 
-async function start(viewport: Viewport) {
+async function start(viewport: Viewport, ...beside: string[]) {
 	await mkdir(SHOTS, { recursive: true });
-	const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport }, context);
+	const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER, ...beside], as: owner, viewport }, context);
 	const { browser } = page;
 	const pi = await page.server.host.root(
 		async (ctx: Ctx<PiRoamPrincipal>) => (await ctx.get(Things, {})).pi({}, ctx),
@@ -170,6 +170,30 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 	}
 });
 
+it("the start is quiet, and its scene comes out only when left alone", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(DESKTOP);
+	const { browser, shot } = page;
+	const scene = `document.querySelector("[data-ram4-scene]")`;
+	try {
+		await browser.colorScheme("dark");
+		await page.open(`/?app=${CodingApp}`);
+		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
+		await new Promise((done) => setTimeout(done, 5_000));
+		assert.equal(await browser.evaluate(scene), null, "quiet at first");
+		await browser.wait(`${scene} !== null`);
+		const drawn = `${scene}.querySelector("pre").textContent`;
+		const first = await browser.evaluate<string>(drawn);
+		assert.ok(first.includes("#"));
+		await browser.wait(`${drawn} !== ${JSON.stringify(first)}`);
+		await new Promise((done) => setTimeout(done, 2_000));
+		await shot("inicio-solo");
+		await browser.type(FIELD, "h");
+		await browser.wait(`${scene} === null`);
+	} finally {
+		await page.close(context);
+	}
+});
+
 it("the palettes: picked in the settings, worn at once and kept", { skip: BROWSER_SKIP }, async () => {
 	const page = await start(DESKTOP);
 	const { browser, shot, session } = page;
@@ -219,6 +243,25 @@ it("a phone", { skip: BROWSER_SKIP }, async () => {
 		await new Promise((done) => setTimeout(done, 1200));
 		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing overflows");
 		await shot("celular");
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("an app's page is the main view: the canvas, not a panel's ground", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(DESKTOP, join(ROOT, "../pi-mail"));
+	const { browser } = page;
+	try {
+		await page.open(`/at/w/${page.session}?app=${CodingApp}`);
+		await browser.click("[data-mail-open]");
+		await browser.wait(`document.querySelector("[data-mail-add]") !== null`);
+		const canvas = "--semantic-color-background-canvas";
+		const [board, rail] = [css("[data-mail-board]", canvas), css("[data-coding-sidebar]", canvas)];
+		assert.notEqual(await browser.evaluate(board), await browser.evaluate(rail));
+		assert.equal(await browser.evaluate(board), await browser.evaluate(css(":root", canvas)));
+		// Nothing of the look keeps on moving there: what waits for a page to be still would wait forever.
+		await browser.settled("[data-mail-board]");
+		await page.shot("app");
 	} finally {
 		await page.close(context);
 	}
