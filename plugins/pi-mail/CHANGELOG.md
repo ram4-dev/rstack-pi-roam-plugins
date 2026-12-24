@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0]
+
+- Gmail se conecta con una contraseña de aplicación, en tres pasos y con el enlace directo. La app propia de Google queda plegada, para quien ya tiene una. Las cuentas conectadas siguen igual.
+- iCloud: a la contraseña pegada se le quita lo que no se ve y se le arreglan los guiones. Se prueba la dirección completa también cuando a la corta le cortan la conexión.
+- Antes de enviar una contraseña que no tiene forma de ser para apps, avisa.
+- Distingue contraseña rechazada, demasiados intentos y servicio no disponible: antes todo decía que la contraseña fue rechazada.
+- «Detalles» en cada error, con un código seguro para copiar.
+
 ## [0.1.1]
 
 - Viene apagado: se enciende en Plugins. Al apagarlo, las cuentas conectadas quedan guardadas y dejan de leerse.

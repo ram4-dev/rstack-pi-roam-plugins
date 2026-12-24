@@ -601,3 +601,70 @@
 	opacity: 0.6;
 	cursor: progress;
 }
+
+/* Signing in: numbered steps, and what few need folded under them. */
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large, 1.25rem);
+	margin: 0;
+	padding-inline-start: 1.5rem;
+}
+
+.steps > li {
+	padding-inline-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.steps > li::marker {
+	color: var(--semantic-color-text-secondary);
+	font-weight: 700;
+}
+
+.steps > li > * + * {
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.secret {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.secret > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.fold > summary {
+	inline-size: fit-content;
+	padding-block: 0.25rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.fold > summary:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.folded {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.code {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font-size: 0.8125rem;
+	overflow-wrap: anywhere;
+}
+
+.doubt {
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}

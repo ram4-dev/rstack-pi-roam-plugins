@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { gotAt } from "../addresses.ts";
+import { cleanAddress, cleanPassword, looksRight } from "../app-password.ts";
 import { deceives } from "../deceives.ts";
 import { fileName, line, startOf } from "../decode.ts";
 import { isPublic } from "../network.ts";
@@ -15,7 +16,7 @@ it("leaves nothing that runs, asks or loads", () => {
 	);
 	assert.doesNotMatch(html, /\son\w+\s*=|javascript:|srcdoc|url\(/i);
 	assert.doesNotMatch(html, />x</, "its title is no text");
-	assert.deepEqual(remote, ["https://seguimiento.invalid/abierto.gif?id=rama"]);
+	assert.deepEqual(remote, ["https://seguimiento.invalid/abierto.gif?id=nadie.de.prueba"]);
 	for (const bad of [
 		`<a href="javascript:alert(1)">x</a>`,
 		`<a href=" java&#10;script:alert(1)">x</a>`,
@@ -102,11 +103,47 @@ it("knows a private address from a public one", () => {
 });
 
 it("tells which of the person's addresses a mail came to", () => {
-	const mine = ["rama@icloud.com", "hola@estudio.example"];
+	const mine = ["nadie.de.prueba@icloud.com", "hola@estudio.example"];
 	assert.equal(gotAt(["Hola@Estudio.example"], mine), "hola@estudio.example");
-	assert.equal(gotAt(["ana@x.example", "rama+tienda@icloud.com"], mine), "rama+tienda@icloud.com");
+	assert.equal(
+		gotAt(["ana@x.example", "nadie.de.prueba+tienda@icloud.com"], mine),
+		"nadie.de.prueba+tienda@icloud.com",
+	);
 	assert.equal(gotAt(["ventas@estudio.example"], mine), "ventas@estudio.example", "all the domain's comes here");
 	assert.equal(gotAt(["ventas@estudio.example", "hola@estudio.example"], mine), "hola@estudio.example");
 	assert.equal(gotAt(["otra@icloud.com"], mine), "", "not everyone at iCloud");
 	assert.equal(gotAt([], mine), "");
+});
+
+it("sends a password as its provider writes it, however it was pasted", () => {
+	for (const each of [
+		"abcd efgh ijkl mnop",
+		"abcdefghijklmnop",
+		" abcd\u00a0efgh\u2009ijkl mnop\r\n",
+		"\u200babcd efgh\u2060 ijkl mnop\ufeff",
+	]) {
+		assert.equal(cleanPassword("gmail", each), "abcdefghijklmnop", JSON.stringify(each));
+		assert.ok(looksRight("gmail", each));
+	}
+	for (const each of [
+		"abcd-efgh-ijkl-mnop",
+		"abcdefghijklmnop",
+		"\u202aabcd\u2011efgh\u2013ijkl\u2014mnop\u202c ",
+		"abcd - efgh - ijkl - mnop",
+	]) {
+		assert.equal(cleanPassword("icloud", each), "abcd-efgh-ijkl-mnop", JSON.stringify(each));
+		assert.ok(looksRight("icloud", each));
+	}
+	// Another shape is told, and goes as it is but for what nobody sees.
+	for (const kind of ["gmail", "icloud"] as const)
+		for (const each of [
+			"mi clave de siempre",
+			"Mi clave\u2013de siempre1",
+			"abcdef-ghijkl-mnopqr",
+			"ABCD-efgh-ijkl-mnop",
+		]) {
+			assert.ok(!looksRight(kind, each));
+			assert.equal(cleanPassword(kind, `\u200b${each}\n`), each);
+		}
+	assert.equal(cleanAddress(" nadie.de.prueba\u200b@icloud.com\u00a0"), "nadie.de.prueba@icloud.com");
 });

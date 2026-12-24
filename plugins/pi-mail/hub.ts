@@ -13,7 +13,7 @@ import type { Kind } from "./provider-kinds.ts";
 import { HOSTS, usersOf } from "./providers.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
 import type { Kept } from "./store.ts";
-import { MailError, type Trouble, troubleOf } from "./trouble.ts";
+import { MailError, type Trouble, type Try, triesOf, troubleOf } from "./trouble.ts";
 
 /** What the vault keeps of an account. */
 export type Secret =
@@ -147,11 +147,12 @@ export class Hub {
 		const all = [...this.#open.values()].filter(({ row }) => row.owner === owner);
 		return this.#mine(owner, from).map((open) => {
 			const { row, acc, box } = open;
-			const { state, trouble, filling, refused, synced } = box.status;
+			const { state, trouble, tries, filling, refused, synced } = box.status;
 			return {
 				...{ id: row.id, name: row.name, kind: row.kind, address: row.address, others: [...row.others] },
 				...{ here: row.place !== this.#root, hue: (all.indexOf(open) % 6) + 1, state },
 				...(trouble === undefined ? {} : { trouble }),
+				tries: [...tries],
 				...{ filling, refused, synced, unread: this.#index.unread(this.#places(open, "inbox")) },
 				labels: row.kind === "gmail",
 				own: this.#index
@@ -510,6 +511,11 @@ export class Hub {
 		if (before !== undefined) {
 			this.#open.delete(row.id);
 			await before.box.stop();
+			// From Google's permission to a password: nobody uses that permission any more.
+			if (secret.kind === "password") {
+				const old = await this.#keep.secret(before.row.token).catch(() => undefined);
+				if (old?.kind === "google") void google.revoke(old.refresh);
+			}
 			await this.#keep.forget(before.row.token);
 			// Another mailbox than before: its copy is of no use.
 			if (before.row.kind !== kind || before.row.address !== address) this.#index.forget(before.acc);
@@ -551,9 +557,10 @@ async function loginOf(secret: Secret): Promise<Login> {
 	const { access, expires } = await google.renew(secret.client, secret.refresh);
 	return { accessToken: access, expires };
 }
-export const why = (error: unknown): { kind: "trouble"; trouble: Trouble } => ({
+export const why = (error: unknown): { kind: "trouble"; trouble: Trouble; tries: Try[] } => ({
 	kind: "trouble",
 	trouble: troubleOf(error),
+	tries: [...triesOf(error)],
 });
 const named = ({ name, address }: Person): string => name || address;
 /** The person's labels: Gmail's own begin with a bar. */

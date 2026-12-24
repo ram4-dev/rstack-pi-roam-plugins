@@ -57,7 +57,11 @@ async function door(certs: { key: string; cert: string }) {
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const WHOLE = [
-	...['From: "=?utf-8?Q?Ana_R=C3=ADos?=" <ana@x.example>', "To: rama@x.example", "Subject: =?utf-8?B?UmV1bmnDs24=?="],
+	...[
+		'From: "=?utf-8?Q?Ana_R=C3=ADos?=" <ana@x.example>',
+		"To: nadie.de.prueba@x.example",
+		"Subject: =?utf-8?B?UmV1bmnDs24=?=",
+	],
 	...["Message-ID: <whole@x.example>", "Date: Mon, 01 Dec 2025 10:00:00 +0000", "MIME-Version: 1.0"],
 	...['Content-Type: multipart/mixed; boundary="m"', "", "--m"],
 	...['Content-Type: multipart/related; boundary="r"', "", "--r", 'Content-Type: multipart/alternative; boundary="a"'],

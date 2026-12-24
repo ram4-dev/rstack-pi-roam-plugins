@@ -44,6 +44,8 @@ type Options = {
 	readonly certs: { readonly key: string; readonly cert: string };
 	readonly user?: string;
 	readonly pass?: string;
+	/** How the real one greets and goes on: as each did on 23/12/2026, before any sign-in. */
+	readonly like?: "apple" | "google";
 };
 
 const FULL = ["IDLE", "MOVE", "UIDPLUS", "CONDSTORE", "ENABLE", "SPECIAL-USE", "UNSELECT"];
@@ -56,7 +58,7 @@ export const mail = (
 ) =>
 	[
 		...[`From: ${from}`, `Subject: ${subject}`, `Date: ${date.toUTCString()}`],
-		...(more.To === undefined ? ["To: Rama <rama@prueba.example>"] : []),
+		...(more.To === undefined ? ["To: Nadie <nadie.de.prueba@prueba.example>"] : []),
 		`Message-ID: <${crypto.randomUUID()}@prueba.example>`,
 		...["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: 8bit"].filter(
 			(each) => more[each.split(":")[0]!] === undefined,
@@ -67,7 +69,7 @@ export const mail = (
 	].join("\r\n");
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: how XOAUTH2 is written.
-const OAUTH = /^user=|\u0001auth=Bearer |\u0001\u0001$/;
+const OAUTH = /^(?:n,a=|user=)|(?:,\u0001host=[^\u0001]*\u0001port=\d+)?\u0001auth=Bearer |\u0001\u0001$/;
 const bytes = (text: string) => Buffer.byteLength(text);
 const lit = (text: string | undefined) => (text === undefined ? "NIL" : `{${bytes(text)}}\r\n${text}`);
 const headOf = (raw: string) => {
@@ -178,7 +180,7 @@ function read(line: string): string[] {
 }
 
 export type ImapServer = Awaited<ReturnType<typeof imapServer>>;
-export async function imapServer({ gmail = false, capabilities = FULL, certs, user, pass = "secreto" }: Options) {
+export async function imapServer({ gmail = false, capabilities = FULL, certs, user, pass = "secreto", like }: Options) {
 	let modseq = 1;
 	let gid = 1_000;
 	const boxes: Box[] = [];
@@ -189,6 +191,10 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 	const state = {
 		pass,
 		tokens: new Set<string>(),
+		/** What it answers to a user's sign-in instead: a tagged answer (`NO [LIMIT] x`), or `BYE` and out. */
+		signIn: undefined as ((who: string) => string | undefined) | undefined,
+		/** Who tried to sign in, with what. */
+		tried: [] as string[],
 		/** Answers a sign-in with this instead. */
 		refuse: undefined as string | undefined,
 		/** Cuts the connection on a command: `before` it is done, or done and not said. */
@@ -277,6 +283,7 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 		let idling: string | undefined;
 		/** A sign-in whose secret comes in the next line. */
 		let signing: string | undefined;
+		let signed = false;
 		/** What changed since the client last heard. */
 		const news = (changed: Box) => {
 			for (let at = shown.length - 1; at >= 0; at -= 1)
@@ -293,7 +300,13 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 		state.sessions += 1;
 		socket.on("close", () => live.delete(session));
 		socket.on("error", () => undefined);
-		say(`* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN AUTH=XOAUTH2] listo`);
+		say(
+			like === "google"
+				? "* OK Gimap ready for requests from 192.0.2.1 x"
+				: like === "apple"
+					? "* OK [CAPABILITY XAPPLEPUSHSERVICE IMAP4 IMAP4rev1 SASL-IR AUTH=ATOKEN AUTH=PLAIN AUTH=ATOKEN2 AUTH=XOAUTH2] (0-0) pod"
+					: "* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN AUTH=XOAUTH2] listo",
+		);
 		let buffer = "";
 		socket.setEncoding("latin1");
 		socket.on("data", (data: string) => {
@@ -373,27 +386,44 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 			const now = session.box;
 			switch (command) {
 				case "CAPABILITY":
-					say(`* CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN ${[...caps].join(" ")}`);
+					say(
+						like === "google" && !signed
+							? "* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA ID XLIST CHILDREN X-GM-EXT-1 XYZZY SASL-IR AUTH=XOAUTH2 AUTH=PLAIN AUTH=PLAIN-CLIENTTOKEN AUTH=OAUTHBEARER"
+							: `* CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN AUTH=XOAUTH2 ${[...caps].join(" ")}`,
+					);
 					return ok();
 				case "LOGIN":
 				case "AUTHENTICATE": {
 					if (state.refuse !== undefined) return no(state.refuse);
 					if (command === "AUTHENTICATE" && args.length === 1) {
 						signing = line;
-						return say("+ ");
+						// Apple says no space after it.
+						return say(like === "apple" ? "+" : "+ ");
 					}
+					const instead = (who: string): boolean => {
+						const says = state.signIn?.(who);
+						if (says === undefined) return false;
+						if (says === "BYE") {
+							say("* BYE");
+							socket.end();
+						} else say(`${tag} ${says}`);
+						return true;
+					};
 					let good: boolean;
 					if (command === "LOGIN") good = (user === undefined || args[0] === user) && args[1] === state.pass;
 					else {
 						const [, who = "", secret = ""] = Buffer.from(args[1] ?? "", "base64")
 							.toString("utf8")
 							.split(args[0]!.toUpperCase() === "PLAIN" ? "\0" : OAUTH);
+						state.tried.push(`${who} ${secret}`);
+						if (instead(who)) return;
 						good =
 							args[0]!.toUpperCase() === "PLAIN"
 								? (user === undefined || who === user) && secret === state.pass
 								: state.tokens.has(secret);
 					}
 					if (!good) return no("[AUTHENTICATIONFAILED] Invalid credentials (Failure)");
+					signed = true;
 					return ok(`[CAPABILITY IMAP4rev1 ${[...caps].join(" ")}] `);
 				}
 				case "NAMESPACE":

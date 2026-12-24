@@ -4,7 +4,8 @@ Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El
 
 ## Alcance
 
-- **Gmail**, con OAuth en modo Personal, e **iCloud**, con contraseña específica de app. Los dos por IMAP.
+- **Gmail** e **iCloud**, con una contraseña para apps que crea la persona. Los dos por IMAP.
+- En Gmail queda, plegado, el OAuth con una app propia en modo Personal. Google lo recomienda más, pero pide crear un proyecto, demasiado para quien no programa.
 - Un dominio propio en iCloud+ entra con esa cuenta: no hace falta otro tipo de cuenta.
 - Los servidores son fijos. Nadie escribe direcciones de servidores.
 
@@ -32,6 +33,8 @@ Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El
 - Van a la bóveda (`Secrets`), atadas a la cosa «Mail». La tabla guarda solo la referencia.
 - Se prueban antes de guardarse. Los métodos las reciben y ninguno las devuelve.
 - Un error se reduce a una palabra de `trouble.ts` donde nace: lo que contestó el servidor no sale de ahí. `imapflow` corre sin registro, y el suyo (`pino`) ni se incluye.
+- De un ingreso rechazado se guarda un código de una lista nuestra (`CODES`) y si fue con el nombre corto o la dirección completa. Lo que no está en la lista se dice `NO`, `BAD` u `OTHER`.
+- Una contraseña pegada se limpia de lo que no se ve. Si tiene la forma de una para apps, va como la escribe el proveedor; si no, se avisa y va como está (`app-password.ts`).
 - TLS siempre verificado, contra el nombre del servidor, y sin alternativa sin cifrar.
 
 ## Red interna
@@ -67,7 +70,7 @@ Mover a la papelera es lo más que hace: no hay borrado definitivo.
 
 - Una conexión por cuenta, esperando en la bandeja. Todo se repasa cada 15 minutos.
 - Primera copia en tandas de 200, de una cuenta por vez, con pausas. Un corte sigue donde quedó.
-- Reconecta con espera creciente, de 5 segundos a 15 minutos. Contraseña rechazada o permiso vencido: se detiene, para no bloquear la cuenta.
+- Reconecta con espera creciente, de 5 segundos a 15 minutos. Contraseña rechazada o permiso vencido: se detiene, para no bloquear la cuenta. Demasiados intentos: espera 15 minutos.
 
 Medido con 30.000 mails en tres cuentas contra Dovecot, en un servidor ARM con SSD:
 
@@ -93,8 +96,12 @@ Sale de `Delivered-To` y, si no está, de `To` y `Cc`. Gana una dirección que l
 - IMAP pide el permiso [`mail.google.com`](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol), que alcanza para borrar. El plugin no lo usa para eso.
 - El ingreso vuelve a una [dirección local](https://developers.google.com/identity/protocols/oauth2/native-app), que es la del equipo de la persona y no la de Pi. Por eso se pega a mano.
 
+- [Contraseña de aplicación](https://support.google.com/accounts/answer/185833): 16 letras; pide verificación en dos pasos y cae al cambiar la de la cuenta. Alcanza a todo el correo.
+
 **iCloud**
 - [Servidores y usuarios](https://support.apple.com/en-us/102525): IMAP `imap.mail.me.com:993`, con el nombre de la dirección de iCloud y, si no entra, la dirección completa. SMTP `smtp.mail.me.com:587`, con la dirección completa. La misma contraseña específica de app.
+- **Cómo ingresa:** anuncia `AUTH=PLAIN` y no `LOGIN`; el plugin usa `AUTHENTICATE PLAIN`. Su «seguí» es un `+` sin espacio, e imapflow lo entiende (visto en el servidor real, sin mandar usuario ni clave).
+- **Nombre corto y después la dirección completa:** se prueba la segunda aunque a la primera la rechacen, la corten o falle el servicio. Con «demasiados intentos» no, porque lo empeora.
 - **Dominio propio:** exige tener una [dirección principal de iCloud](https://support.apple.com/guide/icloud/mm11db96ba8e/icloud). Apple documenta un solo ingreso por IMAP, con esa.
 - **Enviar desde el dominio por SMTP:** Apple dice que se puede [desde iCloud.com y sus dispositivos](https://support.apple.com/guide/icloud/mma473945269/icloud). De otros programas no dice nada. Se prueba en la entrega 2.
 - Antes de ingresar, su servidor anuncia `IMAP4rev1`, `SASL-IR` y métodos de ingreso; ni `IDLE`, ni `MOVE`, ni carpetas especiales. Qué agrega después solo se sabe con una cuenta. Sin `IDLE`, pregunta cada dos minutos; sin lo demás, vale la tabla de arriba.

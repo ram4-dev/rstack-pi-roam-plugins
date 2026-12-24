@@ -9,13 +9,13 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { HOSTILE } from "./hostile.ts";
 import { mail } from "./imap-server.ts";
-import { APP_PASSWORD, CLIENT, inside, outside, ROOT } from "./world.ts";
+import { APP_PASSWORD, CLIENT, GOOGLE_PASSWORD, inside, outside, ROOT } from "./world.ts";
 
 const BESIDE = (process.env.BESIDE ?? "").split(",").filter((each) => each !== "");
 const fits = "document.documentElement.scrollWidth <= innerWidth";
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
-const html = { "Content-Type": "text/html; charset=utf-8", To: "rama@gmail.com" };
+const html = { "Content-Type": "text/html; charset=utf-8", To: "nadie.de.prueba@gmail.com" };
 const withFile = (name: string, text: string) => ({
 	head: { "Content-Type": 'multipart/mixed; boundary="m"' },
 	body: [
@@ -32,7 +32,7 @@ for (const language of ["es", "en"] as const)
 		const { gmail, icloud } = out;
 		const file = withFile(
 			"../../contrato-2027.pdf",
-			"Hola Rama:\n\nTe paso el contrato de soporte para 2027. ¿Lo ves?",
+			"Hola Nadie:\n\nTe paso el contrato de soporte para 2027. ¿Lo ves?",
 		);
 		const contract = mail(
 			"Ana Ríos <ana@cliente.example>",
@@ -46,7 +46,7 @@ for (const language of ["es", "en"] as const)
 		const root = /Message-ID: (<[^>]+>)/.exec(contract)![1]!;
 		icloud.arrive(contract, "INBOX", ["\\Seen"]);
 		const answer =
-			"Rama, ¿pudiste verlo? Me falta saber si las 20 horas se acumulan de un mes al otro.\n\nGracias,\nAna";
+			"Nadie, ¿pudiste verlo? Me falta saber si las 20 horas se acumulan de un mes al otro.\n\nGracias,\nAna";
 		icloud.arrive(
 			mail(
 				"Ana Ríos <ana@cliente.example>",
@@ -63,7 +63,7 @@ for (const language of ["es", "en"] as const)
 				"Carla Sosa <carla@amigos.example>",
 				"Reunión del jueves",
 				"La pasamos a las 11.",
-				{ To: "rama@icloud.com" },
+				{ To: "nadie.de.prueba@icloud.com" },
 				ago(26),
 			),
 			"INBOX",
@@ -147,47 +147,79 @@ for (const language of ["es", "en"] as const)
 			};
 			const FRAME = "[data-mail-frame]";
 
-			// Nothing yet; then iCloud, a wrong password first.
+			// Nothing yet, and the two ways in; iCloud with a password of another shape first.
 			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
 			await has("[data-mail-open]");
 			await browser.click("[data-mail-open]");
-			await has("[data-mail-add]");
+			await has("[data-mail-add-gmail]");
 			await shot("01-sin-cuentas");
-			await browser.click("[data-mail-add]");
-			await has("[data-mail-add-icloud]");
 			await browser.click("[data-mail-add-icloud]");
 			await has("[data-mail-sign-in=icloud]");
+			await shot("02-icloud");
 			await fill("[data-mail-address]", "hola@estudio.example");
-			await fill("[data-mail-secret]", "mala");
+			await fill("[data-mail-secret]", "mi clave de siempre");
 			assert.equal(await browser.evaluate(`${q("[data-mail-connect]")}.disabled`), true, "Apple's own address");
-			await fill("[data-mail-address]", "rama@icloud.com");
+			await fill("[data-mail-address]", "nadie.de.prueba@icloud.com");
+			// Told before it goes, and not kept from going.
+			await browser.click("[data-mail-connect]");
+			await has("[data-mail-doubt]");
+			assert.deepEqual(icloud.state.tried, []);
+			await shot("03-icloud-otra-forma");
+			await browser.click("[data-mail-connect]");
+			await has("[data-mail-details]");
+			assert.deepEqual(icloud.state.tried, [
+				"nadie.de.prueba mi clave de siempre",
+				"nadie.de.prueba@icloud.com mi clave de siempre",
+			]);
+			await browser.click("[data-mail-details] summary");
+			await shot("04-icloud-rechazada");
+			const told = (await browser.evaluate(`${q("[data-mail-details] code")}.innerText`)) as string;
+			assert.match(told, /^mail icloud password · .+: AUTHENTICATIONFAILED · .+: AUTHENTICATIONFAILED · /);
+			assert.doesNotMatch(told, /nadie.de.prueba|@|clave de siempre|Failed/);
+			await browser.click("[data-mail-more-fields] summary");
 			await browser.click("[data-mail-others]");
 			await browser.type("[data-mail-others]", "hola@estudio.example");
-			await browser.click("[data-mail-connect]");
-			await browser.wait(
-				`/Apple/.test(document.querySelector("[data-mail-sign-in] [role=alert]")?.innerText ?? "")`,
-			);
-			await shot("02-icloud-rechazada");
-			await fill("[data-mail-secret]", APP_PASSWORD);
+			// As it comes from a note: another dash, and marks nobody sees.
+			await fill("[data-mail-secret]", `\u200b${APP_PASSWORD.replaceAll("-", "\u2013")} `);
 			await browser.click("[data-mail-connect]");
 			await rows(3);
 
-			// Google: to its page and back.
+			// Gmail: the person's own app is folded away, and still goes to Google and back.
 			await browser.click("[data-mail-accounts]");
 			await has("[data-mail-add-gmail]");
-			await shot("03-cuentas");
 			await browser.click("[data-mail-add-gmail]");
+			await has("[data-mail-sign-in=gmail]");
+			assert.equal(await browser.evaluate(`${q("[data-mail-own-app]")}.open`), false);
+			assert.equal(
+				await browser.evaluate(`${q("[data-mail-sign-in] a")}.href`),
+				"https://myaccount.google.com/apppasswords",
+			);
+			await shot("05-gmail");
+			await browser.click("[data-mail-own-app] summary");
+			await browser.click("[data-mail-own-app-go]");
 			await has("[data-mail-client]");
-			await fill("[data-mail-name]", "Personal");
-			await fill("[data-mail-address]", "rama@gmail.com");
+			await fill("[data-mail-address]", "nadie.de.prueba@gmail.com");
 			await fill("[data-mail-client]", CLIENT.id);
 			await fill("[data-mail-secret]", CLIENT.secret);
-			await shot("04-gmail");
 			await browser.click("[data-mail-connect]");
 			await has("[data-mail-go]");
-			await shot("05-gmail-volver");
 			const go = (await browser.evaluate(`${q("[data-mail-go]")}.dataset.mailGo`)) as string;
 			await fill("[data-mail-pasted]", out.allow(go));
+			await browser.click("[data-mail-connect]");
+			await rows(6);
+			// The same account, now with an app password; stopped by Google the first time.
+			await browser.click("[data-mail-accounts]");
+			await browser.click("[data-mail-card=Gmail] [data-mail-again]");
+			await has("[data-mail-sign-in=gmail]");
+			await browser.click("[data-mail-more-fields] summary");
+			await fill("[data-mail-name]", "Personal");
+			await fill("[data-mail-secret]", GOOGLE_PASSWORD);
+			gmail.state.signIn = () => "NO [ALERT] Too many login attempts";
+			await browser.click("[data-mail-connect]");
+			await has("[data-mail-details]");
+			assert.equal(await browser.evaluate(q("[data-mail-doubt]")), null);
+			await shot("06-gmail-demasiados");
+			gmail.state.signIn = undefined;
 			await browser.click("[data-mail-connect]");
 			await rows(6);
 			await browser.wait(`${q("[data-mail-unread]")}?.innerText === "3"`);
@@ -197,12 +229,12 @@ for (const language of ["es", "en"] as const)
 				await browser.evaluate(`document.querySelectorAll("[data-mail-rail] :is(a, li, button)").length`),
 				1,
 			);
-			await shot("06-bandeja");
+			await shot("07-bandeja");
 			await browser.click("[data-mail-filter=iCloud]");
 			await rows(3);
 			await set("[data-mail-got]", "hola@estudio.example");
 			await rows(1);
-			await shot("07-por-direccion");
+			await shot("08-por-direccion");
 			await browser.click("[data-mail-filter=every]");
 			await rows(6);
 			await fill("[data-mail-search]", "presup");
@@ -220,7 +252,7 @@ for (const language of ["es", "en"] as const)
 			assert.ok(((await browser.evaluate(`${q(FRAME)}.getBoundingClientRect().height`)) as number) < 300);
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			assert.notEqual(await browser.evaluate("document.title"), "taken");
-			await shot("08-hostil");
+			await shot("09-hostil");
 			const box = (await browser.evaluate(
 				`(() => { const { x, y } = ${q(FRAME)}.getBoundingClientRect(); return { x, y }; })()`,
 			)) as { x: number; y: number };
@@ -237,7 +269,7 @@ for (const language of ["es", "en"] as const)
 				}
 			assert.ok(asked, "the false link is told before it opens");
 			await new Promise((resolve) => setTimeout(resolve, 400));
-			await browser.screenshot(join(SHOTS, `${language}-09-enlace-falso.png`));
+			await browser.screenshot(join(SHOTS, `${language}-10-enlace-falso.png`));
 			await browser.evaluate("history.back()");
 			await gone("[role=alertdialog]");
 
@@ -263,7 +295,7 @@ for (const language of ["es", "en"] as const)
 			await browser.wait(
 				`document.querySelectorAll("[data-mail-thread^=Contrato] [data-mail-body=text]").length === 2`,
 			);
-			await shot("10-hilo");
+			await shot("11-hilo");
 			const saved = join(server.dataDir, "bajados");
 			await mkdir(saved, { recursive: true });
 			await browser.call("Page.setDownloadBehavior", { behavior: "allow", downloadPath: saved });
@@ -288,13 +320,13 @@ for (const language of ["es", "en"] as const)
 			await browser.click("[data-mail-sorter] label:nth-of-type(1) input");
 			await browser.wait(`${q("[data-mail-sorter] label:nth-of-type(1) input")}.checked`);
 			await browser.settled("[data-mail-sorter]");
-			await browser.screenshot(join(SHOTS, `${language}-11-etiquetas.png`));
+			await browser.screenshot(join(SHOTS, `${language}-12-etiquetas.png`));
 			await browser.evaluate("history.back()");
 			await gone("[data-mail-sorter]");
 			await browser.evaluate(`${q("[data-mail-board]")}.focus()`);
 			await key("#");
 			await has("[data-mail-note=deleted]");
-			await shot("12-a-la-papelera");
+			await shot("13-a-la-papelera");
 			await browser.wait(`document.querySelectorAll("[data-mail-row]").length === 5`);
 			for (let tries = 0; tries < 300 && gmail.box("[Gmail]/Trash")!.mails.length === 0; tries += 1)
 				await new Promise((resolve) => setTimeout(resolve, 50));
@@ -314,7 +346,7 @@ for (const language of ["es", "en"] as const)
 			await row("Re: Contrato de soporte: falta tu visto");
 			await has("[data-mail-body=text]");
 			await list();
-			await shot("13-sin-red");
+			await shot("14-sin-red");
 			out.offline(false);
 
 			// On a phone.
@@ -324,27 +356,33 @@ for (const language of ["es", "en"] as const)
 			await browser.evaluate(`${q("[data-mail-open]")}.click()`);
 			await rows(6);
 			assert.ok(await browser.evaluate(fits), "the list fits a phone");
-			await shot("14-celular-bandeja");
+			await shot("15-celular-bandeja");
 			await row("Re: Contrato de soporte: falta tu visto");
 			await has("[data-mail-body=text]");
 			assert.ok(await browser.evaluate(fits), "a conversation fits a phone");
-			await shot("15-celular-hilo");
+			await shot("16-celular-hilo");
 			await browser.click("[data-mail-back]");
 			await rows(6);
 			await browser.click("[data-mail-accounts]");
 			await has("[data-mail-card=Personal]");
 			assert.ok(await browser.evaluate(fits), "the accounts fit a phone");
-			await shot("16-celular-cuentas");
+			await shot("17-celular-cuentas");
 			await browser.click("[data-mail-add-icloud]");
 			await has("[data-mail-sign-in]");
 			assert.ok(await browser.evaluate(fits), "signing in fits a phone");
-			await shot("17-celular-icloud");
-			await browser.evaluate(`[...document.querySelectorAll("[data-mail-sign-in] button")].at(-1).click()`);
+			await shot("18-celular-icloud");
+			await browser.click("[data-mail-sign-in] [data-mail-cancel]");
+			await browser.click("[data-mail-add-gmail]");
+			await has("[data-mail-sign-in=gmail]");
+			await browser.click("[data-mail-missing] summary");
+			assert.ok(await browser.evaluate(fits), "and to Gmail");
+			await shot("19-celular-gmail");
+			await browser.click("[data-mail-sign-in] [data-mail-cancel]");
 			await has("[data-mail-card=Personal]");
 			await browser.click("[data-mail-card=Personal] [data-mail-remove]");
 			await agree(/^(Remove|Quitar)$/);
 			await gone("[data-mail-card=Personal]");
-			assert.equal(out.google.revoked.length, 1);
+			assert.equal(out.google.revoked.length, 1, "when the password took its place");
 			assert.deepEqual(browser.errors, []);
 		} catch (error) {
 			await browser.screenshot(join(SHOTS, `${language}-fallo.png`)).catch(() => undefined);

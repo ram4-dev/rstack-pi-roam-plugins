@@ -20,8 +20,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
-import { APPLE, KINDS } from "./provider-kinds.ts";
-import { TROUBLES } from "./trouble.ts";
+import { KINDS } from "./provider-kinds.ts";
+import { CODES, TRIED_AS, TROUBLES } from "./trouble.ts";
 
 export const DeskView = mailPlugin.view("desk");
 
@@ -30,7 +30,9 @@ export const AccountKind = oneOf(...KINDS);
 export const Trouble = oneOf(...TROUBLES);
 const Address = str({ min: 3, max: 320, pattern: '^[^\\s@<>"]+@[^\\s@<>"]+$' });
 const Name = str({ min: 1, max: 60 });
-const Failed = obj({ kind: lit("trouble"), trouble: Trouble });
+/** How a sign-in was answered: a known code, and which form of the user it was for. Safe to copy to anyone. */
+const Tries = arr(obj({ as: oneOf(...TRIED_AS), code: oneOf(...CODES) }));
+const Failed = obj({ kind: lit("trouble"), trouble: Trouble, tries: Tries });
 
 /** What every account has by the same name; `folder:<id>`: one of its own. */
 export const ROLES = ["inbox", "starred", "drafts", "sent", "archive", "junk", "trash"] as const;
@@ -50,6 +52,7 @@ export const Account = obj({
 	hue: int(),
 	state: oneOf("connecting", "on", "waiting", "stopped"),
 	trouble: opt(Trouble),
+	tries: Tries,
 	filling: bool(),
 	refused: int(),
 	/** When it was last like the server's; 0: never. */
@@ -181,14 +184,15 @@ export const DeskKind = mailPlugin.thing("desk", {
 		noted: method(obj({ account: AccountId })),
 
 		// Adding one, or signing in again (`account`); it shows in the workspace `from`. Nothing secret comes back.
-		/** iCloud, with an app-specific password. */
-		icloud: method(
+		/** With a password the provider made for this app: the way in to both. */
+		password: method(
 			obj({
-				...{ account: opt(AccountId), name: Name, address: str({ pattern: APPLE.source, max: 320 }) },
-				...{ others: arr(Address), password: str({ min: 1, max: 1_000 }), from: WorkspaceId },
+				...{ account: opt(AccountId), kind: AccountKind, ...Person, from: WorkspaceId },
+				password: str({ min: 1, max: 1_000 }),
 			}),
 			Done,
 		),
+		/** Gmail with the person's own Google app, for who has one. */
 		/** `clientId` `""`: the one it had. */
 		google: method(
 			obj({
@@ -212,7 +216,7 @@ export const DeskKind = mailPlugin.thing("desk", {
 		connect: {
 			label: messages.message("tickConnect"),
 			for: "people",
-			gives: ["read", "icloud", "google", "googleBack"],
+			gives: ["read", "password", "google", "googleBack"],
 			atLeast: admin,
 		},
 	},
