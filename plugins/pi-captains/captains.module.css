@@ -66,6 +66,54 @@
 	list-style: none;
 }
 
+/* A collie's face is what tells it apart: larger than an icon, its row as tall as it needs. Its flock's names still start
+ * under its own. */
+[data-captains] {
+	--face: 2.25rem;
+}
+
+[data-captains] [data-captain] > div:has(> :first-child [data-captain-icon]) {
+	grid-template-columns: var(--face) minmax(0, 1fr) fit-content(40%);
+	min-block-size: calc(var(--face) + 0.75rem);
+}
+
+[data-captains] [data-captain] > div > :first-child:has([data-captain-icon]),
+[data-captains] [data-captain] > div > :first-child > :has(> [data-captain-icon]) {
+	inline-size: var(--face);
+	block-size: var(--face);
+}
+
+/* Pi shows a fold's arrow in the place of its icon, always on a phone: here it stands on the face's corner. */
+[data-captains] [data-captain] > div > button:first-child > :has(> [data-captain-icon]) {
+	display: inline-flex;
+}
+
+[data-captains] [data-captain] > div > button:first-child > :not(:has(> [data-captain-icon])) {
+	position: absolute;
+	inset-block-end: -3px;
+	inset-inline-end: -3px;
+	inline-size: 1rem;
+	block-size: 1rem;
+	border-radius: 50%;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+[data-captains] [data-captain] svg[data-captain-icon] {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+}
+
+[data-captains] .crew {
+	--rail-step: calc(var(--face) + var(--semantic-dimension-space-control-gap-large));
+}
+
+.bar [data-captain-change-icon] {
+	--face: 2rem;
+
+	margin-inline: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+}
+
 /* A captain shows in its own section: its place is left out of the tree while that section lists it. */
 [data-coding-rail]:has([data-captains="ready"]) [data-coding-places] li:has(> div > button [data-captain-icon]) {
 	display: none;

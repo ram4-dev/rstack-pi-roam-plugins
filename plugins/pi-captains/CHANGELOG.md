@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.10.1]
+
+- Collies' faces are larger in the sidebar and above the chat. On a phone they show in the sidebar too, where the fold's arrow took their place.
+
 ## [0.10.0]
 
 - Captains are now **Collies**, and their crew the **flock** (in Spanish, el rebaño), wherever a person reads it and in what the agents are told. The plugin, its tools and what is stored keep their names, so what was made before goes on as it was.
