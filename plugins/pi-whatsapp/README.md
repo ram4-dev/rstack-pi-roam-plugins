@@ -23,9 +23,11 @@ Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más 
 
 ## Uso
 
-- **Chats:** todos, no leídos, grupos o archivados. El número de la barra son los chats sin leer; los silenciados no cuentan.
+- **Chats:** todos, los que te esperan, no leídos, grupos o archivados. El número de la barra son los que te esperan.
+- **Te esperan:** los chats donde la última palabra no es tuya, y los grupos que te nombraron o te respondieron, aunque estén silenciados. No cuentan los archivados, las personas silenciadas ni lo de hace más de 30 días. Se van al contestar, también con una reacción o desde el teléfono, o con **No espera respuesta** (✓), hasta que escriban de nuevo.
 - **Buscar:** nombres y mensajes, sin importar tildes. Solo en lo que hay en Pi.
-- **Abrir un chat lo marca como leído**, también para quien te escribió si tenés activadas las confirmaciones de lectura.
+- **Mirar un chat no avisa que lo leíste.** Queda sin leer hasta que contestes o toques **Marcar como leído**; ahí le llega a quien te escribió, si tenés activadas las confirmaciones de lectura.
+- **Archivar y silenciar** cambian también en el teléfono, y al revés. Silenciar es para siempre, hasta que lo saques.
 - **Fotos, videos, audios y documentos** se bajan al verlos o tocarlos, hasta 100 MB.
 - **Responder** cita un mensaje. **Enter** envía y **Shift + Enter** baja de línea; en el celular, solo envía el botón.
 - **Teclas:** `/` busca, `j` y `k` recorren los chats.
@@ -52,7 +54,7 @@ Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más 
 | Tu teléfono desvinculó este dispositivo | Vincular de nuevo. Pasa si lo quitás en el teléfono o si este pasa mucho tiempo sin usarse |
 | WhatsApp no lo confirmó | El mensaje pudo salir o no: miralo en el teléfono antes de repetirlo. Pi nunca reenvía solo |
 | WhatsApp no acepta este dispositivo | Revisá tu cuenta en el teléfono antes de insistir |
-| WhatsApp pide una versión más nueva | Actualizar el plugin |
+| WhatsApp pide una versión más nueva | Actualizar el plugin. También lo dice si la copia la hizo una versión posterior de este plugin: no se borra nada |
 | No se pudo usar la bóveda | **Probar ahora**. Vincular de nuevo descarta la copia anterior |
 
 ## Qué se guarda y dónde
@@ -68,7 +70,7 @@ Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más 
 pi-roam plugin install ./pi-whatsapp
 ```
 
-No necesita `npm install`. **Antes de desinstalarlo, desvinculá el teléfono** desde la rueda: así se borran la copia y las claves.
+No necesita `npm install`. **Actualizar desde 0.1.2 no pide vincular de nuevo,** y volver a 0.1.2 tampoco. **Antes de desinstalarlo, desvinculá el teléfono** desde la rueda: así se borran la copia y las claves.
 
 ## Desarrollo
 
@@ -77,6 +79,7 @@ npm ci --ignore-scripts
 npm run check
 npm test
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser
+npm run bench           # cuánto cuestan la lista, la búsqueda y el número de la barra
 npm run vendor          # rehace vendor/ con lo que fija package-lock.json
 npm run vendor:check    # comprueba que vendor/ salga de ahí, byte por byte
 ```

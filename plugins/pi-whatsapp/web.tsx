@@ -6,8 +6,12 @@ import { DeskKind, DeskView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RAIL_SECTION, WhatsappIcon } from "./rail.tsx";
 import { chatRoute } from "./route.ts";
+import { SOURCE } from "./source.tsx";
+import { WhatsappSource } from "./source.web.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(WhatsappSource, { compose: ([first]) => first?.value });
+	self.contribute(WhatsappSource, SOURCE);
 	thingPage(self, DeskKind, {
 		title: messages.message("whatsapp"),
 		icon: WhatsappIcon,

@@ -315,7 +315,15 @@ it("sends once, only when told, and says when it isn't sure", async (t) => {
 	assert.deepEqual(p.out.read, [], "nothing is told to be read by itself");
 	await p.line().read(ANA);
 	assert.deepEqual([p.out.read, p.line().copy.unread(ANA)], [["ANA1"], 0]);
+	// Answered, it is read: told once the answer went, and not when it didn't.
+	await p.out.arrive(message(ANA, "¿Y?", { id: "ANA2" }));
+	p.out.state.fails = async () => Promise.reject(new Error("Timed Out"));
+	await assert.rejects(p.line().send(ANA, "Ahí va", undefined), { trouble: "unsure" });
+	assert.deepEqual([p.out.read, p.line().copy.unread(ANA)], [["ANA1"], 1]);
+	p.out.state.fails = undefined;
 	const id = await p.line().send(ANA, "Ahí va", "ANA1");
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	assert.deepEqual(p.out.read, ["ANA1", "ANA2"]);
 	assert.deepEqual(p.out.sent, [{ to: ANA, text: "Ahí va", quoted: "ANA1" }]);
 	assert.equal(texts(p.line(), ANA).at(-1), "Ahí va");
 	await p.out.emit("messages.update", [{ key: { remoteJid: ANA, id, fromMe: true }, update: { status: 4 } }]);

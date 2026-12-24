@@ -2,24 +2,27 @@
 // the button or Enter there.
 
 import { Button, IconButton, TextArea } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
+	ArchiveIcon,
 	ArrowUpwardIcon,
 	AutoAwesomeIcon,
+	CheckIcon,
 	CloseIcon,
 	DescriptionIcon,
 	ErrorLine,
 	ReplyIcon,
+	UnarchiveIcon,
 	useAction,
-	useHost,
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Assistant } from "./assistant.tsx";
 import type { Item } from "./contract.ts";
+import { MuteIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
-import { type Held, useAnswer, useKind, useTrouble } from "./use-desk.ts";
+import { type Act, type Held, useActs, useAnswer, useKind, useTrouble } from "./use-desk.ts";
 import styles from "./whatsapp.module.css";
 
 const PAGE = 50;
@@ -41,7 +44,6 @@ export function ChatView({
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
-	const host = useHost();
 	const { beat, line } = held.data.mine;
 	const read = held.can.read;
 	const [limit, setLimit] = useState(PAGE);
@@ -63,18 +65,16 @@ export function ChatView({
 	const older = useAction();
 	const last = chat?.kind === "chat" ? chat.items.at(-1)?.id : undefined;
 
-	// Read by being in front of the person, and again with each new one.
-	useEffect(() => {
-		if (last === undefined || read === undefined) return;
-		const look = () => {
-			if (document.visibilityState === "visible" && document.hasFocus())
-				host.root((ctx) => read.seen({ chat: id }, ctx), BACKGROUND_CONTEXT).catch(() => undefined);
-		};
-		look();
-		window.addEventListener("focus", look);
-		return () => window.removeEventListener("focus", look);
-	}, [host, read, id, last]);
-
+	// Showing it tells nobody: only the person's press, or their answer.
+	const { value: about } = useAnswer(
+		id,
+		beat,
+		read === undefined ? undefined : (ctx) => read.about({ chat: id }, ctx),
+	);
+	const row = about?.kind === "chat" ? about.row : undefined;
+	const { act } = useActs(held);
+	const acting = useAction();
+	const tell = useAction();
 	// At the end while the person is there; where they were, when older ones come above.
 	const box = useRef<HTMLDivElement>(null);
 	const place = useRef({ end: true, height: 0, top: 0 });
@@ -104,6 +104,23 @@ export function ChatView({
 				{t("gone")}
 			</p>
 		);
+	const button = (
+		what: Act,
+		name: "doDone" | "doMute" | "doUnmute" | "doArchive" | "doUnarchive",
+		icon: ReactNode,
+	) => (
+		<IconButton
+			aria-label={t(name)}
+			aria-pressed={what === "unmute" ? true : undefined}
+			data-wa-act={what}
+			disabled={acting.pending}
+			hierarchy="tertiary"
+			onClick={() => void acting.run(() => act(id, what))}
+			title={t(name)}
+		>
+			{icon}
+		</IconButton>
+	);
 	return (
 		<div className={styles.chat} data-wa-chat={chat.name}>
 			<header className={styles.chatHead}>
@@ -113,11 +130,36 @@ export function ChatView({
 						<span className={styles.muted}>{chat.phone}</span>
 					)}
 				</span>
+				{row === undefined ? null : (
+					<span className={styles.chatActs}>
+						{row.waits ? button("done", "doDone", <CheckIcon />) : null}
+						{row.muted ? button("unmute", "doUnmute", <MuteIcon />) : button("mute", "doMute", <MuteIcon />)}
+						{row.archived
+							? button("unarchive", "doUnarchive", <UnarchiveIcon />)
+							: button("archive", "doArchive", <ArchiveIcon />)}
+					</span>
+				)}
 				<Button aria-expanded={ai} data-wa-ai="" density="compact" hierarchy="secondary" onClick={() => setAi(!ai)}>
 					<AutoAwesomeIcon />
 					{t("ai")}
 				</Button>
 			</header>
+			<ErrorLine text={acting.error ?? tell.error} />
+			{row === undefined || row.unread === 0 ? null : (
+				<div className={styles.untold} data-wa-untold="">
+					<span>{chat.group ? t("notToldGroup") : t("notTold", chat.name)}</span>
+					<Button
+						data-wa-tell=""
+						density="compact"
+						disabled={line.state !== "on"}
+						hierarchy="secondary"
+						onClick={() => void tell.run((ctx) => read!.seen({ chat: id }, ctx))}
+						pending={tell.pending}
+					>
+						{t("tell")}
+					</Button>
+				</div>
+			)}
 			<div
 				className={styles.items}
 				data-wa-items=""

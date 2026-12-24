@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0]
+
+- **Mirar un chat ya no avisa que lo leíste.** Arriba dice que todavía no se sabe. Se avisa al contestar o con **Marcar como leído**.
+- **Te esperan:** los chats donde la última palabra no es tuya y los grupos que te nombraron, con su filtro. El número de la barra cuenta esos, y no los sin leer. **No espera respuesta** saca uno, hasta que escriban de nuevo.
+- **Archivar y silenciar,** también en el teléfono; lo que cambies ahí se ve acá.
+- **Se actualiza sin volver a vincular,** y se puede volver a 0.1.2. Si algo falla en el medio, todo sigue como estaba.
+- Un error al leer el disco, o una copia hecha por una versión posterior, ya no borra las claves del dispositivo.
+- Otra bandeja puede mostrar estos chats (`source.web.ts`).
+
 ## [0.1.2]
 
 - **Vincular con un código funciona:** WhatsApp rechazaba todos los pedidos por el nombre con que se presentaba el plugin.

@@ -6,6 +6,8 @@ El uso está en el [README](README.md). Sigue el molde de [Mail](../pi-mail/DESI
 | --- | --- |
 | Conexión con WhatsApp, y todo lo que se envía | `line.ts` |
 | Copia local (SQLite) y archivos | `copy.ts` |
+| Lo que 0.2.0 le suma a la copia, y cómo | `shape.ts` |
+| Lo que toma otra bandeja | `source.web.ts` |
 | Claves del dispositivo, cifradas | `keys.ts` |
 | Qué dice cada mensaje | `words.ts` |
 | De quién es cada línea | `hub.ts` |
@@ -23,11 +25,36 @@ El uso está en el [README](README.md). Sigue el molde de [Mail](../pi-mail/DESI
 
 Cambian con cada mensaje, demasiado para la bóveda. Van en la base de la copia, cada una con AES-256-GCM y atada a su lugar. La clave que las abre está en `Secrets`. Si no se puede leer, no se borra nada: se dice y se vuelve a probar.
 
+## Cambiar la copia sin perder el vínculo
+
+Las claves viven en el mismo archivo que los chats: perderlo es vincular de nuevo. Y 0.1.2 **borra** un archivo cuya versión no conoce. Por eso 0.2.0:
+
+- **No toca nada de lo que había.** Lo nuevo va en dos tablas al lado (`wait`, `mark`), y la versión del archivo sigue en 1. 0.1.2 lo abre como si nada.
+- **Copia antes las claves**, selladas igual, a `<id>.keys`. Se borra cuando la conexión vuelve: unas claves viejas no sirven para mucho más.
+- **Todo o nada**, en una transacción. Si no se puede (sin lugar, disco que falla), las tablas se hacen en memoria: anda igual, y se reintenta al próximo arranque.
+- **Un archivo dañado** en el medio se rehace con esas claves: se pierden los chats, no el vínculo.
+- **Al volver de 0.1.2**, que no sabe de esas tablas, se repasa lo que quedó sin leer y sus menciones.
+
+`test/upgrade.test.ts` parte de una copia hecha por el 0.1.2 publicado y la corta en cada paso con `SIGKILL`, sin lugar, con un disco que deja de escribir y con el archivo dañado; en cada caso la abren las dos versiones. `test/upgrade.browser.ts` actualiza un Pi con una página y una sesión abiertas, y vuelve.
+
+**Una versión futura tiene que hacer lo mismo:** sumar al lado y no cambiar `user_version`.
+
+## Te esperan
+
+La regla es una consulta (`WAITS`, `copy.ts`), sin IA. Lo que ya estaba leído al actualizar o al vincular no cuenta. Un grupo ocupa el lugar del primer mensaje sin leer, y sube de nuevo si te nombra. `@todos` no cuenta como nombrarte.
+
+## Para otra bandeja
+
+`source.web.ts` es todo el trato: filas, filtros, un chat para leer y contestar, y las acciones. Importa solo de Pi, y quien lo usa se queda con una copia. Con `instead`, WhatsApp saca su entrada de la barra mientras la otra esté a la vista. Pregunta como quien mira la página: no hay un camino nuevo hacia los chats.
+
+El contrato del escritorio está en su versión 2, que solo suma. La 1 se sigue aceptando: una página abierta con 0.1.2 no se queda esperando.
+
 ## Enviar
 
 - El único camino es `send`, un método de personas. La IA y los agentes no llegan a él.
 - Sin confirmación en 45 s se dice que no es seguro. **No hay reintento:** podría llegar dos veces.
-- No se marca nada como leído hasta que la persona tiene el chat adelante.
+- Mostrar un chat no avisa nada. Se avisa cuando la persona lo dice, o después de que salió su respuesta.
+- Archivar y silenciar cambian acá recién cuando WhatsApp lo aceptó.
 
 ## Reconectar
 
@@ -59,5 +86,14 @@ WhatsApp nombra a cada uno por su teléfono o por un número propio (`@lid`). Ac
 ## Medido
 
 20.000 mensajes inventados en 300 chats, en un servidor x86_64: 1,9 s en escribirse, 67 ms la mayor pausa de Pi y 9 MB en disco. La lista tarda 3 ms y una búsqueda, 16 ms.
+
+Con 50.000 mensajes en 400 chats, 289 de ellos esperando (`npm run bench`):
+
+| | 0.1.2 | 0.2.0 |
+| --- | --- | --- |
+| Lista, 50 filas | 2,3 ms | 3,1 ms |
+| Solo los que te esperan | | 4,0 ms |
+| Buscar | 9,5 ms | 11,6 ms |
+| Número de la barra | menos de 0,1 ms | 1,2 ms |
 
 **Falta:** una primera sincronización con un teléfono real, que además descarga y descifra, y su costo en la notebook.

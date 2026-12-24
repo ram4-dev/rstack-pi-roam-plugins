@@ -62,6 +62,7 @@ export function outside(more: Partial<World> = {}) {
 	const heard: string[] = [];
 	const sent: { to: string; text: string; quoted?: string }[] = [];
 	const read: string[] = [];
+	const changed: { chat: string; what: Record<string, unknown> }[] = [];
 	const state = {
 		config: undefined as UserFacingSocketConfig | undefined,
 		ev: new EventEmitter(),
@@ -124,7 +125,10 @@ export function outside(more: Partial<World> = {}) {
 				return message(to, text, { mine: true, id: `MIO${sent.length}`, status: 1 });
 			},
 			readMessages: async (keys: { id: string }[]) => void read.push(...keys.map(({ id }) => id)),
-			chatModify: async () => undefined,
+			chatModify: async (what: Record<string, unknown>, chat: string) => {
+				if (state.fails !== undefined) await state.fails();
+				changed.push({ chat, what });
+			},
 			fetchMessageHistory: async (...args: unknown[]) => void state.older.push(args),
 			updateMediaMessage: async (one: WAMessage) => one,
 		} as unknown as WASocket;
@@ -139,7 +143,7 @@ export function outside(more: Partial<World> = {}) {
 		...more,
 	});
 	return {
-		...{ state, sent, read, heard, emit },
+		...{ state, sent, read, changed, heard, emit },
 		/** The phone scans it. */
 		scan: async () => {
 			const account = { details: Buffer.from(SECRET), deviceSignature: Buffer.from("x") };
@@ -195,7 +199,8 @@ export const HISTORY = () => ({
 });
 export const creds = initAuthCreds;
 
-export async function inside(server: TestServer) {
+/** `Kind`: the desk as another version of this plugin has it. */
+export async function inside(server: TestServer, Kind: typeof DeskKind = DeskKind) {
 	const asServer = <T>(fn: (ctx: Root) => Promise<T>) => server.host.root(fn, context);
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const desk = await asServer(async (ctx) => {
@@ -210,7 +215,7 @@ export async function inside(server: TestServer) {
 		fn: (held: ReturnType<typeof tick>, ctx: Root) => Promise<T>,
 	): Promise<T> =>
 		(await server.client(who, context)).root(async (ctx) => {
-			const held = await ctx.get(DeskKind.contract, { workspace, thing: desk });
+			const held = await ctx.get(Kind.contract, { workspace, thing: desk });
 			try {
 				return await fn(tick(held), ctx);
 			} finally {

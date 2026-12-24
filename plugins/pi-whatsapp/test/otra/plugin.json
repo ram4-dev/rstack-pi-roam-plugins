@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "prueba.otra",
+	"version": "0.0.1",
+	"title": "Otra bandeja",
+	"description": "For the tests: a list that is not WhatsApp's, over what WhatsApp gives.",
+	"requires": ["pi.coding"]
+}

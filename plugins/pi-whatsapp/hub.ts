@@ -9,7 +9,7 @@ import type { Line as Status } from "./contract.ts";
 import { Copy } from "./copy.ts";
 import { Line, world } from "./line.ts";
 import type { Kept } from "./store.ts";
-import { WhatsappError } from "./trouble.ts";
+import { type Trouble, WhatsappError } from "./trouble.ts";
 
 /** Where lines and their keys are kept: Pi's store and vault. */
 export type Keep = {
@@ -29,8 +29,8 @@ export class Hub {
 	readonly #keep: Keep;
 	readonly #changed: () => void;
 	readonly #open = new Map<PersonId, Open>();
-	/** Whose key the vault didn't give: what is theirs stays, until it does. */
-	readonly #locked = new Set<PersonId>();
+	/** Whose key the vault didn't give, or whose copy couldn't be opened: what is theirs stays, until it can. */
+	readonly #locked = new Map<PersonId, Trouble>();
 	readonly #asking = new Set<PersonId>();
 	/** Linking and unlinking, one at a time. */
 	#turn: Promise<unknown> = Promise.resolve();
@@ -58,7 +58,8 @@ export class Hub {
 			await this.#begin(row, await this.#keep.secret(row.token)).resume();
 		} catch (error) {
 			world().heard?.(error);
-			if (!this.#open.has(row.owner)) this.#locked.add(row.owner);
+			if (!this.#open.has(row.owner))
+				this.#locked.set(row.owner, error instanceof WhatsappError ? error.trouble : "vault");
 		}
 		this.#changed();
 	}
@@ -83,8 +84,12 @@ export class Hub {
 
 	status(owner: PersonId): { line: Status; model: ModelChoice | null } {
 		const open = this.#open.get(owner);
-		const none: Status = this.#locked.has(owner) ? { ...NONE, state: "stopped", trouble: "vault" } : NONE;
+		const locked = this.#locked.get(owner);
+		const none: Status = locked === undefined ? NONE : { ...NONE, state: "stopped", trouble: locked };
 		return { line: open?.line.status ?? none, model: open?.row.model ?? null };
+	}
+	waiting(owner: PersonId): number {
+		return this.#open.get(owner)?.line.waiting ?? 0;
 	}
 	line(owner: PersonId): Line {
 		const open = this.#open.get(owner);

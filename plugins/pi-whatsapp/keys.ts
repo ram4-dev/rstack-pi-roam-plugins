@@ -68,13 +68,16 @@ export class Keys {
 	clear(): void {
 		this.#db.exec("delete from sealed");
 	}
-	/** As Baileys asks for them. Unreadable ones, as after the vault lost its key, are thrown away: it is linked again. */
+	/**
+	 * As Baileys asks for them. If they can't be opened, as after the vault lost its key, there are none, and nothing is
+	 * deleted: they go when the person links again. A disk that fails to read isn't that, and is told.
+	 */
 	state(): AuthenticationState {
 		let creds: AuthenticationCreds | undefined;
 		try {
 			creds = this.#read(CREDS, "") as AuthenticationCreds | undefined;
-		} catch {
-			this.clear();
+		} catch (error) {
+			if ((error as { errcode?: number }).errcode !== undefined) throw error;
 		}
 		const db = this.#db;
 		async function* ids(type: string): AsyncIterable<string> {

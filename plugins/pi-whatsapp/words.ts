@@ -74,6 +74,13 @@ export function saidIn(message: proto.IMessage | null | undefined): Said | undef
 		},
 	};
 }
+/** Whom it names, and whom it answers. */
+export function namesIn(message: proto.IMessage | null | undefined): string[] {
+	const content = extractMessageContent(normalizeMessageContent(message));
+	const context = content === undefined ? undefined : contextOf(content);
+	const answered = context?.quotedMessage && context.stanzaId ? [context.participant ?? ""] : [];
+	return [...(context?.mentionedJid ?? []), ...answered].filter((each) => each !== "");
+}
 function contextOf(content: proto.IMessage): proto.IContextInfo | undefined {
 	for (const part of Object.values(content))
 		if (typeof part === "object" && part !== null && "contextInfo" in part && part.contextInfo)
