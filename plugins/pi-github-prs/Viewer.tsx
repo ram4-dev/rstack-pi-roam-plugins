@@ -203,6 +203,7 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 				publish: ({ startLine: _, ...comment }: Note) =>
 					call((ctx) => remote.publish({ pr, comment }, ctx), { write: true }),
 				readiness: () => call((ctx) => remote.readiness(pr, ctx)),
+				markReady: () => call((ctx) => remote.markReady(pr, ctx), { write: true }),
 				merge: (args: Pick<MergeArgs, "sha" | "base" | "how">) =>
 					call((ctx) => remote.merge({ pr, ...args }, ctx), { write: true }),
 			}),
@@ -225,8 +226,9 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 	if (hold.kind === "failed") return <Reload words={hold.error} />;
 	if (hold.kind === "unavailable") return <Reload words={hold.why ?? t("panelDenied")} />;
 	if (actions === undefined) return <Waiting />;
-	const { load, publish, readiness, merge, recent } = actions;
-	if (pr === undefined || !load || !publish || !readiness || !merge) return <PrStart recent={recent} onOpen={onPr} />;
+	const { load, publish, readiness, markReady, merge, recent } = actions;
+	if (pr === undefined || !load || !publish || !readiness || !markReady || !merge)
+		return <PrStart recent={recent} onOpen={onPr} />;
 	return (
 		<PrPanel
 			key={keyOf(pr)}
@@ -237,6 +239,7 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 			review={review.review}
 			reviewProblem={review.problem}
 			readiness={readiness}
+			markReady={markReady}
 			merge={merge}
 			onPr={onPr}
 		/>

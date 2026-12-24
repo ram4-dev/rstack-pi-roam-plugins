@@ -1,13 +1,14 @@
 // A GitHub that keeps one PR in memory and records every write: what the tests write to instead of the real one. As a
 // `GithubRequest` for the server's code, and behind a fake `gh` (`fakeGh`) for a whole Pi.
 
+import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { GithubError, type GithubRequest } from "../github.ts";
+import { GithubError, type GithubRequest, object } from "../github.ts";
 import { say } from "../messages.ts";
 
 export const REF = { owner: "octocat", repo: "example", number: 127 };
@@ -120,6 +121,7 @@ export function fakeGithub() {
 				rebaseMergeAllowed: false,
 				deleteBranchOnMerge: false,
 				pullRequest: {
+					id: "PR_127",
 					title: at.title,
 					state: at.state,
 					isDraft: at.draft,
@@ -259,6 +261,17 @@ export function fakeGithub() {
 		if (at.fail !== undefined) throw at.fail;
 		if (at.hang) await new Promise(() => {});
 		if (endpoint.endsWith("/files?per_page=30&page=1")) at.loads++;
+		if (endpoint === "graphql" && String(body?.query).startsWith("mutation")) {
+			assert.match(String(body?.query), /markPullRequestReadyForReview/);
+			const call = { method: "POST", endpoint, body: object(body?.variables) };
+			at.writes.push(call);
+			at.before?.(call);
+			at.draft = false;
+			if (at.merge === "DRAFT") at.merge = "CLEAN";
+			at.after?.(call);
+			const data = { markPullRequestReadyForReview: { pullRequest: { isDraft: at.draft } } };
+			return { data: { data }, hasNext: false };
+		}
 		if (endpoint === "graphql") return { data: { data: graphql(String(body?.query)) }, hasNext: false };
 		if (body !== undefined) return { data: write({ method: method ?? "POST", endpoint, body }), hasNext: false };
 		return { data: structuredClone(read(endpoint.split("?")[0]!)), hasNext: false };

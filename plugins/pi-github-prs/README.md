@@ -22,6 +22,8 @@ En **Files**, tocá el número de una línea para comentarla. Para un rango, toc
 
 **Overview** dice en un recuadro si se puede mergear y qué falta: checks, reviews, conversaciones abiertas, conflictos y merge queue, solo lo que esa PR tiene. **Merge…** aparece solo cuando nada lo impide; si no, dice por qué. Pide confirmación con repo, PR, rama destino, método y commit, y mergea exactamente ese commit. Con merge queue, encola y lo dice así. No borra ramas ni activa auto-merge.
 
+Si la PR es un borrador, ahí mismo está **Mark ready for review**, que la marca como lista para revisar con un clic. GitHub les avisa entonces a sus reviewers.
+
 Nunca usa excepciones de administrador. Mergea con `PUT /pulls/{n}/merge-async` y `bypass_rules: false` ([docs](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously)), y antes comprueba por su cuenta las reglas de la rama (rulesets y protección clásica), porque a una cuenta exenta GitHub no se las aplica. Una regla que no puede comprobar para una cuenta exenta lo frena. Si ese camino no está disponible, no prueba otro.
 
 ## Agentes

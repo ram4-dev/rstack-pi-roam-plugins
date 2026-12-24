@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0]
+
+- A draft can be marked ready for review from Overview, without going to GitHub.
+
 ## [0.5.0]
 
 - The first line of a comment is picked in Pi's own list, no longer the browser's.

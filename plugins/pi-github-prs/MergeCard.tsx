@@ -1,5 +1,5 @@
 // How the PR stands for a merge, and the merge itself behind a confirmation that names exactly what will happen. With
-// anything in the way there is no button to press: the reasons are shown instead.
+// anything in the way there is no button to merge: the reasons are shown instead, and a draft can be marked ready.
 import { IconButton } from "@earendil-works/elanor-react";
 import { RefreshIcon, SheetFrame, useMessageText, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useId, useState } from "react";
@@ -19,18 +19,31 @@ type Props = {
 	sha: string;
 	disabled: boolean;
 	readiness: () => Promise<Readiness>;
+	markReady: () => Promise<unknown>;
 	merge: (args: Pick<MergeArgs, "sha" | "base" | "how">) => Promise<Merged>;
+	onMarkedReady: () => void;
 	onMerged: (merged: Merged, base: string) => void;
 	onReload: () => void;
 };
 
-export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onReload }: Props) {
+export function MergeCard({
+	pr,
+	sha,
+	disabled,
+	readiness,
+	markReady,
+	merge,
+	onMarkedReady,
+	onMerged,
+	onReload,
+}: Props) {
 	const t = useT();
 	const text = useMessageText();
 	const sheet = useSheet();
 	const [now, setNow] = useState<Readiness>();
 	const [error, setError] = useState<string>();
 	const [look, setLook] = useState(0);
+	const marking = useCall();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `look` and `sha` ask again on purpose.
 	useEffect(() => {
 		let gone = false;
@@ -99,6 +112,31 @@ export function MergeCard({ pr, sha, disabled, readiness, merge, onMerged, onRel
 						))}
 					</ul>
 				</div>
+			)}
+			{now.state === "open" && now.draft && (
+				<>
+					<div className={styles.toolbar}>
+						<Act
+							act="main"
+							data-mark-ready=""
+							disabled={disabled || marking.busy}
+							onClick={() =>
+								void marking.run(async () => {
+									await markReady();
+									again();
+									onMarkedReady();
+								})
+							}
+						>
+							{t(marking.busy ? "askingGithub" : "markReady")}
+						</Act>
+					</div>
+					{marking.error && (
+						<div role="alert" className={styles.notice}>
+							{marking.error}
+						</div>
+					)}
+				</>
 			)}
 			{stale && (
 				<div className={styles.notice} role="alert">

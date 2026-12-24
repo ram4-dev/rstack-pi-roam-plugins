@@ -41,6 +41,7 @@ type Props = {
 	/** Why the review can't be written. */
 	reviewProblem: string | undefined;
 	readiness: () => Promise<Readiness>;
+	markReady: () => Promise<unknown>;
 	merge: (args: Pick<MergeArgs, "sha" | "base" | "how">) => Promise<Merged>;
 	onPr: (pr: PrRef) => void;
 };
@@ -545,7 +546,7 @@ export function PrPanel(props: Props) {
 	return <PrView key={JSON.stringify([owner, repo, prNumber])} {...props} />;
 }
 
-function PrView({ pr, load, send, publish, review, reviewProblem, readiness, merge, onPr }: Props) {
+function PrView({ pr, load, send, publish, review, reviewProblem, readiness, markReady, merge, onPr }: Props) {
 	const t = useT();
 	const text = useMessageText();
 	const heading = useId();
@@ -974,8 +975,13 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mer
 								sha={snapshot.sha}
 								disabled={loading || !!loadError}
 								readiness={readiness}
+								markReady={markReady}
 								merge={merge}
 								onReload={reload}
+								onMarkedReady={() => {
+									setNotice({ message: t("markedReady") });
+									reload();
+								}}
 								onMerged={({ kind }, base) => {
 									setNotice({
 										message:

@@ -357,7 +357,10 @@ export function opSignal(signal?: AbortSignal, ms = 22_000) {
 export const markOf = (submission: string) => `<!-- pi-roam-review:${submission} -->`;
 const withoutMark = (body: string) => body.replace(/\s*<!-- pi-roam-review:[0-9a-f-]+ -->/g, "");
 
-/** A read with GraphQL. Nothing here writes with it: `mergePullRequest` skips rules an administrator may bypass. */
+/**
+ * A call with GraphQL. The only write made with it takes a PR out of draft; never a merge: `mergePullRequest` skips
+ * rules an administrator may bypass.
+ */
 export async function graphql(
 	request: GithubRequest,
 	query: string,
