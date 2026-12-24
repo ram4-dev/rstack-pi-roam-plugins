@@ -66,6 +66,12 @@ export function outside(more: Partial<World> = {}) {
 		config: undefined as UserFacingSocketConfig | undefined,
 		ev: new EventEmitter(),
 		sockets: 0,
+		ws: new EventEmitter(),
+		/** What WhatsApp answers to a code asked for; nothing: it gives one. */
+		answers: undefined as number | "nothing" | undefined,
+		asked: [] as string[],
+		/** Whether a new connection gets as far as its QR. */
+		reaches: true,
 		loggedOut: 0,
 		older: [] as unknown[],
 		files: 0,
@@ -80,12 +86,16 @@ export function outside(more: Partial<World> = {}) {
 		const ev = new EventEmitter();
 		state.config = config;
 		state.ev = ev;
+		const ws = new EventEmitter();
+		state.ws = ws;
 		state.sockets += 1;
 		const { creds } = config.auth;
 		return {
 			ev,
+			ws,
 			connect: async () => {
 				ev.emit("connection.update", { connection: "connecting" });
+				if (!state.reaches) return;
 				if (creds.account === undefined) ev.emit("connection.update", { qr: "2@codigo,de,prueba,1234567890" });
 				else ev.emit("connection.update", { connection: "open" });
 			},
@@ -93,9 +103,16 @@ export function outside(more: Partial<World> = {}) {
 			logout: async () => {
 				state.loggedOut += 1;
 			},
+			// As Baileys: the name and the code are written before it is known, and taken back when it is refused.
 			requestPairingCode: async (phone: string) => {
-				if (phone.startsWith("999")) throw new Error("bad-request");
-				return "ABCD1234";
+				state.asked.push(phone);
+				const pairingCode = `ABCD123${state.asked.length}`;
+				ev.emit("creds.update", { me: { id: `${phone}@s.whatsapp.net`, name: "~" }, pairingCode });
+				if (state.answers === "nothing") return new Promise<never>(() => undefined);
+				if (state.answers === undefined) return pairingCode;
+				ev.emit("creds.update", { me: undefined, pairingCode: undefined });
+				const error = { data: state.answers, output: { statusCode: 500 } };
+				throw Object.assign(new Error(`no code for ${phone}`), error);
 			},
 			groupFetchAllParticipating: async () => ({
 				[GROUP]: { id: GROUP, subject: "Asado del sábado", participants: [], announce: false },
@@ -130,10 +147,19 @@ export function outside(more: Partial<World> = {}) {
 			await emit("creds.update", { me, account, advSecretKey: SECRET });
 			await emit("connection.update", { connection: "open" });
 		},
-		close: (statusCode: number) =>
+		notify: async (type: string, stage?: string) => {
+			const content = stage === undefined ? [] : [{ tag: "link_code_companion_reg", attrs: { stage } }];
+			state.ws.emit(`CB:notification,type:${type}`, { tag: "notification", attrs: { type }, content });
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		},
+		close: (statusCode: number, initiatedBy = "transport") =>
 			emit("connection.update", {
 				connection: "close",
-				lastDisconnect: { error: Object.assign(new Error("closed"), { output: { statusCode } }), date: new Date() },
+				lastDisconnect: {
+					initiatedBy,
+					error: Object.assign(new Error("closed"), { output: { statusCode } }),
+					date: new Date(),
+				},
 			}),
 		arrive: (...messages: WAMessage[]) => {
 			state.ev.emit("messages.upsert", { messages, type: "notify" });

@@ -12,7 +12,12 @@ Solo quien administra el Pi puede vincular un teléfono; después lo ve solo esa
 
 1. **WhatsApp** en la barra → **Mostrar el QR**.
 2. En el teléfono: **Ajustes → Dispositivos vinculados → Vincular un dispositivo**, y escaneá.
-3. Si estás usando Pi en ese mismo teléfono, **vincular con un código** da ocho letras para escribir en WhatsApp.
+
+**Si estás usando Pi en ese mismo teléfono**, vinculá con un código:
+
+1. Escribí tu número con código de país y revisá el que muestra completo.
+2. **Pedir un código.** Aparece en Pi: no te lo manda nadie.
+3. En WhatsApp: **Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono**, y escribilo. Sirve unos tres minutos.
 
 Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más antiguos al teléfono**, arriba de un chat, trae de a 50 mensajes si está prendido y con internet.
 
@@ -40,7 +45,10 @@ Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más 
 
 | Dice | Qué hacer |
 | --- | --- |
-| El código venció | **Mostrar el QR** otra vez |
+| El código venció | Pedir otro, o **Mostrar el QR** otra vez |
+| WhatsApp no quiso dar un código | Probar con el QR. Si sigue, copiá **Detalles** y pasáselo a quien te ayude: no lleva tu número |
+| Demasiados intentos | Esperar. Pi no deja pedir otro por media hora; el QR sigue disponible |
+| Tu cuenta pide una llave de acceso | Todavía no se puede vincular esa cuenta: Baileys no completa ese paso |
 | Tu teléfono desvinculó este dispositivo | Vincular de nuevo. Pasa si lo quitás en el teléfono o si este pasa mucho tiempo sin usarse |
 | WhatsApp no lo confirmó | El mensaje pudo salir o no: miralo en el teléfono antes de repetirlo. Pi nunca reenvía solo |
 | WhatsApp no acepta este dispositivo | Revisá tu cuenta en el teléfono antes de insistir |

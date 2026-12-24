@@ -33,6 +33,14 @@ Cambian con cada mensaje, demasiado para la bóveda. Van en la base de la copia,
 
 Espera creciente, de 1 segundo a 5 minutos. Se detiene, sin insistir, si el teléfono la desvinculó, si otro usa el mismo vínculo o si WhatsApp la rechaza. Si pide otra versión, prueba una sola vez con la que usa su página.
 
+## Vincular con un código
+
+- **Cómo se presenta.** WhatsApp contesta 400 a un pedido hecho como `Desktop (Mac OS)`, que es lo que manda Baileys 7.3.0, y acepta `Chrome (Mac OS)`. Se vio contra WhatsApp el 24/12/2026, con números que no son de nadie. `scripts/vendor.mjs` cambia solo ese pedido; el dispositivo se registra igual como Desktop.
+- **Cuánto dura.** WhatsApp Web muestra cada código tres minutos, y WhatsApp cerró una conexión sin vincular a los 210 s. Acá vence a los tres y se escucha medio minuto más. Con un código pedido, los QR no cortan la espera.
+- **Un corte** vuelve con las mismas claves y el mismo código, como lo prevé Baileys. WhatsApp Web, en cambio, pide otro: si el teléfono lo rechaza, hay un botón.
+- **Un intento fallido** borra sus claves: el siguiente empieza limpio.
+- **Detalles** lleva la etapa, el código de cierre y la respuesta de WhatsApp si es una conocida. Nunca el número, el código ni un texto del servidor.
+
 ## Una persona, dos números
 
 WhatsApp nombra a cada uno por su teléfono o por un número propio (`@lid`). Acá vale el teléfono apenas se conoce, y los dos chats se juntan. Una edición vale solo si viene de quien escribió el mensaje.

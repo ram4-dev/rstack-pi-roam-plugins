@@ -654,6 +654,14 @@
 	user-select: all;
 }
 
+.told {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow-wrap: anywhere;
+}
+
 .steps {
 	margin: 0;
 	padding-inline-start: 1.5rem;

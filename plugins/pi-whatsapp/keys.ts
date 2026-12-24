@@ -16,6 +16,7 @@ import {
 export const KEYS_SHAPE =
 	"create table if not exists sealed (type text not null, id text not null, value blob not null, primary key (type, id)) without rowid;";
 const CREDS = "creds";
+const PENDING = "pending";
 
 export class Keys {
 	readonly #db: DatabaseSync;
@@ -51,6 +52,18 @@ export class Keys {
 	}
 	saveCreds(creds: AuthenticationCreds): void {
 		this.#put(CREDS, "", creds);
+	}
+	/** The code on its way to a phone, so a restart doesn't lose it. */
+	pending<T>(): T | undefined {
+		try {
+			return this.#read(PENDING, "") as T | undefined;
+		} catch {
+			return undefined;
+		}
+	}
+	setPending(value: unknown): void {
+		if (value === undefined) this.#db.prepare("delete from sealed where type = ?").run(PENDING);
+		else this.#put(PENDING, "", value);
 	}
 	clear(): void {
 		this.#db.exec("delete from sealed");
@@ -99,7 +112,7 @@ export class Keys {
 					}
 				},
 				clear: async () => {
-					this.#db.exec(`delete from sealed where type <> '${CREDS}'`);
+					this.#db.exec(`delete from sealed where type not in ('${CREDS}', '${PENDING}')`);
 				},
 				listIds: (type) => ids(type),
 			},

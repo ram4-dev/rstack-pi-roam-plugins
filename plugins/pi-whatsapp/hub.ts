@@ -91,34 +91,36 @@ export class Hub {
 		if (open === undefined) throw new WhatsappError("gone");
 		return open.line;
 	}
+	/** The person's line, made if there is none: one whose key the vault doesn't give is made anew. */
+	async #made(owner: PersonId): Promise<Line> {
+		const open = this.#open.get(owner);
+		if (open !== undefined) return open.line;
+		const before = (await this.#keep.lines()).find((row) => row.owner === owner);
+		const key = randomBytes(32);
+		const row: Kept = {
+			...{ owner, id: randomUUID(), token: await this.#keep.hide(key), made: Date.now() },
+			model: before?.model ?? null,
+		};
+		try {
+			await this.#keep.put(row);
+		} catch (error) {
+			await this.#keep.forget(row.token);
+			throw error;
+		}
+		if (before !== undefined) {
+			await this.#keep.forget(before.token).catch(() => undefined);
+			Copy.remove(this.#folder, before.id);
+		}
+		this.#locked.delete(owner);
+		return this.#begin(row, key);
+	}
 	link(owner: PersonId): Promise<void> {
-		return this.#next(async () => {
-			const open = this.#open.get(owner);
-			if (open !== undefined) {
-				const { state } = open.line.status;
-				if (state === "stopped") await open.line.start(true);
-				return;
-			}
-			// One the vault couldn't open is made anew.
-			const before = (await this.#keep.lines()).find((row) => row.owner === owner);
-			const key = randomBytes(32);
-			const row: Kept = {
-				...{ owner, id: randomUUID(), token: await this.#keep.hide(key), made: Date.now() },
-				model: before?.model ?? null,
-			};
-			try {
-				await this.#keep.put(row);
-			} catch (error) {
-				await this.#keep.forget(row.token);
-				throw error;
-			}
-			if (before !== undefined) {
-				await this.#keep.forget(before.token).catch(() => undefined);
-				Copy.remove(this.#folder, before.id);
-			}
-			this.#locked.delete(owner);
-			await this.#begin(row, key).start(true);
-		});
+		return this.#next(async () => (await this.#made(owner)).showQr());
+	}
+	/** WhatsApp may take its time: meanwhile it can be cancelled, and Pi can stop. */
+	async code(owner: PersonId, phone: string): Promise<void> {
+		const line = await this.#next(() => this.#made(owner));
+		await line.requestCode(phone);
 	}
 	retry(owner: PersonId): Promise<void> {
 		return this.#next(async () => {

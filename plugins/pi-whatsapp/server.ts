@@ -198,7 +198,7 @@ export default defineFacet((host) => {
 					}),
 				code: ({ phone }) =>
 					tried(async () => {
-						await running().line(me()).requestCode(phone);
+						await running().code(me(), phone);
 						return DONE;
 					}),
 			};
