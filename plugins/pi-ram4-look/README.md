@@ -8,20 +8,20 @@ Viste todo Pi con la identidad de RAM4: sus íconos, sus tipografías, sus movim
 - **Íconos.** Todos los que usa Pi, dibujados de nuevo con la receta de la marca: una forma gruesa y un detalle a mano. También los que Pi y los plugins dibujan en su código; el que elegís para un captain toma la misma receta. Siguen como son los logos de otras marcas (los proveedores de modelos, Radius) y el nombre de Pi en su intro.
 - **Código.** En el marco terminal, oscuro en los dos temas.
 - **El mini.** Camina mientras el agente trabaja, duerme cuando un subagente para, queda patas arriba si la sesión falló y olfatea donde no hay nada. Siempre a tamaño entero, y en oscuro sobre un panel claro.
-- **El inicio.** El logo, la pregunta y el campo. Si lo dejás quieto 20 segundos, abajo aparecen colinas de ASCII y el mini sale a pasear; con lo primero que hagas se van.
+- **El inicio.** El logo, la pregunta y el campo; al pie, colinas de ASCII por donde pasea el mini. Siguen mientras escribís, hasta que mandás el primer mensaje.
 - **El chat.** Los números, Compartir y los botones de respuestas viejas esperan a que acerques el mouse o el teclado. En un celular están siempre, más tenues. Los números aparecen solos cuando el contexto está por llenarse.
 - **El trazo.** Una línea a mano se dibuja debajo de la pestaña activa.
-- **Movimiento.** Poco y rápido: lo que se usa todo el día responde al instante, y solo lo raro tiene su escena. Mientras el agente trabaja corren píxeles por el borde del mensaje, y cuando termina el mini festeja. Con "reducir movimiento" en el sistema, todo queda quieto.
+- **Movimiento.** Poco y rápido: lo que se usa todo el día responde al instante, y solo lo raro tiene su escena. Mientras el agente trabaja corren píxeles por el borde del mensaje, y cuando termina el mini festeja. Con "reducir movimiento" en el sistema, todo queda quieto, también las colinas.
 
 Vale para todas las personas de ese Pi; la paleta, para cada una. Al apagarlo en Plugins, vuelve el aspecto original. Lo único que guarda es la paleta de cada persona.
 
 ## Cómo está hecho
 
 - `palettes.ts` tiene los colores de cada paleta, y nada más los tiene. Para sumar una: su nombre en `PALETTES`, sus colores en `COLORS` y su título en `messages.ts`. `npm test` dice si algún texto no se lee.
-- `colors.module.css` pone la paleta sobre los tokens de color de Elanor, así que alcanza también a otros plugins que los usen. Los que tienen colores propios (GitHub PRs, los tonos de Workspaces) los conservan. Los widgets tampoco cambian: cada uno trae su página.
+- `colors.module.css` pone la paleta sobre los tokens de color de Elanor, así que alcanza también a otros plugins que los usen. Los que tienen colores propios (los tonos de Workspaces) los conservan. Los widgets tampoco cambian: cada uno trae su página.
 - `look.module.css` toca lo que no es un token. Nombra las piezas por el comienzo de sus clases (`button-module_root__`) o por sus marcas `data-`. Si una versión de Pi cambia una, ese detalle vuelve al de Pi y lo demás sigue.
 - `icons.module.css` y `assets/icons.svg` los escribe `node scripts/icons.mjs`, donde están los dibujos. Pi no le pone nombre a sus íconos, así que cada uno se reconoce por su trazado. `npm run audit` recorre el código de Pi y de los plugins de al lado y dice si falta alguno: conviene correrlo al actualizar Pi.
-- `ascii.ts` dibuja las colinas y `idle.tsx` decide cuándo salen. La curva `--ram4-spring` es un resorte de [Motion](https://motion.dev) pasado a CSS: el plugin no carga ninguna librería.
+- `ascii.ts` dibuja las colinas y `start-scene.tsx` las pone al pie del inicio, con las líneas que entren debajo del campo. La curva `--ram4-spring` es un resorte de [Motion](https://motion.dev) pasado a CSS: el plugin no carga ninguna librería.
 - `assets/wordmark-*` son el logo a color y a una tinta. En las paletas que no son azules va a una tinta.
 - Pi rechaza un plugin con direcciones `data:` en su CSS: las imágenes van en `assets/`.
 - `server.ts` pone la paleta antes del primer dibujo, para que la página no parpadee al cargar.

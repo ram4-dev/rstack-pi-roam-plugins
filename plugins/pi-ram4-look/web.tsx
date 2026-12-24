@@ -8,12 +8,12 @@ import "./colors.module.css";
 import "./icons.module.css";
 import "./look.module.css";
 import "./motion.module.css";
-import { Idle } from "./idle.tsx";
 import { messages } from "./messages.ts";
 import { MiniMark } from "./mini-mark.tsx";
 import { PaletteHold } from "./palette-hold.tsx";
 import { ChangePalette, PalettePage, PalettePicker } from "./palette-picker.tsx";
 import { Palette } from "./palettes.ts";
+import { StartScene } from "./start-scene.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -29,7 +29,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PaletteHold);
 	pageHold(self, PaletteCommand);
 	pageHold(self, Arrivals);
-	pageHold(self, Idle);
+	pageHold(self, StartScene);
 });
 
 function PaletteCommand() {

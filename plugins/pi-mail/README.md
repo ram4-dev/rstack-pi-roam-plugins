@@ -2,6 +2,8 @@
 
 Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y ordena; todavía no envía.
 
+**Viene apagado.** Para usarlo, encendé **Mail** en Plugins.
+
 ## Uso
 
 - **Entrar:** **Correo** en la barra. El número son los no leídos; `!`, que una cuenta te necesita.

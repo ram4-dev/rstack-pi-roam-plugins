@@ -1,4 +1,4 @@
-/* The scene of a start left alone (idle.tsx). It is drawn only while it shows, and only where motion is wanted. */
+/* The scene at the start's foot (start-scene.tsx). */
 
 .scene {
 	position: absolute;
@@ -7,7 +7,6 @@
 	inset-inline: 0;
 	overflow: clip;
 	pointer-events: none;
-	animation: come 1.6s ease-out both;
 }
 
 .ground {
@@ -30,9 +29,18 @@
 	image-rendering: pixelated;
 	/* The light edge of its sticker: blue on blue, it would be lost. */
 	filter: drop-shadow(2px 0 #fdfdff) drop-shadow(-2px 0 #fdfdff) drop-shadow(0 2px #fdfdff) drop-shadow(0 -2px #fdfdff);
-	animation:
-		walk 560ms steps(4) infinite,
-		stroll 72s linear infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.scene {
+		animation: come 900ms ease-out;
+	}
+
+	.mini {
+		animation:
+			walk 560ms steps(4) infinite,
+			stroll 72s linear infinite;
+	}
 }
 
 @keyframes come {
