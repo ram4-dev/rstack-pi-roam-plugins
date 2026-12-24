@@ -46,7 +46,7 @@
 }
 
 :is(input, textarea, [contenteditable="true"]) {
-	caret-color: light-dark(var(--ram4-electric), var(--ram4-pink));
+	caret-color: var(--ram4-detail);
 }
 
 /* Pi's own mark: the logo's last stroke, the one it is known by when there is room for no other. */
@@ -73,25 +73,39 @@ svg[viewBox="0 0 4 4"] > rect {
 	letter-spacing: -0.02em;
 }
 
-/* Full blocks of the brand's blue: the row in use and what the reader said. */
-:root [data-coding-item] > :has(> [data-active]),
+/* Full blocks of the palette's color: the row in use and what the reader said. */
+:root [data-coding-rail] :is(:has(> a[data-active]), [data-current]),
 :root [data-transcript-user="own"] [class*="message-module_bubble__"] {
-	--semantic-color-text-primary: var(--ram4-paper);
-	--semantic-color-text-secondary: var(--ram4-mist);
-	--semantic-color-text-link: var(--ram4-paper);
-	--semantic-color-icon-primary: var(--ram4-paper);
-	--semantic-color-icon-secondary: var(--ram4-mist);
-	--semantic-color-background-fill-secondary: rgb(255 255 255 / 0.16);
-	--semantic-color-background-fill-ghost-neutral-hover: rgb(255 255 255 / 0.18);
-	--semantic-color-background-fill-ghost-neutral-active: rgb(255 255 255 / 0.28);
+	--semantic-color-text-primary: var(--ram4-onBlock);
+	--semantic-color-text-secondary: color-mix(in oklab, var(--ram4-onBlock) 84%, var(--ram4-block));
+	--semantic-color-text-link: var(--ram4-onBlock);
+	--semantic-color-icon-primary: var(--ram4-onBlock);
+	--semantic-color-icon-secondary: color-mix(in oklab, var(--ram4-onBlock) 84%, var(--ram4-block));
+	--semantic-color-background-fill-secondary: color-mix(in oklab, var(--ram4-onBlock) 16%, transparent);
+	--semantic-color-background-fill-ghost-neutral-hover: color-mix(in oklab, var(--ram4-onBlock) 18%, transparent);
+	--semantic-color-background-fill-ghost-neutral-active: color-mix(in oklab, var(--ram4-onBlock) 28%, transparent);
 
-	background: linear-gradient(var(--ram4-electric), var(--ram4-electric)) no-repeat;
-	color: var(--ram4-paper);
+	background: linear-gradient(var(--ram4-block), var(--ram4-block)) no-repeat;
+	color: var(--ram4-onBlock);
 }
 
 /* Code in the identity's terminal: a frame, its bar with three dots, dark in both themes. */
 :root [data-code-snippet][data-variant="block"] {
 	--semantic-color-background-fill-secondary: var(--ram4-panel);
+	--semantic-color-text-code: var(--ram4-text);
+	--semantic-color-text-code-comment: var(--ram4-quiet);
+	--semantic-color-text-code-punctuation: var(--ram4-quiet);
+	--semantic-color-text-code-variable: var(--ram4-text);
+	--semantic-color-text-code-keyword: var(--ram4-action);
+	--semantic-color-text-code-function: color-mix(in oklab, var(--ram4-action) 55%, var(--ram4-text));
+	--semantic-color-text-code-string: var(--ram4-string);
+	--semantic-color-text-code-number: var(--ram4-number);
+	--semantic-color-text-code-type: var(--ram4-type);
+	/* Its Copy, too: Pi's own colors have no dark side to turn to here. */
+	--semantic-color-text-primary: var(--ram4-text);
+	--semantic-color-text-secondary: var(--ram4-quiet);
+	--semantic-color-icon-primary: var(--ram4-text);
+	--semantic-color-icon-secondary: var(--ram4-quiet);
 
 	color-scheme: dark;
 	padding-block-start: 28px;
@@ -108,9 +122,9 @@ svg[viewBox="0 0 4 4"] > rect {
 	block-size: 28px;
 	border-radius: 8px 8px 0 0;
 	background:
-		radial-gradient(circle at 18px 50%, var(--ram4-pink) 4px, transparent 4.5px),
-		radial-gradient(circle at 34px 50%, var(--ram4-lilac) 4px, transparent 4.5px),
-		radial-gradient(circle at 50px 50%, var(--ram4-violet) 4px, transparent 4.5px), var(--ram4-raised);
+		radial-gradient(circle at 18px 50%, var(--ram4-mark-3) 4px, transparent 4.5px),
+		radial-gradient(circle at 34px 50%, var(--ram4-mark-2) 4px, transparent 4.5px),
+		radial-gradient(circle at 50px 50%, var(--ram4-mark-1) 4px, transparent 4.5px), var(--ram4-raised);
 }
 
 [data-code-snippet][data-variant="block"] > [class*="code-snippet-module_actions__"] {
@@ -119,10 +133,11 @@ svg[viewBox="0 0 4 4"] > rect {
 
 /* A tooltip: words on a full block. */
 [class*="tooltip-module_popup__"] {
-	border-color: var(--ram4-violet);
+	border-color: var(--ram4-mark-1);
 	border-radius: 3px;
-	background: var(--ram4-black);
-	color: var(--ram4-paper);
+	color-scheme: dark;
+	background: var(--ram4-panel);
+	color: var(--ram4-text);
 	font: 400 0.75rem / 1.45 var(--semantic-font-family-code);
 }
 
@@ -145,13 +160,35 @@ svg[viewBox="0 0 4 4"] > rect {
 }
 
 /*
+ * Icons out of the sheet's reach, with its recipe over their own lines: a captain's, picked among more than a thousand,
+ * and the clock of a message on its way. The first line is the shape, the rest the detail.
+ */
+svg[data-captain-icon] > * {
+	stroke-width: 2;
+}
+
+svg[data-captain-icon] > :first-child:not(:only-child) {
+	stroke-width: 2.7;
+	opacity: 0.62;
+}
+
+svg[data-captain-icon] > :only-child {
+	stroke-width: 2.4;
+}
+
+[class*="message-module_status__"] circle {
+	stroke-width: 1.7;
+	opacity: 0.62;
+}
+
+/*
  * The mini: 28 × 24 art pixels a frame, only ever drawn at whole multiples, on a light panel in the dark theme so its
  * outline shows. It stands for Pi's comet wherever that runs: `data-working` is the comet's own mark (the transcript's
  * running line draws it without its token).
  */
 span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 :root [data-session-mark="failed"] {
-	--mini-panel: light-dark(transparent, var(--ram4-mist));
+	--mini-panel: var(--ram4-chip);
 
 	display: inline-block;
 	flex: none;
@@ -194,7 +231,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	block-size: 48px;
 	padding: 12px;
 	border-radius: var(--semantic-dimension-radius-large);
-	background: url("./assets/mini-search.png") center / 56px 48px no-repeat light-dark(transparent, var(--ram4-mist));
+	background: url("./assets/mini-search.png") center / 56px 48px no-repeat var(--ram4-chip);
 	image-rendering: pixelated;
 	box-sizing: content-box;
 }
@@ -242,7 +279,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 		inset-block-end: 0;
 		inset-inline: 0;
 		block-size: 224px;
-		background: light-dark(var(--ram4-lilac), var(--ram4-electric));
+		background: var(--ram4-ground);
 		mask: url("./assets/ground.png") 0 100% / 1024px 224px repeat-x;
 		pointer-events: none;
 	}
@@ -258,8 +295,8 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 		background: url("./assets/mini-walk.png") 0 0 / 224px 48px no-repeat;
 		image-rendering: pixelated;
 		/* The light edge of its sticker: blue on blue, it would be lost. */
-		filter: drop-shadow(2px 0 var(--ram4-paper)) drop-shadow(-2px 0 var(--ram4-paper))
-			drop-shadow(0 2px var(--ram4-paper)) drop-shadow(0 -2px var(--ram4-paper));
+		filter: drop-shadow(2px 0 #fdfdff) drop-shadow(-2px 0 #fdfdff) drop-shadow(0 2px #fdfdff)
+			drop-shadow(0 -2px #fdfdff);
 		pointer-events: none;
 	}
 }
@@ -277,7 +314,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	inset-inline: 0;
 	inset-block-start: calc(100% + 2px);
 	block-size: 14px;
-	background: light-dark(var(--ram4-electric), var(--ram4-pink));
+	background: var(--ram4-detail);
 	mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
 	pointer-events: none;
 }

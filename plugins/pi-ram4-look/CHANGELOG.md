@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0]
+
+- Seven palettes, each whole in both themes: RAM4, Midnight, Ember, Forest, Arcade, Ink and Pi's own. Each person picks theirs in Preferences, under Theme, or with the Palette command; the page is swept with the new one.
+- The dark ground is a very dark grey with a little blue in it, no longer black.
+- Every icon in use is drawn by RAM4, also the ones Pi and the plugins draw in their own code; a captain's own icon takes the recipe. `npm run audit` says when one is missing.
+- The tab's icon is the logo's last stroke, in the palette's color.
+
 ## [0.2.0]
 
 - The dark theme is black: blue is what acts, no longer the background.
