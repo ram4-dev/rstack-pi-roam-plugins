@@ -13,7 +13,9 @@ import {
 	openPage,
 	owner,
 	PHONE,
+	person,
 	SHOTS,
+	type TestServer,
 	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
 import { Store } from "../store.ts";
@@ -205,6 +207,19 @@ it("in Spanish, light and dark, with little room for it", { skip: BROWSER_SKIP }
 		await shot("es-consumo-claro");
 	} finally {
 		await close();
+	}
+});
+
+it("a guest who is let in nowhere sees no bar", { skip: BROWSER_SKIP }, async () => {
+	const guest = (server: TestServer) => person(server, { name: "Ana" }, context);
+	const page = await openPage({ plugins: [ROOT], as: guest, viewport: DESKTOP }, context);
+	try {
+		await page.open(`/?app=${CodingApp}`);
+		await page.browser.wait(`document.querySelector("[data-title-bar]") !== null`);
+		await settle();
+		assert.equal(await page.browser.evaluate(count(BAR)), 0);
+	} finally {
+		await page.close(context);
 	}
 });
 

@@ -2,6 +2,14 @@
 
 Cuánto queda de los límites de cada proveedor de modelos, siempre a la vista en la barra del título. Al tocarla se despliega cuándo se renueva cada ventana y qué se consumió: tokens, costo, modelos y sesiones, de hoy, 7 y 30 días.
 
+![La barra: Codex 5 h 88 % y semanal 64 %, Anthropic 5 h 42 %](docs/barra.webp)
+
+| Límites | Consumo |
+|---|---|
+| ![El panel en oscuro, con las ventanas de cada proveedor](docs/oscuro.webp) | ![El panel en claro, con 30 días de consumo](docs/claro.webp) |
+
+Los datos de las capturas son inventados.
+
 ## Qué muestra
 
 - **La barra:** por cada proveedor, su marca y el uso de la ventana corta y la semanal, con su nombre real (`5 h`, `día`, `sem`). Avisa con color e ícono al 80 % y al 95 %. Un `?` marca un dato viejo o una consulta que falló.

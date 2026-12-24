@@ -62,7 +62,9 @@ function Bar({
 	const ready = hold.kind === "ready" ? hold.held : undefined;
 	// Going from one place to another keeps what was shown until the new one answers.
 	const last = useRef<readonly ProviderLimits[] | undefined>(undefined);
-	const lines = ready?.data.providers ?? last.current;
+	// Someone who isn't let in here, a guest at Home, has no limits to see.
+	const none = hold.kind === "unavailable" || hold.kind === "failed";
+	const lines = ready?.data.providers ?? (none ? [] : last.current);
 	useEffect(() => {
 		if (ready !== undefined) last.current = ready.data.providers;
 	}, [ready]);
@@ -81,7 +83,7 @@ function Bar({
 	);
 	return (
 		<>
-			{shown.bar ? (
+			{shown.bar && !none ? (
 				<TitleBarItem id={limitsPlugin.id("bar")}>
 					<button
 						aria-expanded={open}
