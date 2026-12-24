@@ -23,6 +23,8 @@ import {
 	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
 
+import { COLORS, PALETTES, PI_COLORS } from "../palettes.ts";
+
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIELD = "[data-composer-field] [contenteditable]";
 /** Without its sheet the page is Pi's own, and a wait for the look's colors has no end. */
@@ -79,7 +81,7 @@ it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
 		assert.equal(await browser.evaluate(FAILED), 0, "the plugin loads");
 		for (const [scheme, canvas, hex] of [
 			["light", "rgb(243, 238, 255)", "#f3eeff"],
-			["dark", "rgb(8, 7, 15)", "#08070f"],
+			["dark", "rgb(16, 16, 24)", "#101018"],
 		] as const) {
 			await browser.colorScheme(scheme);
 			await browser.wait(`${css("body", "background-color")} === "${canvas}"`);
@@ -88,6 +90,10 @@ it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
 			await shot(`inicio-${scheme}`);
 		}
 		assert.match(await browser.evaluate<string>(css("[data-coding-pi-settings] svg", "mask-image")), /icons/);
+		const places = await browser.evaluate<string[]>(
+			`["new", "pi-settings", "rail-collapse", "inbox-entry"].map((name) => getComputedStyle(document.querySelector("[data-coding-" + name + "] svg")).maskPosition)`,
+		);
+		assert.equal(new Set(places).size, places.length, "each icon is its own");
 		assert.equal(await browser.evaluate(css("[data-coding-start]", "position")), "relative", "its ground is its own");
 		assert.match(await browser.evaluate<string>(css("body", "font-family")), /^"?Rubik/);
 		assert.ok(await browser.evaluate(`document.fonts.check("16px Rubik")`));
@@ -125,7 +131,7 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		await browser.colorScheme("dark");
 		await new Promise((done) => setTimeout(done, 400));
 		assert.equal(await browser.evaluate(css(mini, "background-image")), image, "the mini in both themes");
-		assert.equal(await browser.evaluate(css(mini, "background-color")), "rgb(218, 215, 255)");
+		assert.notEqual(await browser.evaluate(css(mini, "background-color")), "rgba(0, 0, 0, 0)", "on its light panel");
 		await shot("trabajando-dark");
 		await browser.colorScheme("light");
 		await browser.wait(
@@ -159,6 +165,45 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		const asleep = "[data-transcript-answer-foot] [data-ram4-mini]";
 		for (const x of ["-28px", "-56px"]) await browser.wait(`${css(asleep, "background-position-x")} === "${x}"`);
 		await shot("dormido");
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("the palettes: picked in the settings, worn at once and kept", { skip: BROWSER_SKIP }, async () => {
+	const page = await start(DESKTOP);
+	const { browser, shot, session } = page;
+	const body = css("body", "background-color");
+	const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
+	const option = (name: string) => `[data-ram4-palettes] input[value=${name}]`;
+	try {
+		await browser.colorScheme("dark");
+		await page.open("/?modal=pi.chrome.me/preferences");
+		await browser.wait(`document.querySelector("[data-ram4-palettes]") !== null`);
+		assert.equal(await browser.evaluate(FAILED), 0, "the plugin loads");
+		assert.equal(await browser.evaluate(`document.querySelector("${option("ram4")}").checked`), true);
+		for (const name of [...PALETTES].reverse()) {
+			await browser.evaluate(`document.querySelector("${option(name)}").click()`);
+			// Pi's own tokens are written in oklch: with its palette the page is on them, not on a copy.
+			await browser.wait(
+				name === PI_COLORS ? `${body}.startsWith("oklch")` : `${body} === "${rgb(COLORS[name].canvas[1])}"`,
+			);
+			await browser.wait(`!document.documentElement.hasAttribute("data-ram4-sweep")`);
+		}
+		await shot("paletas-dark");
+		await browser.colorScheme("light");
+		await new Promise((done) => setTimeout(done, 400));
+		await shot("paletas-light");
+
+		await browser.evaluate(`document.querySelector("${option("brasa")}").click()`);
+		await browser.wait(`${body} === "${rgb(COLORS.brasa.canvas[0])}"`);
+		// Saved: a new page wears it, before its plugins' code runs and after the preference answered.
+		await browser.wait(`localStorage.getItem("ram4.look.remembered-palette") === "brasa"`);
+		await page.open(`/at/w/${session}?app=${CodingApp}`);
+		await browser.wait(`document.querySelector("${FIELD}") !== null`);
+		await new Promise((done) => setTimeout(done, 800));
+		assert.equal(await browser.evaluate(body), rgb(COLORS.brasa.canvas[0]));
+		assert.match(await browser.evaluate<string>(`document.querySelector("link[rel=icon]").href`), /bf330f/);
 	} finally {
 		await page.close(context);
 	}

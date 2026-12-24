@@ -78,8 +78,30 @@
 		animation: draw 320ms cubic-bezier(0.65, 0, 0.35, 1) both;
 	}
 
+	/* Another palette comes in swept from the side, in steps, over the one before. */
+	/* biome-ignore lint/correctness/noUnknownTypeSelector: the page's own transition name. */
+	:root[data-ram4-sweep]::view-transition-old(root) {
+		animation: none;
+	}
+
+	/* biome-ignore lint/correctness/noUnknownTypeSelector: the page's own transition name. */
+	:root[data-ram4-sweep]::view-transition-new(root) {
+		mix-blend-mode: normal;
+		animation: sweep 520ms steps(26) both;
+	}
+
+	@keyframes sweep {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+
+		to {
+			clip-path: inset(0);
+		}
+	}
+
 	/* The row in use fills from its start, in steps. */
-	:root [data-coding-item] > :has(> [data-active]) {
+	:root [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
 		animation: fill 240ms steps(10) both;
 	}
 
@@ -102,11 +124,11 @@
 		block-size: 4px;
 		background: repeating-linear-gradient(
 			90deg,
-			var(--ram4-electric) 0 12px,
-			var(--ram4-violet) 12px 20px,
-			var(--ram4-lilac) 20px 24px,
+			var(--ram4-block) 0 12px,
+			var(--ram4-mark-1) 12px 20px,
+			var(--ram4-mark-2) 20px 24px,
 			transparent 24px 28px,
-			var(--ram4-pink) 28px 32px,
+			var(--ram4-mark-3) 28px 32px,
 			transparent 32px 64px
 		);
 		background-size: calc(100% + 64px) 100%;
@@ -213,7 +235,7 @@
 		block-size: 24px;
 		margin-block: -4px;
 		border-radius: 6px;
-		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat light-dark(transparent, var(--ram4-mist));
+		background: url("./assets/mini-rest.png") 0 0 / 84px 24px no-repeat var(--ram4-chip);
 		image-rendering: pixelated;
 		pointer-events: none;
 		animation:

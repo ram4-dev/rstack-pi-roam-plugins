@@ -239,6 +239,16 @@ const DRAWINGS = {
 		"M15.2 15.2C17.2 16.8 19 18.6 20.8 20.8M7.6 10.3C9.4 10 11 10 12.8 10.2",
 	],
 	mail: ["M3 5H21V19H3Z", "M3.6 6.4C6.4 9 9.2 11.4 12 13.6C14.8 11.4 17.6 9 20.4 6.2"],
+	"drive-file-move": [
+		FOLDER,
+		"M7.6 14C10 13.5 12.6 13.5 15.4 13.7M12.4 10.6C13.4 11.8 14.6 12.8 16 13.7C14.6 14.7 13.5 15.7 12.6 17",
+	],
+	label: ["M3.6 6H15.4L20.6 12L15.4 18H3.6Z", "M7.2 12.2C8.8 11.8 10.6 11.8 12.4 12"],
+	"mark-email-unread": [
+		"M13.4 5H3V19H21V11",
+		"M3.6 6.4C6.4 9 9.2 11.4 12 13.6C13.8 12.2 15.6 10.7 17.2 9.2M19.8 3.4C18.2 3.2 17.4 4.4 17.7 5.6C18.1 7.2 20.6 7.2 21.1 5.6C21.4 4.4 20.6 3.3 19.4 3.5",
+	],
+	schedule: [ROUND, "M12.1 7C11.9 8.8 12 10.6 12 12.2L15.6 14.6"],
 	"attach-file": [
 		"",
 		"M17.6 7.4L17.4 16.4C17 22 7 22 6.6 16.4L6.7 7C7 2.6 13.8 2.6 14.2 7L14.1 15.8C13.8 18 10.4 18 10.2 15.8L10.3 8",
@@ -248,6 +258,36 @@ const DRAWINGS = {
 		"M17.6 9.4L17.4 16.4C17 22 7 22 6.6 16.4L6.7 7C7 2.6 13.8 2.6 14.2 7L14.1 15.8C13.8 18 10.4 18 10.2 15.8L10.3 8M20 2.6V6.6M18 4.6H22",
 	],
 };
+
+/** Icons drawn in Pi's and the plugins' own code, not from the library: how each is known, and its drawing. */
+const OWN = [
+	// The things switch of the rail: one layer, two, three (coding/rail-things-icons.tsx).
+	['svg:has(> path[d^="M480 -216L144 -480"])', ["M12 5.4L21 12L12 18.6L3 12Z", ""]],
+	['svg:has(> path[d^="M480 -312L144 -576"])', DRAWINGS.layers],
+	[
+		'svg:has(> path[d^="M480 -394L180 -630"])',
+		[
+			"M12 2.8L20 8L12 13.2L4 8Z",
+			"M4.4 12.4C7 14 9.6 15.6 12 17.4C14.4 15.6 17 14 19.6 12.2M4.4 16.4C7 18 9.6 19.6 12 21.4C14.4 19.6 17 18 19.6 16.2",
+		],
+	],
+	// The Share chip's person with a plus (coding/share-glyph.tsx).
+	[
+		'svg[viewBox="63 -876 834 897"]',
+		[
+			"M12 3.4A3.6 3.6 0 1 1 11.9 3.4ZM3.6 19.4C4 14.8 7.4 12.8 12 12.8C16.6 12.8 20 14.8 20.4 19.4",
+			"M12.1 16.4C11.9 18.4 12 20 11.9 22M9.2 19.3C11 19 13 19 14.8 19.1",
+		],
+	],
+	// The captain without an icon of its own: a ship's wheel (pi-captains/icon.tsx).
+	[
+		'svg[data-captain-icon]:has(> circle[r="6.5"])',
+		[
+			"M12 5.4A6.6 6.6 0 1 1 11.9 5.4Z",
+			"M12.2 2.2C11.8 8.6 12.1 15.4 11.9 21.8M3.6 7.2C9 10.2 15 13.8 20.4 16.9M20.3 7C15 10.3 9 13.7 3.7 17",
+		],
+	],
+];
 
 const FOLDERS = new URL("../node_modules/@earendil-works/elanor-icons-react/dist/", import.meta.url);
 const pathOf = (name) => /", "([^"]+)"\)/.exec(readFileSync(new URL(`${name}.js`, FOLDERS), "utf8"))?.[1];
@@ -270,36 +310,41 @@ const drawing = ([shape, detail, width = 2.4]) =>
 const write = (name, text) => writeFileSync(new URL(`../${name}`, import.meta.url), text);
 
 const names = Object.keys(DRAWINGS);
-const selectors = names.map((name) => {
-	const path = pathOf(name);
-	if (path === undefined) throw new Error(`no icon ${name} in Pi`);
-	return `svg:has(> path[d^="${startOf(path)}"])`;
-});
+const icons = [
+	...names.map((name) => {
+		const path = pathOf(name);
+		if (path === undefined) throw new Error(`no icon ${name} in Pi`);
+		return { selector: `svg:has(> path[d^="${startOf(path)}"])`, drawn: DRAWINGS[name] };
+	}),
+	...OWN.map(([selector, drawn]) => ({ selector, drawn })),
+];
 // One sheet, a row of drawings: one request, and Pi refuses a stylesheet with `data:` addresses.
 write(
 	"assets/icons.svg",
-	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${names.length * 24} 24" preserveAspectRatio="none" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
-${names.map((name, at) => `<g id="${name}" transform="translate(${at * 24})">${drawing(DRAWINGS[name])}</g>`).join("\n")}
+	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icons.length * 24} 24" preserveAspectRatio="none" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+${icons.map(({ drawn }, at) => `<g transform="translate(${at * 24})">${drawing(drawn)}</g>`).join("\n")}
 </svg>
 `,
 );
+const every = icons.map(({ selector }) => selector).join(", ");
 write(
 	"icons.module.css",
 	`/*
  * Written by scripts/icons.mjs: Pi's icons with RAM4's recipe. The sheet is a mask, so each keeps its place's color.
+ * Each one's place in it outweighs the rule they share, which has the weight of its heaviest selector.
  */
 @media not (forced-colors: active) {
-	:is(${selectors.join(", ")}) {
+	:is(${every}) {
 		background: currentColor;
-		mask: url("./assets/icons.svg") 0 0 / ${names.length * 100}% 100% no-repeat;
+		mask: url("./assets/icons.svg") 0 0 / ${icons.length * 100}% 100% no-repeat;
 	}
 
-	:is(${selectors.join(", ")}) > * {
+	:is(${every}) > * {
 		display: none;
 	}
 
-${selectors.map((selector, at) => `	${selector} {\n		mask-position: ${+((at / (names.length - 1)) * 100).toFixed(5)}% 0;\n	}`).join("\n\n")}
+${icons.map(({ selector }, at) => `	:root:root ${selector} {\n		mask-position: ${+((at / (icons.length - 1)) * 100).toFixed(5)}% 0;\n	}`).join("\n\n")}
 }
 `,
 );
-console.log(`${names.length} icons`);
+console.log(`${icons.length} icons`);

@@ -1,6 +1,6 @@
 {
 	"name": "ram4-look",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"
@@ -21,6 +21,8 @@
 		"link-pi": "node scripts/link-pi.mjs",
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"audit": "node scripts/audit.mjs",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test \"test/*.test.ts\"",
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=120000 \"test/*.browser.ts\""
 	}
 }
