@@ -16,6 +16,28 @@ Agentes de larga vida que dirigen una tripulación de sesiones, como los Captain
 - Archivar el captain desde su menú archiva también a la tripulación, y se puede restaurar.
 - También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el captain, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
 
+## El mapa
+
+**Mapa**, al lado de **Chat**, muestra por dónde anda cada issue: Idea, Para tomar, En curso, Verificar, Mergear y Hecho. Diseño aparece si alguna PR trae uno firmado.
+
+- **Reproducir** muestra cómo llegaron hasta ahí. También podés arrastrar sobre la línea de tiempo.
+- **Tocar un issue** sigue solo ese, con su historial. **Abrir el issue** lo muestra completo al costado.
+- **Te espera**, arriba, junta lo que frena por vos: una pregunta, algo que falló, o pruebas que GitHub no corrió por un problema de pago.
+- **Mientras está abierto se actualiza solo**, cada minuto y cuando una sesión de la tripulación empieza o termina. Lo nuevo se ve moverse.
+
+De dónde sale cada etapa:
+
+| Etapa | Qué la marca en GitHub |
+| --- | --- |
+| Para tomar, En curso | Los labels `agent:ready` y `agent:running` |
+| Diseño | La PR trae `.rstack/ael/accept.json`. GitHub no dice cuándo se firmó |
+| Verificar | Se abrió la PR, o el label `agent:review` |
+| Mergear | La PR pasó a lista, o tiene un comentario con `VEREDICTO: PASS` y su commit actual |
+| Vuelve a En curso | La PR vuelve a borrador, un `VEREDICTO: FAIL`, o de nuevo `agent:running` |
+| Hecho | Se mergeó la PR o se cerró el issue |
+
+Lo que tuvo que pasar pero nadie anotó va punteado en el historial. Un veredicto vale solo si lo escribió alguien con permiso en el repo. Se leen hasta 60 issues abiertos y los 30 cerrados más recientes de cada repo; la animación general cubre los últimos 14 días.
+
 ## En qué máquina corre cada sesión
 
 Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del captain. Al abrir una con `start`, el captain puede indicar:
@@ -72,4 +94,4 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 
 ## Desarrollo
 
-`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`. Necesita Node 26.15.1 o posterior.
+`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`. Necesita Node 26.15.1 o posterior.

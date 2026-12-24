@@ -51,6 +51,64 @@ describe("issues in GitHub", () => {
 		assert.equal(read.session, book.reports[0]!.session);
 	});
 
+	it("tells the way each issue came, once for all who ask, and keeps the last known when GitHub fails", async () => {
+		const comment = (authorAssociation: string, word: string) => ({
+			createdAt: "2026-12-20T13:00:00Z",
+			authorAssociation,
+			body: `VEREDICTO: ${word}\nHEAD: ${"a".repeat(40)}`,
+		});
+		const pull = {
+			number: 9,
+			state: "OPEN",
+			isDraft: true,
+			url: `https://github.com/${APP}/pull/9`,
+			createdAt: "2026-12-20T12:00:00Z",
+			headRefOid: "a".repeat(40),
+			// Anyone may comment in a public repository: only who may write in it gives a verdict.
+			comments: { nodes: [comment("NONE", "FAIL"), comment("OWNER", "PASS")] },
+			files: [".rstack/ael/accept.json"],
+			checks: [{ __typename: "CheckRun", name: "Unit", conclusion: "FAILURE" }],
+		};
+		github = fakeGithub({
+			[APP]: {
+				issues: [
+					fakeIssue(APP, 1, { labels: ["agent:running"], createdAt: "2026-12-20T08:00:00Z", pulls: [pull] }),
+				],
+			},
+		});
+		captain = await captainServer(ROOT, { repos: [APP] });
+		const read = () => captain!.lead((held, ctx) => held.history({ force: true }, ctx));
+		const before = github.calls();
+		const [[first], [second]] = await Promise.all([read(), read()]);
+		assert.equal(github.calls() - before, 2, "one reading for two who ask: the issues, and their pull requests");
+		assert.deepEqual(first, second);
+		const [trail] = first!.trails;
+		assert.deepEqual(
+			trail!.steps.map(({ stage, cause }) => [stage, cause]),
+			[
+				["idea", "created"],
+				["ready", null],
+				["work", null],
+				["design", null],
+				["work", null],
+				["verify", "draft"],
+				["merge", "passed"],
+			],
+		);
+		assert.deepEqual(trail!.stuck, { kind: "checks", names: ["Unit"] });
+		// Too much for GitHub: the way is there, without what the pull requests' files and checks add.
+		github.mode("heavy");
+		const [light] = await read();
+		assert.equal(light!.problem, null);
+		assert.equal(light!.trails[0]!.steps.at(-1)!.stage, "merge");
+		assert.equal(light!.trails[0]!.stuck, null);
+		github.mode("offline");
+		const [last] = await read();
+		assert.equal(last!.problem?.kind, "offline");
+		assert.deepEqual([last!.trails, last!.at], [light!.trails, light!.at]);
+		assert.deepEqual(github.writes(), []);
+	});
+
 	it("reads everything of one: comments, what blocks it, its pull request", async () => {
 		const pull = { number: 9, title: "Fix", state: "OPEN", isDraft: true, url: `https://github.com/${APP}/pull/9` };
 		const blocker = { number: 2, title: "Keys", state: "OPEN", url: "javascript:alert(1)" };

@@ -28,6 +28,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from "./github-contract.ts";
+import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 
@@ -335,10 +336,17 @@ const LogbookKindV5 = LogbookKindV4.evolve((e) =>
 );
 
 /** Version 6: a balancer may choose where a crew session starts, and an architect is a role. */
-export const LogbookKind = LogbookKindV5.evolve((e) =>
+const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 	e
 		.method("start", obj({ ...START, issue: opt(union([int({ min: 1 }), IssueRef])), ...PLACE_ASKED }), Started)
 		.result("listCrew", arr(CrewRow)),
+);
+
+/** Version 7: the way each issue of GitHub came, for the map. */
+export const LogbookKind = LogbookKindV6.evolve((e) =>
+	e
+		.addMethod("history", obj({ force: opt(bool()) }), arr(RepoHistory))
+		.changeTick("read", { gives: ["book", "captain", "icon", "tracker", "refresh", "showIssue", "history"] }),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

@@ -118,6 +118,7 @@ export function trackerMembers(tracking: Tracking, { thing, book, localIssue, ch
 			await tracking.refresh(force === true, ctx);
 			return tracking.now(ctx);
 		},
+		history: ({ force }: { readonly force?: boolean }) => tracking.history(force === true),
 		showIssue: ({ ref, force }: { readonly ref: string; readonly force?: boolean }, ctx: Root) =>
 			tracking.show(ref, force === true, ctx),
 		track: async (asked: Asked, ctx: Root): Promise<IssueAnswer> => {

@@ -14,12 +14,16 @@ type FakeIssue = {
 	author: string;
 	url: string;
 	updatedAt: string;
+	createdAt?: string;
+	closedAt?: string;
+	/** When each label was put on. */
+	labelled?: [at: string, label: string][];
 	comments?: object[];
 	blockedBy?: object[];
 	pulls?: object[];
 };
 type FakeRepo = { visibility: "PUBLIC" | "PRIVATE"; labels: string[]; issues: FakeIssue[] };
-export type FakeMode = "" | "offline" | "auth" | "limit" | "forbidden" | "lost";
+export type FakeMode = "" | "heavy" | "offline" | "auth" | "limit" | "forbidden" | "lost";
 
 export const RSTACK_LABELS = ["agent:ready", "agent:running", "agent:question", "agent:review", "agent:failed"];
 
