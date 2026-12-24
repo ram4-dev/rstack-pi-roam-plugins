@@ -69,6 +69,7 @@ export const messages = mailPlugin.messages({
 		to: "To",
 		cc: "Cc",
 		blocked: (count: number) => (count === 1 ? "1 remote image blocked." : `${count} remote images blocked.`),
+		bringing: (_count: number) => "Bringing its images…",
 		showImages: "Show images",
 		bodyTitle: "Message",
 		noText: "This message has no text.",
@@ -236,6 +237,7 @@ export const messages = mailPlugin.messages({
 		cc: "Cc",
 		blocked: (count: number) =>
 			count === 1 ? "1 imagen remota bloqueada." : `${count} imágenes remotas bloqueadas.`,
+		bringing: (_count: number) => "Trayendo las imágenes…",
 		showImages: "Mostrar imágenes",
 		bodyTitle: "Mensaje",
 		noText: "Este mensaje no tiene texto.",

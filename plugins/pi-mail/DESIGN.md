@@ -41,6 +41,8 @@ Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El
 
 - Los servidores de correo son fijos.
 - Queda un camino: las imágenes remotas, que las nombra el mail y las baja Pi. Solo `https`; se resuelve el nombre, **todas** sus direcciones tienen que ser públicas y se conecta a la que se comprobó. Cada redirección se comprueba igual. Lo mismo vale para el servidor de correo.
+- Las remotas se piden al abrir el mail, salvo en Spam y salvo las de hasta dos píxeles, que solo avisan. El mail se muestra enseguida y se vuelve a dibujar con ellas.
+- Los estilos del mail se leen con PostCSS y se escriben de nuevo: quedan sus reglas simples y las que dependen del ancho. No pasa nada que cargue algo de afuera, tape otra parte o cambie con el tema oscuro.
 - Una imagen se acepta por sus primeros bytes, no por lo que dice ser. Un SVG, nunca.
 
 ## Contenido hostil
@@ -49,7 +51,7 @@ Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El
 2. Va en un marco de origen propio, sin acceso a Pi.
 3. La CSP del marco no carga nada de afuera y deja correr un solo script, el nuestro, por su huella.
 
-Un enlace muestra su dominio real; si el texto nombra otro, pregunta. Los adjuntos se guardan con un nombre nuestro y se bajan siempre como archivo, sin carpetas ni caracteres invisibles en el nombre.
+Un enlace dice adónde va al pararse encima; si el texto nombra otro sitio, pregunta antes de abrir. Los adjuntos se guardan con un nombre nuestro y se bajan siempre como archivo, sin carpetas ni caracteres invisibles en el nombre.
 
 ## Nada se pierde
 
@@ -108,9 +110,10 @@ Sale de `Delivered-To` y, si no está, de `To` y `Cc`. Gana una dirección que l
 
 ## Dependencias
 
-Dos, con versión fija, en un solo archivo (`vendor/`, con sus licencias). Se hace así porque Pi no acepta `import()` en un plugin e `imapflow` tiene uno; de paso, instalar no necesita `npm`.
+Tres, con versión fija, en un solo archivo (`vendor/`, con sus licencias). Se hace así porque Pi no acepta `import()` en un plugin e `imapflow` tiene uno; de paso, instalar no necesita `npm`.
 
 - **`imapflow` 2.15.1** (MIT): el protocolo IMAP. Es del autor de Nodemailer y tuvo versión este mes. No se usan sus atajos para mover y borrar: sin `UIDPLUS` vacían la carpeta entera.
+- **`postcss` 8.5.35** (MIT): lee las hojas de estilo. Ya venía adentro de `sanitize-html`.
 - **`sanitize-html` 2.19.0** (MIT): limpia el HTML con lista de lo permitido. Escribirlo a mano sería peor.
 
 SQLite es el que trae Node.

@@ -41,7 +41,7 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (
 		target instanceof Element &&
-		target.closest("input, textarea, select, [role=dialog], [role=alertdialog]") !== null
+		target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]") !== null
 	)
 		return;
 	const shown = [...currentTarget.querySelectorAll<HTMLElement>("[data-mail-pane]")].find((pane) =>
@@ -128,6 +128,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 						setAdding(kind);
 						route.go({ kind: "accounts" });
 					}}
+					onDone={setDone}
 					onFilter={setFilter}
 					onOpen={({ account, thread, subject }) => {
 						const id = threadId(account, thread);

@@ -7,6 +7,7 @@ import "./fonts.module.css";
 import "./colors.module.css";
 import "./icons.module.css";
 import "./look.module.css";
+import "./components.module.css";
 import "./motion.module.css";
 import { messages } from "./messages.ts";
 import { MiniMark } from "./mini-mark.tsx";

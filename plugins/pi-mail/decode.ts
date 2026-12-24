@@ -68,3 +68,13 @@ export function fileName(name: string, type: string): string {
 	const end = dot > 0 && last.length - dot <= 12 ? last.slice(dot) : "";
 	return `${last.slice(0, last.length - end.length).slice(0, 120 - end.length)}${end}`;
 }
+
+/** A part's name as compared: a mail may write it as an address does, and in other letters. */
+export function cidOf(written: string): string {
+	const plain = written.replaceAll("&amp;", "&").trim();
+	try {
+		return decodeURIComponent(plain).toLowerCase();
+	} catch {
+		return plain.toLowerCase();
+	}
+}

@@ -2,6 +2,7 @@
 // height and the link pressed.
 
 import { Button } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { ConfirmSheet, ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { deceives } from "./deceives.ts";
@@ -13,21 +14,48 @@ import { type Held, useAnswer } from "./use-mail.ts";
 const isWeb = (url: string) => /^(https?|mailto):/i.test(url);
 const openAway = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
-/** `beat`: asked again as it moves, while there is nothing to show. */
-export function Body({ held, message }: { readonly held: Held; readonly message: number }) {
+/** Plain text with its addresses to press. Each says where it goes: it is its own words. */
+function Words({ text }: { readonly text: string }) {
+	const pieces = text.split(/(https?:\/\/[^\s<>"]*[^\s<>"'.,;:!?()[\]{}*_])/i);
+	return pieces.map((piece, at) =>
+		at % 2 === 0 ? (
+			piece
+		) : (
+			// biome-ignore lint/suspicious/noArrayIndexKey: a text's pieces never move.
+			<a className={styles.link} href={piece} key={at} rel="noopener noreferrer" target="_blank">
+				{piece}
+			</a>
+		),
+	);
+}
+
+/** `pictures`: whether the remote ones come by themselves, or when the person asks. */
+export function Body({
+	held,
+	message,
+	pictures,
+}: {
+	readonly held: Held;
+	readonly message: number;
+	readonly pictures: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	const read = held.can.read;
-	const [images, setImages] = useState(false);
+	const [wanted, setWanted] = useState(false);
 	const [asked, setAsked] = useState(0);
 	const [failed, setFailed] = useState(false);
-	const { value: shown, error } = useAnswer(
-		`${message} ${images}`,
-		// What failed is tried again when something changes, a connection for one.
-		asked + (failed ? held.data.mine.beat : 0),
-		read === undefined ? undefined : (ctx) => read.body({ message, images }, ctx),
-	);
-	const isTrouble = shown?.kind === "trouble";
+	// What failed is tried again when something changes, a connection for one.
+	const beat = asked + (failed ? held.data.mine.beat : 0);
+	const ask = (images: boolean) => (ctx: Context) => read!.body({ message, images }, ctx);
+	const { value: first, error } = useAnswer(`${message} first`, beat, read === undefined ? undefined : ask(false));
+	// Its words at once, and again with its pictures once they are here.
+	const missing = first?.kind === "html" ? first.blocked : 0;
+	const bringing = missing > 0 && (pictures || wanted);
+	const whole = useAnswer(`${message} whole`, beat, read === undefined || !bringing ? undefined : ask(true));
+	const isWhole = whole.value?.kind === "html";
+	const shown = isWhole ? whole.value : first;
+	const isTrouble = first?.kind === "trouble";
 	useEffect(() => setFailed(isTrouble), [isTrouble]);
 	const [height, setHeight] = useState(120);
 	const [link, setLink] = useState<{ readonly url: string; readonly says: string }>();
@@ -58,17 +86,19 @@ export function Body({ held, message }: { readonly held: Held; readonly message:
 	if (shown.kind === "text")
 		return (
 			<p className={shown.text.trim() === "" ? styles.muted : styles.text} data-mail-body="text">
-				{shown.text.trim() === "" ? t("noText") : shown.text}
+				{shown.text.trim() === "" ? t("noText") : <Words text={shown.text} />}
 			</p>
 		);
 	return (
 		<>
-			{shown.blocked === 0 ? null : (
-				<div className={styles.blocked} data-mail-blocked={shown.blocked}>
-					{t("blocked", shown.blocked)}
-					<Button data-mail-images="" density="compact" hierarchy="tertiary" onClick={() => setImages(true)}>
-						{t("showImages")}
-					</Button>
+			{missing === 0 || isWhole || whole.error !== undefined ? null : (
+				<div className={styles.blocked} data-mail-blocked={missing}>
+					{t(bringing ? "bringing" : "blocked", missing)}
+					{bringing ? null : (
+						<Button data-mail-images="" density="compact" hierarchy="tertiary" onClick={() => setWanted(true)}>
+							{t("showImages")}
+						</Button>
+					)}
 				</div>
 			)}
 			{url === undefined ? null : (

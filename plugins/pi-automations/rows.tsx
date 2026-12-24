@@ -1,9 +1,10 @@
 // The one row every list draws: the bar's, the section's and a captain's panel's.
 
+import { Chip } from "@earendil-works/elanor-react";
 import type { SelectionRow, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMe, useMessages, usePerson, useThings } from "@earendil-works/pi-roam/v1/web";
 import styles from "./automations.module.css";
-import { type AutomationSummary, DeskKind, OPEN_STATES, type Owner } from "./contract.ts";
+import { type AutomationSummary, DeskKind, OPEN_STATES, type Owner, type Run } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export type Row = SelectionRow<ThingId>;
@@ -20,6 +21,37 @@ export function isFinished(row: Row): boolean {
 export function useDesk(workspace: WorkspaceId): ThingId | undefined {
 	const desks = useThings(workspace, { kind: DeskKind });
 	return desks.kind === "ready" ? desks.rows.at(-1)?.thing : undefined;
+}
+
+const RUN_WORDS = {
+	waiting: "waiting",
+	starting: "starting",
+	running: "running",
+	done: "done",
+	failed: "failed",
+	stopped: "stoppedRun",
+	skipped: "skipped",
+	missed: "missedRun",
+} as const;
+const RUN_COLORS = { done: "positive", failed: "negative", waiting: "warning", missed: "warning" } as const;
+
+/** How a run is or ended: its color and its word. A pixel blinks while it goes on. */
+export function RunMark({ state }: { readonly state: Run["state"] }) {
+	const { t } = useMessages(messages);
+	const going = state === "starting" || state === "running";
+	return (
+		<Chip.Root
+			className={styles.mark}
+			data-going={going ? "" : undefined}
+			density="compact"
+			semantic={
+				(RUN_COLORS as Partial<Record<Run["state"], "positive" | "negative" | "warning">>)[state] ?? "neutral"
+			}
+			variant="soft"
+		>
+			<Chip.Label>{t(RUN_WORDS[state])}</Chip.Label>
+		</Chip.Root>
+	);
 }
 
 export function OwnerName({ owner }: { readonly owner: Owner }) {

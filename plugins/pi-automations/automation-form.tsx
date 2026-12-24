@@ -1,6 +1,14 @@
 // Makes an automation or changes one. The words and the next three runs follow what is typed.
 
-import { Button, Field, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Dropdown,
+	Field,
+	Input,
+	SearchableDropdown,
+	SegmentedControl,
+	TextArea,
+} from "@earendil-works/elanor-react";
 import type { Context, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
@@ -14,7 +22,7 @@ import {
 	useMessages,
 	useSelection,
 } from "@earendil-works/pi-roam/v1/web";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import styles from "./automations.module.css";
 import { CaptainPlace } from "./captains.ts";
 import { AutomationKind, type Card, type Plan, Targets } from "./contract.ts";
@@ -113,7 +121,6 @@ export function AutomationForm({
 	readonly onRename?: ((name: string, ctx: Context) => Promise<unknown>) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const id = useId();
 	const card = held?.data.card;
 	const [saved] = useState(() => draftOf(held?.data.name ?? "", card));
 	const { name, times, kind, to, text, session, brief, missed, overlap, tell } = draft ?? saved;
@@ -247,18 +254,7 @@ export function AutomationForm({
 									value={times.count}
 								/>
 							</label>
-							<select
-								aria-label={t("each")}
-								className={styles.select}
-								onChange={(event) => change({ unit: event.target.value as Unit })}
-								value={times.unit}
-							>
-								{(Object.keys(UNITS) as Unit[]).map((unit) => (
-									<option key={unit} value={unit}>
-										{t(unit)}
-									</option>
-								))}
-							</select>
+							<UnitList onChange={(unit) => change({ unit })} value={times.unit} />
 						</>
 					) : null}
 				</div>
@@ -276,21 +272,7 @@ export function AutomationForm({
 						<Field.Description>{t("cronHint")}</Field.Description>
 					</Field.Root>
 				) : null}
-				<label className={styles.native} htmlFor={`${id}-zone`}>
-					{t("zone")}
-					<select
-						className={styles.select}
-						id={`${id}-zone`}
-						onChange={(event) => change({ zone: event.target.value })}
-						value={times.zone}
-					>
-						{(ZONES.includes(times.zone) ? ZONES : [times.zone, ...ZONES]).map((zone) => (
-							<option key={zone} value={zone}>
-								{zone}
-							</option>
-						))}
-					</select>
-				</label>
+				<ZoneList onChange={(zone) => change({ zone })} value={times.zone} />
 				<output className={styles.preview} data-automation-preview="">
 					<strong>
 						{t("when", JSON.stringify(when ?? { kind: "cron", expression: times.expression, zone: times.zone }))}
@@ -408,5 +390,83 @@ export function AutomationForm({
 				</Button>
 			</div>
 		</form>
+	);
+}
+
+function UnitList({ value, onChange }: { readonly value: Unit; readonly onChange: (unit: Unit) => void }) {
+	const { t } = useMessages(messages);
+	const units = Object.keys(UNITS) as Unit[];
+	return (
+		<Dropdown.Root
+			items={Object.fromEntries(units.map((unit) => [unit, t(unit)]))}
+			onValueChange={(next) => next !== null && onChange(next)}
+			value={value}
+		>
+			<Dropdown.Trigger aria-label={t("each")} className={styles.unit!} data-automation-unit="">
+				<Dropdown.Value />
+				<Dropdown.Icon />
+			</Dropdown.Trigger>
+			<Dropdown.Portal>
+				<Dropdown.Positioner>
+					<Dropdown.Popup>
+						<Dropdown.List>
+							{units.map((unit) => (
+								<Dropdown.Item key={unit} value={unit}>
+									<Dropdown.ItemText>{t(unit)}</Dropdown.ItemText>
+									<Dropdown.ItemIndicator />
+								</Dropdown.Item>
+							))}
+						</Dropdown.List>
+					</Dropdown.Popup>
+				</Dropdown.Positioner>
+			</Dropdown.Portal>
+		</Dropdown.Root>
+	);
+}
+
+/** A zone as it is read and searched: "America/Argentina/Buenos Aires". */
+const zoneName = (zone: string) => zone.replaceAll("_", " ");
+
+/** More than four hundred, so it is searched. */
+function ZoneList({ value, onChange }: { readonly value: string; readonly onChange: (zone: string) => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.native}>
+			<span>{t("zone")}</span>
+			<SearchableDropdown.Root
+				autoHighlight
+				items={ZONES.includes(value) ? ZONES : [value, ...ZONES]}
+				itemToStringLabel={zoneName}
+				onValueChange={(next: string | null) => next !== null && onChange(next)}
+				value={value}
+			>
+				<SearchableDropdown.Trigger aria-label={t("zone")} data-automation-zone="">
+					<span className={styles.zoneName}>{zoneName(value)}</span>
+					<SearchableDropdown.Icon />
+				</SearchableDropdown.Trigger>
+				<SearchableDropdown.Portal>
+					<SearchableDropdown.Positioner>
+						<SearchableDropdown.Popup aria-label={t("zone")} className={styles.zones!}>
+							<SearchableDropdown.InputGroup>
+								<SearchableDropdown.Input
+									aria-label={t("searchZone")}
+									data-automation-zone-search=""
+									placeholder={t("searchZone")}
+								/>
+							</SearchableDropdown.InputGroup>
+							<SearchableDropdown.Empty>{t("noZone")}</SearchableDropdown.Empty>
+							<SearchableDropdown.List>
+								{(zone: string) => (
+									<SearchableDropdown.Item data-automation-zone-option={zone} key={zone} value={zone}>
+										<span data-ram4-word="">{zoneName(zone)}</span>
+										<SearchableDropdown.ItemIndicator />
+									</SearchableDropdown.Item>
+								)}
+							</SearchableDropdown.List>
+						</SearchableDropdown.Popup>
+					</SearchableDropdown.Positioner>
+				</SearchableDropdown.Portal>
+			</SearchableDropdown.Root>
+		</div>
 	);
 }

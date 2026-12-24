@@ -12,6 +12,7 @@ Mensajes y sesiones que arrancan solos en Pi Roam, a la hora que elijas, para vo
 - **Al abrirla** ves lo que sigue y las últimas ejecuciones: cuándo tocaba, cuándo corrió, cómo terminó y la sesión.
 - **Sin guardar:** lo que escribiste queda aunque cambies de pestaña o recargues; la pestaña lo marca con •. Cerrarla pregunta.
 - **Aviso en la barra:** `!` es que alguna se pausó sola, o falló y todavía no la abriste; `…`, que alguna espera lugar hace más de media hora.
+- **Desde la lista:** al acercarte a una fila aparecen Probar ahora y Pausar o Reanudar.
 - **Terminadas:** las que ya no van a correr se pliegan al final de la lista. Se borran todas juntas o de a una.
 - **La sección muestra las del lugar actual** y las de más abajo. Desde Root, todas.
 

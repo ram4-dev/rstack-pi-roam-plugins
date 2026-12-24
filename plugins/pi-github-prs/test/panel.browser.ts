@@ -362,10 +362,8 @@ it(
 			await press("Files\n2");
 			await press("Comment on new line 4 of src/knock.ts");
 			// No Shift on a phone: the first line is chosen here.
-			await browser.wait(`document.querySelector("form select") !== null`);
-			await browser.evaluate(
-				`(() => { const s = document.querySelector("form select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "3"); s.dispatchEvent(new Event("change", { bubbles: true })); })()`,
-			);
+			await browser.click("[data-from-line]");
+			await browser.click("[data-from='3']");
 			await shows("src/knock.ts:3–4 (new)");
 			await browser.type("form textarea", "Both in the config.");
 			await shot("celular-3-comentar");

@@ -1,8 +1,14 @@
 # Changelog
 
-## [0.1.2]
+## [0.2.1]
 
 - The sidebar's entry has no **+** any more: a new automation starts from the section's tabs or a captain's panel.
+
+## [0.2.0]
+
+- An automation is tried, paused or resumed from the list: near a row, its buttons take the place of its next time.
+- The time zone is searched by typing, among all of them. Units are picked in Pi's own list.
+- How a run ended is its color and its word together, and one under way blinks. No lines between rows.
 
 ## [0.1.1]
 
