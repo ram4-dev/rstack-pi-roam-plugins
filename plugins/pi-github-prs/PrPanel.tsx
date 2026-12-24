@@ -1,4 +1,4 @@
-import { IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import { Dropdown, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
@@ -256,21 +256,34 @@ function LineComposer({
 				<strong>{t("comment")}</strong> <span className={styles.location}>{anchorLabel(t, note)}</span>
 			</label>
 			{starts.length > 1 && (
-				<label className={styles.fromLine}>
+				<div className={styles.fromLine}>
 					{t("fromLine")}{" "}
-					<select
-						value={startLine ?? line ?? undefined}
+					<Dropdown.Root
 						disabled={busy}
-						onChange={(event) => onChange({ ...note, startLine: Number(event.target.value) })}
+						onValueChange={(start) => start !== null && onChange({ ...note, startLine: start })}
+						value={startLine ?? line}
 					>
-						{starts.map((start) => (
-							<option key={start} value={start}>
-								{start}
-							</option>
-						))}
-					</select>{" "}
+						<Dropdown.Trigger aria-label={t("fromLine")} className={styles.fromList} data-from-line="">
+							<Dropdown.Value />
+							<Dropdown.Icon />
+						</Dropdown.Trigger>
+						<Dropdown.Portal>
+							<Dropdown.Positioner>
+								<Dropdown.Popup>
+									<Dropdown.List>
+										{starts.map((start) => (
+											<Dropdown.Item data-from={start} key={start} value={start}>
+												<Dropdown.ItemText>{start}</Dropdown.ItemText>
+												<Dropdown.ItemIndicator />
+											</Dropdown.Item>
+										))}
+									</Dropdown.List>
+								</Dropdown.Popup>
+							</Dropdown.Positioner>
+						</Dropdown.Portal>
+					</Dropdown.Root>{" "}
 					{line !== null && t("toLine", line)}
-				</label>
+				</div>
 			)}
 			{stale && <output className={styles.notice}>{t("lineStale")}</output>}
 			<textarea

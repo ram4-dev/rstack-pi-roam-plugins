@@ -17,14 +17,9 @@
 
 	/* A press is felt; the button's own scale while a finger is on it is Pi's. */
 	[class*="button-module_root__"]:not([class*="copy-button"]) {
-		transition: scale 140ms var(--ram4-out);
-	}
-
-	[class*="button-module_root__"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):active:not(
-			[data-disabled],
-			[disabled]
-		) {
-		scale: 0.97;
+		transition:
+			scale 140ms var(--ram4-out),
+			translate 80ms var(--ram4-out);
 	}
 
 	/* The tab in use gets its stroke. */

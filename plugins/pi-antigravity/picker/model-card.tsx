@@ -5,7 +5,7 @@ import { Button, SearchableDropdown, SegmentedControl, Text } from "@earendil-wo
 import { arr, type KindName, str, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { BoltIcon, CheckIcon, useMessages, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
+import { BoltIcon, CheckIcon, SmartToyIcon, useMessages, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import {
 	type KeyboardEvent,
@@ -22,6 +22,7 @@ import { HARNESSES } from "../harnesses.ts";
 import { AccessButton } from "./access-view.tsx";
 import { speedsOf } from "./fast.ts";
 import { messages } from "./messages.ts";
+import { kindOfMaker, makerOf } from "./makers.ts";
 import { type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
 import { offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
@@ -441,6 +442,17 @@ function HarnessNote({
 	);
 }
 
+/** The logo of who makes the model, whichever provider offers it; a plain icon where that isn't known. */
+function MakerMark({ model }: { readonly model: { readonly model: string; readonly name: string } }) {
+	const maker = makerOf(model);
+	const kind = maker === undefined ? undefined : kindOfMaker(maker);
+	return (
+		<span aria-hidden="true" className={styles.maker} data-model-maker={maker ?? ""}>
+			{kind === undefined ? <SmartToyIcon /> : <ProviderMark kind={kind} size="1rem" />}
+		</span>
+	);
+}
+
 /** A model's row. Memoized: a keystroke renders only the rows that came, went or changed their number. */
 const ModelRow = memo(function ModelRow({
 	model,
@@ -467,6 +479,7 @@ const ModelRow = memo(function ModelRow({
 			data-providers-model={model.info.model}
 			value={model}
 		>
+			<MakerMark model={model.info} />
 			<span className={styles.optionName}>{model.info.name}</span>
 			{chosen ? <CheckIcon data-providers-check="" /> : null}
 			{beside === "" ? null : <span className={styles.provider}>{beside}</span>}

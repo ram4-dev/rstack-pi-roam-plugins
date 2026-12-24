@@ -12,7 +12,7 @@ const { build } = pi("esbuild");
 const used = new Set();
 await build({
 	stdin: {
-		contents: `export { ImapFlow } from "imapflow"; export { default as sanitize } from "sanitize-html";`,
+		contents: `export { ImapFlow } from "imapflow"; export { default as sanitize } from "sanitize-html"; export { parse as parseCss } from "postcss";`,
 		resolveDir: root,
 	},
 	...{ bundle: true, platform: "node", format: "cjs", target: "node24", legalComments: "none" },

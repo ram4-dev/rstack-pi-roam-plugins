@@ -274,6 +274,15 @@
 	}
 }
 
+/* Who makes the model: its logo, in the text's color. */
+.maker,
+.maker > svg {
+	display: inline-flex;
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
 .number {
 	flex: none;
 	min-inline-size: 1.75rem;

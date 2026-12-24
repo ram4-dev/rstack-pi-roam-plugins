@@ -15602,7 +15602,7 @@ var require_libmime = __commonJS({
        * @return {Array} A list of encoded keys and headers
        */
       buildHeaderParam(key, data, maxLength, fromCharset) {
-        let list3 = [];
+        let list4 = [];
         if (typeof data !== "string" && !node_buffer_1.Buffer.isBuffer(data)) {
           data = data === null || data === void 0 ? "" : data.toString();
         }
@@ -15623,13 +15623,13 @@ var require_libmime = __commonJS({
             ];
           }
           encodedStr = encodedStr.replace(new RegExp(".{" + maxLength + "}", "g"), (str) => {
-            list3.push({
+            list4.push({
               line: str
             });
             return "";
           });
           if (encodedStr) {
-            list3.push({
+            list4.push({
               line: encodedStr
             });
           }
@@ -15648,7 +15648,7 @@ var require_libmime = __commonJS({
               chr = chr === " " ? chr : this.safeEncodeURIComponent(chr);
               if (chr !== encodedStr[i]) {
                 if ((this.safeEncodeURIComponent(line) + chr).length >= maxLength) {
-                  list3.push({
+                  list4.push({
                     line,
                     encoded: isEncoded
                   });
@@ -15663,7 +15663,7 @@ var require_libmime = __commonJS({
               }
             }
             if ((line + chr).length >= maxLength) {
-              list3.push({
+              list4.push({
                 line,
                 encoded: isEncoded
               });
@@ -15679,13 +15679,13 @@ var require_libmime = __commonJS({
             }
           }
           if (line) {
-            list3.push({
+            list4.push({
               line,
               encoded: isEncoded
             });
           }
         }
-        return list3.map((item, i2) => ({
+        return list4.map((item, i2) => ({
           // encoded lines: {name}*{part}*
           // unencoded lines: {name}*{part}
           // if any line needs to be encoded then the first line (part==0) is always encoded
@@ -20307,18 +20307,18 @@ function findOne(isMatch, nodes, shouldRecurse = true) {
 }
 function findOneNested(isMatch, nodes, depth) {
   if (depth > 256) {
-    const root = nodes[Symbol.iterator]();
-    const stack = [{ iterator: root, next: root.next }];
+    const root2 = nodes[Symbol.iterator]();
+    const stack = [{ iterator: root2, next: root2.next }];
     let found = null;
     let failure;
     try {
       while (stack.length > 0) {
-        const list3 = stack.pop();
-        const next = Reflect.apply(list3.next, list3.iterator, []);
+        const list4 = stack.pop();
+        const next = Reflect.apply(list4.next, list4.iterator, []);
         if (next.done)
           continue;
         const node = next.value;
-        stack.push(list3);
+        stack.push(list4);
         if (isTag2(node) && isMatch(node)) {
           found = node;
           break;
@@ -21272,8 +21272,8 @@ function innerText(node) {
     return node.map(innerText).join("");
   return collectText(node.type === ElementType.Root ? node.children : node, "innerText");
 }
-function collectText(node, rule) {
-  let nodes = Array.isArray(node) ? node : readNode(node, rule);
+function collectText(node, rule2) {
+  let nodes = Array.isArray(node) ? node : readNode(node, rule2);
   if (typeof nodes === "string")
     return nodes;
   let end = nodes.length;
@@ -21298,7 +21298,7 @@ function collectText(node, rule) {
     const current = nodes[index++];
     if (current === void 0)
       continue;
-    const result = readNode(current, rule);
+    const result = readNode(current, rule2);
     if (typeof result === "string") {
       if (parts) {
         if (result.length > 0)
@@ -21319,15 +21319,15 @@ function collectText(node, rule) {
     }
   }
 }
-function readNode(node, rule) {
+function readNode(node, rule2) {
   if (isText(node))
     return node.data;
-  if (rule === "getText") {
+  if (rule2 === "getText") {
     if (isTag2(node))
       return node.name === "br" ? "\n" : node.children;
     return isCDATA(node) ? node.children : "";
   }
-  if (rule === "textContent") {
+  if (rule2 === "textContent") {
     return !isComment(node) && hasChildren(node) ? node.children : "";
   }
   return (node.type === ElementType.Tag || isCDATA(node)) && hasChildren(node) ? node.children : "";
@@ -21341,8 +21341,8 @@ var init_stringify = __esm({
 });
 
 // node_modules/domutils/dist/feeds.js
-function getFeed(document) {
-  const feedRoot = getOneElement(isValidFeed, document);
+function getFeed(document2) {
+  const feedRoot = getOneElement(isValidFeed, document2);
   if (!feedRoot)
     return null;
   const isAtom = feedRoot.name === "feed";
@@ -21517,10 +21517,10 @@ function getMediaElements(where) {
       if (value)
         media[attrib] = value;
     }
-    for (const [attrib, parse] of MEDIA_NUMBERS) {
+    for (const [attrib, parse2] of MEDIA_NUMBERS) {
       const value = attribs[attrib];
       if (value)
-        media[attrib] = parse(value, 10);
+        media[attrib] = parse2(value, 10);
     }
     if (attribs["expression"]) {
       media.expression = attribs["expression"];
@@ -21679,9 +21679,9 @@ function uniqueSort(nodes) {
     const rootOf = /* @__PURE__ */ new Map();
     const stack = [];
     const links = [];
-    walk: for (const root of roots) {
-      let node = root;
-      let next = lastIndex.get(root);
+    walk: for (const root2 of roots) {
+      let node = root2;
+      let next = lastIndex.get(root2);
       while (true) {
         while (typeof next === "object" && next !== null && next !== node) {
           node = next;
@@ -21694,7 +21694,7 @@ function uniqueSort(nodes) {
           count = -next;
         } else {
           if (roots.length > 1) {
-            rootOf.set(node, root);
+            rootOf.set(node, root2);
             lastIndex.set(node, sorted.length);
           }
           sorted.push(node);
@@ -21786,23 +21786,23 @@ function removeElement(element) {
 function isInclusiveAncestor(node, target) {
   if (!("children" in node))
     return node === target;
-  let list3 = node.children;
+  let list4 = node.children;
   let index = 0;
   let pending;
   for (let current = target; current !== null && current !== node.parent; current = current.parent) {
     if (current === node)
       return true;
-    if (index === list3.length) {
+    if (index === list4.length) {
       const next = pending?.pop();
       if (next === void 0)
         return false;
-      list3 = next;
+      list4 = next;
       index = 0;
     }
-    const descendant = list3[index++];
+    const descendant = list4[index++];
     if ("children" in descendant && descendant.children.length > 0) {
-      if (index === list3.length) {
-        list3 = descendant.children;
+      if (index === list4.length) {
+        list4 = descendant.children;
         index = 0;
       } else {
         pending ??= [];
@@ -22042,13 +22042,13 @@ var require_is_plain_object = __commonJS({
 // node_modules/sanitize-html/lib/parse-srcset.js
 var require_parse_srcset = __commonJS({
   "node_modules/sanitize-html/lib/parse-srcset.js"(exports2, module2) {
-    (function(root, factory) {
+    (function(root2, factory) {
       if (typeof define === "function" && define.amd) {
         define([], factory);
       } else if (typeof module2 === "object" && module2.exports) {
         module2.exports = factory();
       } else {
-        root.parseSrcset = factory();
+        root2.parseSrcset = factory();
       }
     })(exports2, function() {
       return function(input) {
@@ -22501,9 +22501,9 @@ var require_terminal_highlight = __commonJS({
     "use strict";
     var pico = require_picocolors();
     var tokenizer = require_tokenize();
-    var Input;
+    var Input2;
     function registerInput(dependant) {
-      Input = dependant;
+      Input2 = dependant;
     }
     var HIGHLIGHT_THEME = {
       ";": pico.yellow,
@@ -22539,7 +22539,7 @@ var require_terminal_highlight = __commonJS({
       return type;
     }
     function terminalHighlight(css) {
-      let processor = tokenizer(new Input(css), { ignoreErrors: true });
+      let processor = tokenizer(new Input2(css), { ignoreErrors: true });
       let result = "";
       while (!processor.endOfFile()) {
         let token = processor.nextToken();
@@ -22563,8 +22563,8 @@ var require_css_syntax_error = __commonJS({
     "use strict";
     var pico = require_picocolors();
     var terminalHighlight = require_terminal_highlight();
-    var CssSyntaxError = class _CssSyntaxError extends Error {
-      constructor(message, line, column, source, file, plugin) {
+    var CssSyntaxError2 = class _CssSyntaxError extends Error {
+      constructor(message, line, column, source, file, plugin2) {
         super(message);
         this.name = "CssSyntaxError";
         this.reason = message;
@@ -22574,8 +22574,8 @@ var require_css_syntax_error = __commonJS({
         if (source) {
           this.source = source;
         }
-        if (plugin) {
-          this.plugin = plugin;
+        if (plugin2) {
+          this.plugin = plugin2;
         }
         if (typeof line !== "undefined" && typeof column !== "undefined") {
           if (typeof line === "number") {
@@ -22647,8 +22647,8 @@ var require_css_syntax_error = __commonJS({
         return this.name + ": " + this.message + code;
       }
     };
-    module2.exports = CssSyntaxError;
-    CssSyntaxError.default = CssSyntaxError;
+    module2.exports = CssSyntaxError2;
+    CssSyntaxError2.default = CssSyntaxError2;
   }
 });
 
@@ -22844,8 +22844,8 @@ var require_stringifier = __commonJS({
           }
         }
         if (!parent) return DEFAULT_RAW[detect];
-        let root = node.root();
-        let cache = root.rawCache || (root.rawCache = {});
+        let root2 = node.root();
+        let cache = root2.rawCache || (root2.rawCache = {});
         if (typeof cache[detect] !== "undefined") {
           return cache[detect];
         }
@@ -22854,9 +22854,9 @@ var require_stringifier = __commonJS({
         } else {
           let method = "raw" + capitalize(detect);
           if (this[method]) {
-            value = this[method](root, node);
+            value = this[method](root2, node);
           } else {
-            root.walk((i) => {
+            root2.walk((i) => {
               value = i.raws[own];
               if (typeof value !== "undefined") return false;
             });
@@ -22866,9 +22866,9 @@ var require_stringifier = __commonJS({
         cache[detect] = value;
         return value;
       }
-      rawBeforeClose(root) {
+      rawBeforeClose(root2) {
         let value;
-        root.walk((i) => {
+        root2.walk((i) => {
           if (i.nodes && i.nodes.length > 0) {
             if (typeof i.raws.after !== "undefined") {
               value = i.raws.after;
@@ -22882,9 +22882,9 @@ var require_stringifier = __commonJS({
         if (value) value = value.replace(/\S/g, "");
         return value;
       }
-      rawBeforeComment(root, node) {
+      rawBeforeComment(root2, node) {
         let value;
-        root.walkComments((i) => {
+        root2.walkComments((i) => {
           if (typeof i.raws.before !== "undefined") {
             value = i.raws.before;
             if (value.includes("\n")) {
@@ -22900,9 +22900,9 @@ var require_stringifier = __commonJS({
         }
         return value;
       }
-      rawBeforeDecl(root, node) {
+      rawBeforeDecl(root2, node) {
         let value;
-        root.walkDecls((i) => {
+        root2.walkDecls((i) => {
           if (typeof i.raws.before !== "undefined") {
             value = i.raws.before;
             if (value.includes("\n")) {
@@ -22918,9 +22918,9 @@ var require_stringifier = __commonJS({
         }
         return value;
       }
-      rawBeforeOpen(root) {
+      rawBeforeOpen(root2) {
         let value;
-        root.walk((i) => {
+        root2.walk((i) => {
           if (i.type !== "decl") {
             value = i.raws.between;
             if (typeof value !== "undefined") return false;
@@ -22928,10 +22928,10 @@ var require_stringifier = __commonJS({
         });
         return value;
       }
-      rawBeforeRule(root) {
+      rawBeforeRule(root2) {
         let value;
-        root.walk((i) => {
-          if (i.nodes && (i.parent !== root || root.first !== i)) {
+        root2.walk((i) => {
+          if (i.nodes && (i.parent !== root2 || root2.first !== i)) {
             if (typeof i.raws.before !== "undefined") {
               value = i.raws.before;
               if (value.includes("\n")) {
@@ -22944,9 +22944,9 @@ var require_stringifier = __commonJS({
         if (value) value = value.replace(/\S/g, "");
         return value;
       }
-      rawColon(root) {
+      rawColon(root2) {
         let value;
-        root.walkDecls((i) => {
+        root2.walkDecls((i) => {
           if (typeof i.raws.between !== "undefined") {
             value = i.raws.between.replace(/[^\s:]/g, "");
             return false;
@@ -22954,9 +22954,9 @@ var require_stringifier = __commonJS({
         });
         return value;
       }
-      rawEmptyBody(root) {
+      rawEmptyBody(root2) {
         let value;
-        root.walk((i) => {
+        root2.walk((i) => {
           if (i.nodes && i.nodes.length === 0) {
             value = i.raws.after;
             if (typeof value !== "undefined") return false;
@@ -22964,12 +22964,12 @@ var require_stringifier = __commonJS({
         });
         return value;
       }
-      rawIndent(root) {
-        if (root.raws.indent) return root.raws.indent;
+      rawIndent(root2) {
+        if (root2.raws.indent) return root2.raws.indent;
         let value;
-        root.walk((i) => {
+        root2.walk((i) => {
           let p = i.parent;
-          if (p && p !== root && p.parent && p.parent === root) {
+          if (p && p !== root2 && p.parent && p.parent === root2) {
             if (typeof i.raws.before !== "undefined") {
               let parts = i.raws.before.split("\n");
               value = parts[parts.length - 1];
@@ -22980,9 +22980,9 @@ var require_stringifier = __commonJS({
         });
         return value;
       }
-      rawSemicolon(root) {
+      rawSemicolon(root2) {
         let value;
-        root.walk((i) => {
+        root2.walk((i) => {
           if (i.nodes && i.nodes.length && i.last.type === "decl") {
             value = i.raws.semicolon;
             if (typeof value !== "undefined") return false;
@@ -23098,7 +23098,7 @@ var require_stringify = __commonJS({
         }
       }
     };
-    function stringify(node, builder) {
+    function stringify2(node, builder) {
       let str = new SafeStringifier(builder);
       if (node.type === "root" || node.type === "document") {
         str.stringify(node);
@@ -23106,9 +23106,9 @@ var require_stringify = __commonJS({
         str.escapeHTML(() => str.stringify(node));
       }
     }
-    module2.exports = stringify;
-    stringify.default = stringify;
-    stringify.escapeHTML = escapeHTMLInCSS;
+    module2.exports = stringify2;
+    stringify2.default = stringify2;
+    stringify2.escapeHTML = escapeHTMLInCSS;
   }
 });
 
@@ -23125,9 +23125,9 @@ var require_symbols = __commonJS({
 var require_node = __commonJS({
   "node_modules/postcss/lib/node.js"(exports2, module2) {
     "use strict";
-    var CssSyntaxError = require_css_syntax_error();
+    var CssSyntaxError2 = require_css_syntax_error();
     var Stringifier = require_stringifier();
-    var stringify = require_stringify();
+    var stringify2 = require_stringify();
     var { isClean, my } = require_symbols();
     function cloneNode2(obj, parent) {
       let cloned = new obj.constructor();
@@ -23186,7 +23186,7 @@ var require_node = __commonJS({
       }
       return offset;
     }
-    var Node2 = class _Node {
+    var Node3 = class _Node {
       get proxyOf() {
         return this;
       }
@@ -23267,7 +23267,7 @@ var require_node = __commonJS({
             opts
           );
         }
-        return new CssSyntaxError(message);
+        return new CssSyntaxError2(message);
       }
       getProxyProcessor() {
         return {
@@ -23517,7 +23517,7 @@ var require_node = __commonJS({
         }
         return this.proxyCache;
       }
-      toString(stringifier = stringify) {
+      toString(stringifier = stringify2) {
         if (stringifier.stringify) stringifier = stringifier.stringify;
         let result = "";
         stringifier(this, (i) => {
@@ -23531,8 +23531,8 @@ var require_node = __commonJS({
         return result.warn(text, data);
       }
     };
-    module2.exports = Node2;
-    Node2.default = Node2;
+    module2.exports = Node3;
+    Node3.default = Node3;
   }
 });
 
@@ -23540,15 +23540,15 @@ var require_node = __commonJS({
 var require_comment = __commonJS({
   "node_modules/postcss/lib/comment.js"(exports2, module2) {
     "use strict";
-    var Node2 = require_node();
-    var Comment3 = class extends Node2 {
+    var Node3 = require_node();
+    var Comment4 = class extends Node3 {
       constructor(defaults) {
         super(defaults);
         this.type = "comment";
       }
     };
-    module2.exports = Comment3;
-    Comment3.default = Comment3;
+    module2.exports = Comment4;
+    Comment4.default = Comment4;
   }
 });
 
@@ -23556,8 +23556,8 @@ var require_comment = __commonJS({
 var require_declaration = __commonJS({
   "node_modules/postcss/lib/declaration.js"(exports2, module2) {
     "use strict";
-    var Node2 = require_node();
-    var Declaration = class extends Node2 {
+    var Node3 = require_node();
+    var Declaration2 = class extends Node3 {
       get variable() {
         return this.prop.startsWith("--") || this.prop[0] === "$";
       }
@@ -23569,8 +23569,8 @@ var require_declaration = __commonJS({
         this.type = "decl";
       }
     };
-    module2.exports = Declaration;
-    Declaration.default = Declaration;
+    module2.exports = Declaration2;
+    Declaration2.default = Declaration2;
   }
 });
 
@@ -23578,14 +23578,14 @@ var require_declaration = __commonJS({
 var require_container = __commonJS({
   "node_modules/postcss/lib/container.js"(exports2, module2) {
     "use strict";
-    var Comment3 = require_comment();
-    var Declaration = require_declaration();
-    var Node2 = require_node();
+    var Comment4 = require_comment();
+    var Declaration2 = require_declaration();
+    var Node3 = require_node();
     var { isClean, my } = require_symbols();
-    var AtRule;
-    var parse;
-    var Root2;
-    var Rule;
+    var AtRule2;
+    var parse2;
+    var Root3;
+    var Rule2;
     function cleanSource(nodes) {
       let stack = nodes.slice();
       while (stack.length > 0) {
@@ -23608,7 +23608,7 @@ var require_container = __commonJS({
         }
       }
     }
-    var Container = class _Container extends Node2 {
+    var Container2 = class _Container extends Node3 {
       get first() {
         if (!this.proxyOf.nodes) return void 0;
         return this.proxyOf.nodes[0];
@@ -23633,7 +23633,7 @@ var require_container = __commonJS({
             node.cleanRaws(keepBetween);
             continue;
           }
-          Node2.prototype.cleanRaws.call(node, keepBetween);
+          Node3.prototype.cleanRaws.call(node, keepBetween);
           if (node.nodes) {
             for (let child of node.nodes) stack.push(child);
           }
@@ -23750,7 +23750,7 @@ var require_container = __commonJS({
       }
       normalize(nodes, sample) {
         if (typeof nodes === "string") {
-          nodes = cleanSource(parse(nodes).nodes);
+          nodes = cleanSource(parse2(nodes).nodes);
         } else if (typeof nodes === "undefined") {
           nodes = [];
         } else if (Array.isArray(nodes)) {
@@ -23771,13 +23771,13 @@ var require_container = __commonJS({
           } else if (typeof nodes.value !== "string") {
             nodes.value = String(nodes.value);
           }
-          nodes = [new Declaration(nodes)];
+          nodes = [new Declaration2(nodes)];
         } else if (nodes.selector || nodes.selectors) {
-          nodes = [new Rule(nodes)];
+          nodes = [new Rule2(nodes)];
         } else if (nodes.name) {
-          nodes = [new AtRule(nodes)];
+          nodes = [new AtRule2(nodes)];
         } else if (nodes.text) {
-          nodes = [new Comment3(nodes)];
+          nodes = [new Comment4(nodes)];
         } else {
           throw new Error("Unknown node type in node creation");
         }
@@ -23839,10 +23839,10 @@ var require_container = __commonJS({
           callback = opts;
           opts = {};
         }
-        this.walkDecls((decl) => {
-          if (opts.props && !opts.props.includes(decl.prop)) return;
-          if (opts.fast && !decl.value.includes(opts.fast)) return;
-          decl.value = decl.value.replace(pattern, callback);
+        this.walkDecls((decl2) => {
+          if (opts.props && !opts.props.includes(decl2.prop)) return;
+          if (opts.fast && !decl2.value.includes(opts.fast)) return;
+          decl2.value = decl2.value.replace(pattern, callback);
         });
         this.markDirty();
         return this;
@@ -23958,34 +23958,34 @@ var require_container = __commonJS({
         });
       }
     };
-    Container.registerParse = (dependant) => {
-      parse = dependant;
+    Container2.registerParse = (dependant) => {
+      parse2 = dependant;
     };
-    Container.registerRule = (dependant) => {
-      Rule = dependant;
+    Container2.registerRule = (dependant) => {
+      Rule2 = dependant;
     };
-    Container.registerAtRule = (dependant) => {
-      AtRule = dependant;
+    Container2.registerAtRule = (dependant) => {
+      AtRule2 = dependant;
     };
-    Container.registerRoot = (dependant) => {
-      Root2 = dependant;
+    Container2.registerRoot = (dependant) => {
+      Root3 = dependant;
     };
-    module2.exports = Container;
-    Container.default = Container;
-    Container.rebuild = (node) => {
+    module2.exports = Container2;
+    Container2.default = Container2;
+    Container2.rebuild = (node) => {
       let stack = [node];
       while (stack.length > 0) {
         let next = stack.pop();
         if (next.type === "atrule") {
-          Object.setPrototypeOf(next, AtRule.prototype);
+          Object.setPrototypeOf(next, AtRule2.prototype);
         } else if (next.type === "rule") {
-          Object.setPrototypeOf(next, Rule.prototype);
+          Object.setPrototypeOf(next, Rule2.prototype);
         } else if (next.type === "decl") {
-          Object.setPrototypeOf(next, Declaration.prototype);
+          Object.setPrototypeOf(next, Declaration2.prototype);
         } else if (next.type === "comment") {
-          Object.setPrototypeOf(next, Comment3.prototype);
+          Object.setPrototypeOf(next, Comment4.prototype);
         } else if (next.type === "root") {
-          Object.setPrototypeOf(next, Root2.prototype);
+          Object.setPrototypeOf(next, Root3.prototype);
         }
         next[my] = true;
         if (next.nodes) {
@@ -24000,8 +24000,8 @@ var require_container = __commonJS({
 var require_at_rule = __commonJS({
   "node_modules/postcss/lib/at-rule.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
-    var AtRule = class extends Container {
+    var Container2 = require_container();
+    var AtRule2 = class extends Container2 {
       constructor(defaults) {
         super(defaults);
         this.type = "atrule";
@@ -24015,9 +24015,9 @@ var require_at_rule = __commonJS({
         return super.prepend(...children);
       }
     };
-    module2.exports = AtRule;
-    AtRule.default = AtRule;
-    Container.registerAtRule(AtRule);
+    module2.exports = AtRule2;
+    AtRule2.default = AtRule2;
+    Container2.registerAtRule(AtRule2);
   }
 });
 
@@ -24025,10 +24025,10 @@ var require_at_rule = __commonJS({
 var require_document = __commonJS({
   "node_modules/postcss/lib/document.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
+    var Container2 = require_container();
     var LazyResult;
-    var Processor;
-    var Document2 = class extends Container {
+    var Processor2;
+    var Document3 = class extends Container2 {
       constructor(defaults) {
         super({ type: "document", ...defaults });
         if (!this.nodes) {
@@ -24036,18 +24036,18 @@ var require_document = __commonJS({
         }
       }
       toResult(opts = {}) {
-        let lazy = new LazyResult(new Processor(), this, opts);
+        let lazy = new LazyResult(new Processor2(), this, opts);
         return lazy.stringify();
       }
     };
-    Document2.registerLazyResult = (dependant) => {
+    Document3.registerLazyResult = (dependant) => {
       LazyResult = dependant;
     };
-    Document2.registerProcessor = (dependant) => {
-      Processor = dependant;
+    Document3.registerProcessor = (dependant) => {
+      Processor2 = dependant;
     };
-    module2.exports = Document2;
-    Document2.default = Document2;
+    module2.exports = Document3;
+    Document3.default = Document3;
   }
 });
 
@@ -25429,14 +25429,14 @@ var require_source_map_consumer = __commonJS({
       return copy2 === null ? aSourcesContent : copy2;
     }
     function readIgnoreList(aSourceMap, aSourceCount) {
-      var list3 = aSourceMap.ignoreList;
-      if (list3 == null) {
-        list3 = aSourceMap.x_google_ignoreList;
+      var list4 = aSourceMap.ignoreList;
+      if (list4 == null) {
+        list4 = aSourceMap.x_google_ignoreList;
       }
-      if (!Array.isArray(list3)) {
+      if (!Array.isArray(list4)) {
         return [];
       }
-      var indices = list3.filter(function(index) {
+      var indices = list4.filter(function(index) {
         return isValidOffset(index) && index < aSourceCount;
       }).sort(function(a, b) {
         return a - b;
@@ -26422,7 +26422,7 @@ var require_input = __commonJS({
     var { isAbsolute, resolve } = require("path");
     var { SourceMapConsumer, SourceMapGenerator } = require_source_map();
     var { fileURLToPath, pathToFileURL } = require("url");
-    var CssSyntaxError = require_css_syntax_error();
+    var CssSyntaxError2 = require_css_syntax_error();
     var PreviousMap = require_previous_map();
     var terminalHighlight = require_terminal_highlight();
     var lineToIndexCache = /* @__PURE__ */ Symbol("lineToIndexCache");
@@ -26440,7 +26440,7 @@ var require_input = __commonJS({
       input[lineToIndexCache] = lineToIndex;
       return lineToIndex;
     }
-    var Input = class {
+    var Input2 = class {
       get from() {
         return this.file || this.id;
       }
@@ -26512,7 +26512,7 @@ var require_input = __commonJS({
         }
         let origin = this.origin(line, column, endLine, endColumn);
         if (origin) {
-          result = new CssSyntaxError(
+          result = new CssSyntaxError2(
             message,
             origin.endLine === void 0 ? origin.line : { column: origin.column, line: origin.line },
             origin.endLine === void 0 ? origin.column : { column: origin.endColumn, line: origin.endLine },
@@ -26521,7 +26521,7 @@ var require_input = __commonJS({
             opts.plugin
           );
         } else {
-          result = new CssSyntaxError(
+          result = new CssSyntaxError2(
             message,
             endLine === void 0 ? line : { column, line },
             endLine === void 0 ? column : { column: endColumn, line: endLine },
@@ -26640,10 +26640,10 @@ var require_input = __commonJS({
         return json;
       }
     };
-    module2.exports = Input;
-    Input.default = Input;
+    module2.exports = Input2;
+    Input2.default = Input2;
     if (terminalHighlight && terminalHighlight.registerInput) {
-      terminalHighlight.registerInput(Input);
+      terminalHighlight.registerInput(Input2);
     }
   }
 });
@@ -26652,10 +26652,10 @@ var require_input = __commonJS({
 var require_root = __commonJS({
   "node_modules/postcss/lib/root.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
+    var Container2 = require_container();
     var LazyResult;
-    var Processor;
-    var Root2 = class extends Container {
+    var Processor2;
+    var Root3 = class extends Container2 {
       constructor(defaults) {
         super(defaults);
         this.type = "root";
@@ -26694,19 +26694,19 @@ var require_root = __commonJS({
         return super.removeChild(child);
       }
       toResult(opts = {}) {
-        let lazy = new LazyResult(new Processor(), this, opts);
+        let lazy = new LazyResult(new Processor2(), this, opts);
         return lazy.stringify();
       }
     };
-    Root2.registerLazyResult = (dependant) => {
+    Root3.registerLazyResult = (dependant) => {
       LazyResult = dependant;
     };
-    Root2.registerProcessor = (dependant) => {
-      Processor = dependant;
+    Root3.registerProcessor = (dependant) => {
+      Processor2 = dependant;
     };
-    module2.exports = Root2;
-    Root2.default = Root2;
-    Container.registerRoot(Root2);
+    module2.exports = Root3;
+    Root3.default = Root3;
+    Container2.registerRoot(Root3);
   }
 });
 
@@ -26714,13 +26714,13 @@ var require_root = __commonJS({
 var require_list = __commonJS({
   "node_modules/postcss/lib/list.js"(exports2, module2) {
     "use strict";
-    var list3 = {
+    var list4 = {
       comma(string) {
-        return list3.split(string, [","], true);
+        return list4.split(string, [","], true);
       },
       space(string) {
         let spaces = [" ", "\n", "	", "\r", "\f"];
-        return list3.split(string, spaces);
+        return list4.split(string, spaces);
       },
       split(string, separators, last) {
         if (typeof string !== "string") return [];
@@ -26780,8 +26780,8 @@ var require_list = __commonJS({
         return array;
       }
     };
-    module2.exports = list3;
-    list3.default = list3;
+    module2.exports = list4;
+    list4.default = list4;
   }
 });
 
@@ -26789,11 +26789,11 @@ var require_list = __commonJS({
 var require_rule = __commonJS({
   "node_modules/postcss/lib/rule.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
-    var list3 = require_list();
-    var Rule = class extends Container {
+    var Container2 = require_container();
+    var list4 = require_list();
+    var Rule2 = class extends Container2 {
       get selectors() {
-        return list3.comma(this.selector);
+        return list4.comma(this.selector);
       }
       set selectors(values) {
         let match = this.selector ? this.selector.match(/,\s*/) : null;
@@ -26806,9 +26806,9 @@ var require_rule = __commonJS({
         if (!this.nodes) this.nodes = [];
       }
     };
-    module2.exports = Rule;
-    Rule.default = Rule;
-    Container.registerRule(Rule);
+    module2.exports = Rule2;
+    Rule2.default = Rule2;
+    Container2.registerRule(Rule2);
   }
 });
 
@@ -26816,17 +26816,17 @@ var require_rule = __commonJS({
 var require_fromJSON = __commonJS({
   "node_modules/postcss/lib/fromJSON.js"(exports2, module2) {
     "use strict";
-    var AtRule = require_at_rule();
-    var Comment3 = require_comment();
-    var Declaration = require_declaration();
-    var Input = require_input();
+    var AtRule2 = require_at_rule();
+    var Comment4 = require_comment();
+    var Declaration2 = require_declaration();
+    var Input2 = require_input();
     var PreviousMap = require_previous_map();
-    var Root2 = require_root();
-    var Rule = require_rule();
+    var Root3 = require_root();
+    var Rule2 = require_rule();
     function hydrateInputs(json, inputs) {
       if (!json.inputs) return inputs;
       return json.inputs.map((input) => {
-        let inputHydrated = { ...input, __proto__: Input.prototype };
+        let inputHydrated = { ...input, __proto__: Input2.prototype };
         if (inputHydrated.map) {
           inputHydrated.map = {
             ...inputHydrated.map,
@@ -26849,15 +26849,15 @@ var require_fromJSON = __commonJS({
       }
       let node;
       if (defaults.type === "root") {
-        node = new Root2(defaults);
+        node = new Root3(defaults);
       } else if (defaults.type === "decl") {
-        node = new Declaration(defaults);
+        node = new Declaration2(defaults);
       } else if (defaults.type === "rule") {
-        node = new Rule(defaults);
+        node = new Rule2(defaults);
       } else if (defaults.type === "comment") {
-        node = new Comment3(defaults);
+        node = new Comment4(defaults);
       } else if (defaults.type === "atrule") {
-        node = new AtRule(defaults);
+        node = new AtRule2(defaults);
       } else {
         throw new Error("Unknown node type: " + json.type);
       }
@@ -26867,8 +26867,8 @@ var require_fromJSON = __commonJS({
       }
       return node;
     }
-    function fromJSON(json, inputs) {
-      if (Array.isArray(json)) return json.map((n) => fromJSON(n));
+    function fromJSON2(json, inputs) {
+      if (Array.isArray(json)) return json.map((n) => fromJSON2(n));
       let result;
       let stack = [
         { childIndex: 0, children: [], inputs: hydrateInputs(json, inputs), json }
@@ -26901,8 +26901,8 @@ var require_fromJSON = __commonJS({
       }
       return result;
     }
-    module2.exports = fromJSON;
-    fromJSON.default = fromJSON;
+    module2.exports = fromJSON2;
+    fromJSON2.default = fromJSON2;
   }
 });
 
@@ -26913,14 +26913,14 @@ var require_map_generator = __commonJS({
     var { dirname, relative, resolve, sep } = require("path");
     var { SourceMapConsumer, SourceMapGenerator } = require_source_map();
     var { pathToFileURL } = require("url");
-    var Input = require_input();
+    var Input2 = require_input();
     var sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
     var pathAvailable = Boolean(dirname && resolve && relative && sep);
     var MapGenerator = class {
-      constructor(stringify, root, opts, cssString) {
-        this.stringify = stringify;
+      constructor(stringify2, root2, opts, cssString) {
+        this.stringify = stringify2;
         this.mapOpts = opts.map || {};
-        this.root = root;
+        this.root = root2;
         this.opts = opts;
         this.css = cssString;
         this.originalCSS = cssString;
@@ -26947,7 +26947,7 @@ var require_map_generator = __commonJS({
       applyPrevMaps() {
         for (let prev of this.previous()) {
           let from = this.toUrl(this.path(prev.file));
-          let root = prev.root || dirname(prev.file);
+          let root2 = prev.root || dirname(prev.file);
           let map;
           if (this.mapOpts.sourcesContent === false) {
             map = new SourceMapConsumer(prev.text);
@@ -26957,7 +26957,7 @@ var require_map_generator = __commonJS({
           } else {
             map = prev.consumer();
           }
-          this.map.applySourceMap(map, from, this.toUrl(this.path(root)));
+          this.map.applySourceMap(map, from, this.toUrl(this.path(root2)));
         }
       }
       clearAnnotation() {
@@ -27170,7 +27170,7 @@ var require_map_generator = __commonJS({
               }
             });
           } else {
-            let input = new Input(this.originalCSS, this.opts);
+            let input = new Input2(this.originalCSS, this.opts);
             if (input.map) this.previousMaps.push(input.map);
           }
         }
@@ -27242,11 +27242,11 @@ var require_map_generator = __commonJS({
 var require_parser = __commonJS({
   "node_modules/postcss/lib/parser.js"(exports2, module2) {
     "use strict";
-    var AtRule = require_at_rule();
-    var Comment3 = require_comment();
-    var Declaration = require_declaration();
-    var Root2 = require_root();
-    var Rule = require_rule();
+    var AtRule2 = require_at_rule();
+    var Comment4 = require_comment();
+    var Declaration2 = require_declaration();
+    var Root3 = require_root();
+    var Rule2 = require_rule();
     var tokenizer = require_tokenize();
     var SAFE_COMMENT_NEIGHBOR = {
       empty: true,
@@ -27267,7 +27267,7 @@ var require_parser = __commonJS({
     var Parser2 = class {
       constructor(input) {
         this.input = input;
-        this.root = new Root2();
+        this.root = new Root3();
         this.current = this.root;
         this.spaces = "";
         this.semicolon = false;
@@ -27275,7 +27275,7 @@ var require_parser = __commonJS({
         this.root.source = { input, start: { column: 1, line: 1, offset: 0 } };
       }
       atrule(token) {
-        let node = new AtRule();
+        let node = new AtRule2();
         node.name = token[1].slice(1);
         if (node.name === "") {
           this.unnamedAtrule(node, token);
@@ -27395,7 +27395,7 @@ var require_parser = __commonJS({
         return false;
       }
       comment(token) {
-        let node = new Comment3();
+        let node = new Comment4();
         this.init(node, token[2]);
         node.source.end = this.getPosition(token[3] || token[2]);
         node.source.end.offset++;
@@ -27415,7 +27415,7 @@ var require_parser = __commonJS({
         this.tokenizer = tokenizer(this.input);
       }
       decl(tokens, customProperty) {
-        let node = new Declaration();
+        let node = new Declaration2();
         this.init(node, tokens[0][2]);
         let last = tokens[tokens.length - 1];
         if (last[0] === ";") {
@@ -27509,7 +27509,7 @@ var require_parser = __commonJS({
         );
       }
       emptyRule(token) {
-        let node = new Rule();
+        let node = new Rule2();
         this.init(node, token[2]);
         node.selector = "";
         node.raws.between = "";
@@ -27696,7 +27696,7 @@ var require_parser = __commonJS({
       }
       rule(tokens) {
         tokens.pop();
-        let node = new Rule();
+        let node = new Rule2();
         this.init(node, tokens[0][2]);
         node.raws.between = this.spacesAndCommentsFromEnd(tokens);
         this.raw(node, "selector", tokens);
@@ -27782,11 +27782,11 @@ var require_parser = __commonJS({
 var require_parse = __commonJS({
   "node_modules/postcss/lib/parse.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
-    var Input = require_input();
+    var Container2 = require_container();
+    var Input2 = require_input();
     var Parser2 = require_parser();
-    function parse(css, opts) {
-      let input = new Input(css, opts);
+    function parse2(css, opts) {
+      let input = new Input2(css, opts);
       let parser2 = new Parser2(input);
       try {
         parser2.parse();
@@ -27806,9 +27806,9 @@ var require_parse = __commonJS({
       }
       return parser2.root;
     }
-    module2.exports = parse;
-    parse.default = parse;
-    Container.registerParse(parse);
+    module2.exports = parse2;
+    parse2.default = parse2;
+    Container2.registerParse(parse2);
   }
 });
 
@@ -27816,15 +27816,15 @@ var require_parse = __commonJS({
 var require_warning = __commonJS({
   "node_modules/postcss/lib/warning.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
+    var Container2 = require_container();
     var { my } = require_symbols();
-    var Warning = class {
+    var Warning2 = class {
       constructor(text, opts = {}) {
         this.type = "warning";
         this.text = text;
         if (opts.node && opts.node.source) {
           if (!opts.node[my]) {
-            Container.rebuild(opts.node);
+            Container2.rebuild(opts.node);
           }
           let range = opts.node.rangeBy(opts);
           this.line = range.start.line;
@@ -27849,8 +27849,8 @@ var require_warning = __commonJS({
         return this.text;
       }
     };
-    module2.exports = Warning;
-    Warning.default = Warning;
+    module2.exports = Warning2;
+    Warning2.default = Warning2;
   }
 });
 
@@ -27858,15 +27858,15 @@ var require_warning = __commonJS({
 var require_result = __commonJS({
   "node_modules/postcss/lib/result.js"(exports2, module2) {
     "use strict";
-    var Warning = require_warning();
-    var Result = class {
+    var Warning2 = require_warning();
+    var Result2 = class {
       get content() {
         return this.css;
       }
-      constructor(processor, root, opts) {
+      constructor(processor, root2, opts) {
         this.processor = processor;
         this.messages = [];
-        this.root = root;
+        this.root = root2;
         this.opts = opts;
         this.css = "";
         this.map = void 0;
@@ -27880,7 +27880,7 @@ var require_result = __commonJS({
             opts.plugin = this.lastPlugin.postcssPlugin;
           }
         }
-        let warning = new Warning(text, opts);
+        let warning = new Warning2(text, opts);
         this.messages.push(warning);
         return warning;
       }
@@ -27888,8 +27888,8 @@ var require_result = __commonJS({
         return this.messages.filter((i) => i.type === "warning");
       }
     };
-    module2.exports = Result;
-    Result.default = Result;
+    module2.exports = Result2;
+    Result2.default = Result2;
   }
 });
 
@@ -27912,13 +27912,13 @@ var require_warn_once = __commonJS({
 var require_lazy_result = __commonJS({
   "node_modules/postcss/lib/lazy-result.js"(exports2, module2) {
     "use strict";
-    var Container = require_container();
-    var Document2 = require_document();
+    var Container2 = require_container();
+    var Document3 = require_document();
     var MapGenerator = require_map_generator();
-    var parse = require_parse();
-    var Result = require_result();
-    var Root2 = require_root();
-    var stringify = require_stringify();
+    var parse2 = require_parse();
+    var Result2 = require_result();
+    var Root3 = require_root();
+    var stringify2 = require_stringify();
     var { isClean, my } = require_symbols();
     var warnOnce = require_warn_once();
     var TYPE_TO_CLASS_NAME = {
@@ -28009,7 +28009,7 @@ var require_lazy_result = __commonJS({
       }
       return node;
     }
-    var postcss = {};
+    var postcss2 = {};
     var LazyResult = class _LazyResult {
       get content() {
         return this.stringify().content;
@@ -28038,38 +28038,38 @@ var require_lazy_result = __commonJS({
       constructor(processor, css, opts) {
         this.stringified = false;
         this.processed = false;
-        let root;
+        let root2;
         if (typeof css === "object" && css !== null && (css.type === "root" || css.type === "document")) {
-          root = cleanMarks(css);
-        } else if (css instanceof _LazyResult || css instanceof Result) {
-          root = cleanMarks(css.root);
+          root2 = cleanMarks(css);
+        } else if (css instanceof _LazyResult || css instanceof Result2) {
+          root2 = cleanMarks(css.root);
           if (css.map) {
             if (typeof opts.map === "undefined") opts.map = {};
             if (!opts.map.inline) opts.map.inline = false;
             opts.map.prev = css.map;
           }
         } else {
-          let parser2 = parse;
+          let parser2 = parse2;
           if (opts.syntax) parser2 = opts.syntax.parse;
           if (opts.parser) parser2 = opts.parser;
           if (parser2.parse) parser2 = parser2.parse;
           try {
-            root = parser2(css, opts);
+            root2 = parser2(css, opts);
           } catch (error) {
             this.processed = true;
             this.error = error;
           }
-          if (root && !root[my]) {
-            Container.rebuild(root);
+          if (root2 && !root2[my]) {
+            Container2.rebuild(root2);
           }
         }
-        this.result = new Result(processor, root, opts);
-        this.helpers = { ...postcss, postcss, result: this.result };
-        this.plugins = this.processor.plugins.map((plugin) => {
-          if (typeof plugin === "object" && plugin.prepare) {
-            return { ...plugin, ...plugin.prepare(this.result) };
+        this.result = new Result2(processor, root2, opts);
+        this.helpers = { ...postcss2, postcss: postcss2, result: this.result };
+        this.plugins = this.processor.plugins.map((plugin2) => {
+          if (typeof plugin2 === "object" && plugin2.prepare) {
+            return { ...plugin2, ...plugin2.prepare(this.result) };
           } else {
-            return plugin;
+            return plugin2;
           }
         });
       }
@@ -28091,17 +28091,17 @@ var require_lazy_result = __commonJS({
         throw new Error("Use process(css).then(cb) to work with async plugins");
       }
       handleError(error, node) {
-        let plugin = this.result.lastPlugin;
+        let plugin2 = this.result.lastPlugin;
         try {
           if (node) node.addToError(error);
           this.error = error;
           if (error.name === "CssSyntaxError" && !error.plugin) {
-            error.plugin = plugin.postcssPlugin;
+            error.plugin = plugin2.postcssPlugin;
             error.setMessage();
-          } else if (plugin.postcssVersion) {
+          } else if (plugin2.postcssVersion) {
             if (process.env.NODE_ENV !== "production") {
-              let pluginName = plugin.postcssPlugin;
-              let pluginVer = plugin.postcssVersion;
+              let pluginName = plugin2.postcssPlugin;
+              let pluginVer = plugin2.postcssVersion;
               let runtimeVer = this.result.processor.version;
               let a = pluginVer.split(".");
               let b = runtimeVer.split(".");
@@ -28119,33 +28119,33 @@ var require_lazy_result = __commonJS({
       }
       prepareVisitors() {
         this.listeners = {};
-        let add = (plugin, type, cb) => {
+        let add = (plugin2, type, cb) => {
           if (!this.listeners[type]) this.listeners[type] = [];
-          this.listeners[type].push([plugin, cb]);
+          this.listeners[type].push([plugin2, cb]);
         };
-        for (let plugin of this.plugins) {
-          if (typeof plugin === "object") {
-            for (let event in plugin) {
+        for (let plugin2 of this.plugins) {
+          if (typeof plugin2 === "object") {
+            for (let event in plugin2) {
               if (!PLUGIN_PROPS[event] && /^[A-Z]/.test(event)) {
                 throw new Error(
-                  `Unknown event ${event} in ${plugin.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
+                  `Unknown event ${event} in ${plugin2.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
                 );
               }
               if (!NOT_VISITORS[event]) {
-                if (typeof plugin[event] === "object") {
-                  for (let filter2 in plugin[event]) {
+                if (typeof plugin2[event] === "object") {
+                  for (let filter2 in plugin2[event]) {
                     if (filter2 === "*") {
-                      add(plugin, event, plugin[event][filter2]);
+                      add(plugin2, event, plugin2[event][filter2]);
                     } else {
                       add(
-                        plugin,
+                        plugin2,
                         event + "-" + filter2.toLowerCase(),
-                        plugin[event][filter2]
+                        plugin2[event][filter2]
                       );
                     }
                   }
-                } else if (typeof plugin[event] === "function") {
-                  add(plugin, event, plugin[event]);
+                } else if (typeof plugin2[event] === "function") {
+                  add(plugin2, event, plugin2[event]);
                 }
               }
             }
@@ -28156,8 +28156,8 @@ var require_lazy_result = __commonJS({
       async runAsync() {
         this.plugin = 0;
         for (let i = 0; i < this.plugins.length; i++) {
-          let plugin = this.plugins[i];
-          let promise = this.runOnRoot(plugin);
+          let plugin2 = this.plugins[i];
+          let promise = this.runOnRoot(plugin2);
           if (isPromise(promise)) {
             try {
               await promise;
@@ -28168,10 +28168,10 @@ var require_lazy_result = __commonJS({
         }
         this.prepareVisitors();
         if (this.hasListener) {
-          let root = this.result.root;
-          while (!root[isClean]) {
-            root[isClean] = true;
-            let stack = [toStack(root)];
+          let root2 = this.result.root;
+          while (!root2[isClean]) {
+            root2[isClean] = true;
+            let stack = [toStack(root2)];
             while (stack.length > 0) {
               let promise = this.visitTick(stack);
               if (isPromise(promise)) {
@@ -28185,16 +28185,16 @@ var require_lazy_result = __commonJS({
             }
           }
           if (this.listeners.OnceExit) {
-            for (let [plugin, visitor] of this.listeners.OnceExit) {
-              this.result.lastPlugin = plugin;
+            for (let [plugin2, visitor] of this.listeners.OnceExit) {
+              this.result.lastPlugin = plugin2;
               try {
-                if (root.type === "document") {
-                  let roots = root.nodes.map(
+                if (root2.type === "document") {
+                  let roots = root2.nodes.map(
                     (subRoot) => visitor(subRoot, this.helpers)
                   );
                   await Promise.all(roots);
                 } else {
-                  await visitor(root, this.helpers);
+                  await visitor(root2, this.helpers);
                 }
               } catch (e) {
                 throw this.handleError(e);
@@ -28205,22 +28205,22 @@ var require_lazy_result = __commonJS({
         this.processed = true;
         return this.stringify();
       }
-      runOnRoot(plugin) {
-        this.result.lastPlugin = plugin;
+      runOnRoot(plugin2) {
+        this.result.lastPlugin = plugin2;
         try {
-          if (typeof plugin === "object" && plugin.Once) {
+          if (typeof plugin2 === "object" && plugin2.Once) {
             if (this.result.root.type === "document") {
               let roots = this.result.root.nodes.map(
-                (root) => plugin.Once(root, this.helpers)
+                (root2) => plugin2.Once(root2, this.helpers)
               );
               if (isPromise(roots[0])) {
                 return Promise.all(roots);
               }
               return roots;
             }
-            return plugin.Once(this.result.root, this.helpers);
-          } else if (typeof plugin === "function") {
-            return plugin(this.result.root, this.result);
+            return plugin2.Once(this.result.root, this.helpers);
+          } else if (typeof plugin2 === "function") {
+            return plugin2(this.result.root, this.result);
           }
         } catch (error) {
           throw this.handleError(error);
@@ -28232,7 +28232,7 @@ var require_lazy_result = __commonJS({
         this.stringified = true;
         this.sync();
         let opts = this.result.opts;
-        let str = stringify;
+        let str = stringify2;
         if (opts.syntax) str = opts.syntax.stringify;
         if (opts.stringifier) str = opts.stringifier;
         if (str.stringify) str = str.stringify;
@@ -28258,26 +28258,26 @@ var require_lazy_result = __commonJS({
         if (this.processing) {
           throw this.getAsyncError();
         }
-        for (let plugin of this.plugins) {
-          let promise = this.runOnRoot(plugin);
+        for (let plugin2 of this.plugins) {
+          let promise = this.runOnRoot(plugin2);
           if (isPromise(promise)) {
             throw this.getAsyncError();
           }
         }
         this.prepareVisitors();
         if (this.hasListener) {
-          let root = this.result.root;
-          while (!root[isClean]) {
-            root[isClean] = true;
-            this.walkSync(root);
+          let root2 = this.result.root;
+          while (!root2[isClean]) {
+            root2[isClean] = true;
+            this.walkSync(root2);
           }
           if (this.listeners.OnceExit) {
-            if (root.type === "document") {
-              for (let subRoot of root.nodes) {
+            if (root2.type === "document") {
+              for (let subRoot of root2.nodes) {
                 this.visitSync(this.listeners.OnceExit, subRoot);
               }
             } else {
-              this.visitSync(this.listeners.OnceExit, root);
+              this.visitSync(this.listeners.OnceExit, root2);
             }
           }
         }
@@ -28297,8 +28297,8 @@ var require_lazy_result = __commonJS({
         return this.css;
       }
       visitSync(visitors, node) {
-        for (let [plugin, visitor] of visitors) {
-          this.result.lastPlugin = plugin;
+        for (let [plugin2, visitor] of visitors) {
+          this.result.lastPlugin = plugin2;
           let promise;
           try {
             promise = visitor(node, this.helpers);
@@ -28321,13 +28321,13 @@ var require_lazy_result = __commonJS({
           return;
         }
         if (visitors.length > 0 && visit.visitorIndex < visitors.length) {
-          let [plugin, visitor] = visitors[visit.visitorIndex];
+          let [plugin2, visitor] = visitors[visit.visitorIndex];
           visit.visitorIndex += 1;
           if (visit.visitorIndex === visitors.length) {
             visit.visitors = [];
             visit.visitorIndex = 0;
           }
-          this.result.lastPlugin = plugin;
+          this.result.lastPlugin = plugin2;
           try {
             return visitor(node.toProxy(), this.helpers);
           } catch (e) {
@@ -28426,12 +28426,12 @@ var require_lazy_result = __commonJS({
       }
     };
     LazyResult.registerPostcss = (dependant) => {
-      postcss = dependant;
+      postcss2 = dependant;
     };
     module2.exports = LazyResult;
     LazyResult.default = LazyResult;
-    Root2.registerLazyResult(LazyResult);
-    Document2.registerLazyResult(LazyResult);
+    Root3.registerLazyResult(LazyResult);
+    Document3.registerLazyResult(LazyResult);
   }
 });
 
@@ -28440,9 +28440,9 @@ var require_no_work_result = __commonJS({
   "node_modules/postcss/lib/no-work-result.js"(exports2, module2) {
     "use strict";
     var MapGenerator = require_map_generator();
-    var parse = require_parse();
-    var Result = require_result();
-    var stringify = require_stringify();
+    var parse2 = require_parse();
+    var Result2 = require_result();
+    var stringify2 = require_stringify();
     var warnOnce = require_warn_once();
     var NoWorkResult = class {
       get content() {
@@ -28467,18 +28467,18 @@ var require_no_work_result = __commonJS({
         if (this._root) {
           return this._root;
         }
-        let root;
-        let parser2 = parse;
+        let root2;
+        let parser2 = parse2;
         try {
-          root = parser2(this._css, this._opts);
+          root2 = parser2(this._css, this._opts);
         } catch (error) {
           this.error = error;
         }
         if (this.error) {
           throw this.error;
         } else {
-          this._root = root;
-          return root;
+          this._root = root2;
+          return root2;
         }
       }
       get [Symbol.toStringTag]() {
@@ -28491,8 +28491,8 @@ var require_no_work_result = __commonJS({
         this._css = css;
         this._opts = opts;
         this._map = void 0;
-        let str = stringify;
-        this.result = new Result(this._processor, void 0, this._opts);
+        let str = stringify2;
+        this.result = new Result2(this._processor, void 0, this._opts);
         this.result.css = css;
         let self2 = this;
         Object.defineProperty(this.result, "root", {
@@ -28513,7 +28513,7 @@ var require_no_work_result = __commonJS({
           map.clearAnnotation();
           this.result.css = map.css;
         }
-        this.result.css = stringify.escapeHTML(this.result.css);
+        this.result.css = stringify2.escapeHTML(this.result.css);
       }
       async() {
         if (this.error) return Promise.reject(this.error);
@@ -28540,7 +28540,7 @@ var require_no_work_result = __commonJS({
         return this.async().then(onFulfilled, onRejected);
       }
       toString() {
-        return stringify.escapeHTML(this._css);
+        return stringify2.escapeHTML(this._css);
       }
       warnings() {
         return [];
@@ -28555,11 +28555,11 @@ var require_no_work_result = __commonJS({
 var require_processor = __commonJS({
   "node_modules/postcss/lib/processor.js"(exports2, module2) {
     "use strict";
-    var Document2 = require_document();
+    var Document3 = require_document();
     var LazyResult = require_lazy_result();
     var NoWorkResult = require_no_work_result();
-    var Root2 = require_root();
-    var Processor = class {
+    var Root3 = require_root();
+    var Processor2 = class {
       constructor(plugins = []) {
         this.version = "8.5.35";
         this.plugins = this.normalize(plugins);
@@ -28597,15 +28597,15 @@ var require_processor = __commonJS({
           return new LazyResult(this, css, opts);
         }
       }
-      use(plugin) {
-        this.plugins = this.plugins.concat(this.normalize([plugin]));
+      use(plugin2) {
+        this.plugins = this.plugins.concat(this.normalize([plugin2]));
         return this;
       }
     };
-    module2.exports = Processor;
-    Processor.default = Processor;
-    Root2.registerProcessor(Processor);
-    Document2.registerProcessor(Processor);
+    module2.exports = Processor2;
+    Processor2.default = Processor2;
+    Root3.registerProcessor(Processor2);
+    Document3.registerProcessor(Processor2);
   }
 });
 
@@ -28613,31 +28613,31 @@ var require_processor = __commonJS({
 var require_postcss = __commonJS({
   "node_modules/postcss/lib/postcss.js"(exports2, module2) {
     "use strict";
-    var AtRule = require_at_rule();
-    var Comment3 = require_comment();
-    var Container = require_container();
-    var CssSyntaxError = require_css_syntax_error();
-    var Declaration = require_declaration();
-    var Document2 = require_document();
-    var fromJSON = require_fromJSON();
-    var Input = require_input();
+    var AtRule2 = require_at_rule();
+    var Comment4 = require_comment();
+    var Container2 = require_container();
+    var CssSyntaxError2 = require_css_syntax_error();
+    var Declaration2 = require_declaration();
+    var Document3 = require_document();
+    var fromJSON2 = require_fromJSON();
+    var Input2 = require_input();
     var LazyResult = require_lazy_result();
-    var list3 = require_list();
-    var Node2 = require_node();
-    var parse = require_parse();
-    var Processor = require_processor();
-    var Result = require_result();
-    var Root2 = require_root();
-    var Rule = require_rule();
-    var stringify = require_stringify();
-    var Warning = require_warning();
-    function postcss(...plugins) {
+    var list4 = require_list();
+    var Node3 = require_node();
+    var parse2 = require_parse();
+    var Processor2 = require_processor();
+    var Result2 = require_result();
+    var Root3 = require_root();
+    var Rule2 = require_rule();
+    var stringify2 = require_stringify();
+    var Warning2 = require_warning();
+    function postcss2(...plugins) {
       if (plugins.length === 1 && Array.isArray(plugins[0])) {
         plugins = plugins[0];
       }
-      return new Processor(plugins);
+      return new Processor2(plugins);
     }
-    postcss.plugin = function plugin(name2, initializer) {
+    postcss2.plugin = function plugin2(name2, initializer) {
       let warningPrinted = false;
       function creator(...args) {
         if (console && console.warn && !warningPrinted) {
@@ -28653,7 +28653,7 @@ var require_postcss = __commonJS({
         }
         let transformer = initializer(...args);
         transformer.postcssPlugin = name2;
-        transformer.postcssVersion = new Processor().version;
+        transformer.postcssVersion = new Processor2().version;
         return transformer;
       }
       let cache;
@@ -28664,36 +28664,36 @@ var require_postcss = __commonJS({
         }
       });
       creator.process = function(css, processOpts, pluginOpts) {
-        return postcss([creator(pluginOpts)]).process(css, processOpts);
+        return postcss2([creator(pluginOpts)]).process(css, processOpts);
       };
       return creator;
     };
-    postcss.stringify = stringify;
-    postcss.parse = parse;
-    postcss.fromJSON = fromJSON;
-    postcss.list = list3;
-    postcss.comment = (defaults) => new Comment3(defaults);
-    postcss.atRule = (defaults) => new AtRule(defaults);
-    postcss.decl = (defaults) => new Declaration(defaults);
-    postcss.rule = (defaults) => new Rule(defaults);
-    postcss.root = (defaults) => new Root2(defaults);
-    postcss.document = (defaults) => new Document2(defaults);
-    postcss.CssSyntaxError = CssSyntaxError;
-    postcss.Declaration = Declaration;
-    postcss.Container = Container;
-    postcss.Processor = Processor;
-    postcss.Document = Document2;
-    postcss.Comment = Comment3;
-    postcss.Warning = Warning;
-    postcss.AtRule = AtRule;
-    postcss.Result = Result;
-    postcss.Input = Input;
-    postcss.Rule = Rule;
-    postcss.Root = Root2;
-    postcss.Node = Node2;
-    LazyResult.registerPostcss(postcss);
-    module2.exports = postcss;
-    postcss.default = postcss;
+    postcss2.stringify = stringify2;
+    postcss2.parse = parse2;
+    postcss2.fromJSON = fromJSON2;
+    postcss2.list = list4;
+    postcss2.comment = (defaults) => new Comment4(defaults);
+    postcss2.atRule = (defaults) => new AtRule2(defaults);
+    postcss2.decl = (defaults) => new Declaration2(defaults);
+    postcss2.rule = (defaults) => new Rule2(defaults);
+    postcss2.root = (defaults) => new Root3(defaults);
+    postcss2.document = (defaults) => new Document3(defaults);
+    postcss2.CssSyntaxError = CssSyntaxError2;
+    postcss2.Declaration = Declaration2;
+    postcss2.Container = Container2;
+    postcss2.Processor = Processor2;
+    postcss2.Document = Document3;
+    postcss2.Comment = Comment4;
+    postcss2.Warning = Warning2;
+    postcss2.AtRule = AtRule2;
+    postcss2.Result = Result2;
+    postcss2.Input = Input2;
+    postcss2.Rule = Rule2;
+    postcss2.Root = Root3;
+    postcss2.Node = Node3;
+    LazyResult.registerPostcss(postcss2);
+    module2.exports = postcss2;
+    postcss2.default = postcss2;
   }
 });
 
@@ -30613,6 +30613,7 @@ var require_sanitize_html = __commonJS({
 var stdin_exports = {};
 __export(stdin_exports, {
   ImapFlow: () => ImapFlow,
+  parseCss: () => parse,
   sanitize: () => import_sanitize_html.default
 });
 module.exports = __toCommonJS(stdin_exports);
@@ -36059,7 +36060,7 @@ var Libmime = class {
    * @return {Array} A list of encoded keys and headers
    */
   buildHeaderParam(key, data, maxLength, fromCharset) {
-    let list3 = [];
+    let list4 = [];
     if (typeof data !== "string" && !import_node_buffer3.Buffer.isBuffer(data)) {
       data = data === null || data === void 0 ? "" : data.toString();
     }
@@ -36080,13 +36081,13 @@ var Libmime = class {
         ];
       }
       encodedStr = encodedStr.replace(new RegExp(".{" + maxLength + "}", "g"), (str) => {
-        list3.push({
+        list4.push({
           line: str
         });
         return "";
       });
       if (encodedStr) {
-        list3.push({
+        list4.push({
           line: encodedStr
         });
       }
@@ -36105,7 +36106,7 @@ var Libmime = class {
           chr = chr === " " ? chr : this.safeEncodeURIComponent(chr);
           if (chr !== encodedStr[i]) {
             if ((this.safeEncodeURIComponent(line) + chr).length >= maxLength) {
-              list3.push({
+              list4.push({
                 line,
                 encoded: isEncoded
               });
@@ -36120,7 +36121,7 @@ var Libmime = class {
           }
         }
         if ((line + chr).length >= maxLength) {
-          list3.push({
+          list4.push({
             line,
             encoded: isEncoded
           });
@@ -36136,13 +36137,13 @@ var Libmime = class {
         }
       }
       if (line) {
-        list3.push({
+        list4.push({
           line,
           encoded: isEncoded
         });
       }
     }
-    return list3.map((item, i2) => ({
+    return list4.map((item, i2) => ({
       // encoded lines: {name}*{part}*
       // unencoded lines: {name}*{part}
       // if any line needs to be encoded then the first line (part==0) is always encoded
@@ -36848,10 +36849,10 @@ function comparePaths(connection, a, b) {
   }
   return normalizePath(connection, a) === normalizePath(connection, b);
 }
-function updateCapabilities(list3) {
+function updateCapabilities(list4) {
   let map = /* @__PURE__ */ new Map();
-  if (list3 && Array.isArray(list3)) {
-    list3.forEach((val) => {
+  if (list4 && Array.isArray(list4)) {
+    list4.forEach((val) => {
       if (!val || typeof val.value !== "string") {
         return;
       }
@@ -37270,8 +37271,8 @@ function parseEnvelope(entry) {
     }
     return obj.value;
   };
-  let processAddresses = function(list3) {
-    return [].concat(list3 || []).map((addr) => {
+  let processAddresses = function(list4) {
+    return [].concat(list4 || []).map((addr) => {
       if (!addr) {
         return false;
       }
@@ -37564,12 +37565,12 @@ function isDecimalString(value, maxDigits) {
 function isUnsafeKey(key) {
   return UNSAFE_OBJECT_KEYS.has(key);
 }
-function getStringList(list3) {
-  if (!Array.isArray(list3)) {
+function getStringList(list4) {
+  if (!Array.isArray(list4)) {
     return [];
   }
   let strings = [];
-  for (let entry of list3) {
+  for (let entry of list4) {
     let value = getStringValue(entry);
     if (value) {
       strings.push(value);
@@ -37656,12 +37657,12 @@ function getDecoder(charset, maxBytes) {
   }
   return import_iconv_lite2.default.decodeStream(charset);
 }
-function packMessageRange(list3) {
+function packMessageRange(list4) {
   let items;
-  if (!Array.isArray(list3)) {
-    items = [].concat(list3 || []);
+  if (!Array.isArray(list4)) {
+    items = [].concat(list4 || []);
   } else {
-    items = list3;
+    items = list4;
   }
   if (!items.length) {
     return "";
@@ -38831,9 +38832,9 @@ var STATUS_FIELDS = {
   SIZE: { key: "size", parser: (value) => parseUintValue(value) },
   DELETED: { key: "deleted", parser: uint32 }
 };
-var parseStatusList = (list3, onField) => {
+var parseStatusList = (list4, onField) => {
   let name2;
-  list3.forEach((entry, i) => {
+  list4.forEach((entry, i) => {
     if (i % 2 === 0) {
       name2 = entry && typeof entry.value === "string" ? entry.value : false;
       return;
@@ -41042,13 +41043,13 @@ var searchCompiler = (connection, query) => {
               }
               break;
             }
-            let genOrTree = (list3) => {
+            let genOrTree = (list4) => {
               let groups = [];
-              for (let i = 0; i + 1 < list3.length; i += 2) {
-                groups.push([list3[i], list3[i + 1]]);
+              for (let i = 0; i + 1 < list4.length; i += 2) {
+                groups.push([list4[i], list4[i + 1]]);
               }
-              if (list3.length % 2) {
-                let group = [list3[list3.length - 1]];
+              if (list4.length % 2) {
+                let group = [list4[list4.length - 1]];
                 while (group.length === 1 && Array.isArray(group[0])) {
                   group = group[0];
                 }
@@ -41618,9 +41619,9 @@ async function append(connection, destination, content, flags2, idate) {
     }
     if (map.seq && !map.uid) {
       try {
-        let list3 = await connection.search({ seq: map.seq }, { uid: true });
-        if (Array.isArray(list3) && list3.length) {
-          map.uid = list3[0];
+        let list4 = await connection.search({ seq: map.seq }, { uid: true });
+        if (Array.isArray(list4) && list4.length) {
+          map.uid = list4[0];
         }
       } catch (err) {
         logConnectionError(connection, "Failed to look up the UID of the appended message", err);
@@ -41684,12 +41685,12 @@ async function status(connection, path, query) {
         STATUS: async (untagged) => {
           let selected = getSelectedMailbox(connection);
           let currentMailbox = selected && selected.path === path ? selected : false;
-          let list3 = untagged.attributes && Array.isArray(untagged.attributes[1]) ? untagged.attributes[1] : false;
-          if (!list3) {
+          let list4 = untagged.attributes && Array.isArray(untagged.attributes[1]) ? untagged.attributes[1] : false;
+          if (!list4) {
             return;
           }
           let updates = [];
-          parseStatusList(list3, (key, value) => {
+          parseStatusList(list4, (key, value) => {
             map[key] = value;
             if (currentMailbox && MAILBOX_UPDATERS[key]) {
               updates.push([key, value]);
@@ -45971,8 +45972,36 @@ if (typeof Symbol.asyncDispose === "symbol") {
 
 // <stdin>
 var import_sanitize_html = __toESM(require_sanitize_html());
+
+// node_modules/postcss/lib/postcss.mjs
+var import_postcss = __toESM(require_postcss(), 1);
+var stringify = import_postcss.default.stringify;
+var fromJSON = import_postcss.default.fromJSON;
+var plugin = import_postcss.default.plugin;
+var parse = import_postcss.default.parse;
+var list3 = import_postcss.default.list;
+var document = import_postcss.default.document;
+var comment = import_postcss.default.comment;
+var atRule = import_postcss.default.atRule;
+var rule = import_postcss.default.rule;
+var decl = import_postcss.default.decl;
+var root = import_postcss.default.root;
+var CssSyntaxError = import_postcss.default.CssSyntaxError;
+var Declaration = import_postcss.default.Declaration;
+var Container = import_postcss.default.Container;
+var Processor = import_postcss.default.Processor;
+var Document2 = import_postcss.default.Document;
+var Comment3 = import_postcss.default.Comment;
+var Warning = import_postcss.default.Warning;
+var AtRule = import_postcss.default.AtRule;
+var Result = import_postcss.default.Result;
+var Input = import_postcss.default.Input;
+var Rule = import_postcss.default.Rule;
+var Root2 = import_postcss.default.Root;
+var Node2 = import_postcss.default.Node;
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   ImapFlow,
+  parseCss,
   sanitize
 });

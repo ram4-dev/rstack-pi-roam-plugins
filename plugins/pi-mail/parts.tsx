@@ -1,4 +1,6 @@
+import { Tooltip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { ReactElement } from "react";
 import type { Account } from "./contract.ts";
 import { EnvelopeIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
@@ -6,6 +8,28 @@ import { messages } from "./messages.ts";
 import type { Trouble } from "./trouble.ts";
 
 export const MailIcon = () => <EnvelopeIcon data-mail-icon="" />;
+
+/** What an icon alone does, in a few words, and the key that does it too. */
+export function Hint({
+	text,
+	keys,
+	children,
+}: {
+	readonly text: string;
+	readonly keys?: string;
+	readonly children: ReactElement;
+}) {
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger render={children} />
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{keys === undefined ? text : `${text} · ${keys}`}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
+}
 
 /** An account, the same everywhere: its letter, its colour and always its name. */
 export function AccountMark({ account, address }: { readonly account: Account; readonly address?: string }) {

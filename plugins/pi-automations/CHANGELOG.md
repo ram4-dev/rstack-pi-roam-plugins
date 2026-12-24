@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+
+- An automation is tried, paused or resumed from the list: near a row, its buttons take the place of its next time.
+- The time zone is searched by typing, among all of them. Units are picked in Pi's own list.
+- How a run ended is its color and its word together, and one under way blinks. No lines between rows.
+
 ## [0.1.1]
 
 - The sidebar has one entry, **Automations**, and lists none below it. A sign on it says when one paused by itself, failed since you last looked at it, or has waited long for room.

@@ -69,6 +69,12 @@ for (const [name, viewport] of [["escritorio", DESKTOP], ["celular", PHONE]] as 
 			await shot(`${name}-2-tarjeta`);
 			await browser.evaluate(`document.querySelector("[title=nan]").click()`);
 			await browser.wait(`document.querySelectorAll("[data-providers-model]").length === 2`);
+			assert.deepEqual(
+				await browser.evaluate(
+					`[...document.querySelectorAll("[data-providers-model]")].map((row) => row.querySelector("[data-model-maker] svg").dataset.providerMark)`,
+				),
+				["moonshotai", "zai"],
+			);
 			await browser.click("[data-providers-model='kimi-k3']");
 			await browser.wait(`document.querySelector("[data-speed=standard]") !== null`);
 			assert.ok(await browser.evaluate(`document.querySelector("${CARD}") !== null`), "a press leaves the card open");
@@ -82,7 +88,8 @@ for (const [name, viewport] of [["escritorio", DESKTOP], ["celular", PHONE]] as 
 			await shot(`${name}-4-anthropic`);
 			if (viewport === DESKTOP) {
 				await browser.type("[data-providers-search]", "glm");
-				await browser.wait(`document.querySelectorAll("[data-providers-model]").length === 1`);
+				// A harness this machine has may offer others that fit less.
+				await browser.wait(`document.querySelector("[data-providers-model]")?.dataset.providersModel === "glm5.4"`);
 				await shot(`${name}-5-busqueda`);
 				await browser.enter();
 				await browser.wait(`document.querySelector("${CARD}") === null`);

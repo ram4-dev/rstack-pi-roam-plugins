@@ -1,1 +1,1 @@
-{ "name": "pi-antigravity", "version": "0.2.0", "private": true, "type": "module", "peerDependencies": { "@earendil-works/pi-roam": "^1.10.0" } }
+{ "name": "pi-antigravity", "version": "0.2.1", "private": true, "type": "module", "peerDependencies": { "@earendil-works/pi-roam": "^1.10.0" } }

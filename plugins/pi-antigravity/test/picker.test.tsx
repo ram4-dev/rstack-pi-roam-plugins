@@ -118,7 +118,7 @@ const stops = () =>
 	[...document.querySelectorAll("[data-providers-stop]")].slice(1).map((button) => button.getAttribute("aria-label"));
 const models = () =>
 	[...document.querySelectorAll("[data-providers-model]")].map((row) =>
-		[...row.querySelectorAll(":scope > span")].map((part) => part.textContent).join(" | "),
+		[...row.querySelectorAll(":scope > span:not([data-model-maker])")].map((part) => part.textContent).join(" | "),
 	);
 const note = () => document.querySelector("[data-harness-note]")?.textContent ?? "";
 

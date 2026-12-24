@@ -275,7 +275,7 @@ it("an app's page is the main view: the canvas, not a panel's ground", { skip: B
 	try {
 		await page.open(`/at/w/${page.session}?app=${CodingApp}`);
 		await browser.click("[data-mail-open]");
-		await browser.wait(`document.querySelector("[data-mail-add]") !== null`);
+		await browser.wait(`document.querySelector("[data-mail-add-gmail]") !== null`);
 		const canvas = "--semantic-color-background-canvas";
 		const [board, rail] = [css("[data-mail-board]", canvas), css("[data-coding-sidebar]", canvas)];
 		assert.notEqual(await browser.evaluate(board), await browser.evaluate(rail));

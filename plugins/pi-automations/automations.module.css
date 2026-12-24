@@ -216,7 +216,7 @@
 	inline-size: 100%;
 	padding: var(--semantic-dimension-space-padding-small);
 	border: 0;
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
 	background: none;
 	color: inherit;
 	font: var(--semantic-typography-ui-secondary);
@@ -231,9 +231,32 @@
 .row:focus-visible,
 .day:focus-visible,
 .link:focus-visible,
-.select:focus-visible,
 .native input:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.item {
+	position: relative;
+}
+
+.rowOwner {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A run under way: its pixel blinks. */
+@media (prefers-reduced-motion: no-preference) {
+	.mark[data-going]::before {
+		animation: blink 1s steps(2) infinite;
+	}
+
+	@keyframes blink {
+		to {
+			opacity: 0.2;
+		}
+	}
 }
 
 .rowName {
@@ -349,15 +372,14 @@
 }
 
 .day,
-.select,
 .native input {
 	box-sizing: border-box;
-	min-block-size: 2.5rem;
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
+	min-block-size: 2.125rem;
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
 	color: inherit;
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-primary);
 }
 
 .day {
@@ -390,14 +412,24 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.native input,
-.select {
+.native input {
 	inline-size: 100%;
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-.line > .select {
+.unit {
 	flex: 1;
+}
+
+/* As tall as what is found. */
+.zones {
+	min-block-size: 0;
+}
+
+.zoneName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .preview {
@@ -425,4 +457,26 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* What can be done with a row, in place of its next time while it is near; a finger opens it instead. */
+.rowActs {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-xx-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+	display: none;
+}
+
+@media (hover: hover) and (width >= 48rem) {
+	.item:is(:hover, :focus-within) > .rowActs {
+		display: flex;
+	}
+
+	.item:is(:hover, :focus-within) .rowNext {
+		visibility: hidden;
+	}
+
+	.item:hover > .row {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
 }

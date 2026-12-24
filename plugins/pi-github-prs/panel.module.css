@@ -305,7 +305,6 @@
 }
 
 :is(.panel, .sheet) textarea,
-.fromLine select,
 .openRow input {
 	min-inline-size: 0;
 	box-sizing: border-box;
@@ -632,16 +631,19 @@
 }
 
 .fromLine {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	color: var(--muted);
 }
 
-.fromLine select {
+.fromList {
 	inline-size: auto;
-	padding-block: 3px;
+	min-inline-size: 5rem;
 }
 
 /* What takes the focus comes to rest between the bars. */
-.panel :is(a, button, textarea, select) {
+.panel :is(a, button, textarea) {
 	scroll-margin-block: 100px 88px;
 }
 

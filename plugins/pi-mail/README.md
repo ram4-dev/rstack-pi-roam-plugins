@@ -11,7 +11,9 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y orden
 - **Dirección:** cada conversación dice a cuál de tus direcciones llegó. Dentro de una cuenta se puede filtrar por ellas.
 - **Carpetas:** Bandeja, Destacados, Borradores, Enviados, Archivados, Spam y Papelera se llaman igual en todas. Debajo van las etiquetas de Gmail y las carpetas de iCloud.
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.
+- **Desde la lista:** al acercarte a una fila, archivar y borrar aparecen donde estaba la hora.
 - **Acciones:** archivar, mover a la papelera, no leído, destacar, etiquetar (Gmail) o mover (iCloud). Archivar, borrar y mover se deshacen por unos segundos. Nada se borra para siempre desde acá.
+- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió, no desde qué equipo. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**.
 - **Buscar:** al instante en lo que Pi tiene. **Buscar en todo el correo** le pregunta al servidor.
 - **Teclas:** `j` `k` recorren, `Enter` abre, `e` archiva, `#` a la papelera, `u` no leído, `s` destaca, `/` busca.
 

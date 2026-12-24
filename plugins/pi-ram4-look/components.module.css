@@ -1,0 +1,606 @@
+/*
+ * What people act with: buttons, lists, menus, switches, fields, marks, windows, hints and waits. Three signs carry it:
+ * the stroke says "chosen", pixels say "working", and the one full block stays where the reader is.
+ *
+ * Every rule is a `:where()`. Outside a layer it wins over Elanor's own, which are in one, and yields to any class of
+ * Pi's or a plugin's: a control one of them already fits to its place (a name renamed in its row) keeps that fit.
+ */
+
+:root {
+	--ram4-control: 2.125rem;
+	--ram4-control-radius: var(--semantic-dimension-radius-medium);
+	--ram4-popup-radius: 0.875rem;
+	--ram4-sunk: color-mix(in oklab, var(--semantic-color-background-canvas) 45%, transparent);
+	--ram4-pixels: repeating-linear-gradient(
+		90deg,
+		currentcolor 0 12px,
+		transparent 12px 16px,
+		currentcolor 16px 20px,
+		transparent 20px 40px
+	);
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+	:root {
+		--ram4-control: 2.5rem;
+	}
+}
+
+/* Buttons: a base that sinks when pressed. */
+:where([class*="button-module_root__"]:not([class*="copy-button"], [class*="icon-button"])) {
+	padding-inline: 1rem;
+	min-block-size: var(--ram4-control);
+}
+
+:where([class*="button-module_root__"][data-hierarchy="tertiary"]:not([class*="copy-button"], [class*="icon-button"])) {
+	padding-inline: 0.625rem;
+}
+
+:where([class*="button-module_root__"][data-density="compact"]:not([class*="copy-button"], [class*="icon-button"])) {
+	min-block-size: 1.75rem;
+}
+
+:where([class*="button-module_root__"][data-hierarchy="primary"]:not([class*="copy-button"], [class*="icon-button"])) {
+	box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--button-fill) 62%, #000000);
+}
+
+:where([class*="button-module_root__"][data-hierarchy="secondary"]:not([class*="icon-button"])) {
+	box-shadow: inset 0 -2px 0 var(--ram4-sunk);
+}
+
+/* The second choice is a quiet fill, not an outline beside the first. */
+:where(
+		[class*="button-module_root__"][data-hierarchy="secondary"][data-semantic="neutral"]:not([class*="icon-button"])
+	) {
+	--button-fill: var(--semantic-color-background-fill-secondary);
+	--button-fill-hover: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 84%,
+		var(--semantic-color-text-primary)
+	);
+	--button-fill-active: var(--button-fill-hover);
+
+	color: var(--semantic-color-text-primary);
+}
+
+/* What throws away is soft until it is reached. */
+:where(
+		[class*="button-module_root__"][data-hierarchy="secondary"][data-semantic="negative"]:not([class*="icon-button"])
+	) {
+	--button-fill: color-mix(in oklab, var(--semantic-color-text-negative) 15%, transparent);
+	--button-fill-hover: var(--semantic-color-background-fill-primary-negative);
+	--button-fill-active: var(--semantic-color-background-fill-primary-negative-active);
+
+	box-shadow: none;
+}
+
+:where(
+		[class*="button-module_root__"][data-hierarchy="secondary"][data-semantic="negative"]:not(
+				[class*="icon-button"],
+				[data-disabled]
+			):hover
+	) {
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+:where(
+		[class*="button-module_root__"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not(
+				[class*="icon-button"],
+				[data-disabled]
+			):active
+	) {
+	box-shadow: none;
+	translate: 0 1px;
+}
+
+/* Working: pixels run along its foot, and its words stay as they were. */
+:where([class*="button-module_root__"][aria-busy="true"]:not([class*="icon-button"])) {
+	position: relative;
+	overflow: hidden;
+	opacity: 1;
+	cursor: progress;
+}
+
+:where([class*="button-module_root__"][aria-busy="true"]:not([class*="icon-button"]))::before {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: 0;
+	block-size: 4px;
+	background: var(--ram4-pixels);
+	background-size: calc(100% + 40px) 100%;
+	pointer-events: none;
+}
+
+:where([class*="icon-button-module_root__"]) {
+	border-radius: var(--ram4-control-radius);
+}
+
+/* Fields: a fill, an edge as one comes near, and the action's color while writing. */
+:where(
+		[class*="input-module_control__"],
+		[class*="text-area-module_textarea__"],
+		[class*="search-module_root__"],
+		[class*="dropdown-trigger-module_trigger__"]:not([data-variant="ghost"], [data-density="compact"])
+	) {
+	min-block-size: var(--ram4-control);
+	padding-inline: 0.75rem;
+	border-color: transparent;
+	border-radius: var(--ram4-control-radius);
+}
+
+:where(
+		[class*="input-module_control__"],
+		[class*="text-area-module_textarea__"],
+		[class*="search-module_root__"],
+		[class*="dropdown-trigger-module_trigger__"]:not([data-variant="ghost"])
+	):where(:hover:not(:disabled, [data-disabled])) {
+	border-color: var(--semantic-color-border-primary);
+}
+
+:where(
+		[class*="input-module_control__"]:focus,
+		[class*="text-area-module_textarea__"]:focus,
+		[class*="search-module_root__"]:focus-within,
+		[class*="dropdown-trigger-module_trigger__"]:not([data-variant="ghost"]):is(:focus-visible, [data-popup-open])
+	) {
+	outline: none;
+	border-color: var(--semantic-color-background-fill-primary);
+	box-shadow: 0 0 0 1px var(--semantic-color-background-fill-primary);
+}
+
+:where(
+		[class*="input-module_control__"],
+		[class*="text-area-module_textarea__"],
+		[class*="dropdown-trigger-module_trigger__"]
+	):where([data-invalid], [aria-invalid="true"]),
+:where([class*="search-module_root__"]:has([data-invalid], [aria-invalid="true"])) {
+	border-color: var(--semantic-color-text-negative);
+	box-shadow: 0 0 0 1px var(--semantic-color-text-negative);
+}
+
+:where([class*="field-module_label__"]) {
+	font-weight: 500;
+}
+
+/* Lists and menus. */
+:where([class*="dropdown-trigger-module_trigger__"][data-variant="ghost"]) {
+	border-radius: var(--ram4-control-radius);
+}
+
+:where([class*="dropdown-trigger-module_trigger__"][data-popup-open] > [class*="dropdown-trigger-module_icon__"]) {
+	rotate: 180deg;
+}
+
+:where(
+		[class*="dropdown-module_popup__"],
+		[class*="menu-module_popup__"],
+		[class*="popover-module_popup__"],
+		[class*="suggestions-module_popup__"]
+	) {
+	border-radius: var(--ram4-popup-radius);
+}
+
+:where([class*="dropdown-list-module_list__"]) {
+	padding: 0.375rem;
+	scroll-padding-block: 0.375rem;
+	gap: 0;
+}
+
+:where([class*="dropdown-list-module_list__"][data-empty]) {
+	padding: 0;
+}
+
+:where([class*="menu-module_popup__"]) {
+	padding: 0.375rem;
+}
+
+:where([class*="dropdown-list-module_group__"]) {
+	gap: 0;
+}
+
+:where([class*="dropdown-list-module_item__"], [class*="menu-module_item__"]) {
+	min-block-size: var(--ram4-control);
+	padding-inline: 0.625rem;
+	border-radius: 0.5625rem;
+}
+
+:where([class*="dropdown-list-module_groupLabel__"], [class*="menu-module_groupLabel__"]) {
+	padding: 0.5rem 0.625rem 0.1875rem;
+}
+
+/* Chosen takes the stroke and the tick, and leaves the fill to where the keyboard is. */
+:where([class*="dropdown-list-module_item__"][data-selected]:not([data-highlighted])) {
+	background: transparent;
+}
+
+:where([class*="dropdown-list-module_item__"][data-selected][data-highlighted]) {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+:where([class*="dropdown-list-module_item__"][data-selected])
+	:where([data-ram4-word], div:not([class], :has([data-ram4-word]))) {
+	position: relative;
+	inline-size: fit-content;
+}
+
+:where([class*="dropdown-list-module_item__"][data-selected])
+	:where([data-ram4-word], div:not([class], :has([data-ram4-word])))::after {
+	content: "";
+	position: absolute;
+	inset-block-end: -4px;
+	inset-inline: -2px;
+	block-size: 6px;
+	background: var(--ram4-detail);
+	mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
+	pointer-events: none;
+}
+
+/* Of a few choices, one: its ground slides from one to the next, with the stroke under the word. */
+:where([class*="segmented-control-module_root__"]) {
+	position: relative;
+	isolation: isolate;
+	gap: 0;
+	padding: 0.1875rem;
+	border-radius: 0.6875rem;
+}
+
+:where([class*="segmented-control-module_item__"]) {
+	min-block-size: 1.75rem;
+	padding-inline: 0.75rem;
+	border-radius: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+:where([class*="segmented-control-module_item__"]:is(:hover, [data-pressed]):not([data-disabled])) {
+	color: var(--semantic-color-text-primary);
+}
+
+:where([class*="segmented-control-module_item__"][data-pressed]) {
+	font-weight: 500;
+}
+
+@media (pointer: coarse) {
+	:where([class*="segmented-control-module_item__"]) {
+		min-block-size: 2.125rem;
+	}
+}
+
+@supports (anchor-scope: --ram4-seat) {
+	:where([class*="segmented-control-module_root__"]) {
+		anchor-scope: --ram4-seat;
+	}
+
+	:where([class*="segmented-control-module_item__"]) {
+		background: transparent;
+	}
+
+	:where([class*="segmented-control-module_item__"][data-pressed]) {
+		anchor-name: --ram4-seat;
+	}
+
+	:where([class*="segmented-control-module_root__"]:has([data-pressed]))::before,
+	:where([class*="segmented-control-module_root__"]:has([data-pressed]))::after {
+		content: "";
+		position: absolute;
+		position-anchor: --ram4-seat;
+		z-index: -1;
+		pointer-events: none;
+	}
+
+	:where([class*="segmented-control-module_root__"]:has([data-pressed]))::before {
+		inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+		border-radius: 0.5rem;
+		background: var(--semantic-color-background-canvas);
+	}
+
+	:where([class*="segmented-control-module_root__"]:has([data-pressed]))::after {
+		inset-block-end: calc(anchor(bottom) + 1px);
+		inset-inline: calc(anchor(left) + 0.75rem) calc(anchor(right) + 0.75rem);
+		block-size: 6px;
+		background: var(--ram4-detail);
+		mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
+	}
+}
+
+/* Switches and boxes, with a pixel's corners. */
+:where([class*="switch-module_root__"]) {
+	inline-size: 2.5rem;
+	border-radius: 0.5rem;
+}
+
+:where([class*="switch-module_root__"])::before {
+	box-sizing: border-box;
+	inline-size: 2.5rem;
+	block-size: 1.5rem;
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: inset 0 0 0 2px var(--semantic-color-border-primary);
+}
+
+:where([class*="switch-module_root__"][data-checked])::before {
+	background: var(--semantic-color-background-fill-primary);
+	box-shadow: none;
+}
+
+:where([class*="switch-module_thumb__"]) {
+	inset-inline-start: 5px;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	border-radius: 0.25rem;
+	background: var(--semantic-color-border-primary);
+}
+
+:where([class*="switch-module_root__"][data-checked] [class*="switch-module_thumb__"]) {
+	inset-inline-start: 1.3125rem;
+	background: var(--semantic-color-text-on-primary-fill);
+}
+
+:where([class*="switch-module_root__"]:active:not([data-disabled]) [class*="switch-module_thumb__"]) {
+	inline-size: 1.125rem;
+}
+
+:where([class*="switch-module_root__"][data-checked]:active:not([data-disabled]) [class*="switch-module_thumb__"]) {
+	inset-inline-start: 1.0625rem;
+}
+
+:where([class*="checkbox-module_root__"], [class*="radio-module_radio__"])::before {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-width: 2px;
+}
+
+:where([class*="checkbox-module_root__"])::before {
+	border-radius: 0.375rem;
+}
+
+:where([class*="checkbox-module_root__"]:is([data-checked], [data-indeterminate]))::before,
+:where([class*="radio-module_radio__"][data-checked])::before {
+	border-color: var(--semantic-color-background-fill-primary);
+	background: var(--semantic-color-background-fill-primary);
+}
+
+:where([class*="checkbox-module_indicator__"], [class*="radio-module_indicator__"]) {
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+/* The tick, by hand. */
+:where([class*="checkbox-module_check__"]) {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	background: currentcolor;
+	mask: url("./assets/tick.svg") center / contain no-repeat;
+}
+
+:where([class*="checkbox-module_check__"] > *) {
+	display: none;
+}
+
+:where([class*="radio-module_indicator__"]) {
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 2px;
+}
+
+/* The browser's own, where a plugin asks for them. */
+:where(input:is([type="checkbox"], [type="radio"])) {
+	appearance: none;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	margin: 0;
+	border: 2px solid var(--semantic-color-border-primary);
+	border-radius: 0.375rem;
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+:where(input[type="radio"]) {
+	border-radius: 50%;
+}
+
+:where(input:is([type="checkbox"], [type="radio"]):checked) {
+	border-color: var(--semantic-color-background-fill-primary);
+	background: var(--semantic-color-background-fill-primary);
+}
+
+:where(input:is([type="checkbox"], [type="radio"]):checked)::before {
+	content: "";
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	background: currentcolor;
+	mask: url("./assets/tick.svg") center / contain no-repeat;
+}
+
+:where(input[type="radio"]:checked)::before {
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 2px;
+	mask: none;
+}
+
+:where(input:is([type="checkbox"], [type="radio"]):focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+:where(input:is([type="checkbox"], [type="radio"]):disabled) {
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+/* A state: its color, a pixel and its word, never the color alone. */
+:where([class*="chip-module_root__"]) {
+	border-radius: 0.4375rem;
+}
+
+:where([class*="chip-module_root__"][data-variant="soft"]) {
+	--chip-edge: transparent;
+	--ram4-state: var(--semantic-color-text-secondary);
+
+	background: color-mix(in oklab, var(--ram4-state) 17%, transparent);
+	color: var(--ram4-state);
+	font-weight: 500;
+}
+
+:where([class*="chip-module_root__"][data-variant="soft"][data-semantic="positive"]) {
+	--ram4-state: var(--semantic-color-text-positive);
+}
+
+:where([class*="chip-module_root__"][data-variant="soft"][data-semantic="warning"]) {
+	--ram4-state: var(--semantic-color-text-warning);
+}
+
+:where([class*="chip-module_root__"][data-variant="soft"][data-semantic="negative"]) {
+	--ram4-state: var(--semantic-color-text-negative);
+}
+
+:where([class*="chip-module_root__"][data-variant="soft"]:not(:has(> [class*="chip-module_icon__"])))::before {
+	content: "";
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 1px;
+	background: currentcolor;
+}
+
+/* Windows. */
+:where([class*="modal-module_popup__"]) {
+	border-radius: 1.125rem;
+	background: var(--semantic-color-background-surface);
+}
+
+:where([class*="modal-module_actions__"]) {
+	justify-content: flex-end;
+}
+
+@media (width < 48rem) {
+	:where([class*="modal-module_viewport__"]) {
+		padding: 0;
+		place-items: end center;
+	}
+
+	:where([class*="modal-module_popup__"]) {
+		inline-size: 100%;
+		border-radius: 1.125rem 1.125rem 0 0;
+		padding-block-end: max(1.25rem, env(safe-area-inset-bottom, 0px));
+	}
+
+	:where([class*="modal-module_actions__"] > *) {
+		flex: 1;
+	}
+}
+
+/* Its own weight: Pi's buttons here are at the two ends, and a decision is read together. */
+[data-things-confirm] :has(> [data-things-confirm-go]) {
+	justify-content: flex-end;
+}
+
+@media (width < 48rem) {
+	[data-things-confirm] :has(> [data-things-confirm-go]) > button {
+		flex: 1;
+	}
+}
+
+/* An agent asks: who, what exactly, and its ways out. No icon. */
+[class*="_request_card_icon"] {
+	display: none;
+}
+
+[class*="_request_card_card"] {
+	border-radius: var(--ram4-popup-radius);
+}
+
+/* The one thing in it that is a state: it waits for the reader. */
+[class*="_request_card_card"] > :first-child > [class*="_request_card_reason"] {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.0625rem 0.5rem;
+	border-radius: 0.4375rem;
+	background: color-mix(in oklab, var(--semantic-color-text-warning) 17%, transparent);
+	color: var(--semantic-color-text-warning);
+	font-weight: 500;
+}
+
+[class*="_request_card_card"] > :first-child > [class*="_request_card_reason"]::before {
+	content: "";
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 1px;
+	background: currentcolor;
+}
+
+/* A hint: few words, in full contrast. */
+:where([class*="tooltip-module_popup__"]) {
+	padding: 0.375rem 0.5625rem;
+	border-color: transparent;
+	border-radius: 0.5rem;
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+	font: 500 0.75rem / 1.25 var(--semantic-font-family-ui);
+}
+
+/* Waiting: shapes that change by steps, not a light that goes by. */
+:where([class*="skeleton-module_bar__"], [class*="skeleton-module_skeleton__"]) {
+	border-radius: 0.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root:root:root {
+		--semantic-transition-pulse-timing-function: steps(3);
+	}
+
+	:where([class*="button-module_root__"][aria-busy="true"]:not([class*="icon-button"]))::before {
+		animation: work 900ms steps(10) infinite;
+	}
+
+	@keyframes work {
+		from {
+			background-position: -40px 0;
+		}
+
+		to {
+			background-position: 0 0;
+		}
+	}
+
+	:where([class*="switch-module_thumb__"]) {
+		transition:
+			inset-inline-start 180ms var(--ram4-out),
+			inline-size 120ms;
+	}
+
+	:where([class*="segmented-control-module_root__"])::before,
+	:where([class*="segmented-control-module_root__"])::after {
+		transition:
+			left 220ms var(--ram4-out),
+			right 220ms var(--ram4-out);
+	}
+
+	:where([class*="checkbox-module_check__"]) {
+		animation: tick 180ms var(--ram4-out);
+	}
+
+	@keyframes tick {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+
+		to {
+			clip-path: inset(0);
+		}
+	}
+
+	:where([class*="dropdown-trigger-module_icon__"]) {
+		transition: rotate 150ms var(--ram4-out);
+	}
+}
+
+/* Windows' high contrast draws a control's own edges: what the fills say here, they say there. */
+@media (forced-colors: active) {
+	:where([class*="segmented-control-module_item__"][data-pressed]) {
+		outline: 2px solid Highlight;
+	}
+}

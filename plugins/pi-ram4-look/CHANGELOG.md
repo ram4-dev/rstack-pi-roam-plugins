@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0]
+
+- What people act with is RAM4's too, in all of Pi and in the seven palettes. Three signs carry it: the stroke says chosen, pixels say working, and the one full block stays where the reader is.
+- Buttons have a base that sinks when pressed; the second choice is a quiet fill, no outline, and what throws away is soft until it is reached. While one works, pixels run along its foot and its words stay.
+- Lists, menus and fields share a height and corners with the buttons, larger on a touch screen. What is chosen in a list takes the stroke. A choice of a few has a ground that slides to it.
+- Switches, boxes and ticks have a pixel's corners. A state is its color, a pixel and its word.
+- A question's buttons go together; on a phone a window comes from below. Hints are short, in full contrast. What is on its way changes by steps.
+- The card of an agent that asks has no icon, and says that it waits for you.
+
 ## [0.4.1]
 
 - The hills at the start's foot are there from the first moment and stay, the mini on its walk, until the first message is sent. They take the lines that fit under the field, so a phone and a small window have them too; who asked for less motion has them still.

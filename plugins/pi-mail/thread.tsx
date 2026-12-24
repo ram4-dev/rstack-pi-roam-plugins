@@ -17,10 +17,12 @@ import type { ACTIONS, Account, Message, Thread } from "./contract.ts";
 import { AttachFileIcon, DriveFileMoveIcon, LabelIcon, MarkEmailUnreadIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import { AccountMark, useTrouble } from "./parts.tsx";
+import { AccountMark, Hint, useTrouble } from "./parts.tsx";
 import { threadOf } from "./route.ts";
 import { type Held, useAnswer } from "./use-mail.ts";
 
+/** The keys the board listens to (`KEYS`, board.tsx), by what they do. */
+const SHORT: Readonly<Record<string, string>> = { archive: "e", trash: "#", unread: "u", star: "s" };
 type Act = (typeof ACTIONS)[number];
 /** What was done, and what takes it back. */
 export type Done = {
@@ -147,9 +149,17 @@ function Opened({
 	const aside = place === "trash" || place === "junk";
 	const got = [...new Set(thread.messages.map((each) => each.got).filter((each) => each !== ""))];
 	const button = (label: string, key: string, icon: ReactNode, run: () => void) => (
-		<IconButton aria-label={label} data-mail-act={key} hierarchy="tertiary" onClick={run} title={label}>
-			{icon}
-		</IconButton>
+		<Hint text={label} {...(SHORT[key] === undefined ? {} : { keys: SHORT[key].toUpperCase() })}>
+			<IconButton
+				aria-keyshortcuts={SHORT[key]}
+				aria-label={label}
+				data-mail-act={key}
+				hierarchy="tertiary"
+				onClick={run}
+			>
+				{icon}
+			</IconButton>
+		</Hint>
 	);
 	return (
 		<div className={styles.thread} data-mail-thread={subject}>
@@ -194,7 +204,14 @@ function Opened({
 			</header>
 			<ol className={styles.messages}>
 				{thread.messages.map((message, at) => (
-					<Item held={held} key={message.id} last={at === thread.messages.length - 1} message={message} />
+					<Item
+						held={held}
+						key={message.id}
+						last={at === thread.messages.length - 1}
+						message={message}
+						// A sender of junk is told nothing until the person asks.
+						pictures={!places.includes("junk")}
+					/>
 				))}
 			</ol>
 			{sheet.isOpen("mail-sort") && seen ? (
@@ -242,7 +259,17 @@ function Opened({
 
 const all = (people: Message["to"]): string => people.map(({ address }) => address).join(", ");
 
-function Item({ message, last, held }: { readonly message: Message; readonly last: boolean; readonly held: Held }) {
+function Item({
+	message,
+	last,
+	held,
+	pictures,
+}: {
+	readonly message: Message;
+	readonly last: boolean;
+	readonly held: Held;
+	readonly pictures: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	const action = useAction();
@@ -271,7 +298,7 @@ function Item({ message, last, held }: { readonly message: Message; readonly las
 					{open ? `${t("to")}: ${all(to)}${cc.length === 0 ? "" : ` · ${t("cc")}: ${all(cc)}`}` : start}
 				</span>
 			</button>
-			{open ? <Body held={held} message={id} /> : null}
+			{open ? <Body held={held} message={id} pictures={pictures} /> : null}
 			{open
 				? files.map(({ part, name, size, runs }) => (
 						<button
