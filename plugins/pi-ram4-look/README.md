@@ -7,7 +7,7 @@ Viste todo Pi con la identidad de RAM4: sus íconos, sus tipografías, sus movim
 - **Tipografía.** Rubik para leer, Rubik cursiva para títulos y botones, JetBrains Mono para código, horas y etiquetas. Vienen con el plugin: no se le pide nada a otro sitio.
 - **Íconos.** Todos los que usa Pi, dibujados de nuevo con la receta de la marca: una forma gruesa y un detalle a mano. También los que Pi y los plugins dibujan en su código; el que elegís para un captain toma la misma receta. Siguen como son los logos de otras marcas (los proveedores de modelos, Radius) y el nombre de Pi en su intro.
 - **Código.** En el marco terminal, oscuro en los dos temas.
-- **El mini.** Camina mientras el agente trabaja, duerme cuando un subagente para, queda patas arriba si la sesión falló y olfatea donde no hay nada. Siempre a tamaño entero, y en oscuro sobre un panel claro.
+- **El mini.** Camina mientras el agente trabaja, duerme cuando un subagente para, queda patas arriba si la sesión falló y olfatea donde no hay nada. Siempre a tamaño entero, y sin fondo: en oscuro lleva un borde claro que sigue su silueta.
 - **El inicio.** El logo, la pregunta y el campo; al pie, colinas de ASCII por donde pasea el mini. Siguen mientras escribís, hasta que mandás el primer mensaje.
 - **El chat.** Los números, Compartir y los botones de respuestas viejas esperan a que acerques el mouse o el teclado. En un celular están siempre, más tenues. Los números aparecen solos cuando el contexto está por llenarse.
 - **Los controles.** Botones, listas, menús, interruptores, campos, etiquetas de estado, ventanas y cargas. El trazo a mano es «elegido»: va debajo de la pestaña, la opción o el segmento en uso. Los píxeles que corren son «trabajando».

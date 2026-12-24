@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.2]
+
+- The mini has nothing behind it: in the dark theme a light edge follows its shape, where there was a light panel.
+
 ## [0.5.1]
 
 - In the RAM4 palette, red says what waits for you, and only that: mail not read and the Inbox's dot. "Waiting for you" stays yellow, and "Failed" and what throws away keep their coral. The other palettes say it with their action, as before.

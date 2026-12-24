@@ -19,8 +19,10 @@
 	/* What stands beside the main view, a shade off it: most of the way to a panel. */
 	--ram4-side: color-mix(in oklab, var(--ram4-canvas) 20%, var(--ram4-panel));
 
-	/* The mini's light panel: its outline is dark, whatever the palette. */
-	--ram4-chip: light-dark(transparent, color-mix(in oklab, var(--ram4-action) 38%, #ffffff));
+	/* The mini's light edge in the dark theme, around its shape and never behind it: its own outline is dark. */
+	--ram4-mini-edge: light-dark(transparent, color-mix(in oklab, var(--ram4-action) 38%, #ffffff));
+	--ram4-mini-sticker: drop-shadow(1px 0 var(--ram4-mini-edge)) drop-shadow(-1px 0 var(--ram4-mini-edge))
+		drop-shadow(0 1px var(--ram4-mini-edge)) drop-shadow(0 -1px var(--ram4-mini-edge));
 }
 
 :root:root:root:not([data-ram4-palette="pi"]) {
