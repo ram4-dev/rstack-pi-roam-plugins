@@ -7,7 +7,7 @@
 - Las imágenes aparecen solas al abrir el mail. Las baja Pi, no tu navegador: quien lo mandó puede saber que se abrió y ve la dirección de internet desde donde corre Pi, que en una casa es la de la casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, que solo sirven para avisar que lo abriste, no se piden. En Spam siguen esperando a que toques **Mostrar imágenes**.
 - También se ven las imágenes que vienen adentro del mail nombradas de otra forma, y los fondos.
 - En un mail de solo texto, las direcciones web se pueden tocar.
-- Carpetas, etiquetas y direcciones se eligen en una lista propia, con ícono y grupos, en lugar de la del navegador.
+- Carpetas, etiquetas y direcciones se eligen en una lista propia, con ícono y grupos, en lugar de la del navegador. No llevan flechita: cambian de fondo al acercarte.
 - Desde la lista se archiva y se borra: al acercarte a una fila, los dos botones aparecen donde estaba la hora. Se puede deshacer.
 - Sin líneas entre filas. Los íconos dicen qué hacen y con qué tecla.
 - Mientras llega el correo hay una barra de píxeles, y siluetas donde van a ir las filas.

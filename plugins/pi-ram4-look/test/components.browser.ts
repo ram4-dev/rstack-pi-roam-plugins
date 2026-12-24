@@ -34,6 +34,13 @@ const css = (selector: string, property: string, part = "") =>
 	`getComputedStyle(${q(selector)}, ${JSON.stringify(part)}).getPropertyValue(${JSON.stringify(property)})`;
 const rgb = (hex: string) =>
 	`rgb(${[1, 3, 5].map((from) => Number.parseInt(hex.slice(from, from + 2), 16)).join(", ")})`;
+/** What has a round corner and shows, but for a choice of one, which is round. */
+const ROUND = `[...document.querySelectorAll("[data-components], [data-components] *, [data-try], [data-try] *")].flatMap((each) =>
+	["", "::before", "::after"].flatMap((part) => {
+		const { borderTopLeftRadius: corner, content } = getComputedStyle(each, part);
+		const drawn = part === "" ? each.checkVisibility() : content !== "none";
+		return !drawn || corner === "0px" || each.closest("[role=radio], [type=radio]") !== null ? [] : [each.className + part + " " + corner];
+	}))`;
 const still = () => new Promise((done) => setTimeout(done, 350));
 
 type Browser = Awaited<ReturnType<typeof openPage>>["browser"];
@@ -74,6 +81,12 @@ it("on a computer: the controls line up, and what is chosen takes the stroke", {
 
 		const box = (part: string) => browser.evaluate<number>(`Number.parseFloat(${css(at("segments"), "left", part)})`);
 		const first = await box("::before");
+		assert.deepEqual(await browser.evaluate(ROUND), [], "every corner is square");
+		assert.notEqual(
+			await read("[role=radio]", "border-top-left-radius", "::before"),
+			"0px",
+			"but for a choice of one",
+		);
 		await shot("componentes-dark");
 		await browser.click(at("segment-last"));
 		await still();
@@ -83,6 +96,7 @@ it("on a computer: the controls line up, and what is chosen takes the stroke", {
 		await browser.wait(`${q(`${at("list-popup")} [data-selected]`)} !== null`);
 		await still();
 		assert.match(await read(`${at("list-popup")} [data-selected] > div`, "mask-image", "::after"), /url/);
+		assert.deepEqual(await browser.evaluate(ROUND), [], "its list too");
 		await shot("lista-dark");
 		await key(browser, "ArrowDown", 40);
 		await key(browser, "Enter", 13);
@@ -101,6 +115,7 @@ it("on a computer: the controls line up, and what is chosen takes the stroke", {
 		await browser.click(at("window"));
 		await browser.wait(`${q(at("window-open"))} !== null`);
 		await still();
+		assert.deepEqual(await browser.evaluate(ROUND), [], "and a window");
 		await shot("ventana-dark");
 		await key(browser, "Escape", 27);
 		await browser.wait(`${q(at("window-open"))} === null`);

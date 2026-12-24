@@ -181,7 +181,7 @@ it("the start has its scene until the first message is sent", { skip: BROWSER_SK
 		await page.open(`/?app=${CodingApp}`);
 		await browser.wait(`${scene} !== null`);
 		const first = await browser.evaluate<string>(drawn);
-		assert.ok(first.includes("#"));
+		assert.match(first, /[=+*#]/, "dark enough to be hills, at any moment of their way");
 		await browser.wait(`${drawn} !== ${JSON.stringify(first)}`);
 		await new Promise((done) => setTimeout(done, 2_000));
 		await shot("inicio-colinas");

@@ -244,9 +244,21 @@ for (const language of ["es", "en"] as const)
 				await browser.evaluate(`document.querySelectorAll("[data-mail-rail] :is(a, li, button)").length`),
 				1,
 			);
+			// The list of folders has its icon and no arrow; its ground says it can be pressed.
+			const PLACE = "[data-mail-place]";
+			const ground = `getComputedStyle(${q(PLACE)}).backgroundColor`;
+			assert.equal(await browser.evaluate(`${q(PLACE)}.querySelectorAll("svg").length`), 1);
+			assert.equal(await browser.evaluate(`${q(PLACE)}.ariaHasPopup + ${q(PLACE)}.ariaExpanded`), "listboxfalse");
+			const quiet = await browser.evaluate(ground);
+			const over = await browser.box(PLACE);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: over.x + 20, y: over.y + 10 });
+			await browser.wait(`${ground} !== ${JSON.stringify(quiet)}`);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
+			await browser.wait(`${ground} === ${JSON.stringify(quiet)}`);
 			await shot("07-bandeja");
 			await browser.click("[data-mail-filter=iCloud]");
 			await rows(3);
+			assert.equal(await browser.evaluate(`${q("[data-mail-got]")}.querySelectorAll("svg").length`), 0);
 			await choose("[data-mail-got]", "hola@estudio.example");
 			await rows(1);
 			await shot("08-por-direccion");
@@ -254,6 +266,7 @@ for (const language of ["es", "en"] as const)
 			await rows(6);
 			await browser.click("[data-mail-place]");
 			await has("[data-mail-option=Familia]");
+			assert.equal(await browser.evaluate(`${q(PLACE)}.ariaExpanded`), "true");
 			await new Promise((resolve) => setTimeout(resolve, 400));
 			await browser.screenshot(join(SHOTS, `${language}-08-carpetas.png`));
 			await browser.escape();

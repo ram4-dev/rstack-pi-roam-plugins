@@ -19,11 +19,11 @@
 }
 
 [class*="button-module_root__"]:not([class*="copy-button"], [class*="icon-button"]) {
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: var(--ram4-corner);
 }
 
 [class*="message-module_bubble__"] {
-	border-radius: var(--semantic-dimension-radius-large);
+	border-radius: var(--ram4-corner);
 }
 
 /* The composer is a panel; its edge takes the action's color while it is written in. */
@@ -126,7 +126,7 @@ svg[viewBox="0 0 4 4"] > rect {
 	color-scheme: dark;
 	padding-block-start: 28px;
 	border: 2px solid var(--ram4-raised);
-	border-radius: 10px;
+	border-radius: var(--ram4-corner);
 	background: var(--ram4-panel);
 }
 
@@ -136,7 +136,7 @@ svg[viewBox="0 0 4 4"] > rect {
 	inset-block-start: 0;
 	inset-inline: 0;
 	block-size: 28px;
-	border-radius: 8px 8px 0 0;
+	border-radius: var(--ram4-corner);
 	background:
 		radial-gradient(circle at 18px 50%, var(--ram4-mark-3) 4px, transparent 4.5px),
 		radial-gradient(circle at 34px 50%, var(--ram4-mark-2) 4px, transparent 4.5px),
@@ -160,7 +160,7 @@ svg[viewBox="0 0 4 4"] > rect {
 
 /* Send is the action: full while there is something to send. */
 [data-composer-send]:not([disabled], [data-disabled]) {
-	border-radius: 9px;
+	border-radius: var(--ram4-corner);
 	background: var(--semantic-color-background-fill-primary);
 	color: var(--semantic-color-text-on-primary-fill);
 }
@@ -201,7 +201,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	inline-size: 28px;
 	block-size: 24px;
 	margin-block: -4px;
-	border-radius: 6px;
+	border-radius: var(--ram4-corner);
 	background: url("./assets/mini-rest.png") -28px 0 / 84px 24px no-repeat var(--mini-panel);
 	image-rendering: pixelated;
 	opacity: 1;
@@ -236,7 +236,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	inline-size: 56px;
 	block-size: 48px;
 	padding: 12px;
-	border-radius: var(--semantic-dimension-radius-large);
+	border-radius: var(--ram4-corner);
 	background: url("./assets/mini-search.png") center / 56px 48px no-repeat var(--ram4-chip);
 	image-rendering: pixelated;
 	box-sizing: content-box;

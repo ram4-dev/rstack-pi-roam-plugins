@@ -4,8 +4,9 @@
 
 - What people act with is RAM4's too, in all of Pi and in the seven palettes. Three signs carry it: the stroke says chosen, pixels say working, and the one full block stays where the reader is.
 - Buttons have a base that sinks when pressed; the second choice is a quiet fill, no outline, and what throws away is soft until it is reached. While one works, pixels run along its foot and its words stay.
-- Lists, menus and fields share a height and corners with the buttons, larger on a touch screen. What is chosen in a list takes the stroke. A choice of a few has a ground that slides to it.
-- Switches, boxes and ticks have a pixel's corners. A state is its color, a pixel and its word.
+- Every corner is square: buttons, lists, fields, windows, rows, states, messages and the composer, in Pi and in the plugins that use its corners. Round stays what is so by what it is: a choice of one, a face, a dot. One variable, `--ram4-corner`, says it.
+- Lists, menus and fields share a height with the buttons, larger on a touch screen. What is chosen in a list takes the stroke. A choice of a few has a ground that slides to it.
+- Switches and boxes are square, with a tick by hand. A state is its color, a pixel and its word.
 - A question's buttons go together; on a phone a window comes from below. Hints are short, in full contrast. What is on its way changes by steps.
 - The card of an agent that asks has no icon, and says that it waits for you.
 

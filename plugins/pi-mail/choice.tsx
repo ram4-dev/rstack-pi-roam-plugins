@@ -1,4 +1,5 @@
-// One of a list, in Pi's own dropdown: an icon, groups, and the tick on the one chosen.
+// One of a list, in Pi's own dropdown: an icon, groups, and the tick on the one chosen. Closed it has no arrow: its
+// ground says it can be pressed.
 
 import { Dropdown } from "@earendil-works/elanor-react";
 import { type ComponentType, Fragment } from "react";
@@ -36,7 +37,6 @@ export function Choice({
 					{chosen?.Icon === undefined ? null : <chosen.Icon />}
 					<Dropdown.Value className={styles.chosenName!} />
 				</span>
-				<Dropdown.Icon />
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Dropdown.Positioner>
