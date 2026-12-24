@@ -1,0 +1,201 @@
+// The desk: one in Pi, what the bar's entry opens. For people only: an agent gets nothing from it, not even a read; and
+// each person gets their own WhatsApp and nobody else's. No chat is a thing of Pi: none is in its lists, searches or
+// tools.
+
+import {
+	admin,
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { messages } from "./messages.ts";
+import { whatsappPlugin } from "./plugin.ts";
+import { TROUBLES } from "./trouble.ts";
+
+export const DeskView = whatsappPlugin.view("desk");
+
+/** A chat's address in WhatsApp: a person's or a group's. */
+export const ChatId = str({ min: 3, max: 120, pattern: "^[0-9A-Za-z._-]+@[a-z.]+$" });
+const MessageId = str({ min: 1, max: 120 });
+const Failed = obj({ kind: lit("trouble"), trouble: oneOf(...TROUBLES) });
+
+export const KINDS = [
+	"text",
+	"image",
+	"video",
+	"audio",
+	"voice",
+	"sticker",
+	"document",
+	"location",
+	"contact",
+	"poll",
+	"call",
+	"waiting",
+	"deleted",
+	"other",
+] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const Line = obj({
+	/** `off`: none linked; `linking`: waiting for the phone; `waiting`: tries again by itself; `stopped`: needs its person. */
+	state: oneOf("off", "connecting", "linking", "on", "waiting", "stopped"),
+	trouble: opt(oneOf(...TROUBLES)),
+	/** What the phone scans: how many squares a side, and the dark ones as an SVG path. */
+	qr: opt(obj({ size: int(), path: str() })),
+	/** What is typed in the phone, instead of scanning. */
+	code: opt(str()),
+	name: str(),
+	phone: str(),
+	unread: int(),
+	/** Bringing what the phone hands over at first. */
+	filling: bool(),
+});
+export type Line = Static<typeof Line>;
+
+export const VIEWS = ["all", "unread", "groups", "archived"] as const;
+export type View = (typeof VIEWS)[number];
+export const Chat = obj({
+	id: str(),
+	name: str(),
+	group: bool(),
+	at: int(),
+	/** Who wrote the last one, in a group; `""`: nobody to name. */
+	who: str(),
+	mine: bool(),
+	kind: oneOf(...KINDS),
+	text: str(),
+	/** How many weren't read; -1: marked as unread by hand. */
+	unread: int(),
+	pinned: bool(),
+	muted: bool(),
+});
+export type Chat = Static<typeof Chat>;
+export const Found = obj({ chat: str(), name: str(), id: str(), at: int(), who: str(), text: str() });
+export type Found = Static<typeof Found>;
+
+export const Item = obj({
+	id: str(),
+	mine: bool(),
+	who: str(),
+	/** One number for each who writes, for their colour. */
+	hue: int(),
+	at: int(),
+	kind: oneOf(...KINDS),
+	text: str(),
+	file: opt(
+		obj({
+			name: str(),
+			type: str(),
+			size: int(),
+			seconds: int(),
+			width: int(),
+			height: int(),
+			/** A tiny picture of it, as a `data:` address; `""`: none. */
+			small: str(),
+			/** Whether the page may show it, and not only save it. */
+			shows: bool(),
+		}),
+	),
+	quote: opt(obj({ who: str(), text: str(), kind: oneOf(...KINDS) })),
+	reactions: arr(obj({ emoji: str(), count: int() })),
+	/** 0: failed; 1: on its way; 2: sent; 3: delivered; 4: read. */
+	status: int(),
+	edited: bool(),
+});
+export type Item = Static<typeof Item>;
+
+export const ASKS = ["summary", "reply", "pending", "question"] as const;
+const InChat = { chat: ChatId };
+
+export const DeskKind = whatsappPlugin.thing("desk", {
+	version: 1,
+	state: {
+		/** The person's line; `beat` goes up when there is something to read again. */
+		mine: obj({ ready: bool(), beat: int(), line: Line, model: union([ModelChoice, nul()]) }),
+	},
+	methods: {
+		list: method(
+			obj({ view: oneOf(...VIEWS), words: str({ max: 200 }), limit: int({ min: 1, max: 1_000 }) }),
+			obj({ chats: arr(Chat), more: bool(), found: arr(Found) }),
+		),
+		/** The newest of a chat; `reach`: as many as it takes to have that one. */
+		chat: method(
+			obj({ ...InChat, limit: int({ min: 1, max: 1_000 }), reach: opt(MessageId) }),
+			union([
+				obj({
+					kind: lit("chat"),
+					name: str(),
+					group: bool(),
+					phone: str(),
+					archived: bool(),
+					/** Whether the person may write in it. */
+					writes: bool(),
+					items: arr(Item),
+					more: bool(),
+				}),
+				obj({ kind: lit("gone") }),
+			]),
+		),
+		/** Asks the phone for what is older than what is here. */
+		older: method(obj(InChat), union([obj({ kind: lit("done") }), Failed])),
+		/** Only by the person's hand: no other method sends a message. */
+		send: method(
+			obj({ ...InChat, text: str({ min: 1, max: 20_000 }), quote: opt(MessageId) }),
+			union([obj({ kind: lit("done"), id: str() }), Failed]),
+		),
+		/** The person has it in front: read here and in the phone. */
+		seen: method(obj(InChat)),
+		/** An address to show or save a file, good for an hour. */
+		file: method(obj({ ...InChat, message: MessageId }), union([obj({ kind: lit("url"), url: str() }), Failed])),
+		/** Asks the model; it answers words, and does nothing. `chat` `""`: about the chats not read yet. */
+		ask: method(
+			obj({
+				chat: union([ChatId, lit("")]),
+				what: oneOf(...ASKS),
+				words: str({ max: 2_000 }),
+				model: ModelChoice,
+			}),
+			union([obj({ kind: lit("answer"), text: str() }), Failed]),
+		),
+		choose: method(obj({ model: ModelChoice })),
+		/** Tries again now. */
+		again: method(obj({})),
+		/** Takes this device out of the phone's list, and the copy with it. */
+		unlink: method(obj({})),
+		/** Links the person's phone: the QR comes in `mine`. */
+		link: method(obj({}), union([obj({ kind: lit("done") }), Failed])),
+		/** For who can't scan: a code to type in the phone with this number. */
+		code: method(obj({ phone: str({ min: 6, max: 30 }) }), union([obj({ kind: lit("done") }), Failed])),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			for: "people",
+			gives: [
+				...(["mine", "list", "chat", "older", "send", "seen", "file"] as const),
+				...(["ask", "choose", "again", "unlink"] as const),
+			],
+			atLeast: viewer,
+		},
+		connect: {
+			label: messages.message("tickConnect"),
+			for: "people",
+			gives: ["read", "link", "code"],
+			atLeast: admin,
+		},
+	},
+	seed: { name: "WhatsApp", input: {} },
+	input: obj({}),
+});
