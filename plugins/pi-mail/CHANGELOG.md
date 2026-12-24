@@ -4,7 +4,7 @@
 
 - Lo que no leíste tiene toda la fila de otro color, no solo el puntito.
 - Los mails se ven como los armó quien los manda: con sus estilos, sus fondos, sus botones y sus columnas. Antes se borraban, y cada enlace llevaba su sitio entre paréntesis. En el celular, uno más ancho que la pantalla se achica entero.
-- Las imágenes aparecen solas al abrir el mail. Las baja Pi, no tu navegador: quien lo mandó puede saber que se abrió, pero no ve tu equipo. Las de un píxel, que solo sirven para avisar que lo abriste, no se piden. En Spam siguen esperando a que toques **Mostrar imágenes**.
+- Las imágenes aparecen solas al abrir el mail. Las baja Pi, no tu navegador: quien lo mandó puede saber que se abrió y ve la dirección de internet desde donde corre Pi, que en una casa es la de la casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, que solo sirven para avisar que lo abriste, no se piden. En Spam siguen esperando a que toques **Mostrar imágenes**.
 - También se ven las imágenes que vienen adentro del mail nombradas de otra forma, y los fondos.
 - En un mail de solo texto, las direcciones web se pueden tocar.
 - Carpetas, etiquetas y direcciones se eligen en una lista propia, con ícono y grupos, en lugar de la del navegador.

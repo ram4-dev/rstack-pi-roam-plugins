@@ -13,7 +13,7 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y orden
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.
 - **Desde la lista:** al acercarte a una fila, archivar y borrar aparecen donde estaba la hora.
 - **Acciones:** archivar, mover a la papelera, no leído, destacar, etiquetar (Gmail) o mover (iCloud). Archivar, borrar y mover se deshacen por unos segundos. Nada se borra para siempre desde acá.
-- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió, no desde qué equipo. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**.
+- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió y ver la dirección de internet desde donde corre Pi: si corre en tu casa, la de tu casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**.
 - **Buscar:** al instante en lo que Pi tiene. **Buscar en todo el correo** le pregunta al servidor.
 - **Teclas:** `j` `k` recorren, `Enter` abre, `e` archiva, `#` a la papelera, `u` no leído, `s` destaca, `/` busca.
 
