@@ -5,6 +5,7 @@ import type { MessageData } from "@earendil-works/pi-roam/v1";
 import type { PublishArgs, Recent, Ref, Snapshot } from "./contract.ts";
 import { quoteOf } from "./diff.ts";
 import { english, say, type What } from "./messages.ts";
+import { quickly } from "./quick.ts";
 
 const PAGE_SIZE = 30;
 const MAX_PAGES = 4;
@@ -423,6 +424,8 @@ async function threadsOf(
 }
 
 export function github(request: GithubRequest = requestGithub) {
+	/** The pull requests found too big for the quick way: it isn't tried on them again. */
+	const big = new Set<string>();
 	return {
 		async load(ref: Ref, callerSignal?: AbortSignal): Promise<Snapshot> {
 			const repo = repoEndpoint(ref);
@@ -431,7 +434,8 @@ export function github(request: GithubRequest = requestGithub) {
 			const over = new AbortController();
 			const signal = AbortSignal.any([opSignal(callerSignal, LOAD_MS), over.signal]);
 			const warnings: MessageData[] = [];
-			const read = async () => {
+			/** The long way: any size, and each failure in its own words. */
+			const slowly = async () => {
 				// What people said hangs from no commit: it is asked for at once.
 				const talk = Promise.all([
 					pages(request, `${repo}/issues/${ref.number}/comments`, signal, "talk", warnings),
@@ -451,18 +455,30 @@ export function github(request: GithubRequest = requestGithub) {
 					if (!sameDiff(initial, current)) throw new GithubError(say("prChangedLoading"));
 					return [rows, current] as const;
 				};
-				return Promise.all([
-					files(),
-					pages(request, `${commit}/check-runs?filter=latest`, signal, "runs", warnings, {
-						unwrap: (data) => list(object(data).check_runs),
-					}),
-					pages(request, `${commit}/status`, signal, "statuses", warnings, {
-						unwrap: (data) => list(object(data).statuses),
-					}),
-					talk,
-				]);
+				const [[fileRows, current], runRows, statusRows, [issueRows, inlineRows, reviewRows, threads]] =
+					await Promise.all([
+						files(),
+						pages(request, `${commit}/check-runs?filter=latest`, signal, "runs", warnings, {
+							unwrap: (data) => list(object(data).check_runs),
+						}),
+						pages(request, `${commit}/status`, signal, "statuses", warnings, {
+							unwrap: (data) => list(object(data).statuses),
+						}),
+						talk,
+					]);
+				return { fileRows, current, runRows, statusRows, issueRows, inlineRows, reviewRows, threads };
 			};
-			const [[fileRows, current], runRows, statusRows, [issueRows, inlineRows, reviewRows, threads]] =
+			const read = async () => {
+				const quick = big.has(pull) ? "big" : await quickly(request, ref, signal);
+				if (quick === "big") big.add(pull);
+				if (quick === "big" || quick === undefined) return slowly();
+				return {
+					...{ fileRows: quick.files, current: quick.record, runRows: quick.runs, statusRows: quick.statuses },
+					...{ issueRows: quick.talk, inlineRows: quick.inline, reviewRows: quick.reviews },
+					threads: { viewer: quick.viewer, byComment: quick.threads } as Threads,
+				};
+			};
+			const { fileRows, current, runRows, statusRows, issueRows, inlineRows, reviewRows, threads } =
 				await read().finally(() => over.abort());
 
 			const files = normalize(fileRows, "files", warnings, fileOf);

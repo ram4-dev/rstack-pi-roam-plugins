@@ -2,17 +2,23 @@ import { BACKGROUND_CONTEXT, type Ctx, defineFacet, forbidden, type PiRoamPrinci
 import { admitOwner, ServerRuntime, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { serveReviewTools } from "./agent-review.ts";
 import { askForChanges } from "./ask.ts";
-import { PrRemote, PrReview, PrSessions, type Who } from "./contract.ts";
+import { PrRemote, PrReview, PrSessions, type Recent, type Snapshot, type Who } from "./contract.ts";
 import { github, requestGithub } from "./github.ts";
 import { merging } from "./merge.ts";
 import { prKey, reviews } from "./reviews.ts";
 import { safely } from "./safely.ts";
 import { ReviewStore, serveStore } from "./store.ts";
 
+/** How many pull requests' last snapshots are kept in memory. */
+const LAST = 20;
+
 export default defineFacet((host) => {
 	const api = github();
 	const review = reviews(requestGithub);
 	const merges = merging(requestGithub);
+	// Only the owner reads them, as `PrRemote` admits nobody else.
+	const last = new Map<string, Snapshot>();
+	let lastRecent: Recent | null = null;
 	serveStore(host);
 	serveSelections(host, [PrSessions]);
 	serveReviewTools(host, { load: api.load, review });
@@ -23,8 +29,21 @@ export default defineFacet((host) => {
 			// Not the call's signal, here and in the merge: a page closed now must not lose what GitHub answers.
 			markReady: (ref) => safely(() => merges.markReady(ref)),
 			merge: (args) => safely(() => merges.merge(args)),
-			recent: (_args, ctx) => safely(() => api.recent(ctx.abortSignal)),
-			load: (ref, ctx) => safely(() => api.load(ref, ctx.abortSignal)),
+			recent: (_args, ctx) =>
+				safely(async () => {
+					lastRecent = await api.recent(ctx.abortSignal);
+					return lastRecent;
+				}),
+			load: (ref, ctx) =>
+				safely(async () => {
+					const snapshot = await api.load(ref, ctx.abortSignal);
+					last.delete(prKey(ref));
+					last.set(prKey(ref), snapshot);
+					for (const old of [...last.keys()].slice(0, -LAST)) last.delete(old);
+					return snapshot;
+				}),
+			lastRecent: async () => lastRecent,
+			lastLoad: async (ref) => last.get(prKey(ref)) ?? null,
 			publish: (args, ctx) => safely(() => api.publish(args, ctx.abortSignal)),
 		}),
 		{ admit: admitOwner, untraced: true },
