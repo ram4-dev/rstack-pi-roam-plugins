@@ -1,6 +1,6 @@
 {
 	"name": "ram4-whatsapp",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"type": "module",
 	"engines": {
@@ -14,10 +14,16 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=240000 \"test/*.browser.ts\"",
-		"vendor": "node scripts/vendor.mjs"
+		"vendor": "node scripts/vendor.mjs",
+		"vendor:check": "node scripts/vendor.mjs --check"
 	},
 	"exports": {
 		"./contract": "./contract.ts"
+	},
+	"overrides": {
+		"baileys": {
+			"ws": "8.23.4"
+		}
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
