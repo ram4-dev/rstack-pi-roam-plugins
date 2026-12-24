@@ -74,6 +74,24 @@
   font-size: 0.9em;
 }
 
+/* Pi's Archive row as the headings above it, while it holds our number's place (`archive-row.tsx`). */
+[data-coding-rail] [data-coding-archive-fold]:has([data-archived-sessions]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  font: var(--semantic-typography-ui-secondary);
+}
+
+[data-coding-rail] [data-coding-archive-fold]:has([data-archived-sessions]) > :first-child {
+  display: none;
+}
+
+[data-archived-sessions] {
+  display: flex;
+}
+
+[data-archived-sessions]:empty {
+  display: none;
+}
+
 /* Give unused rail height to the space before Working and Archive. In a full
    rail the margin is zero, so both sections stay reachable by scrolling. */
 [data-coding-rail]:has([data-working-sessions-bottom]) {
