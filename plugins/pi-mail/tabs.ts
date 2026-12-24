@@ -18,14 +18,19 @@ import { mailPlugin } from "./plugin.ts";
 import type { MailRoute } from "./route.ts";
 
 export const LIST = "list" as PaneId;
-const ACCOUNTS = "accounts" as PaneId;
+const OWN = ["accounts", "agents"] as const;
 const PREFIX = "thread-";
 
 export const paneOf = (route: MailRoute): PaneId =>
-	route.kind === "list" ? LIST : route.kind === "accounts" ? ACCOUNTS : (`${PREFIX}${route.id}` as PaneId);
+	route.kind === "thread"
+		? (`${PREFIX}${route.id}` as PaneId)
+		: route.kind === "list"
+			? LIST
+			: (route.kind as string as PaneId);
 export function routeOf(pane: PaneId): MailRoute {
 	if (pane === LIST) return { kind: "list" };
-	return pane === ACCOUNTS ? { kind: "accounts" } : { kind: "thread", id: pane.slice(PREFIX.length) };
+	const own = OWN.find((each) => each === (pane as string));
+	return own === undefined ? { kind: "thread", id: pane.slice(PREFIX.length) } : { kind: own };
 }
 
 /** A tree is JSON; its own type says so with no index signature. */

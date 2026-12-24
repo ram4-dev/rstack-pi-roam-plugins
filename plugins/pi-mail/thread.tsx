@@ -1,6 +1,7 @@
 // A conversation: which account and address it arrived at, its messages, and what to do with it.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
 	DeleteIcon,
@@ -9,9 +10,11 @@ import {
 	SheetFrame,
 	useAction,
 	useMessages,
+	useRegistry,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { MailAgentParts } from "./agent-parts.web.ts";
 import { Body } from "./body.tsx";
 import type { ACTIONS, Account, Message, Thread } from "./contract.ts";
 import { AttachFileIcon, DriveFileMoveIcon, LabelIcon, MarkEmailUnreadIcon, StarIcon } from "./icons.tsx";
@@ -19,6 +22,7 @@ import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { AccountMark, Hint, useTrouble } from "./parts.tsx";
 import { threadOf } from "./route.ts";
+import { SOURCE, scopeOf } from "./scope.ts";
 import { type Held, useAnswer } from "./use-mail.ts";
 
 /** The keys the board listens to (`KEYS`, board.tsx), by what they do. */
@@ -32,6 +36,7 @@ export type Done = {
 
 export function ThreadView({
 	id,
+	workspace,
 	held,
 	place,
 	seen,
@@ -39,6 +44,7 @@ export function ThreadView({
 	onDone,
 }: {
 	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly held: Held;
 	/** Where the person came from: in the trash, what is there is what is meant. */
 	readonly place: string;
@@ -81,6 +87,7 @@ export function ThreadView({
 			seen={seen}
 			thread={thread}
 			threadId={asked.thread}
+			workspace={workspace}
 		/>
 	);
 }
@@ -89,6 +96,7 @@ function Opened({
 	account,
 	thread,
 	threadId,
+	workspace,
 	held,
 	place,
 	seen,
@@ -98,6 +106,7 @@ function Opened({
 	readonly account: Account;
 	readonly thread: Thread;
 	readonly threadId: string;
+	readonly workspace: WorkspaceId;
 	readonly held: Held;
 	readonly place: string;
 	readonly seen: boolean;
@@ -111,6 +120,12 @@ function Opened({
 	/** A step of the page's history: Back closes it. */
 	const sheet = useSheet();
 	const { subject, labels, starred, unread, places, folder } = thread;
+	const parts = useRegistry(MailAgentParts);
+	/** This conversation, as agents may be let into it. */
+	const of = {
+		...{ workspace, source: SOURCE, name: subject === "" ? t("noSubject") : subject },
+		scope: scopeOf({ kind: "thread", account: account.id, id: threadId }),
+	};
 	const read = held.can.read!;
 	const act = (what: Act, arg?: number) => {
 		setRefused(undefined);
@@ -187,6 +202,7 @@ function Opened({
 							account.labels ? <LabelIcon /> : <DriveFileMoveIcon />,
 							() => sheet.open("mail-sort"),
 						)}
+				{parts === undefined ? null : <parts.Hand {...of} />}
 			</div>
 			<ErrorLine text={refused ?? action.error} />
 			<header className={styles.head}>
@@ -214,6 +230,7 @@ function Opened({
 					/>
 				))}
 			</ol>
+			{parts === undefined ? null : <parts.Waiting {...of} />}
 			{sheet.isOpen("mail-sort") && seen ? (
 				<SheetFrame onClose={sheet.close} title={t(account.labels ? "labelIn" : "moveTo", account.name)}>
 					<div className={styles.choices} data-mail-sorter="">

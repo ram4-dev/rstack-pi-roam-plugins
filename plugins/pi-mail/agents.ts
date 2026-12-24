@@ -1,0 +1,24 @@
+// Mail as agents may read it: through the Agent access plugin alone, which knows whom its person let in. A scope is a
+// conversation (`thread:`) or a whole folder or label (`place:`) of one account.
+
+import { contribute, type FacetHost, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { Sources } from "./agent-access.contract.ts";
+import type { Hub } from "./hub.ts";
+import { mailPlugin } from "./plugin.ts";
+import { parsed, SOURCE } from "./scope.ts";
+
+/** `running`: the hub, once it is there; it throws before. */
+export function serveForAgents(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	contribute(host, mailPlugin.id("agents"), (self) => {
+		self.contribute(Sources, {
+			id: SOURCE,
+			name: "Mail",
+			scopes: async (person: PersonId) => running().openable(person),
+			describe: async (person, scope) => {
+				const at = parsed(scope);
+				return at === undefined ? undefined : running().described(person, at, scope);
+			},
+			read: async (person, scope, asked) => running().said(person, parsed(scope)!, asked),
+		});
+	});
+}

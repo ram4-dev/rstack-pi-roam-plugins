@@ -10,6 +10,7 @@ import {
 	FolderIcon,
 	InboxIcon,
 	SettingsIcon,
+	SmartToyIcon,
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -54,6 +55,8 @@ export function List({
 	onOpen,
 	onDone,
 	onAccounts,
+	agents,
+	onAgents,
 }: {
 	readonly held: Held;
 	readonly filter: Filter;
@@ -64,6 +67,9 @@ export function List({
 	readonly onDone: (done: Done) => void;
 	/** To the accounts; `kind`: to add one of it. */
 	readonly onAccounts: (kind?: Kind) => void;
+	/** How many drafts of agents wait; undefined without the plugin that has them. */
+	readonly agents: ReactNode | undefined;
+	readonly onAgents: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
@@ -150,9 +156,23 @@ export function List({
 						})}
 					</SegmentedControl.Root>
 				)}
+				{agents === undefined ? null : (
+					<Hint text={t("agents")}>
+						<IconButton
+							aria-label={t("agents")}
+							className={styles.end!}
+							data-mail-agents=""
+							hierarchy="tertiary"
+							onClick={onAgents}
+						>
+							<SmartToyIcon />
+						</IconButton>
+					</Hint>
+				)}
+				{agents}
 				<IconButton
 					aria-label={t("accounts")}
-					className={styles.end!}
+					className={agents === undefined ? styles.end! : styles.still!}
 					data-mail-accounts=""
 					hierarchy="tertiary"
 					onClick={() => onAccounts()}

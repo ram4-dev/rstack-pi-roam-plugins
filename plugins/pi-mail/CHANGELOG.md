@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- Con [Agent access](../pi-agent-access/README.md) instalado, una conversación se le puede pasar a un agente que solo la lee y deja borradores. **Agentes**, junto a la rueda, muestra qué leen y qué te espera. Sin ese plugin no cambia nada, y ningún agente llega al correo.
+
 ## [0.3.2]
 
 - Los mails sin leer son más tranquilos: en oscuro, su fondo es un poco más oscuro, y lo que acompaña al nombre y al asunto, un poco más gris.
