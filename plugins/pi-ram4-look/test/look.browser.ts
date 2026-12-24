@@ -228,7 +228,12 @@ it("the palettes: picked in the settings, worn at once and kept", { skip: BROWSE
 		assert.equal(await browser.evaluate(FAILED), 0, "the plugin loads");
 		assert.equal(await browser.evaluate(`document.querySelector("${option("ram4")}").checked`), true);
 		for (const name of [...PALETTES].reverse()) {
-			await browser.evaluate(`document.querySelector("${option(name)}").click()`);
+			// Asked again while Pi hasn't connected the preferences yet: it answers "try again".
+			await browser.wait(`(() => {
+				const { checked } = document.querySelector("${option(name)}");
+				if (!checked) document.querySelector("${option(name)}").click();
+				return checked;
+			})()`);
 			// Pi's own tokens are written in oklch: with its palette the page is on them, not on a copy.
 			await browser.wait(
 				name === PI_COLORS ? `${body}.startsWith("oklch")` : `${body} === "${rgb(COLORS[name].canvas[1])}"`,

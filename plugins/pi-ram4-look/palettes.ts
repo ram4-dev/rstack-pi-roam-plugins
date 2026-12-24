@@ -9,7 +9,8 @@ type Pair = readonly [light: string, dark: string];
  * over the other; `line` divides and `edge` outlines; `text` and `quiet` are read on any of the three. `block` is the
  * full block (the row in use, what the reader said) and `onBlock` what is written on it; `action` what is pressed and
  * linked, `onAction` its words; `detail` the hand's stroke; `ground` the pixels at the start's foot; `string`, `number`
- * and `type` code's. `marks` are plain colors for both themes, for drawings, the third light enough to write black on.
+ * and `type` code's. `accent` is for what waits for the reader (not read, asked of them) and nothing else, with
+ * `onAction` on it: a palette without one says it with its action. `marks` are plain colors for both themes, for drawings, the third light enough to write black on.
  */
 export type Colors = {
 	readonly canvas: Pair;
@@ -28,6 +29,7 @@ export type Colors = {
 	readonly string: Pair;
 	readonly number: Pair;
 	readonly type: Pair;
+	readonly accent?: Pair;
 	readonly marks: readonly [string, string, string, string];
 };
 
@@ -57,6 +59,7 @@ export const COLORS: Readonly<Record<PaletteName, Colors>> = {
 		string: ["#a8235f", "#ffb3d1"],
 		number: ["#2f6b25", "#9fd694"],
 		type: ["#5b2fc9", "#c9b5ff"],
+		accent: ["#b80f0c", "#ff6b5e"],
 		marks: ["#6155ff", "#a9a4ff", "#ffb3d1", "#8f86ff"],
 	},
 	// The mascot's dark theme: a deep blue all over.
@@ -205,6 +208,7 @@ export function rememberedPalette(): PaletteName {
 const rule = (name: PaletteName) => {
 	const { marks, ...pairs } = COLORS[name];
 	const colors = Object.entries(pairs).map(([role, [light, dark]]) => `--ram4-${role}:light-dark(${light},${dark})`);
+	if (pairs.accent !== undefined) colors.push("--ram4-on-accent:var(--ram4-onAction)");
 	return `[${PALETTE_MARK}="${name}"]{${[...colors, ...marks.map((mark, at) => `--ram4-mark-${at + 1}:${mark}`)].join(";")}}`;
 };
 

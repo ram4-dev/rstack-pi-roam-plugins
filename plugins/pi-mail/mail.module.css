@@ -89,8 +89,8 @@
 
 .count {
 	padding-inline: 0.3125rem;
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
+	background: var(--ram4-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--ram4-on-accent, var(--semantic-color-text-on-secondary-fill-information));
 	font-variant-numeric: tabular-nums;
 }
 
@@ -469,12 +469,13 @@
 	font-weight: 700;
 }
 
+/* RAM4 look's accent where it is worn, for what waits to be read. */
 .dot {
 	flex: none;
 	block-size: 0.5rem;
 	inline-size: 0.5rem;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-text-information);
+	background: var(--ram4-accent, var(--semantic-color-text-information));
 }
 
 .label {
@@ -485,6 +486,11 @@
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.75rem;
 	line-height: 1.25rem;
+}
+
+/* On that ground a quiet text is read badly: all of it is in full, an account's color left in its letter's edge. */
+.row[data-unread] :is(.many, .start, .when, .label, .letter) {
+	color: var(--semantic-color-text-primary);
 }
 
 .waiting {

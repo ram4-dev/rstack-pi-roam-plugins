@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1]
+
+- En los mails sin leer se lee todo bien, también la dirección, las etiquetas y la hora, en claro y en oscuro.
+- Con la paleta RAM4, el puntito de lo no leído y el contador de la barra son rojos.
+
 ## [0.3.0]
 
 - Lo que no leíste tiene toda la fila de otro color, no solo el puntito.
