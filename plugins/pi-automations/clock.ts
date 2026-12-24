@@ -222,7 +222,7 @@ export class Clock {
 			throw new Error("it had ended");
 		if (owner.kind === "captain") {
 			const host = this.#parts.captains();
-			if (host === undefined) throw new NotAllowed("access", "Captains is not here");
+			if (host === undefined) throw new NotAllowed("access", "Collies is not here");
 			const opened = await host.open({ place: at.place, name: full, call: run.id }, root);
 			return opened.opened ? { session: opened.session } : { full: opened.why };
 		}

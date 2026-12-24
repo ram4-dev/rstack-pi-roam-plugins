@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).
+
 ## [0.2.1]
 
 - The sidebar's entry has no **+** any more: a new automation starts from the section's tabs or a captain's panel.

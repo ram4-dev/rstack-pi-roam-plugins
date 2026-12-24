@@ -4,7 +4,7 @@ Un botón al final de las pestañas de todo lo que se abre al costado del chat (
 
 - Vuelven también **Escape** y **Atrás**. En una terminal, Escape es de su programa; dentro de un widget las teclas son suyas: ahí, el botón o Atrás.
 - Nada se dibuja de nuevo: un widget no se recarga, una terminal no se corta y el chat conserva su borrador y su lugar. Recargar la página conserva el modo.
-- En un captain cubre también su panel derecho, igual que el botón de un issue.
+- En un collie cubre también su panel derecho, igual que el botón de un issue.
 - En celular no aparece: ahí cada vista ya ocupa todo.
 
 ## Cómo está hecho

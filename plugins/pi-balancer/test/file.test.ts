@@ -55,7 +55,7 @@ it("says which machines receive, for what and how many", async () => {
 	const said = new Map(machines.map(({ name, why, limit }) => [name, [why, limit]]));
 	assert.equal(said.get("This device")![0], "not in dispatch.json");
 	assert.equal(said.get("laptop")![0], "not in dispatch.json");
-	assert.equal(said.get("patio")![0], "only a captain's, by dispatch.json");
+	assert.equal(said.get("patio")![0], "only a collie's, by dispatch.json");
 	assert.deepEqual(said.get("oficina"), ["1 GB of RAM available, needs 1.5", 4]);
 	assert.deepEqual(said.get("overo"), [null, 4]);
 	assert.equal((await opened({ role: "worker" })).machine, "overo");

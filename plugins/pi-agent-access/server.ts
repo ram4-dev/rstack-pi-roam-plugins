@@ -238,7 +238,7 @@ export default defineFacet((host) => {
 							// The captain there is now: the one the person saw, and only if they may still write to it.
 							const { captain } = await captainOf(access.captain as WorkspaceId, owner);
 							if (captain !== access.captainSession)
-								throw forbidden("agent-access: another captain is there now", {
+								throw forbidden("agent-access: another collie is there now", {
 									message: messages.message("noCaptain"),
 								});
 							await asServer(async (root) =>
@@ -268,7 +268,7 @@ export default defineFacet((host) => {
 				: undefined;
 		});
 		if (found === undefined)
-			throw forbidden("agent-access: no captain there to write to", { message: messages.message("noCaptain") });
+			throw forbidden("agent-access: no collie there to write to", { message: messages.message("noCaptain") });
 		return found;
 	}
 });

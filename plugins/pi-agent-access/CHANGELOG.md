@@ -3,13 +3,17 @@
 ## [0.2.0]
 
 - **El lector ya no es una sesión de Pi.** El plugin le pregunta al modelo y la conversación está dentro de Correo. No tiene herramientas que se puedan recuperar: si el plugin se actualiza, falla o se apaga, el lector se detiene.
-- Un captain ya no ve el asunto de un mail, ni recibe nada por haber creado el lector en su lugar.
+- Un collie ya no ve el asunto de un mail, ni recibe nada por haber creado el lector en su lugar.
 - Un borrador que cambia mientras lo leés no reemplaza al que estás viendo, y no se puede enviar hasta que mires el nuevo.
 - Al dar acceso se puede elegir una hora para que conteste cada día.
-- El aviso de sitios reconoce los escritos sin `https`, y el de caracteres que no se ven, muchos más.
+- El aviso de sitios reconoce los escritos sin https, y el de caracteres que no se ven, muchos más.
 - Un asunto larguísimo ya no rompe la entrega.
 - Al actualizar desde 0.1, las sesiones de los lectores se archivan solas; los accesos y los borradores siguen.
 - Sigue viniendo apagado.
+
+## [0.1.2]
+
+- Los captains ahora se llaman collies, como en su plugin (0.10.0).
 
 ## [0.1.1]
 

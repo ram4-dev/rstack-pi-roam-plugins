@@ -1,6 +1,6 @@
 # Workspaces
 
-Separa un Pi en workspaces, cada uno con sus captains, proyectos, sesiones, Working y Archivo. Se cambian desde el pie de la barra lateral.
+Separa un Pi en workspaces, cada uno con sus collies, proyectos, sesiones, Working y Archivo. Se cambian desde el pie de la barra lateral.
 
 ## Uso
 
@@ -8,7 +8,7 @@ Separa un Pi en workspaces, cada uno con sus captains, proyectos, sesiones, Work
 - **Cambiar:** toca el ícono de un workspace. El actual muestra su nombre. Los que no entran están en **⋯**, que dice cuántos son. También con ⌘K, **Cambiar de workspace…**.
 - **Marcas:** `!` es que algo falló; un número, cuántas cosas te esperan (una pregunta en la bandeja o una respuesta sin leer); un anillo que gira, que algo trabaja. El nombre de cada ícono lo dice en palabras.
 - **⋯:** crear, editar nombre, ícono y color, personas y ajustes, archivar, restaurar y eliminar.
-- **Lo que ya existe:** queda en el por defecto. Mover es opcional: **⋯ → Mover a «…» lo que está en «Principal»**. Los captains van con su tripulación y lo que trabaja sigue.
+- **Lo que ya existe:** queda en el por defecto. Mover es opcional: **⋯ → Mover a «…» lo que está en «Principal»**. Los collies van con su rebaño y lo que trabaja sigue.
 - **Mover una cosa:** **Mover a otro workspace…**, en el menú ⋯ de su fila; también de vuelta al por defecto.
 
 Pi recuerda el último workspace por persona y dispositivo. Un enlace a una sesión abre su workspace.

@@ -382,7 +382,7 @@ export class Desk {
 	}
 	async note(id: string, text: string): Promise<{ draft: string; revision: number }> {
 		const row = this.#reading(id);
-		if (row.captain === "") throw new Refused("You read for no captain: say it in your answer.");
+		if (row.captain === "") throw new Refused("You read for no collie: say it in your answer.");
 		return this.#write(row, "note", text);
 	}
 	/** One waits for each reader and place: written again, it takes the other's place with a higher revision. */

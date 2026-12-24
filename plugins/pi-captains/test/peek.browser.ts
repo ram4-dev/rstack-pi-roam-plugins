@@ -191,7 +191,7 @@ it("stays while it is used, and Escape takes it away", { skip: BROWSER_SKIP }, a
 		// A menu of its own.
 		await edge();
 		await browser.evaluate(
-			`[...document.querySelectorAll("[data-captain-side] button")].findLast((each) => each.innerText.includes("Crew size"))?.setAttribute("data-limit", "")`,
+			`[...document.querySelectorAll("[data-captain-side] button")].findLast((each) => each.innerText.includes("Flock size"))?.setAttribute("data-limit", "")`,
 		);
 		await browser.click("[data-limit]");
 		await browser.wait(`document.querySelector('[role="menu"], [role="listbox"]') !== null`);

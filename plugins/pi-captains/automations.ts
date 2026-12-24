@@ -63,7 +63,7 @@ export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 			open: async ({ place, name, call }, root) => {
 				const found = await bookAt(place, root);
 				const captain = found?.book.captain as SessionId | null | undefined;
-				if (found === undefined || captain == null) throw new Error(`captains: no captain at ${place}`);
+				if (found === undefined || captain == null) throw new Error(`collies: no collie at ${place}`);
 				const note: { full?: string } = {};
 				asked.set(call, note);
 				try {

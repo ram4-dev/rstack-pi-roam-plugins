@@ -32,7 +32,7 @@ export async function publish(
 			run,
 			title: passed ? "PASS" : "FAIL",
 			// The report is written for the captain, and may name what a public repository should not show.
-			summary: `${passed ? "An independent verifier passed" : "An independent verifier failed"} this commit. Its findings (${report.length} characters) are with its captain.`,
+			summary: `${passed ? "An independent verifier passed" : "An independent verifier failed"} this commit. Its findings (${report.length} characters) are with its collie.`,
 		});
 		return { kind: "said", repo, result: passed ? "passed" : "failed" };
 	}

@@ -41,7 +41,7 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 			const sets = given.value ?? [];
 			return {
 				description: [
-					"Lead your crew: start sessions, read and answer them, keep issues and your logbook.",
+					"Lead your flock: start sessions, read and answer them, keep issues and your logbook.",
 					...sets.map(({ about }) => about),
 				].join(" "),
 				tools: [...captainTools(held.thing, named), ...sets.flatMap(({ tools }) => tools(named))],

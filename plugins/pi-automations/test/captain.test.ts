@@ -59,7 +59,7 @@ it("lets a captain make, change, pause and remove only its own", async () => {
 		lead(session, (desk, ctx) =>
 			desk.save({ automation, act: { kind: "message", to: other.session, text: "x" } }, ctx),
 		),
-		/that captain or its crew alone/,
+		/that collie or its flock alone/,
 	);
 	await assert.rejects(
 		lead(other.session, (desk, ctx) => desk.save({ automation, on: false }, ctx)),

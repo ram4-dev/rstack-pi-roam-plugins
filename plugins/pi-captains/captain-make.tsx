@@ -1,4 +1,4 @@
-// The make form: what the captain is for, and the folder and model it and its crew start with.
+// The make form: the collie's face, what it is for, and the folder and model it and its crew start with.
 
 import { Field, Input, TextArea } from "@earendil-works/elanor-react";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -19,11 +19,11 @@ import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useLayoutEffect, useRef, useState } from "react";
+import { collieIcon, randomCollie } from "./avatar.ts";
 import styles from "./captains.module.css";
 import type { CaptainInput, Icon } from "./contract.ts";
 import { repoOf } from "./github-contract.ts";
-import { CaptainIcon, Drawn } from "./icon.tsx";
-import { IconSheet } from "./icon-picker.tsx";
+import { FaceButton } from "./icon-picker.tsx";
 import { messages } from "./messages.ts";
 
 /** What was typed, by commas or spaces. */
@@ -33,8 +33,7 @@ export function CaptainMake({ workspace, onState, blocked, prefill }: MakeProps<
 	const { t } = useMessages(messages);
 	const models = useSessionModels(workspace, "new");
 	const nearest = useNearestDefaults(workspace);
-	const [icon, setIcon] = useState<Icon | null>(null);
-	const [picking, setPicking] = useState(false);
+	const [icon, setIcon] = useState<Icon>(() => collieIcon(randomCollie()));
 	// The step's own head shows the kind's icon: a button over it, drawn from here. No such head: the button above the form.
 	const form = useRef<HTMLDivElement>(null);
 	const [tile, setTile] = useState<Element | null>(null);
@@ -81,7 +80,7 @@ export function CaptainMake({ workspace, onState, blocked, prefill }: MakeProps<
 									...(typed.trim() === ""
 										? {}
 										: { repos: namesIn(typed).flatMap((name) => repoOf(name) ?? []) }),
-									...(icon === null ? {} : { icon: icon.name }),
+									icon: icon.name,
 									model: shownModel,
 									...(picked === undefined || picked === null
 										? {}
@@ -92,32 +91,10 @@ export function CaptainMake({ workspace, onState, blocked, prefill }: MakeProps<
 							},
 		[nearest, mission, icon, picked, shownModel, typed, problem],
 	);
-	const change = (
-		<button
-			aria-label={t("changeIcon")}
-			className={styles.tile}
-			data-captain-make-icon={icon?.name ?? ""}
-			disabled={blocked}
-			onClick={() => setPicking(true)}
-			title={t("changeIcon")}
-			type="button"
-		>
-			{icon === null ? <CaptainIcon /> : <Drawn nodes={icon.nodes} />}
-		</button>
-	);
+	const change = <FaceButton disabled={blocked} icon={icon} onPick={setIcon} />;
 	return (
 		<div className={styles.make} data-captain-make="" ref={form}>
 			{tile === null ? change : createPortal(change, tile)}
-			{picking ? (
-				<IconSheet
-					chosen={icon?.name ?? null}
-					onClose={() => setPicking(false)}
-					onPick={(picked) => {
-						setIcon(picked);
-						return true;
-					}}
-				/>
-			) : null}
 			<Field.Root className={styles.field}>
 				<Field.Label>{t("mission")}</Field.Label>
 				<TextArea disabled={blocked} onValueChange={(text: string) => setMission(text)} rows={5} value={mission} />

@@ -56,7 +56,7 @@ export async function receiver(
 	const session = there?.captain ?? (to as SessionId);
 	if (owner.kind === "captain") {
 		if (session !== owner.session && (await host?.inCrew(place, session, root)) !== true)
-			throw new NotAllowed("access", "a captain's automation writes to that captain or its crew alone");
+			throw new NotAllowed("access", "a collie's automation writes to that collie or its flock alone");
 		return session;
 	}
 	if (!(await maySend(owner.person, session, root)))
@@ -81,7 +81,7 @@ export async function check(
 ): Promise<void> {
 	if (!(await live(place, root))) throw new NotAllowed("archived", "its place is archived");
 	if (owner.kind === "captain" && (await host?.captainAt(place, root))?.captain !== owner.session)
-		throw new NotAllowed("access", "it is not with its captain");
+		throw new NotAllowed("access", "it is not with its collie");
 	if (act.kind === "message") {
 		await receiver({ owner, place, to: act.to, host }, root);
 		return;

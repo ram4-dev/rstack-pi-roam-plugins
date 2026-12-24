@@ -12,12 +12,12 @@ No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Ot
 - **Dar acceso a carpetas o etiquetas:** en Correo, el robot de arriba → **Dar acceso a un agente**. Hasta que lo cortes, por un día o por una semana.
 - **Un resumen cada mañana:** al dar acceso, **También cada día, a esta hora**. Si Pi estaba apagado, le pregunta una sola vez al volver.
 - **Seguir preguntando:** el lector contesta ahí mismo, dentro de Correo.
-- **Borradores:** esperan en la conversación y en **Agentes**; en la barra se ve `!`. Se editan antes de usarlos. **Correo todavía no envía:** el botón copia el texto.
+- **Borradores:** esperan en la conversación y en **Agentes**; en la barra se ve !. Se editan antes de usarlos. **Correo todavía no envía:** el botón copia el texto.
 - **Cortar:** desde ese momento no lee nada más, aunque estuviera leyendo. **Borrar** se lleva también sus respuestas.
 
-### Para un captain
+### Para un collie
 
-Elegí el captain en **Para quién la lee**. El captain le pregunta a su lector, el lector anota lo importante, y la nota te espera a vos. Cruza cuando tocás **Pasar al captain**; antes la podés editar. El captain nunca ve los mensajes, ni el asunto: solo sabe si es una conversación o cómo se llama la carpeta.
+Elegí el collie en **Para quién la lee**. El collie le pregunta a su lector, el lector anota lo importante, y la nota te espera a vos. Cruza cuando tocás **Pasar al collie**; antes la podés editar. El collie nunca ve los mensajes, ni el asunto: solo sabe si es una conversación o cómo se llama la carpeta.
 
 ## Qué puede y qué no
 
@@ -36,7 +36,7 @@ Elegí el captain en **Para quién la lee**. El captain le pregunta a su lector,
 
 - **Puede equivocarse o ser engañado.** Leé el borrador y la nota antes de usarlos. La pantalla nombra los sitios que aparecen y avisa si hay caracteres que no se ven. Nada de lo que escribe se puede tocar ni carga algo de otro sitio.
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
-- **Lo que le pasás a un captain ya está del otro lado,** y él sí tiene terminal. Ahí los enlaces sí se pueden tocar.
+- **Lo que le pasás a un collie ya está del otro lado,** y él sí tiene terminal. Ahí los enlaces sí se pueden tocar.
 - **Lo que lee va al proveedor del modelo.** Pi guarda las preguntas, las respuestas, los borradores y el asunto, no los mensajes. Entran en su copia de seguridad.
 - **Un agente con terminal en el equipo donde corre Pi,** o que pueda instalar plugins, puede saltearse todo esto.
 
@@ -44,20 +44,20 @@ Elegí el captain en **Para quién la lee**. El captain le pregunta a su lector,
 
 ## Instalar
 
-```sh
+sh
 pi-roam plugin install ./pi-agent-access
-```
 
-No necesita `npm install`. Para los captains hace falta Captains 0.8.1.
+
+No necesita npm install. Para los collies hace falta Collies 0.8.1.
 
 **Si venís de 0.1:** cada lector era una sesión. Al actualizar, esas sesiones se archivan solas, y sus accesos y borradores siguen: elegí un modelo para que el lector continúe. Lo que habían leído queda en la sesión archivada. Si la restaurás, vuelve a ser una sesión común con ese correo adentro: borrala si no la necesitás.
 
 ## Desarrollo
 
-```sh
+sh
 npm install --ignore-scripts
 npm run check
 npm test
-```
 
-Las pruebas de navegador están en Mail (`test/agents.browser.ts`). Cómo está hecho y cómo sumar otro servicio: [DESIGN.md](DESIGN.md).
+
+Las pruebas de navegador están en Mail (test/agents.browser.ts). Cómo está hecho y cómo sumar otro servicio: [DESIGN.md](DESIGN.md).
