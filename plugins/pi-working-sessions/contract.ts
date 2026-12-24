@@ -1,4 +1,15 @@
-import { attention, bool, int, type KindName, marked, plugin } from "@earendil-works/pi-roam/v1";
+import {
+  attention,
+  bool,
+  int,
+  type KindName,
+  marked,
+  obj,
+  plugin,
+  Server,
+  whileFollowed,
+  WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 
 export const workingSessions = plugin("r4code.working-sessions");
@@ -32,4 +43,16 @@ export const SleepingSessions = workingSessions.selection("sleeping", {
   depth: "below",
   where: marked(Sleeping, true),
   sort: [{ by: "mark", mark: SleepUntil.name, dir: "asc" }],
+});
+
+/**
+ * How many archived sessions a restore brings back below `workspace`, for whoever asks: the sessions Pi's Archive lists
+ * for them. Archived places count as none, and neither does what is inside one: it comes back with its place.
+ */
+export const ArchivedSessions = workingSessions.remote("archived-sessions", {
+  version: 1,
+  params: { workspace: WorkspaceId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  state: { sessions: whileFollowed(int({ min: 0 })) },
 });
