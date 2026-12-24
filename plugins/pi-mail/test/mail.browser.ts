@@ -87,7 +87,13 @@ for (const language of ["es", "en"] as const)
 				ago(0.8),
 			),
 		);
-		const shop = `<table width="100%"><tr><td align="center"><h2 style="color:#205c40">Gracias por comprar este año</h2><img src="https://tienda.example/a.png" alt="[Imagen]" width="120" height="60"><img src="https://tienda.example/a.svg"><img src="https://tienda.example/lejos.png"><p>El detalle está en <a href="https://tienda.example/pedidos">tus pedidos</a>.</p></td></tr></table>`;
+		const shop = `<html><head><style>
+			body { background: #eef3ee; } .card { width: 600px; background: #ffffff; border-radius: 12px; }
+			.go { display: inline-block; padding: 12px 24px; background: #205c40; color: #ffffff; border-radius: 6px; text-decoration: none; }
+			@media (max-width: 600px) { .card { width: 100% !important; } .side { display: block !important; width: 100% !important; } }
+			@media (prefers-color-scheme: dark) { .card { background: #000000 !important; } }
+		</style></head><body style="margin:0;padding:24px 0"><div style="display:none;max-height:0;overflow:hidden;opacity:0">Lo que nadie ve</div>
+		<table class="card" align="center" cellpadding="24"><tr><td align="center"><h2 style="color:#205c40">Gracias por comprar este año</h2><img src="https://tienda.example/a.png" alt="[Imagen]" width="120" height="60"><img src="https://tienda.example/a.svg"><img src="https://tienda.example/lejos.png"><p>El detalle está en <a href="https://tienda.example/pedidos">tus pedidos</a>.</p><a class="go" href="https://tienda.example/pedidos">Ver mis pedidos</a><table width="100%"><tr><td class="side" width="50%">Envío gratis en toda la tienda</td><td class="side" width="50%">Cambios hasta el 15 de enero</td></tr></table></td></tr></table><img src="https://tienda.example/abierto.gif" width="1" height="1"></body></html>`;
 		const shopping = gmail.arrive(
 			mail("Tienda Ejemplo <novedades@tienda.example>", "Tu resumen de diciembre", shop, html, ago(5)),
 			"INBOX",
@@ -125,13 +131,22 @@ for (const language of ["es", "en"] as const)
 			const rows = (count: number) =>
 				browser.wait(`document.querySelectorAll("[data-mail-row]").length === ${count}`);
 			const row = (subject: string) => browser.click(`[data-mail-row="${subject}"]`);
-			const set = (selector: string, value: string, of = "HTMLSelectElement", event = "change") =>
+			const fill = (selector: string, value: string) =>
 				browser.evaluate(`(() => {
 					const field = ${q(selector)};
-					Object.getOwnPropertyDescriptor(${of}.prototype, "value").set.call(field, ${JSON.stringify(value)});
-					field.dispatchEvent(new Event("${event}", { bubbles: true }));
+					Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(value)});
+					field.dispatchEvent(new Event("input", { bubbles: true }));
 				})()`);
-			const fill = (selector: string, value: string) => set(selector, value, "HTMLInputElement", "input");
+			// Pi's list stays in the page once opened: closed is not seen.
+			const closed = () =>
+				browser.wait(
+					`[...document.querySelectorAll("[data-mail-option]")].every((each) => !each.checkVisibility())`,
+				);
+			const choose = async (list: string, option: string) => {
+				await browser.click(list);
+				await browser.click(`[data-mail-option=${JSON.stringify(option)}]`);
+				await closed();
+			};
 			const key = async (text: string) => {
 				await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: text, text });
 				await browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: text });
@@ -229,13 +244,43 @@ for (const language of ["es", "en"] as const)
 				await browser.evaluate(`document.querySelectorAll("[data-mail-rail] :is(a, li, button)").length`),
 				1,
 			);
+			// The list of folders has its icon and no arrow; its ground says it can be pressed.
+			const PLACE = "[data-mail-place]";
+			const ground = `getComputedStyle(${q(PLACE)}).backgroundColor`;
+			assert.equal(await browser.evaluate(`${q(PLACE)}.querySelectorAll("svg").length`), 1);
+			assert.equal(await browser.evaluate(`${q(PLACE)}.ariaHasPopup + ${q(PLACE)}.ariaExpanded`), "listboxfalse");
+			const quiet = await browser.evaluate(ground);
+			const over = await browser.box(PLACE);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: over.x + 20, y: over.y + 10 });
+			await browser.wait(`${ground} !== ${JSON.stringify(quiet)}`);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
+			await browser.wait(`${ground} === ${JSON.stringify(quiet)}`);
 			await shot("07-bandeja");
 			await browser.click("[data-mail-filter=iCloud]");
 			await rows(3);
-			await set("[data-mail-got]", "hola@estudio.example");
+			assert.equal(await browser.evaluate(`${q("[data-mail-got]")}.querySelectorAll("svg").length`), 0);
+			await choose("[data-mail-got]", "hola@estudio.example");
 			await rows(1);
 			await shot("08-por-direccion");
 			await browser.click("[data-mail-filter=every]");
+			await rows(6);
+			await browser.click("[data-mail-place]");
+			await has("[data-mail-option=Familia]");
+			assert.equal(await browser.evaluate(`${q(PLACE)}.ariaExpanded`), "true");
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			await browser.screenshot(join(SHOTS, `${language}-08-carpetas.png`));
+			await browser.escape();
+			await closed();
+
+			// From its row, without opening it: archived, and back.
+			const paper = "[data-mail-row^='[app]']";
+			const { x, y } = await browser.box(paper);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 40, y: y + 10 });
+			await browser.wait(`${q(`li:has(> ${paper}) [data-mail-row-act=archive]`)}.checkVisibility()`);
+			await shot("08-fila");
+			await browser.click(`li:has(> ${paper}) [data-mail-row-act=archive]`);
+			await rows(5);
+			await browser.click("[data-mail-undo]");
 			await rows(6);
 			await fill("[data-mail-search]", "presup");
 			await rows(1);
@@ -273,13 +318,16 @@ for (const language of ["es", "en"] as const)
 			await browser.evaluate("history.back()");
 			await gone("[role=alertdialog]");
 
-			// Remote pictures only when asked, by Pi; an SVG and a private address, never.
+			// Remote pictures come by themselves once it is opened, brought by Pi; an SVG, a private address and one that
+			// only tells, never.
 			await list();
-			await row("Tu resumen de diciembre");
-			await has("[data-mail-blocked='3']");
 			assert.equal(out.seen.filter((each) => each.startsWith("tienda")).length, 0);
-			await browser.click("[data-mail-images]");
+			await row("Tu resumen de diciembre");
+			await has(FRAME);
+			await browser.wait(`${q(FRAME)}.src.includes("/all")`);
 			await gone("[data-mail-blocked]");
+			await new Promise((resolve) => setTimeout(resolve, 600));
+			await shot("10b-boletin");
 			assert.deepEqual(out.seen.filter((each) => each.startsWith("tienda")).sort(), [
 				...["tienda.example/a.png", "tienda.example/a.svg", "tienda.example/lejos.png"],
 			]);
@@ -357,6 +405,13 @@ for (const language of ["es", "en"] as const)
 			await rows(6);
 			assert.ok(await browser.evaluate(fits), "the list fits a phone");
 			await shot("15-celular-bandeja");
+			await row("Tu resumen de diciembre");
+			await browser.wait(`${q(FRAME)}?.src.includes("/all")`);
+			await new Promise((resolve) => setTimeout(resolve, 900));
+			assert.ok(await browser.evaluate(fits), "a wide mail fits a phone");
+			await shot("16b-celular-boletin");
+			await browser.click("[data-mail-back]");
+			await rows(6);
 			await row("Re: Contrato de soporte: falta tu visto");
 			await has("[data-mail-body=text]");
 			assert.ok(await browser.evaluate(fits), "a conversation fits a phone");

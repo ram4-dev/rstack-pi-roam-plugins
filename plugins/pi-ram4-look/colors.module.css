@@ -10,9 +10,11 @@
 	--primitive-font-family-sans-serif: "Rubik", "Helvetica Neue", "Arial", sans-serif;
 	--primitive-font-family-serif: "Rubik", "Helvetica Neue", "Arial", sans-serif;
 	--primitive-font-family-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
-	--primitive-dimension-radius-100: 0.3125rem;
-	--primitive-dimension-radius-200: 0.625rem;
-	--primitive-dimension-radius-300: 1rem;
+	/* Every corner of Pi, here alone. Round is only what is so by what it is: a choice of one, a face, a dot. */
+	--ram4-corner: 0px;
+	--primitive-dimension-radius-100: var(--ram4-corner);
+	--primitive-dimension-radius-200: var(--ram4-corner);
+	--primitive-dimension-radius-300: var(--ram4-corner);
 
 	/* What stands beside the main view, a shade off it: most of the way to a panel. */
 	--ram4-side: color-mix(in oklab, var(--ram4-canvas) 20%, var(--ram4-panel));

@@ -1,9 +1,9 @@
-// A mail's remote pictures, brought by Pi when the person asks for them: the browser goes nowhere. Whoever sent the mail
+// A mail's remote pictures, brought by Pi: the person's browser goes nowhere. Whoever sent the mail
 // learns that it was opened and Pi's address; no cookie, no referrer, no address of the person's device.
 
 import { ask } from "./network.ts";
 
-const MOST = { count: 40, each: 5 * 1024 * 1024, all: 15 * 1024 * 1024, hops: 3, timeout: 10_000, at: 4 };
+const MOST = { count: 80, each: 5 * 1024 * 1024, all: 20 * 1024 * 1024, hops: 5, timeout: 8_000, at: 8 };
 /** Pictures only: an SVG is a document. */
 const TYPES: readonly (readonly [string, (bytes: Buffer) => boolean])[] = [
 	["image/png", (bytes) => bytes.subarray(0, 8).toString("latin1") === "\x89PNG\r\n\x1a\n"],
@@ -14,6 +14,7 @@ const TYPES: readonly (readonly [string, (bytes: Buffer) => boolean])[] = [
 		(bytes) =>
 			bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP",
 	],
+	["image/avif", (bytes) => /^ftypavi[fs]$/.test(bytes.subarray(4, 12).toString("latin1"))],
 ];
 
 async function picture(address: string): Promise<string | undefined> {
@@ -22,7 +23,7 @@ async function picture(address: string): Promise<string | undefined> {
 		if (url.protocol === "http:") url.protocol = "https:";
 		const { status, location, body } = await ask({
 			...{ url, max: MOST.each, timeout: MOST.timeout },
-			headers: { accept: "image/png,image/jpeg,image/gif,image/webp", "user-agent": "Mozilla/5.0" },
+			headers: { accept: "image/png,image/jpeg,image/gif,image/webp,image/avif", "user-agent": "Mozilla/5.0" },
 		});
 		if (status >= 300 && status < 400 && location !== undefined) {
 			url = new URL(location, url);

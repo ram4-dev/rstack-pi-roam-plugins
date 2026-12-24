@@ -1,16 +1,28 @@
 // The first tab: every account's mail together, or one's; what is common to all by the same name, and what is each
 // one's own under it.
 
-import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
-import { ErrorLine, SettingsIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { Button, IconButton, Notice, Search, SegmentedControl, Skeleton } from "@earendil-works/elanor-react";
+import {
+	ArchiveIcon,
+	DeleteIcon,
+	DraftIcon,
+	ErrorLine,
+	FolderIcon,
+	InboxIcon,
+	SettingsIcon,
+	useAction,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { AddButtons } from "./accounts.tsx";
-import { type Account, ROLES, type Row } from "./contract.ts";
-import { AttachFileIcon, StarIcon } from "./icons.tsx";
+import { Choice } from "./choice.tsx";
+import { type Account, ROLES, type Role, type Row } from "./contract.ts";
+import { AttachFileIcon, LabelIcon, ReportIcon, SendIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import { AccountMark, useTrouble } from "./parts.tsx";
+import { AccountMark, Hint, useTrouble } from "./parts.tsx";
 import type { Kind } from "./provider-kinds.ts";
+import type { Done } from "./thread.tsx";
 import { addressesOf, type Held, useAnswer } from "./use-mail.ts";
 
 /** `account` `""`: every one; `place`: a role, or `folder:<id>`; `got` `""`: whichever the address. */
@@ -24,6 +36,15 @@ export type Filter = {
 export const PAGE = 50;
 export const FIRST: Filter = { account: "", place: "inbox", got: "", words: "", limit: PAGE };
 const EVERY = "every";
+const ICONS: Readonly<Record<Role, ComponentType>> = {
+	inbox: InboxIcon,
+	starred: StarIcon,
+	drafts: DraftIcon,
+	sent: SendIcon,
+	archive: ArchiveIcon,
+	junk: ReportIcon,
+	trash: DeleteIcon,
+};
 
 export function List({
 	held,
@@ -31,6 +52,7 @@ export function List({
 	canAdd,
 	onFilter,
 	onOpen,
+	onDone,
 	onAccounts,
 }: {
 	readonly held: Held;
@@ -39,6 +61,7 @@ export function List({
 	readonly canAdd: boolean;
 	readonly onFilter: (filter: Filter) => void;
 	readonly onOpen: (row: Row) => void;
+	readonly onDone: (done: Done) => void;
 	/** To the accounts; `kind`: to add one of it. */
 	readonly onAccounts: (kind?: Kind) => void;
 }) {
@@ -59,7 +82,27 @@ export function List({
 	);
 	const [searched, setSearched] = useState<{ words: string; all: boolean }>();
 	const narrow = (part: Partial<Filter>) => onFilter({ ...filter, limit: PAGE, ...part });
-	if (!ready) return <div className={styles.main} data-mail-list="starting" />;
+	const [refused, setRefused] = useState<string>();
+	/** Takes a conversation from the list, without opening it. */
+	const away = (row: Row, act: "archive" | "trash") => {
+		setRefused(undefined);
+		action.run(async (ctx) => {
+			const one = { account: row.account, thread: row.thread };
+			const from = words.trim() === "" ? place : "";
+			const answer = await read!.act({ ...one, place: from, act }, ctx);
+			if (answer.kind === "trouble") return setRefused(say(answer.trouble, byId.get(row.account)?.kind));
+			onDone({
+				says: act === "archive" ? "archived" : "deleted",
+				...(answer.undo === "" ? {} : { undo: { ...one, batch: answer.undo } }),
+			});
+		});
+	};
+	if (!ready)
+		return (
+			<div className={styles.main} data-mail-list="starting">
+				<Waiting />
+			</div>
+		);
 	if (accounts.length === 0)
 		return (
 			<div className={styles.main} data-mail-list="none">
@@ -119,45 +162,39 @@ export function List({
 				</IconButton>
 			</div>
 			<div className={styles.bar}>
-				<select
-					aria-label={t("place")}
-					className={styles.select}
+				<Choice
 					data-mail-place=""
-					onChange={({ currentTarget }) => narrow({ place: currentTarget.value, words: "" })}
+					groups={[
+						{ id: "roles", options: ROLES.map((role) => ({ value: role, name: t(role), Icon: ICONS[role] })) },
+						...(chosen === undefined ? accounts : [chosen])
+							.filter(({ own }) => own.length > 0)
+							.map(({ id, name, labels, own }) => ({
+								id,
+								label: t(labels ? "labelsOf" : "foldersOf", name),
+								Icon: labels ? LabelIcon : FolderIcon,
+								options: own.map((each) => ({ value: `folder:${each.id}`, name: each.name })),
+							})),
+					]}
+					label={t("place")}
+					onChange={(value) => narrow({ place: value, words: "" })}
 					value={place}
-				>
-					{ROLES.map((role) => (
-						<option key={role} value={role}>
-							{t(role)}
-						</option>
-					))}
-					{(chosen === undefined ? accounts : [chosen])
-						.filter(({ own }) => own.length > 0)
-						.map(({ id, name, labels, own }) => (
-							<optgroup key={id} label={t(labels ? "labelsOf" : "foldersOf", name)}>
-								{own.map((each) => (
-									<option key={each.id} value={`folder:${each.id}`}>
-										{each.name}
-									</option>
-								))}
-							</optgroup>
-						))}
-				</select>
+				/>
 				{chosen === undefined || chosen.others.length === 0 || searching || place === "starred" ? null : (
-					<select
-						aria-label={t("address")}
-						className={styles.select}
+					<Choice
 						data-mail-got=""
-						onChange={({ currentTarget }) => narrow({ got: currentTarget.value })}
+						groups={[
+							{
+								id: "addresses",
+								options: [
+									{ value: "", name: t("everyAddress") },
+									...addressesOf(chosen).map((address) => ({ value: address.toLowerCase(), name: address })),
+								],
+							},
+						]}
+						label={t("address")}
+						onChange={(value) => narrow({ got: value })}
 						value={got}
-					>
-						<option value="">{t("everyAddress")}</option>
-						{addressesOf(chosen).map((address) => (
-							<option key={address} value={address.toLowerCase()}>
-								{address}
-							</option>
-						))}
-					</select>
+					/>
 				)}
 				<Search
 					aria-label={t("search")}
@@ -195,16 +232,21 @@ export function List({
 					</Notice.Root>
 				))}
 			{accounts.some(({ filling, synced, state }) => filling || (synced === 0 && state !== "stopped")) ? (
-				<output className={styles.muted} data-mail-filling="">
-					{t("filling")}
-				</output>
+				<div className={styles.filling} data-mail-filling="">
+					<output className={styles.muted}>{t("filling")}</output>
+					<span aria-hidden="true" className={styles.pixels} />
+				</div>
 			) : null}
-			<ErrorLine text={error ?? action.error} />
+			<ErrorLine text={error ?? refused ?? action.error} />
+			{page === undefined && error === undefined ? <Waiting /> : null}
 			<ul className={styles.list}>
 				{rows.map((row) => (
 					<ListRow
 						account={byId.get(row.account)}
 						key={`${row.account} ${row.thread}`}
+						{...(place === "inbox" || searching ? { onArchive: () => away(row, "archive") } : {})}
+						{...(place === "trash" ? {} : { onDelete: () => away(row, "trash") })}
+						busy={action.pending}
 						onOpen={() => onOpen(row)}
 						row={row}
 					/>
@@ -261,19 +303,52 @@ export function List({
 	);
 }
 
+/** The shape of the rows on their way. */
+function Waiting() {
+	return (
+		<div aria-hidden="true" className={styles.waitingRows}>
+			{["14rem", "22rem", "18rem"].map((width) => (
+				<Skeleton key={width} style={{ inlineSize: width, maxInlineSize: "100%" }}>
+					{"\u00a0"}
+				</Skeleton>
+			))}
+		</div>
+	);
+}
+
 function ListRow({
 	row,
 	account,
+	busy,
 	onOpen,
+	onArchive,
+	onDelete,
 }: {
 	readonly row: Row;
 	readonly account: Account | undefined;
+	readonly busy: boolean;
 	readonly onOpen: () => void;
+	readonly onArchive?: () => void;
+	readonly onDelete?: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const { who, subject, start, at, count, unread, starred, files, labels, got } = row;
+	const act = (label: string, key: string, icon: ReactNode, run: (() => void) | undefined) =>
+		run === undefined ? null : (
+			<Hint text={label}>
+				<IconButton
+					aria-label={`${label}: ${subject === "" ? t("noSubject") : subject}`}
+					data-mail-row-act={key}
+					disabled={busy}
+					hierarchy="tertiary"
+					onClick={run}
+				>
+					{icon}
+				</IconButton>
+			</Hint>
+		);
 	return (
-		<li>
+		<li className={styles.item}>
 			<button
 				className={styles.row}
 				data-mail-row={subject}
@@ -307,6 +382,10 @@ function ListRow({
 					<span className={styles.start}>{start}</span>
 				</span>
 			</button>
+			<div className={styles.rowActs}>
+				{act(t("doArchive"), "archive", <ArchiveIcon />, onArchive)}
+				{act(t("doDelete"), "trash", <DeleteIcon />, onDelete)}
+			</div>
 		</li>
 	);
 }

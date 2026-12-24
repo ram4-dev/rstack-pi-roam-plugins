@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+- The first line of a comment is picked in Pi's own list, no longer the browser's.
+
 ## [0.4.0]
 
 - The panel is drawn with Pi's own buttons and colors, so it follows the theme. A button says what it does by its color: merging and approving are green, asking for changes and throwing away are red.

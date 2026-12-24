@@ -120,6 +120,22 @@ for (const language of ["es", "en"] as const) {
 			await browser.settled("[data-automations-board]");
 			await shot("1-lista");
 
+			// Paused and resumed from its row, without opening it.
+			const act = `li:has(> [data-automations-row="${CI}"]) [data-automations-row-act=pause]`;
+			const near = async () => {
+				const { x, y } = await browser.box(`[data-automations-row="${CI}"]`);
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 40, y: y + 10 });
+				await browser.wait(`document.querySelector(${JSON.stringify(act)}).checkVisibility()`);
+			};
+			await near();
+			await shot("1b-fila");
+			for (const label of [/^(Resume|Reanudar)/, /^(Pause|Pausar)/]) {
+				// By when each runs next, a paused one goes last.
+				await near();
+				await browser.click(act);
+				await browser.wait(`${label}.test(document.querySelector(${JSON.stringify(act)}).ariaLabel)`);
+			}
+
 			// Each opens as a tab of the same page; the list stays first. Its answer is drawn, not its marks, nor its HTML.
 			await row(MORNING);
 			await browser.wait(`document.querySelector("[data-automation-prose] strong") !== null`);
@@ -157,6 +173,14 @@ for (const language of ["es", "en"] as const) {
 			await browser.wait(`/5 min/.test(document.querySelector("[data-automation-preview]").innerText)`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-automation-save]").disabled`), true);
 			await fill("[data-automation-cron]", "30 6 * * 1-5");
+			// Its zone, found among hundreds by typing.
+			await browser.click("[data-automation-zone]");
+			await browser.type("[data-automation-zone-search]", "madrid");
+			await browser.wait(`document.querySelectorAll("[data-automation-zone-option]").length === 1`);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			await shot("4b-zona");
+			await browser.enter();
+			await browser.wait(`document.querySelector("[data-automation-zone]").innerText.includes("Europe/Madrid")`);
 			await browser.type("[data-automation-text]", "Is last night's build green?");
 			// What was typed outlives another tab and a reload.
 			await tab(1);

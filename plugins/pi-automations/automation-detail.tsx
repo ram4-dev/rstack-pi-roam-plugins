@@ -20,23 +20,12 @@ import styles from "./automations.module.css";
 import type { AutomationKind, Run } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Prose } from "./prose.tsx";
-import { OwnerName } from "./rows.tsx";
+import { OwnerName, RunMark } from "./rows.tsx";
 
 type Props = Pick<ThingViewProps<typeof AutomationKind, readonly ["card", "name"]>, "held"> & {
 	readonly onEdit?: () => void;
 	readonly onRemove?: (() => void) | undefined;
 };
-
-export const STATE = {
-	waiting: "waiting",
-	starting: "starting",
-	running: "running",
-	done: "done",
-	failed: "failed",
-	stopped: "stoppedRun",
-	skipped: "skipped",
-	missed: "missedRun",
-} as const;
 
 export function AutomationDetail({ held, onEdit, onRemove }: Props) {
 	const { t } = useMessages(messages);
@@ -139,7 +128,7 @@ function RunItem({ run, zone }: { readonly run: Run; readonly zone: string }) {
 		<li className={styles.run} data-automation-run={state}>
 			<div className={styles.runHead}>
 				<span>{shown === null ? null : t("at", shown, zone)}</span>
-				<span className={state === "failed" ? styles.bad : styles.muted}>{t(STATE[state])}</span>
+				<RunMark state={state} />
 			</div>
 			{due === null ? <span className={styles.muted}>{t("tried")}</span> : null}
 			{late ? <span className={styles.muted}>{t("late", due, zone)}</span> : null}

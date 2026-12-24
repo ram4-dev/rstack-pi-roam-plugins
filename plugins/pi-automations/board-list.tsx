@@ -1,7 +1,7 @@
 // The first tab: every automation at or below this place, the soonest first, and the ones that won't run again folded
 // below them.
 
-import { Button, Notice } from "@earendil-works/elanor-react";
+import { Button, IconButton, Notice } from "@earendil-works/elanor-react";
 import { type Context, type ThingId, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
@@ -14,12 +14,12 @@ import {
 	useHost,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useId, useState } from "react";
-import { STATE } from "./automation-detail.tsx";
+import { type ReactNode, useId, useState } from "react";
 import styles from "./automations.module.css";
-import type { Desk } from "./contract.ts";
+import { type AutomationId, AutomationKind, type Desk } from "./contract.ts";
+import { PauseIcon, PlayIcon, ResumeIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
-import { isFinished, NextLine, OwnerName, type Row, summaryOf } from "./rows.tsx";
+import { isFinished, NextLine, OwnerName, type Row, RunMark, summaryOf } from "./rows.tsx";
 
 /** What a person may do for all of Pi; `undefined` for who may not. */
 export type DeskEdit =
@@ -190,8 +190,36 @@ function Finished({
 function BoardRow({ row, onOpen }: { readonly row: Row; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	const summary = summaryOf(row);
+	const host = useHost();
+	const action = useAction();
+	const on = summary?.state === "on";
+	/** Asked of the automation itself, without opening it. */
+	const ask = (what: "try" | "switch") =>
+		action.run((context) =>
+			host.root(async (ctx) => {
+				const ref = await ctx.get(AutomationKind.contract, {
+					workspace: row.parent,
+					thing: row.row as AutomationId,
+				});
+				const edit = withTicks(ref, "edit");
+				if (edit === undefined) throw new Error(t("lookOnly"));
+				await (what === "try" ? edit.tryNow({}, ctx) : edit.setOn({ on: !on }, ctx));
+			}, context),
+		);
+	const act = (label: string, key: string, icon: ReactNode, run: () => void) => (
+		<IconButton
+			aria-label={`${label}: ${row.name}`}
+			data-automations-row-act={key}
+			disabled={action.pending}
+			hierarchy="tertiary"
+			onClick={run}
+			title={label}
+		>
+			{icon}
+		</IconButton>
+	);
 	return (
-		<li>
+		<li className={styles.item}>
 			<button className={styles.row} data-automations-row={row.name} onClick={onOpen} type="button">
 				<span className={styles.rowName}>{row.name}</span>
 				{summary === null ? null : (
@@ -202,15 +230,18 @@ function BoardRow({ row, onOpen }: { readonly row: Row; readonly onOpen: () => v
 						<span className={styles.rowWhen}>{t("when", JSON.stringify(summary.when))}</span>
 						<span className={styles.rowOwner}>
 							<OwnerName owner={summary.owner} />
-							{summary.last === undefined || summary.last === "done" ? null : (
-								<span className={summary.last === "failed" ? styles.bad : undefined}>
-									{` · ${t(STATE[summary.last])}`}
-								</span>
-							)}
+							{summary.last === undefined || summary.last === "done" ? null : <RunMark state={summary.last} />}
 						</span>
 					</>
 				)}
 			</button>
+			{summary === null ? null : (
+				<div className={styles.rowActs}>
+					{act(t("tryNow"), "try", <PlayIcon />, () => ask("try"))}
+					{act(t(on ? "pause" : "resume"), "pause", on ? <PauseIcon /> : <ResumeIcon />, () => ask("switch"))}
+				</div>
+			)}
+			<ErrorLine text={action.error} />
 		</li>
 	);
 }

@@ -5,7 +5,7 @@
 
 import { createWriteStream, rmSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { fileName, line, startOf } from "./decode.ts";
+import { cidOf, fileName, line, startOf } from "./decode.ts";
 import {
 	type Flags,
 	type Index,
@@ -682,10 +682,12 @@ export class Mailbox {
 				const html = await this.#text(client, row.uid, shape.html);
 				const plain = html === "" ? await this.#text(client, row.uid, shape.plain) : "";
 				const pictures: Record<string, string> = {};
-				let left = 5 * 1024 * 1024;
+				// As the mail names them: `cid:`, often with its signs written as in an address.
+				const named = new Set([...html.matchAll(/\bcid:([^"'()\s<>]{1,500})/gi)].map(([, cid]) => cidOf(cid!)));
+				let left = 10 * 1024 * 1024;
 				for (const { part, cid, type, size } of shape.parts) {
-					if (cid === undefined || !/^image\/(png|jpe?g|gif|webp)$/.test(type) || size > left * 1.4) continue;
-					if (!html.includes(`cid:${cid}`)) continue;
+					if (cid === undefined || !/^image\/(png|jpe?g|gif|webp|avif)$/.test(type) || size > left * 1.4) continue;
+					if (!named.has(cidOf(cid))) continue;
 					const { content } = await client.download(String(row.uid), part, { uid: true, maxBytes: left });
 					if (content === undefined) continue;
 					const parts: Buffer[] = [];

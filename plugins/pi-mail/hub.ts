@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ACTIONS, Account, Message, Row, Thread } from "./contract.ts";
+import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
 import { Index, LIMITS, type Row as Mail, type Person, type Shape } from "./index-db.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
@@ -66,6 +67,8 @@ export class Hub {
 	readonly #attempts = new Map<string, Attempt>();
 	/** Pages ready for their frame, by who may load them. */
 	readonly #pages = new Map<string, { readonly page: string; readonly until: number }>();
+	/** The messages whose pictures were already looked for again. */
+	readonly #again = new Set<number>();
 	#turn: Promise<unknown> = Promise.resolve();
 	#closing = false;
 
@@ -298,23 +301,30 @@ export class Hub {
 	): Promise<{ kind: "text"; text: string } | { kind: "html"; blocked: number }> {
 		const { open, row } = this.#message(owner, id);
 		let kept = this.#index.body(id);
-		if (kept === undefined) {
+		const bring = async () => {
 			const { html, plain, pictures } = await open.box.body(row);
-			kept = { html, plain, pictures: JSON.stringify(pictures) };
-			if (this.#index.row(id) !== undefined) this.#index.setBody(id, html, plain, kept.pictures);
+			const brought = { html, plain, pictures: JSON.stringify(pictures) };
+			if (this.#index.row(id) !== undefined) this.#index.setBody(id, html, plain, brought.pictures);
+			return brought;
+		};
+		// Kept by an earlier version without a picture the mail names in another way: brought again, once.
+		if (kept?.pictures === "{}" && /["'(]cid:/i.test(kept.html) && !this.#again.has(id)) {
+			this.#again.add(id);
+			kept = await bring().catch(() => kept);
 		}
+		kept ??= await bring();
 		if (kept.html === "") return { kind: "text", text: kept.plain.replace(/\r\n/g, "\n") };
-		const inside = JSON.parse(kept.pictures) as Record<string, string>;
-		const own = (address: string) =>
-			address.startsWith("cid:") && Object.hasOwn(inside, address.slice(4)) ? inside[address.slice(4)] : undefined;
+		const inside = Object.assign(Object.create(null), JSON.parse(kept.pictures)) as Record<string, string>;
+		for (const [cid, data] of Object.entries(inside)) inside[cidOf(cid)] = data;
+		const own = (address: string) => (/^cid:/i.test(address) ? inside[cidOf(address.slice(4))] : undefined);
 		let clean = cleaned(kept.html, own);
 		if (images && clean.remote.length > 0) {
 			const brought = await picturesOf(clean.remote);
 			clean = cleaned(kept.html, (address) => own(address) ?? brought.get(address));
 		}
 		const now = Date.now();
-		for (const [key, { until }] of this.#pages) if (until < now || this.#pages.size > 20) this.#pages.delete(key);
-		this.#pages.set(`${owner} ${id} ${images}`, { page: bodyPage(clean.html), until: now + SHOWN_MS });
+		for (const [key, { until }] of this.#pages) if (until < now || this.#pages.size > 8) this.#pages.delete(key);
+		this.#pages.set(`${owner} ${id} ${images}`, { page: bodyPage(clean), until: now + SHOWN_MS });
 		return { kind: "html", blocked: images ? 0 : clean.remote.length };
 	}
 	page(owner: PersonId, id: number, images: boolean): string | undefined {
