@@ -27,6 +27,8 @@ const TROUBLE = {
 	interrupted: "tInterrupted",
 	long: "tLong",
 	gone: "tGone",
+	away: "tAway",
+	paused: "tPaused",
 } as const satisfies Record<Trouble, string>;
 
 /** `whole`: with what it reads, as in the overview; else beside the conversation it reads. */
@@ -47,7 +49,7 @@ export function ReaderChat({
 	const [text, setText] = useState("");
 	const [all, setAll] = useState(false);
 	const [sure, setSure] = useState(false);
-	const { id, captain, turns, busy, unseen, model } = reader;
+	const { id, captain, turns, busy, unseen, model, ended } = reader;
 	const own = captain === "" ? t("reader") : t("readerOf", captain);
 	// Its last answer and what it was asked; the rest, when wanted.
 	const last = turns.findLastIndex(({ who }) => who === "reader");
@@ -73,7 +75,13 @@ export function ReaderChat({
 			.run((ctx) => can.say({ reader: id, text: text.trim() }, ctx))
 			.then(({ kind }) => kind === "done" && setText(""));
 	return (
-		<section aria-label={own} className={styles.reader} data-access-reader={id} ref={ref}>
+		<section
+			aria-label={own}
+			className={styles.reader}
+			data-access-ended={ended ? "" : undefined}
+			data-access-reader={id}
+			ref={ref}
+		>
 			<header className={styles.line}>
 				{whole ? <SmartToyIcon /> : <VisibilityIcon />}
 				<span className={styles.name}>{whole ? own : t("readBy", captain)}</span>
@@ -92,15 +100,17 @@ export function ReaderChat({
 						{t("remove")}
 					</Button>
 				)}
-				<Button
-					aria-label={t("cutOf", own)}
-					data-access-cut={id}
-					density="compact"
-					hierarchy="secondary"
-					onClick={() => void action.run(async (ctx) => void (await can.cut({ access: id }, ctx)))}
-				>
-					{t("cut")}
-				</Button>
+				{ended ? null : (
+					<Button
+						aria-label={t("cutOf", own)}
+						data-access-cut={id}
+						density="compact"
+						hierarchy="secondary"
+						onClick={() => void action.run(async (ctx) => void (await can.cut({ access: id }, ctx)))}
+					>
+						{t("cut")}
+					</Button>
+				)}
 			</header>
 			{whole ? (
 				<div className={styles.scopes}>
@@ -110,11 +120,14 @@ export function ReaderChat({
 				</div>
 			) : null}
 			<span className={styles.muted}>
-				{[
-					reader.once ? t("once") : reader.until === 0 ? t("forever") : t("until", reader.until),
-					...(reader.daily === "" ? [] : [t("dailyAt", reader.daily)]),
-					t("lastRead", reader.read),
-				].join(" · ")}
+				{(ended
+					? [t("ended"), t("lastRead", reader.read)]
+					: [
+							reader.once ? t("once") : reader.until === 0 ? t("forever") : t("until", reader.until),
+							...(reader.daily === "" ? [] : [t("dailyAt", reader.daily)]),
+							t("lastRead", reader.read),
+						]
+				).join(" · ")}
 			</span>
 			{from > 0 || all ? (
 				<Button
@@ -145,8 +158,8 @@ export function ReaderChat({
 					</Button>
 				</div>
 			) : null}
-			{picks ? <Model access={access} reader={reader} workspace={workspace} /> : null}
-			{model === null ? null : (
+			{picks && !ended ? <Model access={access} reader={reader} workspace={workspace} /> : null}
+			{model === null || ended ? null : (
 				<div className={styles.say}>
 					<TextArea
 						aria-label={t("say")}

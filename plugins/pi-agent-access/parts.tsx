@@ -50,7 +50,7 @@ function Waiting({ workspace, source, scope }: Of) {
 	if (access === undefined) return null;
 	const here = (each: { readonly source: string; readonly scope: string } | undefined) =>
 		each?.source === source && each.scope === scope;
-	const readers = access.desk.readers.filter(({ scopes }) => scopes.some(here));
+	const readers = access.desk.readers.filter(({ scopes, ended }) => !ended && scopes.some(here));
 	const drafts = access.desk.drafts.filter((draft) => here(draft.scope));
 	if (readers.length + drafts.length === 0) return null;
 	return (

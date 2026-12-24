@@ -207,6 +207,14 @@ for (const [language, size] of [
 			);
 			await shot("5-agentes");
 			await tap("[data-access-reader] [data-access-cut]");
+			// Cut, its answers are still there to be deleted, and there is nothing to ask.
+			await has("[data-access-reader][data-access-ended]");
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-access-say]").length`), 1);
+			assert.equal(await browser.evaluate(`document.querySelectorAll("[data-access-cut]").length`), 1);
+			await browser.evaluate(`${q("[data-access-ended]")}.scrollIntoView({ block: "center" })`);
+			await shot("5b-cortado");
+			await tap("[data-access-ended] [data-access-remove]");
+			await tap("[data-access-ended] [data-access-remove-sure]");
 			await browser.wait(`document.querySelectorAll("[data-access-reader]").length === 1`);
 
 			// Asked again, right there.

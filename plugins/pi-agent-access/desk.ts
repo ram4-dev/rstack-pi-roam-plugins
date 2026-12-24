@@ -8,7 +8,7 @@ import type { Source } from "./contract.server.ts";
 import type { Draft, Reader, Said, Scope, Trouble, Turn } from "./contract.ts";
 import { nextDaily } from "./daily.ts";
 import { NoAnswer } from "./model.ts";
-import { type Asks, answer } from "./reader.ts";
+import { type Asks, answer, orStop } from "./reader.ts";
 import type { KeptAccess, KeptDraft, KeptTurn } from "./store.ts";
 import { Refused, world } from "./world.ts";
 
@@ -38,11 +38,20 @@ const NAME_CHARS = 200;
 const DAY = 86_400_000;
 const KEPT_TURNS = 60;
 const SHOWN_TURNS = 20;
-/** Questions that wait for one reader, and readers at work at once in all of Pi. */
+/** Questions that wait for one reader. */
 const MOST_WAITING = 5;
-const AT_ONCE = 2;
-/** One question, whatever it takes. */
+/** Readers of one person at work at once: on what they asked, and on what a captain or an hour did. Neither holds the other, nor another person's. */
+const AT_ONCE = { person: 2, alone: 1 } as const;
+type Lane = keyof typeof AT_ONCE;
+/** One question, whatever it takes; and one look at a source in it. */
 const ANSWER_MS = 8 * 60_000;
+const READ_MS = 60_000;
+/** All that is read for one question. */
+const QUESTION_CHARS = 300_000;
+/** Questions nobody typed, a day for each reader: a captain that goes round and round costs no more than this. */
+const MOST_ALONE = 24;
+/** Answers at its hour that nobody looked at, before it stops asking by itself. */
+const MOST_UNSEEN = 7;
 const same = (a: Which, b: Which) => a.source === b.source && a.scope === b.scope;
 /** What a stranger wrote, as long as it wants, in a name: cut, and never in the middle of a letter. */
 const short = (text: string): string =>
@@ -64,8 +73,8 @@ export class Desk {
 	/** Who is at work, or waits to be. */
 	readonly #work = new Map<string, Work>();
 	readonly #lines = new Map<string, Promise<void>>();
-	#running = 0;
-	readonly #turnsToRun: (() => void)[] = [];
+	/** By person and lane: how many run, and who waits for one of them to end. */
+	readonly #lanes = new Map<string, { running: number; readonly waiting: (() => void)[] }>();
 	#closed = false;
 
 	constructor(parts: {
@@ -104,11 +113,12 @@ export class Desk {
 	view(owner: PersonId): { readers: Reader[]; drafts: Draft[] } {
 		return {
 			readers: [...this.#accesses.values()]
-				.filter((row) => row.owner === owner && this.#open(row))
-				.sort((a, b) => b.since - a.since)
+				.filter((row) => row.owner === owner && row.scopes.length > 0)
+				.sort((a, b) => Number(this.#open(b)) - Number(this.#open(a)) || b.since - a.since)
 				.map((row) => ({
 					...{ id: row.id, captain: row.captainName, scopes: row.scopes, once: row.once, until: row.until },
 					...{ read: row.read, daily: row.daily, unseen: row.unseen, busy: this.#work.has(row.id) },
+					ended: !this.#open(row),
 					model: modelOf(row),
 					turns: this.#said(row.id).slice(-SHOWN_TURNS),
 				})),
@@ -163,7 +173,7 @@ export class Desk {
 			.join("\n");
 		await this.#put({
 			...row,
-			...{ id, since, until: days === 0 ? 0 : since + days * DAY, read: 0, cut: false, unseen: 0 },
+			...{ id, since, until: days === 0 ? 0 : since + days * DAY, read: 0, cut: false, unseen: 0, day: 0, alone: 0 },
 			...{ session: "" as SessionId, name, retired: true },
 			...{ provider: model.provider, model: model.model, thinking: model.thinking },
 			...{ daily: daily?.time ?? "", zone: daily?.zone ?? "", ask: daily === null ? "" : ask },
@@ -202,9 +212,13 @@ export class Desk {
 		await this.cut(owner, id);
 		await this.#lines.get(id);
 		for (const draft of [...this.#drafts.values()]) if (draft.access === id) this.#drafts.delete(draft.id);
+		const row = this.#accesses.get(id);
+		if (row === undefined) return;
 		this.#accesses.delete(id);
 		this.#turns.delete(id);
 		await this.#keep.drop(id);
+		// Of one of 0.1 only this stays, seen by nobody: that its session once read.
+		if (row.session !== "") await this.#put({ ...row, name: "", scopes: [], ask: "", captainName: "" });
 		this.#changed();
 	}
 	async discard(owner: PersonId, id: string): Promise<void> {
@@ -279,6 +293,12 @@ export class Desk {
 			// As it is now, and changed before anything is waited for: called twice, it asks once.
 			const row = this.#accesses.get(id);
 			if (row !== undefined && this.#open(row) && row.next !== 0 && row.next <= now) {
+				// Nobody looks: it costs, and is of no use. Its person asks again when they want.
+				if (row.unseen >= MOST_UNSEEN) {
+					await this.#put({ ...row, daily: "", next: 0 });
+					await this.#tell(id, { who: "reader", text: "", trouble: "paused" });
+					continue;
+				}
 				// The next one first: cut off after this, it is missed and not repeated.
 				await this.#put({ ...row, next: nextDaily(row.daily, row.zone, now) });
 				await this.#ask(row.id, "schedule", row.ask).catch((error: unknown) => {
@@ -294,28 +314,41 @@ export class Desk {
 		if (this.#closed) throw new Refused("Pi is stopping.");
 		const work = this.#work.get(id) ?? { stop: new AbortController(), waiting: 0 };
 		if (work.waiting >= MOST_WAITING) throw new Refused("It has too many questions waiting.");
+		if (who !== "person") {
+			const row = this.#reading(id);
+			const day = Math.floor(this.#now() / DAY);
+			const alone = row.day === day ? row.alone : 0;
+			if (alone >= MOST_ALONE)
+				throw new Refused(
+					`It was asked ${MOST_ALONE} times today, and takes no more until tomorrow. Its person may ask it.`,
+				);
+			// Counted at once: asked many times together, no more get in.
+			void this.#put({ ...row, day, alone: alone + 1 }).catch((error: unknown) => world().heard?.(error));
+		}
 		work.waiting += 1;
 		this.#work.set(id, work);
 		// Kept before anything is asked, in the order they came.
 		const kept = this.#tell(id, { who, text });
 		const before = this.#lines.get(id) ?? Promise.resolve();
-		const line = before.then(() => this.#work_(id, kept)).catch((error: unknown) => world().heard?.(error));
+		const line = before
+			.then(() => this.#work_(id, kept, who === "person" ? "person" : "alone"))
+			.catch((error: unknown) => world().heard?.(error));
 		this.#lines.set(id, line);
 		await kept;
 	}
-	async #work_(id: string, kept: Promise<Turn>): Promise<void> {
+	async #work_(id: string, kept: Promise<Turn>, lane: Lane): Promise<void> {
 		const work = this.#work.get(id)!;
-		await this.#room();
+		let leave: (() => void) | undefined;
 		let said: Pick<Turn, "text" | "trouble">;
 		try {
 			const question = await kept;
+			leave = await this.#room(this.#reading(id).owner, lane, work.stop.signal);
 			said = { text: await this.#answer(id, question, work.stop.signal) };
 		} catch (error) {
 			world().heard?.(error);
 			said = { text: "", trouble: work.stop.signal.aborted ? "stopped" : troubleOf(error) };
 		} finally {
-			this.#running -= 1;
-			this.#turnsToRun.shift()?.();
+			leave?.();
 		}
 		work.waiting -= 1;
 		if (work.waiting === 0) this.#work.delete(id);
@@ -332,7 +365,9 @@ export class Desk {
 		stop.throwIfAborted();
 		const signal = AbortSignal.any([stop, AbortSignal.timeout(ANSWER_MS)]);
 		const row = this.#reading(id);
+		await orStop(this.#reachable(row), signal);
 		const said = this.#said(id);
+		let left = QUESTION_CHARS;
 		return answer(
 			{
 				turns: said.slice(0, said.indexOf(question) + 1),
@@ -340,7 +375,17 @@ export class Desk {
 				now: this.#now(),
 				hands: {
 					list: () => [...this.#reading(id).scopes],
-					read: (asked) => this.read(id, asked),
+					read: async (asked) => {
+						if (left <= 0) throw new Refused("You have read enough for one question: answer with what you have.");
+						const got = await orStop(this.read(id, asked), AbortSignal.timeout(READ_MS)).catch(
+							(error: unknown) => {
+								if (error instanceof DOMException) throw new Refused("Its messages can't be reached now.");
+								throw error;
+							},
+						);
+						left -= got.messages.reduce((sum, { text }) => sum + text.length, 0);
+						return got;
+					},
 					draft: (which, text) => this.propose(id, which, text),
 					note: row.captain === "" ? undefined : (text) => this.note(id, text),
 				},
@@ -348,9 +393,46 @@ export class Desk {
 			signal,
 		);
 	}
-	async #room(): Promise<void> {
-		if (this.#running >= AT_ONCE) await new Promise<void>((resolve) => this.#turnsToRun.push(resolve));
-		this.#running += 1;
+	/** That there is something to read, before a model is asked anything. */
+	async #reachable(row: KeptAccess): Promise<void> {
+		let away = false;
+		for (const { source, scope } of row.scopes) {
+			const from = this.#sources().get(source);
+			// Its plugin is off, or still starting.
+			const found = from === undefined ? null : await from.describe(row.owner, scope).catch(() => null);
+			if (found !== null && found !== undefined) return;
+			away ||= found === null;
+		}
+		throw new NoAnswer(away ? "away" : "gone");
+	}
+	/** A place to work in, once there is one; stopped meanwhile, it is left at once. Answers what gives it back. */
+	async #room(owner: PersonId, lane: Lane, stop: AbortSignal): Promise<() => void> {
+		const key = `${lane} ${owner}`;
+		const its = this.#lanes.get(key) ?? { running: 0, waiting: [] };
+		this.#lanes.set(key, its);
+		if (its.running >= AT_ONCE[lane]) {
+			const { promise, resolve } = Promise.withResolvers<void>();
+			its.waiting.push(resolve);
+			try {
+				// Whoever leaves hands its place over: it is never free in between.
+				await orStop(promise, stop);
+			} catch (error) {
+				const at = its.waiting.indexOf(resolve);
+				if (at >= 0) its.waiting.splice(at, 1);
+				// Handed over in the same moment it was stopped: on to the next.
+				else this.#leave(its);
+				throw error;
+			}
+		} else {
+			stop.throwIfAborted();
+			its.running += 1;
+		}
+		return () => this.#leave(its);
+	}
+	#leave(its: { running: number; readonly waiting: (() => void)[] }): void {
+		const next = its.waiting.shift();
+		if (next === undefined) its.running -= 1;
+		else next();
 	}
 	async read(
 		id: string,
@@ -407,6 +489,10 @@ export class Desk {
 
 	// Readers of 0.1 (`legacy.ts`).
 
+	/** Whether `session` was one: what it read is still in its conversation. */
+	former(session: SessionId): boolean {
+		return [...this.#accesses.values()].some((row) => row.session === session);
+	}
 	/** Those whose session is still to be put away. */
 	unretired(): KeptAccess[] {
 		return [...this.#accesses.values()].filter(({ session, retired }) => session !== "" && !retired);

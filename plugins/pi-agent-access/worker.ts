@@ -7,12 +7,14 @@ import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
+	HarnessPlugins,
 	type HarnessTool,
 	type HeldThing,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CaptainToolSets } from "./captains.worker.ts";
 import { AccessKind } from "./contract.ts";
+import { formerGate } from "./former.ts";
 import { accessPlugin } from "./plugin.ts";
 
 type Held = HeldThing<typeof AccessKind>["ref"];
@@ -23,6 +25,9 @@ export default defineFacet((host, self) => {
 	thingHarness(self, AccessKind, (things) => {
 		desk = things.at(-1)?.ref;
 		return {};
+	});
+	contribute(host, accessPlugin.id("former"), (own) => {
+		own.contribute(HarnessPlugins, [formerGate(() => desk?.former?.value)]);
 	});
 	contribute(host, accessPlugin.id("captains"), (own) => {
 		own.contribute(CaptainToolSets, {

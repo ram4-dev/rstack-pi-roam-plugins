@@ -11,7 +11,17 @@ export { Draft, Said, Scope, TEXT_MAX };
 export const AccessView = accessPlugin.view("access");
 
 /** Why a reader gave no answer. */
-export const TROUBLES = ["noModel", "provider", "model", "stopped", "interrupted", "long", "gone"] as const;
+export const TROUBLES = [
+	"noModel",
+	"provider",
+	"model",
+	"stopped",
+	"interrupted",
+	"long",
+	"gone",
+	"away",
+	"paused",
+] as const;
 export type Trouble = (typeof TROUBLES)[number];
 
 export const Turn = obj({
@@ -40,6 +50,8 @@ export const Reader = obj({
 	/** `null`: one of 0.1, which has to be given one. */
 	model: union([ModelChoice, nul()]),
 	busy: bool(),
+	/** Cut or over: it reads no more, and only its answers are left. */
+	ended: bool(),
 	/** Answers its person hasn't seen. */
 	unseen: int(),
 	/** The newest, oldest first. */
@@ -63,6 +75,11 @@ export const AccessKind = AccessKindV1.evolve((e) =>
 				drafts: arr(Draft),
 			}),
 		)
+		/**
+		 * Whether the agent asking is of a session that read messages, one of 0.1; `null`: not known yet. Such a one gets no
+		 * tool (`former.ts`).
+		 */
+		.addState("former", union([bool(), nul()]))
 		/** For the captain that asks: its readers. Neither what they read nor a word of it is in their names. */
 		.addState("leads", arr(obj({ reader: str(), name: str(), scopes: arr(str()) })))
 		/** Which of these model providers a reader can use. */
@@ -109,5 +126,5 @@ export const AccessKind = AccessKindV1.evolve((e) =>
 				"send",
 			],
 		})
-		.changeTick("use", { gives: ["leads", "ask"] }),
+		.changeTick("use", { gives: ["former", "leads", "ask"] }),
 );

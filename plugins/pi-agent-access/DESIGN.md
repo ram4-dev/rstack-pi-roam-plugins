@@ -20,7 +20,7 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Lo que sobrevive a un reinicio | store.ts |
 | Quién llama, y el reloj | server.ts, daily.ts |
 | Lo que recibe un collie | worker.ts |
-| Las sesiones de 0.1 | legacy.ts, contract-v1.ts |
+| Las sesiones de 0.1 | legacy.ts, former.ts, contract-v1.ts |
 | Lo que se le enchufa | contract.server.ts |
 | Pantallas, una vez para todos los servicios | parts.tsx, chat.tsx, open-sheet.tsx, drafts.tsx, warnings.ts |
 
@@ -31,7 +31,7 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 3. **Se envía lo que se vio.** El pedido lleva el borrador, su versión, el destino que mostraba la página y el texto. Si algo cambió, no sale. La página no reemplaza sola lo que la persona está leyendo: avisa, apaga el botón y espera que toque **Ver cómo está ahora**. El botón tarda 0,8 segundos en responder a un texto recién llegado.
 4. **El collie no recibe nada escrito por terceros** sin que su persona lo deje pasar: ni la respuesta, ni el asunto.
 5. **Solo proveedores de Pi.** Se admite por el tipo del proveedor (pi.), y no por una lista de los que no: otro plugin puede traer un programa con herramientas propias.
-6. **Paga quien puede.** En cada pedido se comprueba que la persona pueda abrir sesiones en el lugar desde donde creó el lector.
+6. **Paga quien puede.** En cada pedido se comprueba que la persona pueda abrir sesiones en el lugar desde donde creó el lector, y que ahí se ofrezca ese modelo a una sesión nueva. Es la misma regla con la que Pi deja abrir una sesión: el permiso **Usar** de un proveedor es de los agentes de un lugar, y no hay uno por persona.
 7. **Mirar no manda nada.** Todo lo que escribe un lector se muestra como texto, sin imágenes ni enlaces. En el chat de un collie, Pi muestra las imágenes como enlaces y las reglas de su página (CSP) rechazan las de otro sitio. Lo comprueba test/agents.browser.ts de Correo, con un servidor que cuenta las conexiones.
 
 ## Qué pasa si…
@@ -42,7 +42,12 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Falla solo la parte de los agentes (worker.ts) | Los lectores siguen: no viven ahí. Los collies no pueden preguntar |
 | Pi estaba apagado a su hora | Pregunta una vez al volver |
 | El modelo no termina | 16 pedidos y 40 llamadas por pregunta, 8 minutos en total |
-| Alguien pregunta de más | Cinco preguntas en espera por lector; dos lectores trabajando a la vez en todo el Pi |
+| Alguien pregunta de más | Cinco preguntas en espera por lector; a la vez trabajan dos lectores por persona con lo que ella pidió, y uno con lo que pidió un collie o la hora. Nadie ocupa el lugar de otro |
+| Un collie pregunta sin parar | 24 preguntas por día y por lector, contando la hora diaria. Se guarda: reiniciar no da más |
+| Se quitó la cuenta, o Correo está apagado | Lo dice y no llama al modelo |
+| Nadie mira las respuestas diarias | A las siete se apaga la hora |
+| Un mail enorme, o muchas lecturas | Hasta 300.000 caracteres por pregunta y un minuto por lectura |
+| Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Mientras tanto no tiene herramientas (`former.ts`; con este plugin apagado, el de Correo) |
 
 ## Sumar un servicio
 

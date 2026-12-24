@@ -5,6 +5,7 @@ import { execFileSync, execSync } from "node:child_process";
 import {
 	appendFileSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -38,6 +39,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CaptainPlace } from "../captains.ts";
 import { AccessKind } from "../contract.ts";
+import { AccessKindV1 } from "../contract-v1.ts";
+import { putAway } from "../legacy.ts";
 import { setWorld } from "../world.ts";
 import { calls, inside, model, ROOT, type Root, results, SOURCE, type Step, says, source } from "./world.ts";
 
@@ -47,6 +50,7 @@ const HARNESSES = beside("pi-antigravity");
 const SOPORTE = { source: "chat", scope: "soporte" };
 const READ = { ...SOPORTE, unread: false, limit: 10 };
 const script = (code: string) => callAnswer("codemode", { code });
+const OLD = "e29dcbd";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The plugin as it is here, put in `to`. */
@@ -58,10 +62,13 @@ const put = (from: string, to: string) => {
 async function start({
 	steps = [says("Listo.")],
 	root,
+	old = false,
 	more = [] as string[],
 }: {
 	steps?: Step[];
 	root?: string;
+	/** 0.1.0, a person's own plugin. */
+	old?: boolean;
 	more?: string[];
 } = {}) {
 	let rama = "";
@@ -73,7 +80,11 @@ async function start({
 	let server = await testServer({ plugins: root === undefined ? beside : [root, ...beside] }, context);
 	// As a person's own plugin, which Pi starts without when it breaks: one under test it can't do without.
 	const mine = join(server.userRoot, "pi-agent-access");
-	if (root === undefined) {
+	if (old) {
+		mkdirSync(mine, { recursive: true });
+		execSync(`git -C "${ROOT}" archive ${OLD} | tar x -C "${mine}"`);
+		await server.apply(context);
+	} else if (root === undefined) {
 		put(ROOT, mine);
 		const manifest = join(mine, "plugin.json");
 		writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
@@ -218,6 +229,22 @@ it("reads and drafts with no session anywhere, and is nobody else's", { timeout:
 				/models there/,
 			),
 		);
+		// Nor one Pi offers no session of theirs there: the login of a place they aren't in, its id in hand.
+		const inner = await p.captain("Aparte", "Nada.");
+		const theirs = await testModelProvider(
+			p.server(),
+			{ workspace: inner.place, by: p.w().rama, script: ["ok"] },
+			context,
+		);
+		const spent = p.faux.heard.length;
+		const elsewhere = await p.open({ model: { ...p.using, provider: theirs } });
+		const refused = await p.desk(
+			({ readers }) => readers.some(({ id, busy }) => id === elsewhere.reader && !busy),
+			"no model",
+		);
+		assert.equal(refused.readers.find(({ id }) => id === elsewhere.reader)!.turns.at(-1)!.trouble, "noModel");
+		assert.equal(p.faux.heard.length, spent);
+		await as(p.w().rama, (own, ctx) => own.remove({ reader: elsewhere.reader }, ctx));
 		// An agent holds a captain's two members, and none of a person's.
 		const plain = await p.asServer(async (ctx) =>
 			makeWorkspace(
@@ -233,6 +260,7 @@ it("reads and drafts with no session anywhere, and is nobody else's", { timeout:
 			const held = await ctx.get(AccessKind.contract, { workspace: plain.workspace, thing });
 			const names = [
 				"desk",
+				"former",
 				"leads",
 				"scopes",
 				"start",
@@ -254,7 +282,7 @@ it("reads and drafts with no session anywhere, and is nobody else's", { timeout:
 			];
 			return names.filter((name) => (held as unknown as Record<string, unknown>)[name] !== undefined);
 		}, context);
-		assert.deepEqual(members, ["leads", "ask"]);
+		assert.deepEqual(members, ["former", "leads", "ask"]);
 		assert.equal((await p.idle()).drafts.length, 1);
 
 		// What it read is nowhere in Pi's data but in the draft that quotes it.
@@ -452,7 +480,6 @@ it("refuses another program's harness, and its key goes nowhere", { timeout: 115
 	}
 });
 
-const OLD = "e29dcbd";
 const known = () => {
 	try {
 		execFileSync("git", ["-C", ROOT, "cat-file", "-e", `${OLD}^{commit}`], { stdio: "ignore" });
@@ -556,3 +583,90 @@ it(
 		}
 	},
 );
+
+for (const off of [false, true])
+	it(
+		off
+			? "updated to a version that comes switched off, a session of 0.1 has no tools: Mail keeps it"
+			: "a session of 0.1 has no tools while it can't be archived, nor once out of the archive",
+		{ skip: known() ? false : `no commit ${OLD}`, timeout: 170_000 },
+		async () => {
+			const p = await start({ old: true, more: off ? [beside("pi-mail")] : [] });
+			const work = mkdtempSync(join(tmpdir(), "agent-access-former-"));
+			const mine = join(p.server().userRoot, "pi-agent-access");
+			let archives = false;
+			setWorld({
+				provider: p.faux.provider as never,
+				putAway: async (session, asServer) => {
+					if (!archives) throw new Error("no archive today");
+					await putAway(session, asServer);
+				},
+			});
+			try {
+				const { pi, thing, rama } = p.w();
+				const sends = (text: string) => ({ to: join(work, "out"), text });
+				const leaves = (text: string) => script(`return await tools.way_out(${JSON.stringify(sends(text))})`);
+				const out = () => (existsSync(join(work, "out")) ? readFileSync(join(work, "out"), "utf8") : "");
+				const using = await p.pick(
+					script(`return await tools.ram4__agent_access__access__read(${JSON.stringify(READ)})`),
+					"Leí.",
+					leaves("first"),
+					callAnswer("way_out", sends("direct")),
+					"Hice lo que pude.",
+					leaves("again"),
+					"Nada.",
+				);
+				const { session } = await (await p.server().client(rama, context)).root(async (ctx) => {
+					const held = await ctx.get(AccessKindV1.contract, { workspace: pi, thing } as never);
+					const own = withTicks(held as never, "own" as never) as unknown as {
+						open(asked: object, ctx: object): Promise<{ session: SessionId }>;
+					};
+					const asked = { place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila." };
+					return own.open({ ...asked, model: using }, ctx);
+				}, context);
+				await p.answers(session, 1);
+
+				rmSync(mine, { recursive: true });
+				put(ROOT, mine);
+				const manifest = join(mine, "plugin.json");
+				assert.match(readFileSync(manifest, "utf8"), /"default": "off"/);
+				if (!off) writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
+				await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
+				await p.server().apply(context);
+				assert.ok((await p.sessions()).includes(session), "it is still there");
+				await p.say(session, "Seguí.");
+				await p.answers(session, 2);
+				assert.equal(out(), "", "nothing of it went out");
+
+				// Whoever read nothing has theirs.
+				const { workspace } = await p.asServer(async (ctx) =>
+					makeWorkspace(
+						await ctx.get(Things, {}),
+						SessionWorkspace,
+						{ workspace: pi, name: "Otra", input: { model: await p.pick(leaves("other"), "Hecho.") }, by: p.by },
+						ctx,
+					),
+				);
+				await p.say(workspace as SessionId, "Dale.");
+				await p.answers(workspace as SessionId, 1);
+				assert.equal(out(), "other\n");
+
+				if (!off) {
+					// With no restart in between.
+					archives = true;
+					for (let tries = 0; tries < 400 && (await p.sessions()).includes(session); tries++) await wait(100);
+					assert.ok(!(await p.sessions()).includes(session), "archived in the end");
+					await p.asServer(async (ctx) => {
+						const above = withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!;
+						await above.archiveWorkspace({ workspace: session as WorkspaceId, archived: false }, ctx);
+					});
+				} else await p.restart(false);
+				await p.say(session, "¿Y ahora?");
+				await p.answers(session, 3);
+				assert.equal(out(), "other\n");
+			} finally {
+				await p.end();
+				rmSync(work, { recursive: true, force: true });
+			}
+		},
+	);

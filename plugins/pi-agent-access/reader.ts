@@ -163,7 +163,7 @@ async function used(name: string, given: Readonly<Record<string, unknown>>, hand
 }
 
 /** `work`, or the end of `signal`, whichever comes first: a provider or a mail server that hangs holds nobody. */
-async function orStop<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export async function orStop<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 	const { promise, reject } = Promise.withResolvers<never>();
 	const stop = () => reject(signal.reason);
 	signal.addEventListener("abort", stop, { once: true });

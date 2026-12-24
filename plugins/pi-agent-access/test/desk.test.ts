@@ -171,11 +171,19 @@ it("reads until it is cut, also in the middle, and nothing after", async () => {
 	await p.desk.cut(RAMA, p.id);
 	gate.resolve();
 	await new Promise((resolve) => setTimeout(resolve, 20));
-	assert.deepEqual(p.desk.view(RAMA).readers, []);
+	// Its answers are kept, and so they are shown, until they are deleted too.
+	const ended = (of: Desk) => of.view(RAMA).readers.map((each) => [each.ended, each.turns.length > 0]);
+	assert.deepEqual(ended(p.desk), [[true, true]]);
 	await assert.rejects(p.desk.read(p.id, READ), Refused);
 	await assert.rejects(p.desk.propose(p.id, SOPORTE, "x"), Refused);
 	await assert.rejects(p.desk.say(RAMA, p.id, "x"), Refused);
-	assert.deepEqual((await p.open()).view(RAMA).readers, [], "nor after a restart");
+	const next = await p.open();
+	assert.deepEqual(ended(next), [[true, true]], "nor after a restart");
+	await assert.rejects(next.say(RAMA, p.id, "x"), Refused);
+	await next.remove(OTRA, p.id);
+	assert.equal(p.disk.turns.size > 0, true, "only its person deletes it");
+	await next.remove(RAMA, p.id);
+	assert.deepEqual([next.view(RAMA).readers, p.disk.turns.size, p.disk.accesses.size], [[], 0, 0]);
 });
 
 it("ends by itself, and is handed nothing newer than it was", async () => {
@@ -184,6 +192,7 @@ it("ends by itself, and is handed nothing newer than it was", async () => {
 	assert.equal((await desk.read(id, READ)).messages.length, 2);
 	time.now += 2_000;
 	await assert.rejects(desk.read(id, READ), Refused);
+	assert.equal(desk.view(RAMA).readers[0]!.ended, true);
 	const once = await start(undefined, { once: true });
 	const { messages } = await once.desk.read(once.id, READ);
 	assert.deepEqual(
@@ -253,6 +262,141 @@ it("takes some questions and no more, two readers at once, and keeps the last an
 	assert.equal([...p.disk.turns.values()].filter(({ access }) => access === p.id).length, 60);
 	await p.desk.remove(RAMA, p.id);
 	assert.equal([...p.disk.turns.values()].filter(({ access }) => access === p.id).length, 0);
+});
+
+const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+it("holds nobody else up when readers hang, and lets go at once of one that waits", async () => {
+	const p = await start();
+	await p.idle();
+	p.script.splice(0, 9, (() => new Promise(() => undefined)) as never);
+	// Everybody's, here.
+	p.chat.source.describe = async (_person, scope) => ({ scope, name: "#soporte", account: "Norte" });
+	const working = () => p.heard.length - 1;
+	const hung = [await p.make(), await p.make()];
+	const third = await p.make();
+	await soon();
+	assert.equal(working(), 2, "two of one person at once");
+	// Another person's, and a captain's question, have places of their own.
+	await p.make({ owner: OTRA });
+	const led = await p.make({ ...FOR_CAPTAIN, owner: "tercera" as PersonId });
+	await soon();
+	assert.equal(working(), 4);
+	await p.desk.stop("tercera" as PersonId, led);
+	await p.desk.asked(CAPTAIN, led, "¿Y?");
+	await soon();
+	assert.equal(working(), 5);
+	const before = performance.now();
+	await p.desk.remove(RAMA, third);
+	assert.ok(performance.now() - before < 500);
+	assert.equal(
+		p.desk.view(RAMA).readers.some(({ id }) => id === third),
+		false,
+	);
+	assert.equal(working(), 5, "it was never asked");
+	// Stopped, its place is the next one's, and no more than that.
+	const [fourth, fifth] = [await p.make(), await p.make()];
+	p.desk.stop(RAMA, hung[0]!);
+	await soon();
+	assert.equal(working(), 6);
+	p.desk.stop(RAMA, hung[1]!);
+	p.desk.stop(RAMA, fourth!);
+	p.desk.stop(RAMA, fifth!);
+	await soon();
+	p.script.splice(0, 9, says("Listo."));
+	const all = await Promise.all([1, 2, 3].map(() => p.make()));
+	for (const id of all) assert.equal((await p.idle(p.desk, id))!.turns.at(-1)!.text, "Listo.");
+	p.desk.close();
+});
+
+it("costs no more than so much a day by itself, and nothing when there is nothing to read", async () => {
+	const p = await start(undefined, { ...FOR_CAPTAIN, daily: { time: "08:00", zone: "UTC" } });
+	await p.idle();
+	const DAY = 86_400_000;
+	let answered = 0;
+	for (let n = 0; n < 30; n++) {
+		await p.desk.asked(CAPTAIN, p.id, "¿Y?").then(
+			() => void answered++,
+			(error) => assert.match(error.message, /no more until tomorrow/),
+		);
+		await p.idle();
+	}
+	assert.equal(answered, 24);
+	const asked = p.heard.length;
+	assert.equal(asked, 25);
+	await assert.rejects((await p.open()).asked(CAPTAIN, p.id, "¿Y?"), /tomorrow/, "a restart gives it no more");
+	await p.desk.say(RAMA, p.id, "Yo sí");
+	await p.idle();
+	assert.equal(p.heard.length, asked + 1, "its person may");
+	p.time.now = DAY + 1;
+	await p.desk.asked(CAPTAIN, p.id, "¿Y?");
+	await p.idle();
+	assert.equal(p.heard.length, asked + 2, "the next day it goes on");
+
+	// The account is gone, then Mail itself: its hour comes, and no model is asked.
+	await p.desk.seen(RAMA, p.id);
+	const describe = p.chat.source.describe;
+	for (const [n, how, trouble] of [
+		[2, async () => undefined, "gone"],
+		[3, async () => Promise.reject(new Error("starting")), "away"],
+	] as const) {
+		(p.chat.source as { describe: unknown }).describe = how;
+		p.time.now = n * DAY + 9 * 3_600_000;
+		await p.desk.due();
+		assert.equal((await p.idle())!.turns.at(-1)!.trouble, trouble);
+	}
+	assert.equal(p.heard.length, asked + 2);
+	(p.chat.source as { describe: unknown }).describe = describe;
+	// Nobody looks at what it says: it stops by itself.
+	for (let n = 4; n < 20; n++) {
+		p.time.now = n * DAY + 9 * 3_600_000;
+		await p.desk.due();
+		await p.idle();
+	}
+	assert.equal(p.heard.length, asked + 2 + 5, "seven unseen, with the two before");
+	assert.equal(p.desk.nextDue(), undefined);
+	const reader = p.desk.view(RAMA).readers[0]!;
+	assert.deepEqual([reader.daily, reader.turns.at(-1)!.trouble], ["", "paused"]);
+});
+
+it("reads so much for one question, whatever the model asks for", async () => {
+	const p = await start([calls(...Array.from({ length: 10 }, () => ["read", READ] as const)), says("Listo.")]);
+	await p.idle();
+	const said = Array.from({ length: 14 }, (_, at) => ({ who: "Ana", at, text: "x".repeat(8_000), unread: true }));
+	p.chat.state.messages.soporte = said;
+	p.script.splice(0, 9, calls(...Array.from({ length: 10 }, () => ["read", READ] as const)), says("Listo."));
+	await p.desk.say(RAMA, p.id, "Todo");
+	await p.idle();
+	const got = p.heard
+		.at(-1)!
+		.messages.filter(({ role }) => role === "toolResult")
+		.slice(-10);
+	assert.deepEqual(
+		got.map(({ isError }) => isError),
+		[...Array(3).fill(false), ...Array(7).fill(true)],
+	);
+});
+
+it("knows a session of 0.1 as long as Pi has it, also when its reader was deleted", async () => {
+	const p = await start();
+	await p.idle();
+	const session = "s9" as SessionId;
+	p.disk.accesses.set("viejo", { ...p.disk.accesses.get(p.id)!, id: "viejo", session, retired: false });
+	const desk = await p.open();
+	assert.deepEqual([desk.former(session), desk.former(CAPTAIN)], [true, false]);
+	await desk.remove(RAMA, "viejo");
+	assert.equal(
+		desk.view(RAMA).readers.some(({ id }) => id === "viejo"),
+		false,
+	);
+	const next = await p.open();
+	assert.equal(next.former(session), true);
+	assert.deepEqual(
+		next.unretired().map(({ id }) => id),
+		["viejo"],
+		"still to be archived",
+	);
+	assert.doesNotMatch(JSON.stringify(p.disk.accesses.get("viejo")), /soporte/);
 });
 
 it("sends a draft as it was seen, once, and only for its person", async () => {

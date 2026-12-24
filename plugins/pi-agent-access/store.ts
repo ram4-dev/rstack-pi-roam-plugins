@@ -50,6 +50,9 @@ const ACCESS = {
 	ask: str(),
 	next: int(),
 	unseen: int(),
+	/** Questions nobody typed, on day `day` (days since 1970). */
+	day: int(),
+	alone: int(),
 	/** The session of 0.1 was put away. */
 	retired: bool(),
 };
@@ -86,6 +89,8 @@ const AccessTable = evolveTable(AccessTableV1, (t) =>
 		.add("ask", str({ default: "" }))
 		.add("next", int({ default: 0 }))
 		.add("unseen", int({ default: 0 }))
+		.add("day", int({ default: 0 }))
+		.add("alone", int({ default: 0 }))
 		.add("retired", bool({ default: false })),
 );
 const DraftTable = accessPlugin.table("drafts", {

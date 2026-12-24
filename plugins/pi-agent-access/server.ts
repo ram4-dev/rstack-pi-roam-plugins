@@ -37,7 +37,7 @@ import { type AccessCaptains, Captains, Sources } from "./contract.server.ts";
 import { AccessKind } from "./contract.ts";
 import { zoneKnown } from "./daily.ts";
 import { Desk } from "./desk.ts";
-import { putAway } from "./legacy.ts";
+import { retire } from "./legacy.ts";
 import { messages } from "./messages.ts";
 import { type AsProvider, askModel, isOwn, NoAnswer } from "./model.ts";
 import { accessPlugin } from "./plugin.ts";
@@ -144,10 +144,7 @@ export default defineFacet((host) => {
 				await desk.start();
 				running = { desk, asServer };
 				changed();
-				for (const { id, session } of desk.unretired())
-					await putAway(session as WorkspaceId, (fn, as) => asServer(fn, as))
-						.then(() => desk.retired(id))
-						.catch((error: unknown) => reportError("agent-access: a reader of 0.1 was not archived", error, ctx));
+				void retire(desk, (fn, as) => asServer(fn, as), ctx);
 				await new Promise<void>((resolve) => {
 					if (ctx.abortSignal?.aborted === true) resolve();
 					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
@@ -191,6 +188,10 @@ export default defineFacet((host) => {
 							? running.desk.view(caller.person)
 							: { readers: [], drafts: [] }),
 					})),
+				former: () =>
+					self.derive([pulse.beat], () =>
+						running === undefined ? null : caller.kind === "agent" && running.desk.former(caller.session),
+					),
 				leads: () =>
 					self.derive([pulse.beat], () =>
 						caller.kind === "agent" && running !== undefined ? running.desk.leads(caller.session) : [],

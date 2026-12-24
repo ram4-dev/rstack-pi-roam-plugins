@@ -95,7 +95,10 @@ export const messages = accessPlugin.messages({
 		tStopped: "Stopped.",
 		tInterrupted: "Pi restarted while it read, so it stopped. Ask again.",
 		tLong: "It took too long and stopped. Ask for less at a time.",
-		tGone: "It can't read that any more.",
+		tGone: "What it read isn't there any more. Nothing was asked of the model.",
+		tAway: "The messages can't be reached now. Nothing was asked of the model.",
+		tPaused: "You haven't looked at its last answers, so it stopped asking by itself. Ask it when you want.",
+		ended: "It reads no more; only its answers are left",
 	},
 	es: {
 		access: "Acceso de los agentes",
@@ -181,6 +184,9 @@ export const messages = accessPlugin.messages({
 		tStopped: "Detenido.",
 		tInterrupted: "Pi se reinició mientras leía, y se detuvo. Volvé a preguntarle.",
 		tLong: "Tardó demasiado y se detuvo. Pedile menos por vez.",
-		tGone: "Ya no puede leer eso.",
+		tGone: "Lo que leía ya no está. No se le preguntó nada al modelo.",
+		tAway: "Ahora no se llega a los mensajes. No se le preguntó nada al modelo.",
+		tPaused: "No miraste sus últimas respuestas, así que dejó de preguntarle solo. Preguntale cuando quieras.",
+		ended: "Ya no lee; solo quedan sus respuestas",
 	},
 });
