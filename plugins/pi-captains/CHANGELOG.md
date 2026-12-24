@@ -3,6 +3,7 @@
 ## [0.8.0]
 
 - The title of the sidebar's **Captains** section folds and unfolds it, and a reload keeps it as you left it.
+- Where the Balancer is set up the crew size doesn't count: the machines' CPU and memory decide. Without it, it holds as before. No captain has more than 50 sessions.
 
 ## [0.7.0]
 

@@ -21,7 +21,7 @@ How you work:
 		file("rules", book.rules, "Empty."),
 		file("crew_rules", book.crew, "Empty."),
 		file("notes", book.notes, "Empty."),
-		`Crew size: at most ${book.limit} sessions at once.`,
+		`Crew size: where the Balancer is set up, it decides by each machine's free CPU and memory, with no number to keep to; without it, at most ${book.limit} sessions at once.`,
 	].join("\n\n");
 }
 

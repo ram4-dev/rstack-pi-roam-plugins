@@ -49,12 +49,20 @@ it("asks it, says where and why, goes on without one not set up, and makes nothi
 		discarded: [{ machine: "Other", why: "excluded" }],
 	});
 	assert.equal((await locationOf(session))?.folder, join(folder, "repo"));
+	// It decides, whatever the crew size says; that one is for where there is none.
+	await asServer(async (ctx) => {
+		const book = await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook });
+		await withTicks(book, "edit")!.setLimit({ limit: 1 }, ctx);
+	});
+	assert.ok((await start("over")).placed);
+	placer.says = "off";
+	await assert.rejects(start("alone"), /its limit/);
 	const { role, repo, captain } = placer.asked.at(-1)!;
 	assert.deepEqual({ role, repo, captain }, { role: "worker", repo: "acme/tienda", captain: one.captain });
 	placer.says = "full";
 	const { id } = await as(one, (book, ctx) => book.issue({ title: "Login" }, ctx));
 	await assert.rejects(start("3", id), /no machine can take it now/);
-	assert.equal((await crew(one)).length, 2);
+	assert.equal((await crew(one)).length, 3);
 	// The issue stays as it was.
 	const held = await asServer(async (ctx) => {
 		const book = await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook });

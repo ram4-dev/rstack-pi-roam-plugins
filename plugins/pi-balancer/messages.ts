@@ -35,14 +35,11 @@ export const messages = balancerPlugin.messages({
 		priorityNormal: "Normal",
 		priorityLast: "Last resort",
 		maxSessions: "Sessions at once",
-		maxSessionsNote: "Counts those working or waiting for an answer, not those that ended their turn.",
+		maxSessionsNote:
+			"By CPU and RAM there is no number: it takes sessions while it has both. A number counts those working or waiting for an answer.",
 		upTo: (count: number) => `up to ${count}`,
-		auto: "Automatic",
-		autoNumber: (limit: number) => `${limit} (auto)`,
-		autoUpTo: (limit: number) => `up to ${limit} (automatic)`,
-		autoFrom: (limit: number, cores: number, ram: number) =>
-			`Automatic: ${limit}, from its ${cores} cores and ${gb(ram, "en")} of RAM.`,
-		autoUnknown: "The automatic number is known once the machine answers.",
+		otherRepos: "Everything else",
+		auto: "By CPU and RAM",
 		brake: "Hold back when it is busy",
 		brakeNote: (percent: number) =>
 			`Takes no session while, over the last minute, work waited for the CPU ${percent}% of the time or more, or memory ran short. What is open goes on.`,
@@ -125,14 +122,11 @@ export const messages = balancerPlugin.messages({
 		priorityNormal: "Normal",
 		priorityLast: "Último recurso",
 		maxSessions: "Sesiones a la vez",
-		maxSessionsNote: "Cuenta las que trabajan o esperan una respuesta, no las que ya terminaron su turno.",
+		maxSessionsNote:
+			"Por CPU y RAM no hay número: recibe sesiones mientras tenga de las dos. Un número cuenta las que trabajan o esperan una respuesta.",
 		upTo: (count: number) => `hasta ${count}`,
-		auto: "Automático",
-		autoNumber: (limit: number) => `${limit} (auto)`,
-		autoUpTo: (limit: number) => `hasta ${limit} (automático)`,
-		autoFrom: (limit: number, cores: number, ram: number) =>
-			`Automático: ${limit}. Sale de sus ${cores} núcleos y ${gb(ram, "es")} de RAM.`,
-		autoUnknown: "El número automático se sabe cuando la máquina responde.",
+		otherRepos: "Todo lo demás",
+		auto: "Por CPU y RAM",
 		brake: "Frenar cuando está cargada",
 		brakeNote: (percent: number) =>
 			`No recibe sesiones mientras, en el último minuto, el trabajo haya esperado CPU el ${percent} % del tiempo o más, o haya faltado memoria. Lo que está abierto sigue.`,

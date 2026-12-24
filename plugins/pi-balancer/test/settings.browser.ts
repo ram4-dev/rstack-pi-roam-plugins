@@ -53,9 +53,9 @@ it(
 			// Never, from its sheet: the agents' Work there is told at once.
 			await browser.click(row(patio));
 			await browser.wait(`document.querySelector("[data-balancer-sheet]") !== null`);
-			// Automatic, and where its number comes from: the test's machines tell 4 cores and 16 GB.
-			await browser.wait(`document.querySelector('[data-balancer-limit="maxSessions"]').innerText.includes("8")`);
-			await browser.wait(`document.querySelector("[data-balancer-auto]").innerText.includes("16 GB")`);
+			await browser.wait(
+				`document.querySelector('[data-balancer-limit="maxSessions"]').innerText.includes("By CPU and RAM")`,
+			);
 			await browser.settled("[data-balancer-sheet]");
 			await shot("machine");
 			await browser.click("[data-balancer-receives] button");
