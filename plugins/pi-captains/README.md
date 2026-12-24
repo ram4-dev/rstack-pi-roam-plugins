@@ -18,6 +18,8 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - Archivar el collie desde su menú archiva también al rebaño, y se puede restaurar.
 - También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el collie, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
 
+![Crear un collie: el avatar grande, con los 14 collies y sus colores, en claro y en oscuro](docs/avatar.webp)
+
 ## El mapa
 
 **Mapa**, al lado de **Chat**, muestra por dónde anda cada issue: Idea, Para tomar, En curso, Verificar, Mergear y Hecho. Diseño aparece si alguna PR trae uno firmado.
