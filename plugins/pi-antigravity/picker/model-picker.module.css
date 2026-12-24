@@ -63,6 +63,7 @@
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	padding-inline: 0;
+	/* biome-ignore lint/complexity/noImportantStyles: beats Elanor's ghost fill of the button this row is */
 	background: none !important;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -530,4 +531,26 @@
 	.level {
 		gap: var(--semantic-dimension-space-gap-x-small);
 	}
+}
+
+/* The Harness filter, above the search. */
+.filter {
+	display: flex;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium) 0;
+}
+
+/* What runs the model, beside its name, muted (Pi, Claude Code…). */
+.runner {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-weight: 400;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.harnessTrigger {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
 }

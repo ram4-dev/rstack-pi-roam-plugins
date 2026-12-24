@@ -34,7 +34,7 @@ import { messages } from "./messages.ts";
 import { ModelCard, StopMark, useProviderKinds } from "./model-card.tsx";
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
-import { stopFor } from "./picker-scope.ts";
+import type { Stop } from "./picker-scope.ts";
 import { useReturnFocus } from "./return-focus.ts";
 import { useWhere, WhereContext } from "./where.ts";
 
@@ -83,7 +83,14 @@ function Picker({
 	const chosen = value === null ? undefined : offeredModel(models, value);
 	if (onChange === undefined) {
 		const label = (
-			<ChoiceLabel chosen={chosen} level={variant !== "rows"} none={t("noModel")} value={value} variant={variant} />
+			<ChoiceLabel
+				addProvidersAt={addProvidersAt}
+				chosen={chosen}
+				level={variant !== "rows"}
+				none={t("noModel")}
+				value={value}
+				variant={variant}
+			/>
 		);
 		if (variant !== "rows")
 			return (
@@ -183,7 +190,12 @@ function PickModel({ handle, ...props }: PickProps & { readonly handle?: Ref<Mod
 		change(false);
 		setAdding(true);
 	};
-	const words = value === null ? t("chooseModel") : (chosen?.model.name ?? value.model);
+	const words =
+		value === null
+			? t("chooseModel")
+			: chosen === undefined
+				? value.model
+				: `${chosen.model.name} · ${chosen.runner.label}`;
 	const level = value !== null && levelsShown(chosen) ? `, ${t("level", value.thinking)}` : "";
 	return (
 		<>
@@ -320,25 +332,31 @@ function levelsShown(chosen: OfferedModel | undefined): boolean {
  * answer.
  */
 function ChoiceLabel({
-	models,
 	value,
 	chosen,
 	none,
 	level,
 	variant,
 	addProvidersAt,
-}: Partial<Pick<PickProps, "models" | "addProvidersAt">> &
-	Pick<PickProps, "value" | "chosen" | "variant"> & { readonly none: string; readonly level: boolean }) {
+}: Pick<PickProps, "value" | "chosen" | "variant" | "addProvidersAt"> & {
+	readonly none: string;
+	readonly level: boolean;
+}) {
 	const { t } = useMessages(messages);
 	if (value === null) return <ModelName>{none}</ModelName>;
 	const gone = chosen === undefined && variant !== "ghost";
 	return (
 		<span className={styles.modelLabel} data-providers-gone={gone ? "" : undefined}>
 			{gone ? <WarningIcon aria-label={t("notAvailable")} /> : null}
-			{chosen === undefined || models === undefined || addProvidersAt === undefined ? null : (
-				<ChoiceMark at={addProvidersAt} models={models} provider={value.provider} />
+			{chosen === undefined || addProvidersAt === undefined ? null : (
+				<ChoiceMark at={addProvidersAt} chosen={chosen} provider={value.provider} />
 			)}
 			<ModelName>{chosen?.model.name ?? value.model}</ModelName>
+			{chosen === undefined ? null : (
+				<span className={styles.runner} data-providers-runner="">
+					{chosen.runner.label}
+				</span>
+			)}
 			{gone ? <span className={styles.quiet}>{t("notAvailable")}</span> : null}
 			{level && levelsShown(chosen) ? (
 				<span className={styles.levelText} data-providers-thinking="">
@@ -349,15 +367,19 @@ function ChoiceLabel({
 	);
 }
 
+/** The company's mark of the choice, from the provider it is chosen through. */
 function ChoiceMark({
 	at,
-	models,
+	chosen,
 	provider,
-}: { readonly at: WorkspaceId } & { readonly models: readonly ProviderRows[]; readonly provider: string }) {
+}: {
+	readonly at: WorkspaceId;
+	readonly chosen: OfferedModel;
+	readonly provider: string;
+}) {
 	const kinds = useProviderKinds(at);
-	const id = stopFor(models, provider);
-	const name = models.find((row) => row.provider === provider)?.name ?? "";
-	return <StopMark kinds={kinds} stop={{ id, name }} />;
+	const stop: Stop = { id: chosen.company.key, name: chosen.company.name, provider: provider as Stop["provider"] };
+	return <StopMark kinds={kinds} stop={stop} />;
 }
 
 /** A model's name (or the text in its place), cut short first. */

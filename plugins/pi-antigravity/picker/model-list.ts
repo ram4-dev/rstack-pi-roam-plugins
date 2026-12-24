@@ -1,17 +1,19 @@
-// The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
-// A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
-// are Radius). A model and its fast half are one row (fast.ts). The picker scores each field separately, folded once per change of the rows.
+// The model picker's list: the models of a company, or ranked by how well each matches while searching. A row says what
+// runs it (its runner's label: "Pi", "Pi · Personal Radius", "Claude Code"), so the same model by two paths is two rows.
+// A model and its fast half are one row (fast.ts). The picker scores each field separately, folded once per change of
+// the rows.
 
 import type { ModelInfo, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import type { Company } from "./companies.ts";
 import { withoutFast } from "./fast.ts";
 import type { ScopedRows } from "./picker-scope.ts";
-import { searchWords } from "./search.ts";
 import { releasedAt } from "./release-dates.ts";
+import { searchWords } from "./search.ts";
 
 /**
- * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
- * row's `name`), the model, its folded name and id, and `key`, the provider and the
- * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
+ * A model the picker lists: its model provider (the thing), what runs it (`providerLabel`: its runner's label), the
+ * model, its folded name and id, and `key`, the provider and the model's id (its React key: two providers may offer one
+ * model id; a provider's key is the same whatever runs it, as favorites keep it). One object for as long as the model's row (the
  * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
  * renders only for its own change.
  */
@@ -27,13 +29,14 @@ export type ListedModel = {
 };
 
 /**
- * One model provider's models as the picker lists them, by name, headed by its name as people know it
- * (`providerLabel`), with its names' folded words (its own and its pi-ai provider's) and its place in the rail (`row`).
+ * One company's models from one provider, as the picker lists them: the company (`company`, its name heads the rail), the
+ * row it comes from, and the folded words of the company and of its runner (what a search matches).
  */
 export type ModelGroup = {
 	readonly group: string;
 	readonly row: ScopedRows;
 	readonly provider: ProviderId;
+	readonly company: Company;
 	readonly providerLabel: string;
 	readonly accountText: string;
 	readonly providerText: string;
@@ -41,10 +44,9 @@ export type ModelGroup = {
 };
 
 /**
- * The providers of `rows` (nearest last, as the hooks answer them) as the picker lists them, in the rows' order: each
- * model's and provider's words folded once per change of the rows, never per keystroke; a provider offering no model
- * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same row
- * (the provider's list keeps an unchanged model's row) keeps its object there.
+ * The rows as the picker lists them, in their order: each model's and company's words folded once per change of the
+ * rows, never per keystroke; a row with no model left out. A model listed in `before` with the same runner and the same
+ * row keeps its object there.
  */
 export function listedProviders(
 	rows: readonly ScopedRows[],
@@ -55,7 +57,8 @@ export function listedProviders(
 	const groups: ModelGroup[] = [];
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
-		const { provider, name: providerLabel } = row;
+		const { provider } = row;
+		const runner = row.runner.label;
 		const models = withoutFast(row.models)
 			.slice()
 			.sort(byName)
@@ -64,20 +67,30 @@ export function listedProviders(
 				const key = `${provider}\n${info.model}`;
 				const on = row.on?.get(info.model);
 				const last = kept.get(key);
-				if (last !== undefined && last.providerLabel === providerLabel && last.info === info && last.on === on) return last;
+				if (last !== undefined && last.providerLabel === runner && last.info === info && last.on === on)
+					return last;
 				return {
 					key,
 					provider,
-					providerLabel,
+					providerLabel: runner,
 					on,
 					info,
 					nameText: folded(info.name),
 					idText: folded(info.model),
 				};
 			});
-		const accountText = folded(providerLabel);
-		const providerText = providerLabel === row.providerName ? accountText : folded(row.providerName);
-		groups.push({ group: row.group, row, provider, providerLabel, accountText, providerText, models });
+		const accountText = folded(row.company.name);
+		const providerText = folded(runner);
+		groups.push({
+			group: `${provider}/${row.company.key}`,
+			row,
+			provider,
+			company: row.company,
+			providerLabel: row.company.name,
+			accountText,
+			providerText,
+			models,
+		});
 	}
 	return groups;
 }

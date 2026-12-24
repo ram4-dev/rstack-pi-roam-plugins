@@ -1,11 +1,9 @@
-// What the picker browses: Pi's model providers, then the harnesses. Browsing changes no choice. The harnesses are always
-// all listed; where the session's machine is known, only what that machine has can be chosen, and why not is told.
+// What the picker browses: the companies that make or offer models, each once; under each, its models with what runs
+// each (Pi, or a harness). Browsing changes no choice. The harnesses are always there in the Harness filter; where the
+// session's machine is known, only what that machine has can be chosen, and why not is told (`HarnessNote`).
 import type { ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { HarnessThere, MachineHarnesses } from "../contract.ts";
-import { ANTIGRAVITY, type HarnessFacts, HARNESSES, OPENCODE } from "../harnesses.ts";
-
-export type Harness = { readonly id: string; readonly name: string };
-const PI: Harness = { id: "pi", name: "Pi" };
+import { type Company, companyOf, harnessOf, type Runner, runnerOf, runsIn } from "./companies.ts";
 
 /**
  * Where the choice is for: the session's machine (`machine`; undefined: none chosen, or not known), and what every
@@ -17,31 +15,25 @@ export type Where = {
 };
 export const NOWHERE: Where = { machine: undefined, machines: undefined };
 
-/** A provider's rows with their harness; `group` tells apart the families of one provider thing. */
+/**
+ * A provider's models offered here, split by company: one entry per company the row's models are made by, with what
+ * runs them. `on`: where the session's machine isn't known, the machines that have each model, by its id.
+ */
 export type ScopedRows = ProviderRows & {
-	readonly harness: Harness;
-	readonly group: string;
-	/** Where the session's machine isn't known: the machines that have each model, by its id. */
+	readonly company: Company;
+	readonly runner: Runner;
 	readonly on?: ReadonlyMap<string, string>;
 };
 
-/** One stop of the picker's rail: a model provider of Pi's own, or a harness with all it offers. */
+/** One stop of the rail: a company, by its key, with a provider of its to draw its mark. */
 export type Stop = {
 	readonly id: string;
 	readonly name: string;
-	/** Pi's own provider; a harness has none. */
-	readonly provider?: ProviderId;
+	readonly provider: ProviderId;
 };
 
-/** `agy` names no provider for its models: their family, read from the id. OpenCode's ids start with it. */
-function familyOf(facts: HarnessFacts, model: string): string {
-	if (facts === OPENCODE) return model.split("/", 1)[0]!;
-	if (facts !== ANTIGRAVITY) return facts.name;
-	if (model.startsWith("gemini-")) return "Gemini";
-	if (model.startsWith("claude-")) return "Claude";
-	if (model.startsWith("gpt-")) return "GPT";
-	return "Other";
-}
+/** The Harness filter's choice: every runner, Pi's own only, or one harness. */
+export type HarnessFilter = "all" | "pi" | string;
 
 /** The machine the choice is for, once it has been asked. */
 export function machineOf({ machine, machines }: Where): MachineHarnesses | undefined {
@@ -55,19 +47,17 @@ export function thereOf(where: Where, harness: string | undefined): HarnessThere
 
 export function scopedRows(models: readonly ProviderRows[], where: Where = NOWHERE): readonly ScopedRows[] {
 	return models.flatMap((row): ScopedRows[] => {
-		const facts = HARNESSES.find(({ name }) => name === row.providerName);
-		if (facts === undefined) return [{ ...row, harness: PI, group: row.provider }];
-		const there = thereOf(where, facts.id);
+		const facts = harnessOf(row);
+		const there = facts === undefined ? undefined : thereOf(where, facts.id);
 		const has = there === undefined ? undefined : new Set<string>(there.status === "ready" ? there.models : []);
 		const offered = has === undefined ? row.models : row.models.filter(({ model }) => has.has(model));
-		const on = where.machine === undefined ? namesOf(where, facts.id) : undefined;
-		const families = Map.groupBy(offered, ({ model }) => familyOf(facts, model));
-		return [...families].map(([name, each]) => ({
+		const on = facts !== undefined && where.machine === undefined ? namesOf(where, facts.id) : undefined;
+		const runner = runnerOf(row);
+		return [...Map.groupBy(offered, ({ model }) => companyOf(row, model).key).values()].map((each) => ({
 			...row,
-			name,
 			models: each,
-			harness: facts,
-			group: `${row.provider}/${name}`,
+			company: companyOf(row, each[0]!.model),
+			runner,
 			...(on === undefined ? {} : { on }),
 		}));
 	});
@@ -79,26 +69,30 @@ function namesOf({ machines }: Where, harness: string): ReadonlyMap<string, stri
 	for (const { name, harnesses } of machines ?? [])
 		for (const there of harnesses)
 			if (there.harness === harness && there.status === "ready")
-				for (const model of there.models) names.set(model, names.has(model) ? `${names.get(model)}, ${name}` : name);
+				for (const model of there.models)
+					names.set(model, names.has(model) ? `${names.get(model)}, ${name}` : name);
 	return names;
 }
 
-/** The rail: Pi's providers with models, the nearest first, then every harness. */
-export function stopsOf(rows: readonly ScopedRows[]): readonly Stop[] {
-	const own = rows
-		.filter((row) => row.harness === PI && row.models.length > 0)
-		.map(({ provider, name }): Stop => ({ id: provider, name, provider }))
-		.reverse();
-	return [...own, ...HARNESSES.map(({ id, name }): Stop => ({ id, name }))];
+/**
+ * The rail: each company with models among `rows` (those the Harness filter keeps), nearest first, once each. `others`:
+ * the name of the company of models whose maker the id doesn't tell.
+ */
+export function stopsOf(
+	rows: readonly ScopedRows[],
+	filter: HarnessFilter = "all",
+	others = "Others",
+): readonly Stop[] {
+	const seen = new Map<string, Stop>();
+	for (const row of [...rows].reverse()) {
+		if (row.models.length === 0 || !runsIn(row.runner, filter) || seen.has(row.company.key)) continue;
+		const name = row.company.key === "others" ? others : row.company.name;
+		seen.set(row.company.key, { id: row.company.key, name, provider: row.provider });
+	}
+	return [...seen.values()];
 }
 
-/** The stop `provider`'s models are at: read from every row, also one whose models the machine lacks. */
-export function stopFor(rows: readonly ProviderRows[], provider: string): string {
-	const name = rows.find((row) => row.provider === provider)?.providerName;
-	return HARNESSES.find((each) => each.name === name)?.id ?? provider;
-}
-
-/** Whether a provider's rows are at `stop`. */
+/** Whether a row's models are at `stop`. */
 export function isAt(row: ScopedRows, stop: Stop): boolean {
-	return stop.provider === undefined ? row.harness.id === stop.id : row.provider === stop.provider;
+	return row.company.key === stop.id;
 }
