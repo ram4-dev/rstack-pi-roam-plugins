@@ -207,8 +207,12 @@ export default defineFacet((host) => {
 					const owner = person();
 					return inWords(
 						desk.send(owner, seen, async (access, text, once) => {
-							// The captain there is now, and only if that person may still write to it.
+							// The captain there is now: the one the person saw, and only if they may still write to it.
 							const { captain } = await captainOf(access.captain as WorkspaceId, owner, asServer);
+							if (captain !== access.captainSession)
+								throw forbidden("agent-access: another captain is there now", {
+									message: messages.message("noCaptain"),
+								});
 							await tell(asServer, captain, access.name, passed(text), once);
 						}),
 					);

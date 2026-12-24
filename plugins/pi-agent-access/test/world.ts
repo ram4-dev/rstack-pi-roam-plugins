@@ -28,6 +28,8 @@ export type Root = Ctx<PiRoamPrincipal>;
 /** `sent`: what went out. `wait`: holds a read until told. */
 export function source(owned: () => string) {
 	const state = {
+		/** Where an answer goes, when it isn't the usual. */
+		to: undefined as string | undefined,
 		sent: [] as { scope: string; text: string; once: string }[],
 		wait: undefined as Promise<void> | undefined,
 		messages: {
@@ -54,7 +56,7 @@ export function source(owned: () => string) {
 			return { messages: all.slice(-limit), left: Math.max(0, all.length - limit) };
 		},
 		send: {
-			to: (_person, scope) => `Rama, en #${scope}`,
+			to: (_person, scope) => state.to ?? `Rama, en #${scope}`,
 			run: async (_person, scope, text, once) => void state.sent.push({ scope, text, once }),
 		},
 	};

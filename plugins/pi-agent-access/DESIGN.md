@@ -18,10 +18,12 @@ El uso está en el [README](README.md); acá, cómo está hecho y por qué.
 
 1. **Dos permisos que no comparten nada.** El de personas da acceso, corta y decide sobre los borradores. El de agentes lee y propone. Pi no le da a un agente el de personas, y cada método comprueba otra vez quién llama.
 2. **Cada lectura se comprueba** contra lo guardado, por la sesión que llama. También al volver del servidor de correo: si se cortó mientras tanto, no se entrega.
-3. **Se envía lo que se vio.** El pedido lleva el borrador, su versión y el texto; el destino sale de lo guardado, no de la página. Si el agente lo reescribió, no sale y se muestra el nuevo. Tocado dos veces, sale una.
+3. **Se envía lo que se vio.** El pedido lleva el borrador, su versión, el destino que mostraba la página y el texto. El destino verdadero se le pregunta al servicio en ese momento: si no es el mismo, o si el agente reescribió el borrador, no sale y se muestra cómo está ahora. Tocado dos veces, sale una.
 4. **El bloqueo corre antes de cada herramienta,** también dentro de un script, y deja pasar solo las del lector. Está en todas las sesiones y pregunta en cada llamada, así ninguna se cuela mientras Pi arranca.
 5. **Un lector lo es para siempre.** Cortar cambia una marca y no borra la fila, porque lo que leyó sigue en su conversación. La fila se va cuando la sesión se borra del todo.
 6. **Segundo cerrojo.** La sesión nace privada, en una carpeta vacía y con las herramientas de archivos, comandos y terminales apagadas en ella. Valen sin este plugin, y de ellas se guían los otros harnesses.
+
+7. **Mirar no manda nada.** El borrador y la nota son texto en un campo. En el chat, Pi muestra las imágenes como enlaces, y las reglas de su página (CSP) rechazan las de otro sitio aunque se dibujaran. Lo comprueba `test/agents.browser.ts` de Correo, con un servidor que cuenta las conexiones. Es de Pi, no de este plugin: esa prueba avisa si cambia.
 
 El captain tampoco puede leerle las respuestas al lector: la sesión es privada y no está en su tripulación.
 

@@ -78,13 +78,17 @@ export class Desk {
 	}
 	#shown({ id, access, kind, text, revision, at, scope, owner }: KeptDraft): Draft {
 		const { name, captainName } = this.#accesses.get(access)!;
-		const sending = scope === undefined ? undefined : this.#sources().get(scope.source)?.send;
 		return {
 			...{ id, access, by: name, kind, captain: captainName, text, revision, at },
 			...(scope === undefined ? {} : { scope }),
-			sends: kind === "note" || sending !== undefined,
-			to: scope === undefined ? "" : (sending?.to(owner, scope.scope) ?? ""),
+			...this.#leads({ access, scope, owner }),
 		};
+	}
+	/** Where a draft would go now: asked of its source each time, never kept with it. */
+	#leads({ access, scope, owner }: Pick<KeptDraft, "access" | "scope" | "owner">): { sends: boolean; to: string } {
+		if (scope === undefined) return { sends: true, to: this.#accesses.get(access)!.captainName };
+		const sending = this.#sources().get(scope.source)?.send;
+		return { sends: sending !== undefined, to: sending?.to(owner, scope.scope) ?? "" };
 	}
 	async scopes(owner: PersonId): Promise<Scope[]> {
 		const all = await Promise.all(
@@ -134,12 +138,17 @@ export class Desk {
 	/** Sends exactly what the person saw, and once: this draft, at this revision, where it was written for. */
 	async send(
 		owner: PersonId,
-		{ draft: id, revision, text }: { draft: string; revision: number; text: string },
+		{ draft: id, revision, to, text }: { draft: string; revision: number; to: string; text: string },
 		tell: (access: KeptAccess, text: string, once: string) => Promise<void>,
 	): Promise<"done" | "changed" | "gone"> {
 		const draft = this.#drafts.get(id);
 		if (draft === undefined || draft.owner !== owner || this.#going.has(id)) return "gone";
-		if (draft.revision !== revision) return "changed";
+		// Written again since, or it would go to someone else now: the person looks once more.
+		if (draft.revision !== revision || this.#leads(draft).to !== to) {
+			// The page may not know yet: it asks again.
+			this.#changed();
+			return "changed";
+		}
 		this.#going.add(id);
 		try {
 			const once = `${id}:${revision}`;

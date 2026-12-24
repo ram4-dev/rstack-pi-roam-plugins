@@ -37,6 +37,7 @@ El lector sabe pedir solo lo no leído, y no marca nada como leído.
 ## Qué riesgo queda
 
 - **Puede equivocarse o ser engañado.** Leé el borrador y la nota antes de usarlos. La pantalla nombra a qué sitios llevan los enlaces y avisa si hay caracteres que no se ven.
+- **No toques los enlaces que escriba.** Un enlace puede llevar tus datos en la dirección, y tocarlo los manda. Mirarlo no: ni la respuesta, ni el borrador, ni la nota cargan nada de otro sitio.
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
 - **Lo que le pasás a un captain ya está del otro lado,** y él sí tiene terminal.
 - **Lo que lee queda en su sesión.** La podés abrir vos y quien administre este Pi: Pi no deja cerrarle una sesión a un Admin. También entra en la copia de seguridad y va al proveedor del modelo.

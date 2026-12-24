@@ -64,7 +64,7 @@ export const Draft = obj({
 	at: int(),
 	/** Its source can send it: else it is copied. */
 	sends: bool(),
-	/** Who it would go out as, and where, in the source's words. */
+	/** Who it would go out as, and where, in the source's words; a note's captain. `""`: it is copied. */
 	to: str(),
 });
 export type Draft = Static<typeof Draft>;
@@ -75,8 +75,8 @@ export type Said = Static<typeof Said>;
 export const TEXT_MAX = 20_000;
 const Id = str({ min: 1, max: 100 });
 const Text = str({ min: 1, max: TEXT_MAX });
-/** A draft as the person saw it. */
-const Seen = obj({ draft: Id, revision: int(), text: Text });
+/** A draft as the person saw it, where it was going (`Draft.to`) included. */
+const Seen = obj({ draft: Id, revision: int(), to: str({ max: 1_000 }), text: Text });
 const Outcome = oneOf("done", "changed", "gone");
 
 export const AccessKind = accessPlugin.thing("access", {

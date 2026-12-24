@@ -11,6 +11,7 @@ const OTRA = "otra" as PersonId;
 const [LECTOR, OTRO, CAPTAIN] = ["s1", "s2", "s3"] as SessionId[] as [SessionId, SessionId, SessionId];
 const SOPORTE = { source: "chat", scope: "soporte" };
 const PRIVADO = { source: "chat", scope: "privado" };
+const TO = "Rama, en #soporte";
 const ALL = { unread: false, limit: 50 };
 
 function kept(): Keep & { readonly accesses: Map<string, KeptAccess>; readonly drafts: Map<string, KeptDraft> } {
@@ -104,10 +105,10 @@ it("sends a draft as it was seen, once, and only for its person", async () => {
 	assert.equal(second.draft, first.draft);
 	assert.equal(desk.mine(RAMA).drafts.length, 1);
 	assert.equal(desk.mine(RAMA).drafts[0]!.to, "Rama, en #soporte");
-	assert.equal(await desk.send(RAMA, { ...first, text: "Todavía no" }, never), "changed");
-	assert.equal(await desk.send(OTRA, { ...second, text: "x" }, never), "gone");
+	assert.equal(await desk.send(RAMA, { ...first, to: TO, text: "Todavía no" }, never), "changed");
+	assert.equal(await desk.send(OTRA, { ...second, to: TO, text: "x" }, never), "gone");
 	assert.deepEqual(chat.state.sent, []);
-	const both = await Promise.all([1, 2].map(() => desk.send(RAMA, { ...second, text: "Lo mío" }, never)));
+	const both = await Promise.all([1, 2].map(() => desk.send(RAMA, { ...second, to: TO, text: "Lo mío" }, never)));
 	assert.deepEqual(both.sort(), ["done", "gone"]);
 	assert.deepEqual(
 		chat.state.sent.map(({ scope, text }) => [scope, text]),
@@ -116,15 +117,34 @@ it("sends a draft as it was seen, once, and only for its person", async () => {
 	assert.deepEqual(desk.mine(RAMA).drafts, []);
 });
 
+it("asks again when it would go somewhere else than the person saw", async () => {
+	const { desk, chat, never } = await start();
+	const draft = await desk.propose(LECTOR, SOPORTE, "Hola");
+	const { to } = desk.mine(RAMA).drafts[0]!;
+	// Renamed, or another mailbox answers now: the same draft, another place.
+	chat.state.to = "Rama, en #todos";
+	assert.equal(await desk.send(RAMA, { ...draft, to, text: "Hola" }, never), "changed");
+	assert.deepEqual(chat.state.sent, []);
+	const now = desk.mine(RAMA).drafts[0]!;
+	assert.equal(now.to, "Rama, en #todos", "the person sees it");
+	assert.equal(await desk.send(RAMA, { ...draft, to: now.to, text: "Hola" }, never), "done");
+	// A source that stopped sending: nothing goes, and it says so.
+	const next = await desk.propose(LECTOR, SOPORTE, "Otra");
+	const seen = desk.mine(RAMA).drafts[0]!;
+	delete (chat.source as { send?: unknown }).send;
+	assert.equal(await desk.send(RAMA, { ...next, to: seen.to, text: "Otra" }, never), "changed");
+	assert.deepEqual([desk.mine(RAMA).drafts[0]!.sends, chat.state.sent.length], [false, 1]);
+});
+
 it("keeps a draft whose sending failed", async () => {
 	const { desk, chat, never } = await start();
 	const draft = await desk.propose(LECTOR, SOPORTE, "Hola");
 	const send = chat.source.send as unknown as { run: () => Promise<void> };
 	send.run = async () => Promise.reject(new Error("no network"));
-	await assert.rejects(desk.send(RAMA, { ...draft, text: "Hola" }, never), /no network/);
+	await assert.rejects(desk.send(RAMA, { ...draft, to: TO, text: "Hola" }, never), /no network/);
 	assert.equal(desk.mine(RAMA).drafts.length, 1);
 	send.run = async () => undefined;
-	assert.equal(await desk.send(RAMA, { ...draft, text: "Hola" }, never), "done");
+	assert.equal(await desk.send(RAMA, { ...draft, to: TO, text: "Hola" }, never), "done");
 });
 
 it("lets a captain ask its own reader, and a note cross only by its person", async () => {
@@ -137,7 +157,10 @@ it("lets a captain ask its own reader, and a note cross only by its person", asy
 	assert.throws(() => desk.led(OTRO, lead!.reader), Refused);
 	const note = await desk.note(LECTOR, "Preguntan por los turnos");
 	const told: string[] = [];
-	assert.equal(await desk.send(RAMA, { ...note, text: "Editado" }, async (_to, text) => void told.push(text)), "done");
+	assert.equal(
+		await desk.send(RAMA, { ...note, to: "Principal", text: "Editado" }, async (_to, text) => void told.push(text)),
+		"done",
+	);
 	assert.deepEqual(told, ["Editado"]);
 	const alone = await start();
 	await assert.rejects(alone.desk.note(LECTOR, "x"), Refused, "a reader of no captain has nobody to tell");

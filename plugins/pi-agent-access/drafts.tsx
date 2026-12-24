@@ -2,7 +2,7 @@
 
 import { Button, Notice, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, SmartToyIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styles from "./access.module.css";
 import type { Draft } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -21,7 +21,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 	const [changed, setChanged] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const action = useAction();
-	const newer = draft.revision !== seen.revision;
+	const newer = draft.revision !== seen.revision || draft.to !== seen.to;
 	const show = () => {
 		setSeen(draft);
 		setText(draft.text);
@@ -32,14 +32,11 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 	if (newer && text === seen.text) show();
 	const send = () =>
 		void action.run(async (ctx) => {
-			const answer = await can.send({ draft: seen.id, revision: seen.revision, text }, ctx);
+			const answer = await can.send({ draft: seen.id, revision: seen.revision, to: seen.to, text }, ctx);
 			if (answer === "changed") show();
 		});
-	const copy = () =>
-		void navigator.clipboard.writeText(text).then(
-			() => setCopied(true),
-			() => setCopied(false),
-		);
+	const field = useRef<HTMLTextAreaElement>(null);
+	const copy = async () => setCopied(await copiedFrom(text, field.current));
 	const links = [...new Set([...text.matchAll(LINK)].map(([, name]) => name!))];
 	const note = draft.kind === "note";
 	return (
@@ -56,6 +53,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 			<TextArea
 				aria-label={t("draftText")}
 				className={styles.text!}
+				ref={field}
 				data-access-text=""
 				onValueChange={(value: string) => {
 					setText(value);
@@ -68,7 +66,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 			{changed ? <Warn text={t("changed")} /> : null}
 			<div className={styles.foot}>
 				<span className={styles.goes} data-access-goes="">
-					{draft.sends ? draft.to : t("noSend")}
+					{!draft.sends ? t("noSend") : note ? null : seen.to}
 				</span>
 				<Button
 					data-access-discard=""
@@ -82,7 +80,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 						{t(note ? "pass" : "send")}
 					</Button>
 				) : (
-					<Button data-access-copy="" disabled={text.trim() === ""} onClick={copy}>
+					<Button data-access-copy="" disabled={text.trim() === ""} onClick={() => void copy()}>
 						{t(copied ? "copiedNow" : "copy")}
 					</Button>
 				)}
@@ -90,6 +88,17 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 			<ErrorLine text={action.error} />
 		</section>
 	);
+}
+
+/** Pi opened by a plain `http` address has no clipboard of the browser's: then the field itself is copied. */
+async function copiedFrom(text: string, field: HTMLTextAreaElement | null): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		field?.select();
+		return document.execCommand("copy");
+	}
 }
 
 function Warn({ text }: { readonly text: string }) {

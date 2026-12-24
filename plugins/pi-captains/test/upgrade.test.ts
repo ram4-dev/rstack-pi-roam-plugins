@@ -182,8 +182,10 @@ it("is applied under captains at work, and loses nothing", { skip: known() ? fal
 		assert.deepEqual(
 			t.errors.filter(
 				(error) =>
-					// Nor is Automations here to read what it is offered.
-					!/jsonCost[\s\S]*Derive\.deliver|ram4\.automations\.hosts/.test(inspect(error, { depth: 5 })),
+					// Nor are Automations and Agent access here to read what they are offered.
+					!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.captains)/.test(
+						inspect(error, { depth: 5 }),
+					),
 			),
 			[],
 		);
