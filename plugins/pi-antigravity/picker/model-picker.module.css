@@ -440,6 +440,28 @@
 	block-size: 1rem;
 }
 
+/*
+ * A composer's footer around this picker: all on one middle line. Pi lines its parts up by their text, and its computer
+ * icon, which has none, hung below the model and the access.
+ */
+[data-composer-footer]:has([data-providers-picker]),
+[data-composer-footer]:has([data-providers-picker]) > div {
+	align-items: center;
+}
+
+.machineName {
+	max-inline-size: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.machineHint {
+	margin-inline-start: auto;
+	padding-inline-start: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* In a narrow composer its icon is enough: the model needs the room. The card's foot has it whole. */
 @container (inline-size <= 40rem) {
 	:not(.foot) > .access > :not(svg:first-child) {
