@@ -25,6 +25,8 @@ import {
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIELD = "[data-composer-field] [contenteditable]";
+/** Without its sheet the page is Pi's own, and a wait for the look's colors has no end. */
+const FAILED = `document.querySelectorAll("[data-plugins-chip=failed]").length`;
 const ANSWER = `## Se cayó la búsqueda
 
 Ya la estoy levantando. El problema está en \`search.ts\`, y [acá está el detalle](https://ram4.dev).
@@ -74,9 +76,10 @@ it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
 	try {
 		await page.open(`/?app=${CodingApp}`);
 		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
+		assert.equal(await browser.evaluate(FAILED), 0, "the plugin loads");
 		for (const [scheme, canvas, hex] of [
 			["light", "rgb(243, 238, 255)", "#f3eeff"],
-			["dark", "rgb(15, 10, 69)", "#0f0a45"],
+			["dark", "rgb(8, 7, 15)", "#08070f"],
 		] as const) {
 			await browser.colorScheme(scheme);
 			await browser.wait(`${css("body", "background-color")} === "${canvas}"`);
@@ -84,6 +87,8 @@ it("both themes, the type and the bar", { skip: BROWSER_SKIP }, async () => {
 			await new Promise((done) => setTimeout(done, 1200));
 			await shot(`inicio-${scheme}`);
 		}
+		assert.match(await browser.evaluate<string>(css("[data-coding-pi-settings] svg", "mask-image")), /icons/);
+		assert.equal(await browser.evaluate(css("[data-coding-start]", "position")), "relative", "its ground is its own");
 		assert.match(await browser.evaluate<string>(css("body", "font-family")), /^"?Rubik/);
 		assert.ok(await browser.evaluate(`document.fonts.check("16px Rubik")`));
 	} finally {
@@ -165,6 +170,7 @@ it("a phone", { skip: BROWSER_SKIP }, async () => {
 	try {
 		await page.open(`/?app=${CodingApp}`);
 		await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
+		assert.equal(await browser.evaluate(FAILED), 0, "the plugin loads");
 		await new Promise((done) => setTimeout(done, 1200));
 		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing overflows");
 		await shot("celular");

@@ -5,7 +5,9 @@ import { Arrivals } from "./arrivals.tsx";
 import { BarColor } from "./bar-color.tsx";
 import "./fonts.module.css";
 import "./colors.module.css";
+import "./icons.module.css";
 import "./look.module.css";
+import "./motion.module.css";
 import { MiniMark } from "./mini-mark.tsx";
 
 export default defineFacet((_host, self) => {
