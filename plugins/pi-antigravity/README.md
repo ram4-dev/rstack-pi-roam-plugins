@@ -21,8 +21,11 @@ A keyring can hide a sign-in made in a desktop session: with Antigravity on Linu
 ## The picker
 One card, from the composer, a form or Settings:
 
-- **The rail:** favorites, Pi's own providers, then the four harnesses, each marked with two letters (`CC`, `CX`, `OC`, `AG`). Browsing it changes nothing.
-- **The models** of the one browsed, newest first. Typing searches every provider at once. The star keeps a model in favorites, per device. `Alt`/`⌥` + `1`…`9` picks one of the first nine and closes; a click leaves the card open, to set the rest.
+- **The rail:** favorites, then each company that makes or offers a model, once: Anthropic, OpenAI, Google, Radius… Browsing it changes nothing.
+- **Under each company, its models.** Each row says what runs it: `Pi`, or the harness (`Claude Code`, `Codex`…). A harness's model goes under its maker: Claude Code's under Anthropic, Codex's under OpenAI, and OpenCode's and Antigravity's under the maker their id names (`Others` when it doesn't say). The same model by two paths is two rows, and the button of the chosen model says which one it is.
+- **Marks:** a company's logo, or its initials where it has none, so no two marks of the rail look alike. Pi's own providers keep their own mark. The company under the pointer or the focus is named above the list; on a phone, the one browsed.
+- **Harness** above the models narrows the rail and the list to Pi's own, or to one harness. A harness that can't be used on the session's machine stays in that list, marked with its status, and says why.
+- **The models** of the one browsed, newest first. Typing searches every company at once, within the Harness filter. The star keeps a model in favorites, per device. `Alt`/`⌥` + `1`…`9` picks one of the first nine and closes; a click leaves the card open, to set the rest.
 - **Thinking:** the levels, for a model that has them. A harness uses its CLI's own.
 - **Standard / Fast:** Pi has no fast switch, but some providers offer a faster way to run a model as another model with `-fast` at the end of its id. The card shows the pair as one model. Off where there is no such pair. A fast model may cost more.
 - **Access:** below.
@@ -76,6 +79,6 @@ Only what the session's agent may, by its `read`, `edit`/`write` and `bash` tool
 ## The code
 `harnesses.ts` names them; `cli/` has one file for each (how to ask about it, how to start it, how to read it) and `cli/launch.ts`, how any of them starts; `turn.ts` runs a turn; `prober.ts` asks the machines. To add one: its facts, its `Cli`, its kind in `contract.ts`, and its line in `server.ts`, `worker.ts` and `web.tsx`.
 
-`picker/` started as Pi Roam 1.10.0's model picker (MIT, `picker/LICENSE`): `model-card.tsx` is the card, `access.ts` the modes, `fast.ts` the pairs. It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
+`picker/` started as Pi Roam 1.10.0's model picker (MIT, `picker/LICENSE`): `model-card.tsx` is the card, `companies.ts` the companies and the runners, `access.ts` the modes, `fast.ts` the pairs. It replaces the built-in one, so a later Pi Roam's picker changes don't show until it is updated.
 
 Tests: `test/*.test.ts` with `node --import @earendil-works/pi-roam/v1/testing/register --test`, `test/*.test.tsx` with `/v1/testing/page`, `test/*.browser.ts` with `PI_ROAM_BROWSER_TESTS=1`. `test/captured/` has real turns of each CLI.

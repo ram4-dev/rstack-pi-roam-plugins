@@ -3,21 +3,30 @@
 
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ModelInfo, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import { type Company, companyOf, type Runner, runnerOf } from "./companies.ts";
 
-/** The model a choice names among the rows, with its provider's name as people know it (its row's `name`). */
-export type OfferedModel = { readonly providerLabel: string; readonly model: ModelInfo };
+/** The model a choice names among the rows: its row's name, what runs it, and the company that makes it. */
+export type OfferedModel = {
+	readonly providerLabel: string;
+	readonly runner: Runner;
+	readonly company: Company;
+	readonly model: ModelInfo;
+};
 
-/**
- * Whether the choice is offered: `"offered"` (the choice is offered, or nothing is chosen and some model is there to
- * choose), `"gone"` (the choice is no longer offered), `"none"` (nothing chosen, and no model offered at all).
- */
+/** `ModelOffer`: `"offered"` (chosen and offered, or nothing chosen and some model to choose), `"gone"`, `"none"`. */
 export type ModelOffer = "offered" | "gone" | "none";
 
-/** The model `choice` names among `models`, with its provider's name; `undefined`: not offered there. */
+/** The model `choice` names among `models`, with what runs it; `undefined`: not offered there. */
 export function offeredModel(models: readonly ProviderRows[], choice: ModelChoice): OfferedModel | undefined {
 	const row = models.find(({ provider }) => provider === choice.provider);
 	const model = row?.models.find((info) => info.model === choice.model);
-	return row === undefined || model === undefined ? undefined : { providerLabel: row.name, model };
+	if (row === undefined || model === undefined) return undefined;
+	return {
+		providerLabel: row.name,
+		runner: runnerOf(row),
+		company: companyOf(row, model.model),
+		model,
+	};
 }
 
 /** Whether `choice` is offered among `models` (see `ModelOffer`). */

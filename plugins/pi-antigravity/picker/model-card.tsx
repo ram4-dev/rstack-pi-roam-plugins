@@ -1,7 +1,8 @@
-// The model picker's card: a rail of providers and harnesses, the models of the one browsed, the reasoning levels beside
-// them, and a foot with the speed and the session's access. Browsing the rail changes no choice; typing searches every
-// provider at once. The card stays open after a pick, to set its level or speed; Enter and the number keys close it.
-import { Button, SearchableDropdown, SegmentedControl, Text } from "@earendil-works/elanor-react";
+// The model picker's card: a rail of companies (who makes or offers the models), the models of the one browsed with what
+// runs each (Pi, or a harness), a Harness filter over both, the reasoning levels beside them, and a foot with the speed
+// and the session's access. Browsing changes no choice; typing searches every company at once. The card stays open after
+// a pick, to set its level or speed; Enter and Alt+1…9 close it.
+import { Button, Dropdown, SearchableDropdown, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { arr, type KindName, str, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
@@ -10,6 +11,7 @@ import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import {
 	type KeyboardEvent,
 	memo,
+	type ReactNode,
 	type Ref,
 	useCallback,
 	useContext,
@@ -20,12 +22,22 @@ import {
 } from "react";
 import { HARNESSES } from "../harnesses.ts";
 import { AccessButton } from "./access-view.tsx";
+import { initialsOf, logoKindOf, runsIn } from "./companies.ts";
 import { speedsOf } from "./fast.ts";
 import { messages } from "./messages.ts";
 import { type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
 import { offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
-import { isAt, machineOf, type Stop, scopedRows, stopFor, stopsOf, thereOf, type Where } from "./picker-scope.ts";
+import {
+	type HarnessFilter,
+	isAt,
+	machineOf,
+	type Stop,
+	scopedRows,
+	stopsOf,
+	thereOf,
+	type Where,
+} from "./picker-scope.ts";
 import { providersWeb } from "./web-plugin.ts";
 import { WhereContext } from "./where.ts";
 
@@ -41,33 +53,27 @@ const Favorites = providersWeb.pageSlot<string[]>("favorites", {
 });
 const FAVORITES = "favorites";
 
-/** Whose mark stands for a harness: the company's behind it, with two letters to tell it from that company's provider. */
-const HARNESS_MARKS: Readonly<Record<string, { readonly kind: string; readonly letters: string }>> = {
-	"claude-code": { kind: "pi.providers.anthropic", letters: "CC" },
-	codex: { kind: "pi.providers.openai", letters: "CX" },
-	opencode: { kind: "pi.providers.opencode", letters: "OC" },
-	antigravity: { kind: "pi.providers.google", letters: "AG" },
-};
-
-/** The kind of each provider at `workspace`, for its mark. */
+/** The kind of each model provider at `workspace`, for its mark. */
 export function useProviderKinds(workspace: WorkspaceId): ReadonlyMap<string, KindName> {
 	const things = useThings(workspace, { kind: ModelProvider });
 	const rows = things.kind === "ready" ? things.rows : undefined;
 	return useMemo(() => new Map((rows ?? []).map(({ thing, kind }) => [thing as string, kind])), [rows]);
 }
 
-/** A stop's mark: its provider's logo, or its harness's. */
-export function StopMark({ stop, kinds }: { readonly stop: Stop; readonly kinds: ReadonlyMap<string, KindName> }) {
-	const harness = HARNESS_MARKS[stop.id];
-	if (harness !== undefined)
-		return (
-			<span className={styles.harnessMark}>
-				<ProviderMark kind={harness.kind as KindName} name={stop.name} />
-				<span>{harness.letters}</span>
-			</span>
-		);
-	// A kind not known yet draws the name's first letter.
-	return <ProviderMark kind={kinds.get(stop.id) ?? ("" as KindName)} name={stop.name} />;
+/**
+ * A company's mark: its logo when it has one (the built-in kind of its provider type, whoever offers the model), else
+ * Pi's own mark of its provider when Pi offers its models, else its initials (`initialsOf`).
+ */
+export function CompanyMark({ stop, kinds }: { readonly stop: Stop; readonly kinds: ReadonlyMap<string, KindName> }) {
+	const logo = logoKindOf(stop.id);
+	if (logo !== undefined) return <ProviderMark kind={logo as KindName} name={stop.name} />;
+	const own = stop.own ? kinds.get(stop.provider) : undefined;
+	if (own !== undefined) return <ProviderMark kind={own} name={stop.name} />;
+	return (
+		<span aria-label={stop.name} className={styles.initials} data-company-initials="" role="img">
+			{initialsOf(stop.name)}
+		</span>
+	);
 }
 
 export type ModelCardProps = {
@@ -102,40 +108,46 @@ export function ModelCard({
 	const [favorites, setFavorites] = usePageSlot(Favorites);
 	const [query, setQuery] = useState("");
 	const [browsed, setBrowsed] = useState<string>();
+	// The stop the pointer or the focus is over: named above the list until they leave it.
+	const [peeked, setPeek] = useState<string>();
+	const [filter, setFilter] = useState<HarnessFilter>("all");
 	const rows = useMemo(() => scopedRows(offers, where), [offers, where]);
+	// The Harness filter keeps what runs in one runner (or Pi's own); the rail, the list and the search all read it.
+	const kept = useMemo(() => rows.filter((row) => runsIn(row.runner, filter)), [rows, filter]);
 	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
-	const [listing, setListing] = useState(() => ({ rows, listed: listedProviders(rows) }));
-	if (listing.rows !== rows) setListing({ rows, listed: listedProviders(rows, listing.listed) });
+	const [listing, setListing] = useState(() => ({ rows: kept, listed: listedProviders(kept) }));
+	if (listing.rows !== kept) setListing({ rows: kept, listed: listedProviders(kept, listing.listed) });
 	const { listed } = listing;
-	const stops = useMemo(() => stopsOf(rows), [rows]);
+	const stops = useMemo(() => stopsOf(kept, "all", t("others")), [kept, t]);
 
-	const chosenStop = value === null ? undefined : stopFor(offers, value.provider);
+	// What is chosen: its model (a fast one is its pair's row), its company and its runner, from every row.
+	const speeds = value === null ? undefined : speedsOf(rows, value.provider, value.model);
+	const model = speeds?.standard.model ?? value?.model;
+	const chosenKey = value === null ? undefined : `${value.provider}\n${model}`;
+	const chosenRow =
+		value === null
+			? undefined
+			: rows.find((row) => row.provider === value.provider && row.models.some((info) => info.model === model));
+	const chosenStop = chosenRow?.company.key;
+
 	const at = browsed ?? chosenStop;
 	const stop = stops.find(({ id }) => id === at) ?? (at === FAVORITES ? undefined : stops[0]);
 	const all = useMemo(() => listed.flatMap((group) => group.models), [listed]);
-	const groups = useMemo(
-		() => (stop === undefined ? [] : listed.filter((group) => isAt(group.row, stop))),
+	const inStop = useMemo(
+		() =>
+			stop === undefined ? [] : listed.filter((group) => isAt(group.row, stop)).flatMap((group) => group.models),
 		[listed, stop],
 	);
 	const found = useMemo(() => rankedModels(listed, query), [listed, query]);
 	const shown = useMemo(
-		() =>
-			found ??
-			(stop === undefined
-				? all.filter(({ key }) => favorites.includes(key))
-				: groups.flatMap((group) => group.models)),
-		[found, stop, all, favorites, groups],
+		() => found ?? (stop === undefined ? all.filter(({ key }) => favorites.includes(key)) : inStop),
+		[found, stop, all, favorites, inStop],
 	);
-
-	const speeds = value === null ? undefined : speedsOf(rows, value.provider, value.model);
-	// A fast model is its pair's row.
-	const model = speeds?.standard.model ?? value?.model;
-	const selected = all.find((each) => each.provider === value?.provider && each.info.model === model) ?? null;
 
 	// Enter ends the choosing; a press leaves the card open.
 	const byKey = useRef(false);
 	const pick = (next: ListedModel, done: boolean) => {
-		if (next !== selected)
+		if (next.key !== chosenKey)
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		onPicked(t("pickedModel", next.info.name, next.providerLabel), done);
 	};
@@ -160,24 +172,17 @@ export function ModelCard({
 		[setFavorites],
 	);
 
-	// The chosen model is in sight when its stop shows.
+	// The chosen model is in sight when its company shows.
 	const list = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (stop?.id === chosenStop) list.current?.querySelector("[data-chosen]")?.scrollIntoView({ block: "nearest" });
 	}, [stop?.id, chosenStop]);
 
-	const row = (each: ListedModel, index: number) => (
-		<ModelRow
-			chosen={each === selected}
-			key={each.key}
-			model={each}
-			named={found !== undefined || stop === undefined}
-			number={index < 9 ? index + 1 : undefined}
-			onStar={star}
-			starred={favorites.includes(each.key)}
-		/>
-	);
 	const numberOf = new Map(shown.map((each, index) => [each, index]));
+	const nameOfStop = (id: string | undefined) =>
+		id === FAVORITES || id === undefined ? t("favorites") : (stops.find((each) => each.id === id)?.name ?? "");
+	const harness = filter === "all" || filter === "pi" ? undefined : filter;
+	const chosenFacts = chosenRow?.runner.facts;
 	return (
 		<div className={styles.frame}>
 			<div
@@ -190,12 +195,26 @@ export function ModelCard({
 			>
 				<Rail
 					at={found === undefined ? (stop?.id ?? FAVORITES) : undefined}
+					chosen={chosenStop}
 					kinds={kinds}
 					onBrowse={browse}
+					onPeek={setPeek}
 					stops={stops}
-					where={where}
 				/>
 				<div className={styles.models}>
+					<div className={styles.stopName} data-stop-name="">
+						{nameOfStop(peeked ?? stop?.id)}
+					</div>
+					<div className={styles.filter}>
+						<HarnessMenu
+							onChange={(next) => {
+								setFilter(next);
+								setBrowsed(undefined);
+							}}
+							value={filter}
+							where={where}
+						/>
+					</div>
 					<SearchableDropdown.Root
 						autoHighlight
 						filteredItems={shown}
@@ -213,7 +232,7 @@ export function ModelCard({
 							if (next !== null) pick(next, byKey.current);
 						}}
 						open
-						value={selected}
+						value={all.find((each) => each.key === chosenKey) ?? null}
 					>
 						<SearchableDropdown.InputGroup>
 							<SearchableDropdown.Input
@@ -241,10 +260,11 @@ export function ModelCard({
 							shown.length > 0 ? null : (
 								<Text className={styles.note}>{t("noFavorites")}</Text>
 							)
-						) : stop.provider === undefined ? (
-							<HarnessNote harness={stop.id} offered={shown.length > 0} where={where} />
 						) : null}
-						{all.length > 0 || add === undefined ? null : (
+						{harness === undefined ? null : (
+							<HarnessNote harness={harness} offered={shown.length > 0} where={where} />
+						)}
+						{all.length > 0 || add === undefined || harness !== undefined ? null : (
 							<div className={styles.none} data-providers-no-models="">
 								<Text>{t("noModelsHere")}</Text>
 								<Button data-providers-add-provider="" hierarchy="secondary" onClick={add}>
@@ -254,14 +274,16 @@ export function ModelCard({
 						)}
 						{found === undefined ? null : <SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>}
 						<SearchableDropdown.List aria-label={t("modelsTitle")} className={styles.list} ref={list}>
-							{found === undefined && groups.length > 1
-								? groups.map((group) => (
-										<SearchableDropdown.Group data-providers-group={group.provider} key={group.group}>
-											<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
-											{group.models.map((each) => row(each, numberOf.get(each) ?? 9))}
-										</SearchableDropdown.Group>
-									))
-								: shown.map(row)}
+							{shown.map((each) => (
+								<ModelRow
+									chosen={each.key === chosenKey}
+									key={each.key}
+									model={each}
+									number={(numberOf.get(each) ?? 9) < 9 ? (numberOf.get(each) ?? 9) + 1 : undefined}
+									onStar={star}
+									starred={favorites.includes(each.key)}
+								/>
+							))}
 						</SearchableDropdown.List>
 					</SearchableDropdown.Root>
 				</div>
@@ -286,7 +308,10 @@ export function ModelCard({
 						</SegmentedControl.Item>
 					</SegmentedControl.Root>
 					{workspace === undefined ? null : (
-						<AccessButton workspace={workspace} {...(chosenStop === undefined ? {} : { harness: chosenStop })} />
+						<AccessButton
+							workspace={workspace}
+							{...(chosenFacts === undefined ? {} : { harness: chosenFacts.id })}
+						/>
 					)}
 				</div>
 			</div>
@@ -294,55 +319,138 @@ export function ModelCard({
 	);
 }
 
-/** The providers and the harnesses, one above the other (a phone's in a row); `at`: the one browsed. */
+/** The Harness filter: all, Pi's own only, or one harness, each harness with its status where it isn't ready. */
+function HarnessMenu({
+	value,
+	onChange,
+	where,
+}: {
+	readonly value: HarnessFilter;
+	readonly onChange: (next: HarnessFilter) => void;
+	readonly where: Where;
+}) {
+	const { t } = useMessages(messages);
+	const labels = new Map<string, string>([
+		["all", t("allHarnesses")],
+		["pi", t("piOnly")],
+		...HARNESSES.map((facts): [string, string] => {
+			const status = thereOf(where, facts.id)?.status;
+			return [
+				facts.id,
+				status === undefined || status === "ready" ? facts.name : `${facts.name} · ${t("statusShort", status)}`,
+			];
+		}),
+	]);
+	return (
+		<Dropdown.Root onValueChange={(next) => next !== null && onChange(next)} value={value}>
+			<Dropdown.Trigger
+				aria-label={t("harness")}
+				className={styles.harnessTrigger}
+				data-harness-filter=""
+				density="compact"
+				variant="ghost"
+			>
+				<span className={styles.quiet}>{t("harness")}</span>
+				<Dropdown.Value>{(id: string) => labels.get(id) ?? id}</Dropdown.Value>
+				<Dropdown.Icon />
+			</Dropdown.Trigger>
+			<Dropdown.Portal>
+				<Dropdown.Positioner>
+					<Dropdown.Popup data-harness-options="">
+						<Dropdown.List>
+							{[...labels].map(([id, label]) => (
+								<Dropdown.Item data-harness-option={id} key={id} value={id}>
+									<Dropdown.ItemText>{label}</Dropdown.ItemText>
+									<Dropdown.ItemIndicator data-providers-check="" />
+								</Dropdown.Item>
+							))}
+						</Dropdown.List>
+					</Dropdown.Popup>
+				</Dropdown.Positioner>
+			</Dropdown.Portal>
+		</Dropdown.Root>
+	);
+}
+
+/**
+ * The companies, one above the other (a phone's in a row), scrolled to the chosen one; each names itself on hover and
+ * focus (`Tooltip`). `at`: the one browsed; `chosen`: the one the choice is made in.
+ */
 function Rail({
 	stops,
 	at,
+	chosen,
 	kinds,
-	where,
 	onBrowse,
+	onPeek,
 }: {
 	readonly stops: readonly Stop[];
 	readonly at: string | undefined;
+	readonly chosen: string | undefined;
 	readonly kinds: ReadonlyMap<string, KindName>;
-	readonly where: Where;
 	readonly onBrowse: (id: string) => void;
+	readonly onPeek: (id: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
+	const nav = useRef<HTMLElement>(null);
+	useEffect(() => {
+		const target = [...(nav.current?.querySelectorAll<HTMLElement>("[data-providers-stop]") ?? [])].find(
+			(each) => each.dataset.providersStop === chosen,
+		);
+		target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [chosen]);
 	return (
-		<nav aria-label={t("providers")} className={styles.rail}>
-			<button
-				aria-label={t("favorites")}
-				aria-pressed={at === FAVORITES}
-				className={styles.stop}
-				data-providers-stop={FAVORITES}
-				onClick={() => onBrowse(FAVORITES)}
-				title={t("favorites")}
-				type="button"
-			>
+		<nav aria-label={t("providers")} className={styles.rail} ref={nav}>
+			<Stopper id={FAVORITES} name={t("favorites")} onBrowse={onBrowse} onPeek={onPeek} pressed={at === FAVORITES}>
 				<Star filled />
-			</button>
-			{stops.map((stop) => {
-				const status = stop.provider === undefined ? thereOf(where, stop.id)?.status : undefined;
-				const name =
-					status === undefined || status === "ready" ? stop.name : `${stop.name} · ${t("statusShort", status)}`;
-				return (
-					<button
-						aria-label={name}
-						aria-pressed={at === stop.id}
-						className={styles.stop}
-						data-providers-stop={stop.id}
-						data-unusable={name === stop.name ? undefined : ""}
-						key={stop.id}
-						onClick={() => onBrowse(stop.id)}
-						title={name}
-						type="button"
-					>
-						<StopMark kinds={kinds} stop={stop} />
-					</button>
-				);
-			})}
+			</Stopper>
+			{stops.map((stop) => (
+				<Stopper
+					id={stop.id}
+					key={stop.id}
+					name={stop.name}
+					onBrowse={onBrowse}
+					onPeek={onPeek}
+					pressed={at === stop.id}
+				>
+					<CompanyMark kinds={kinds} stop={stop} />
+				</Stopper>
+			))}
 		</nav>
+	);
+}
+
+/** One stop of the rail: its press browses it; the pointer or the focus over it names it (`onPeek`). */
+function Stopper({
+	id,
+	name,
+	pressed,
+	onBrowse,
+	onPeek,
+	children,
+}: {
+	readonly id: string;
+	readonly name: string;
+	readonly pressed: boolean;
+	readonly onBrowse: (id: string) => void;
+	readonly onPeek: (id: string | undefined) => void;
+	readonly children: ReactNode;
+}) {
+	return (
+		<button
+			aria-label={name}
+			aria-pressed={pressed}
+			className={styles.stop}
+			data-providers-stop={id}
+			onBlur={() => onPeek(undefined)}
+			onClick={() => onBrowse(id)}
+			onFocus={() => onPeek(id)}
+			onPointerEnter={() => onPeek(id)}
+			onPointerLeave={() => onPeek(undefined)}
+			type="button"
+		>
+			{children}
+		</button>
 	);
 }
 
@@ -358,15 +466,14 @@ function Levels({
 }) {
 	const { t } = useMessages(messages);
 	const chosen = value === null ? undefined : offeredModel(offers, value);
-	const harness = value === null ? undefined : HARNESSES.find(({ id }) => id === stopFor(offers, value.provider));
 	const none =
 		value === null
 			? t("chooseFirst")
 			: chosen === undefined || chosen.model.reasoning
 				? undefined
-				: harness === undefined
+				: chosen.runner.facts === undefined
 					? t("noLevels")
-					: t("ownLevel", harness.name);
+					: t("ownLevel", chosen.runner.label);
 	return (
 		<section aria-label={t("thinking")} className={styles.levels} data-providers-levels="">
 			<div className={styles.levelsHead}>
@@ -397,8 +504,8 @@ function Levels({
 }
 
 /**
- * Why the harness browsed can't be used, or not everywhere: on the session's machine, or, where none is chosen yet and
- * no machine offers a model of it, on each machine.
+ * Why a harness browsed can't be used, or not everywhere: on the session's machine, or, where none is chosen yet and no
+ * machine offers a model of it, on each machine.
  */
 function HarnessNote({
 	harness,
@@ -433,43 +540,42 @@ function HarnessNote({
 	const said = lines.filter((line) => line !== undefined);
 	if (said.length === 0) return offered ? null : <Text className={styles.note}>{t("noneListed", facts.name)}</Text>;
 	return (
-		<div className={styles.note} data-harness-note="" role="status">
+		<output className={styles.note} data-harness-note="">
 			{said.map((line) => (
 				<Text key={line}>{line}</Text>
 			))}
-		</div>
+		</output>
 	);
 }
 
-/** A model's row. Memoized: a keystroke renders only the rows that came, went or changed their number. */
+/** A model's row: its name, what runs it and the machines that have it, its star and its Alt shortcut. Memoized. */
 const ModelRow = memo(function ModelRow({
 	model,
 	chosen,
-	named,
 	number,
 	starred,
 	onStar,
 }: {
 	readonly model: ListedModel;
 	readonly chosen: boolean;
-	/** Whether it names its provider: where the rows are not all of one. */
-	readonly named: boolean;
 	readonly number: number | undefined;
 	readonly starred: boolean;
 	readonly onStar: (key: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const beside = [named ? model.providerLabel : undefined, model.on].filter((each) => each !== undefined).join(" · ");
+	const beside = [model.providerLabel, model.on].filter((each) => each !== undefined).join(" · ");
 	return (
 		<SearchableDropdown.Item
+			aria-keyshortcuts={number === undefined ? undefined : `Alt+${number}`}
 			className={styles.option}
 			data-chosen={chosen ? "" : undefined}
 			data-providers-model={model.info.model}
+			data-providers-runner={model.providerLabel}
 			value={model}
 		>
 			<span className={styles.optionName}>{model.info.name}</span>
 			{chosen ? <CheckIcon data-providers-check="" /> : null}
-			{beside === "" ? null : <span className={styles.provider}>{beside}</span>}
+			<span className={styles.provider}>{beside}</span>
 			<button
 				aria-label={t(starred ? "removeFavorite" : "addFavorite", model.info.name)}
 				aria-pressed={starred}
@@ -489,6 +595,8 @@ const ModelRow = memo(function ModelRow({
 				<Star filled={starred} />
 			</button>
 			{number === undefined ? null : (
+				// The row takes the focus; its shortcut is said by `aria-keyshortcuts`, so the key's own text is hidden.
+				// biome-ignore lint/a11y/noAriaHiddenOnFocusable: the shortcut is announced by the row itself
 				<kbd aria-hidden="true" className={styles.number}>
 					{ALT}
 					{number}
