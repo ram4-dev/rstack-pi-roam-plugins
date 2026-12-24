@@ -1,8 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.agent-access",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Agent access",
 	"description": "Lets a person hand a conversation of their mail to an agent that can only read it and leave drafts, and take it back with one touch. Other message plugins plug into it.",
+	"default": "off",
 	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.tools", "pi.terminals"]
 }

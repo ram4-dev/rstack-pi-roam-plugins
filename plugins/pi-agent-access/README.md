@@ -4,6 +4,8 @@ Le pasás una conversación de tu correo a un agente que solo puede leerla y dej
 
 No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Otros plugins de mensajes se le pueden sumar.
 
+> **Viene apagado y todavía no conviene encenderlo.** Si el plugin se actualiza o falla al cargar, un lector puede recuperar herramientas con salida, como MCP. Se está corrigiendo.
+
 ## Uso
 
 - **Pasar una conversación:** abrila en Correo y tocá el robot. Elegís si recibe solo lo que hay ahora o también lo que llegue, para quién la lee y qué querés. Arranca un **lector**: una sesión nueva, con un modelo directo de Pi.
