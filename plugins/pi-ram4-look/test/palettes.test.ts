@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { COLORS, type Colors, PALETTE_HEAD_SCRIPT, PALETTES } from "../palettes.ts";
 
-type Role = Exclude<keyof Colors, "marks">;
+type Role = Exclude<keyof Colors, "marks" | "accent">;
 
 /** What is read, or seen, on what, and the least it needs. */
 const PAIRS: readonly (readonly [front: Role, back: Role, least: number])[] = [
@@ -40,11 +40,21 @@ const contrast = (one: string, other: string) => {
 for (const name of PALETTES)
 	it(`${name} reads in both themes`, () => {
 		const short: string[] = [];
-		for (const [at, theme] of ["light", "dark"].entries())
+		for (const [at, theme] of ["light", "dark"].entries()) {
 			for (const [front, back, least] of PAIRS) {
 				const has = contrast(COLORS[name][front][at] ?? "", COLORS[name][back][at] ?? "");
 				if (has < least) short.push(`${theme}: ${front} on ${back} ${has.toFixed(2)}, needs ${least}`);
 			}
+			const { accent, onAction, block } = COLORS[name];
+			if (accent !== undefined) {
+				const [mark = "", words = ""] = [accent[at], onAction[at]];
+				if (contrast(mark, words) < 4.5) short.push(`${theme}: words on accent`);
+				for (const back of ["canvas", "panel", "raised"] as const)
+					if (contrast(mark, COLORS[name][back][at] ?? "") < 3) short.push(`${theme}: accent on ${back}`);
+				// On the block it is the dark theme's in both.
+				if (contrast(accent[1], block[at] ?? "") < 3) short.push(`${theme}: accent on block`);
+			}
+		}
 		assert.deepEqual(short, []);
 		assert.ok(contrast(COLORS[name].marks[2], "#101018") >= 7, "a selection is read");
 	});

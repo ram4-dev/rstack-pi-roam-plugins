@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Con la paleta RAM4, el puntito de lo no leído y el contador de la barra son rojos.
+
 ## [0.3.0]
 
 - Lo que no leíste tiene toda la fila de otro color, no solo el puntito.

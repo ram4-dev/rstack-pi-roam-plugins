@@ -105,6 +105,18 @@ svg[viewBox="0 0 4 4"] > rect {
 	color: var(--ram4-onBlock);
 }
 
+/*
+ * The accent, where a palette has one: what waits for the reader. On the block, dark in both themes, always its bright
+ * one. "Waiting for you" and "Failed" keep their own colors: each says its word.
+ */
+:root[data-ram4-palette="ram4"] [data-coding-rail] [data-current] [data-mail-unread] {
+	color-scheme: dark;
+}
+
+:root [class*="_coding_inboxDot"] {
+	background: var(--ram4-accent, var(--semantic-color-icon-information));
+}
+
 /* Code in the identity's terminal: a frame, its bar with three dots, dark in both themes. */
 :root [data-code-snippet][data-variant="block"] {
 	--semantic-color-background-fill-secondary: var(--ram4-panel);

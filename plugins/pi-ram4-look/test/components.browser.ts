@@ -175,6 +175,13 @@ it("a request says who asks and what, with no icon", { skip: BROWSER_SKIP }, asy
 		await browser.wait(`${q(CARD)} !== null`);
 		await still();
 		const seen = `[...${q(CARD)}.querySelectorAll("svg")].filter((each) => each.checkVisibility()).length`;
+		const dot = "[class*=_coding_inboxDot]";
+		await browser.wait(`${q(dot)} !== null`);
+		assert.equal(
+			await browser.evaluate(css(dot, "background-color")),
+			rgb(COLORS.ram4.accent![1]),
+			"it waits: the accent",
+		);
 		assert.equal(await browser.evaluate(seen), 0, "no icon");
 		assert.ok(await browser.evaluate(`${q(`${CARD} button`)}.checkVisibility()`));
 		await browser.screenshot(join(SHOTS, "permiso-dark.png"));

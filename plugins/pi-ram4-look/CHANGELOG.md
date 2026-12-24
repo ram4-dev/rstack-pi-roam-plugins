@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1]
+
+- In the RAM4 palette, red says what waits for you, and only that: mail not read and the Inbox's dot. "Waiting for you" stays yellow, and "Failed" and what throws away keep their coral. The other palettes say it with their action, as before.
+
 ## [0.5.0]
 
 - What people act with is RAM4's too, in all of Pi and in the seven palettes. Three signs carry it: the stroke says chosen, pixels say working, and the one full block stays where the reader is.
