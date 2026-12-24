@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- The sidebar's entry has no **+** any more: a new automation starts from the section's tabs or a captain's panel.
+
 ## [0.2.0]
 
 - An automation is tried, paused or resumed from the list: near a row, its buttons take the place of its next time.

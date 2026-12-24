@@ -1,15 +1,19 @@
 // The rail's Captains section: every captain the reader sees below the rail's root, each with its crew under its fold,
-// and a button to make one. A captain's place is left out of the tree while it shows here (captains.module.css).
+// and a button to make one; its title folds them all. A captain's place is left out of the tree, folded or not
+// (captains.module.css).
 
-import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import { mayMake, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
+import { bool, mayMake, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	AddThing,
 	ErrorLine,
+	KeyboardArrowDownIcon,
+	plugin,
 	ShapesIcon,
 	useAction,
 	useMessages,
+	usePageSlot,
 	useSelection,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -35,6 +39,12 @@ const SCREEN = captainsPlugin.id("rail");
 const MAKES = ["makes"] as const;
 const OWN = ["captain"] as const;
 
+/** Whether the person folded the section, kept over a reload. */
+const Folded = plugin(captainsPlugin.name).pageSlot<boolean>("rail-folded", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
+});
+
 type SessionRow = SelectionRow<WorkspaceId>;
 
 /** Opens the picker for a captain, while the section is mounted: a row's menu item has no page of its own to ask. */
@@ -53,6 +63,7 @@ function CaptainsSection({ root, model }: { readonly root: WorkspaceId; readonly
 			if (changeIcon === setChanging) changeIcon = undefined;
 		};
 	}, []);
+	const [folded, setFolded] = usePageSlot(Folded);
 	const [adding, setAdding] = useState(false);
 	const place = useWorkspace(root, MAKES);
 	const captains = useSelection(Captains, { workspace: root, screen: SCREEN });
@@ -64,9 +75,16 @@ function CaptainsSection({ root, model }: { readonly root: WorkspaceId; readonly
 	return (
 		<div data-captains={captains.kind}>
 			<div className={styles.head}>
-				<span className={styles.label} id={label}>
-					{t("captains")}
-				</span>
+				<Button
+					aria-expanded={!folded}
+					className={styles.sectionFold}
+					data-captains-fold=""
+					hierarchy="tertiary"
+					onClick={() => setFolded(!folded)}
+				>
+					<span id={label}>{t("captains")}</span>
+					<KeyboardArrowDownIcon aria-hidden="true" className={styles.sectionChevron} />
+				</Button>
 				{offers ? (
 					<IconButton
 						aria-label={t("newCaptain")}
@@ -80,7 +98,7 @@ function CaptainsSection({ root, model }: { readonly root: WorkspaceId; readonly
 					</IconButton>
 				) : null}
 			</div>
-			{captains.kind === "failed" ? (
+			{folded ? null : captains.kind === "failed" ? (
 				<ErrorLine text={captains.error} />
 			) : rows.length === 0 ? (
 				<p className={styles.empty}>{t("empty")}</p>

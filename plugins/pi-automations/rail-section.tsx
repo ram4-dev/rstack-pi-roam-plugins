@@ -1,20 +1,16 @@
-// The bar's one entry, below Captains: it opens the section, its + a new one. What asks for a look shows on it, as a
+// The bar's one entry, below Captains: it opens the section. What asks for a look shows on it, as a
 // sign and not only a colour: an automation that paused by itself or failed, or one waiting long for room.
 
-import { IconButton } from "@earendil-works/elanor-react";
-import { mayMake, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { AddIcon, useLinks, useMessages, useSelection, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { useLinks, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
 import styles from "./automations.module.css";
-import { boardRoute } from "./board-route.ts";
-import { AutomationKind, DeskKind, SeenAt, Troubled } from "./contract.ts";
+import { DeskKind, SeenAt, Troubled } from "./contract.ts";
 import { AutomationIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { type Row, summaryOf, useDesk } from "./rows.tsx";
-
-const MAKES = ["makes"] as const;
 
 /** A failure the person has seen asks for nothing more; a pause or a wait does while it lasts. */
 function asks(row: Row): boolean {
@@ -33,7 +29,6 @@ function RailSection({ root, model }: Props) {
 function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const place = useWorkspace(root, MAKES);
 	const list = useSelection(Troubled, { workspace: root, screen: automationsPlugin.id("rail") });
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
 	const row = useMemo<RailRow>(
@@ -44,7 +39,6 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		[root, desk],
 	);
 	const current = model.state.useSelected(row);
-	const offers = place.kind === "ready" && mayMake(place.held.data.makes, AutomationKind);
 	const target = { kind: "thing", workspace: root, thing: desk } as const;
 	const asking = (list.kind === "ready" ? list.rows : []).filter(asks);
 	const failed = asking.filter(({ attention }) => attention === "failed").length;
@@ -77,18 +71,6 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 					</span>
 				)}
 			</a>
-			{offers ? (
-				<IconButton
-					aria-label={t("newAutomation")}
-					data-automations-new=""
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => links.open(target, { kind: "piece", piece: boardRoute.format({ kind: "new" }) })}
-					title={t("newAutomation")}
-				>
-					<AddIcon />
-				</IconButton>
-			) : null}
 		</div>
 	);
 }

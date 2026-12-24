@@ -5,7 +5,7 @@ Mensajes y sesiones que arrancan solos en Pi Roam, a la hora que elijas, para vo
 ## Uso
 
 - **Entrar:** **Automatizaciones** en la barra abre la lista. Cada una que tocás se abre en una pestaña al lado; en el celular ocupa la pantalla.
-- **Crear:** **+** en esa entrada, entre las pestañas o en el panel de un captain. Elegís cuándo y qué hace; el formulario lo dice en palabras y muestra las próximas tres ejecuciones.
+- **Crear:** **+** entre las pestañas o en el panel de un captain. Elegís cuándo y qué hace; el formulario lo dice en palabras y muestra las próximas tres ejecuciones.
 - **Cuándo:** una vez, cada tanto, por días y hora, o cron. Como mínimo cada 5 minutos.
 - **Qué hace:** manda un mensaje a un captain o a una sesión, o abre una sesión nueva con un encargo.
 - **Probar ahora** la corre en el momento. El interruptor la pausa. **Pausar todas** frena todo el Pi.
