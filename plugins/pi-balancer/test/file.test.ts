@@ -33,8 +33,8 @@ const CREW = { roles: ["worker", "verifier"] };
 const FILE = {
 	machines: {
 		patio: { roles: ["captain"] },
-		"overo": { ...CREW, maxSessions: 4 },
-		"oficina": { ...CREW, maxSessions: 4 },
+		overo: { ...CREW, maxSessions: 4 },
+		oficina: { ...CREW, maxSessions: 4 },
 	},
 	minFree: { ramGb: 1.5, diskGb: 3 },
 	verifier: { separateMachine: true },
@@ -48,7 +48,7 @@ it("says which machines receive, for what and how many", async () => {
 	await writeDispatch({
 		...FILE,
 		machines: { ...FILE.machines, nadie: CREW },
-		repos: { "acme/x": { "overo": "low" } },
+		repos: { "acme/x": { overo: "low" } },
 	});
 	const { file, machines } = await now();
 	assert.deepEqual(file, { path: dispatchFile(), status: "ok", problem: null, unmatched: ["nadie"] });

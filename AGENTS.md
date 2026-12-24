@@ -2,6 +2,8 @@
 
 Este repo es la fuente de los plugins. El Pi que los usa los instala desde `main`.
 
+Cómo preparar el entorno: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 - **Todo cambio entra por PR.** No edites la copia instalada en un Pi: la próxima actualización la pisa.
 - **Trabajá en un clon propio**, en una rama por cambio.
 - **Un cambio que se nota** lleva su línea en el `CHANGELOG.md` del plugin y, si hace falta, su README.
