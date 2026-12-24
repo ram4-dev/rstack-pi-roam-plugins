@@ -1,0 +1,16 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.limits",
+	"version": "0.1.0",
+	"title": "Limits",
+	"description": "What is left of each model provider's limits, always in the title bar, and the tokens and cost behind it.",
+	"requires": [
+		"pi.chrome",
+		"pi.sessions",
+		"pi.harness",
+		"pi.providers",
+		"pi.environments",
+		"pi.preferences",
+		"pi.radius"
+	]
+}
