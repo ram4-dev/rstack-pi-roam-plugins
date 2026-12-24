@@ -38,6 +38,7 @@ import {
 	type CrewRow,
 	DEFAULT_LIMIT,
 	Icon,
+	LIMIT_MAX,
 	LogbookKind,
 	type Report,
 	type Started,
@@ -319,14 +320,19 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						ctx.abortSignal?.throwIfAborted();
 						return asServer(async (root) => {
 							const crew = await crewOf(home, captain, root);
-							if (crew.length >= limit) {
-								if (door !== undefined) door.full = `its crew is full: ${crew.length} of ${limit}`;
+							const refuseOver = (most: number) => {
+								if (crew.length < most) return;
+								if (door !== undefined) door.full = `its crew is full: ${crew.length} of ${most}`;
 								throw forbidden(
-									`captains: your crew has ${crew.length} sessions, its limit. Release one whose work is done, or ask ` +
-										"your owner to raise the crew size.",
+									`captains: your crew has ${crew.length} sessions, its limit. Release one whose work is done` +
+										(most === LIMIT_MAX ? "." : ", or ask your owner to raise the crew size."),
 								);
-							}
+							};
+							// A runaway captain stops here, whoever decides the rest.
+							refuseOver(LIMIT_MAX);
+							// A balancer weighs the machines' CPU and memory: the crew size is for where there is none.
 							const balanced = placer.value === undefined ? undefined : await placeIt(root);
+							if (balanced === undefined) refuseOver(limit);
 							if (balanced !== undefined) {
 								const { machine, why, discarded } = balanced.placed;
 								return { session: balanced.session, placed: { machine, why, discarded: [...discarded] } };

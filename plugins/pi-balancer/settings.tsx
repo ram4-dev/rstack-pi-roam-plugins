@@ -31,7 +31,6 @@ import {
 	COMPLEXITIES,
 	type Complexity,
 	type FileView,
-	type Hardware,
 	MACHINE_ROLES,
 	type MachineRule,
 	NEW_MACHINE,
@@ -43,8 +42,9 @@ import {
 	type RepoRule,
 } from "./contract.ts";
 import { type Barred, governed } from "./governed.ts";
-import { autoLimit, CPU_WAIT_PERCENT, limitOf } from "./limits.ts";
+import { CPU_WAIT_PERCENT, limitOf } from "./limits.ts";
 import { messages } from "./messages.ts";
+import { OTHER_REPOS } from "./repos.ts";
 
 type Edit = Access<typeof BalancerKind.contract, "edit">;
 type Row = Extract<MachinesHold, { kind: "ready" }>["rows"][number];
@@ -62,7 +62,6 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const t = useWords();
 	const set = useWatch(held.can.read?.config);
 	const changed = useWatch(held.can.read?.changed);
-	const hardware = useWatch(held.can.read?.hardware);
 	const file = useWatch(held.can.read?.file);
 	const spread = useWatch(held.can.read?.spread);
 	const busy = useWatch(held.can.read?.busy);
@@ -74,21 +73,13 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const action = useAction(held);
 	const [open, setOpen] = useState<string>();
 	const [repo, setRepo] = useState<RepoRule | "new">();
-	if (
-		set === undefined ||
-		changed === undefined ||
-		hardware === undefined ||
-		file === undefined ||
-		spread === undefined ||
-		busy === undefined
-	)
+	if (set === undefined || changed === undefined || file === undefined || spread === undefined || busy === undefined)
 		return null;
 	const rows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	// With rstack's file, the settings as it leaves them: what it says is shown, and changed there.
 	const { config, barred, unmatched } = governed(set, file, rows);
 	const fixed = file !== null;
 	const ruleOf = (id: string) => config.machines[id] ?? NEW_MACHINE;
-	const madeOf = (id: string) => hardware.find((each) => each.machine === id);
 	const chosen = rows.find((row) => row.machine === open);
 	const kept = (id: string) => ruleOf(id).receives === "never" || barred[id] === "captain" || barred[id] === "absent";
 	const stillAllowed = rows.filter((row) => kept(row.machine) && row.agentsWork);
@@ -127,7 +118,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 				{rows.map((row) => (
 					<ValueRow
 						data={{ "data-balancer-machine": row.machine }}
-						description={lineOf(ruleOf(row.machine), madeOf(row.machine), busy[row.machine], t)}
+						description={lineOf(ruleOf(row.machine), busy[row.machine], t)}
 						key={row.machine}
 						label={row.name}
 						onChoose={() => setOpen(row.machine)}
@@ -168,7 +159,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 						data={{ "data-balancer-repo": each.repo }}
 						description={machinesOf(each, rows, t)}
 						key={each.repo}
-						label={each.repo}
+						label={each.repo === OTHER_REPOS ? t("otherRepos") : each.repo}
 						onChoose={() => setRepo(each)}
 					/>
 				))}
@@ -185,7 +176,6 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 				<MachineSheet
 					barred={barred[chosen.machine]}
 					file={file}
-					hardware={madeOf(chosen.machine)}
 					changed={!fixed && changed.includes(chosen.machine)}
 					edit={edit}
 					onClose={() => setOpen(undefined)}
@@ -207,17 +197,12 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 }
 
 /** A machine's rule in one line; none for one that receives nothing. */
-function lineOf(
-	rule: MachineRule,
-	hardware: Hardware | undefined,
-	when: Busy | undefined,
-	t: Words,
-): string | undefined {
+function lineOf(rule: MachineRule, when: Busy | undefined, t: Words): string | undefined {
 	if (rule.receives !== "on") return undefined;
 	return [
 		...(rule.paused ? [t("paused")] : []),
 		t(PRIORITY_LABEL[rule.priority]),
-		limitWords(rule, hardware, t),
+		limitWords(rule, t),
 		rule.roles.map((role) => t(role)).join(", "),
 		...(when === undefined ? [] : busyWords(when, t)),
 	].join(" · ");
@@ -287,11 +272,10 @@ function receivesWords(rule: MachineRule, barred: Barred | undefined, t: Words):
 	return t(RECEIVES_LABEL[rule.receives]);
 }
 
-/** The limit in words: a worked out one with its number, once the machine told what it is made of. */
-function limitWords(rule: MachineRule, hardware: Hardware | undefined, t: Words): string {
-	const limit = limitOf(rule, hardware);
-	if (rule.maxSessions === "auto") return limit === null ? t("auto") : t("autoUpTo", limit);
-	return limit === null ? t("noLimit") : t("upTo", limit);
+/** The limit in words: a number, or that CPU and memory decide. */
+function limitWords(rule: MachineRule, t: Words): string {
+	const limit = limitOf(rule);
+	return limit === null ? t("auto") : t("upTo", limit);
 }
 
 function machinesOf({ machines }: RepoRule, rows: readonly Pick<Row, "machine" | "name">[], t: Words): string {
@@ -310,7 +294,6 @@ const withValue = (presets: readonly number[], value: number | "auto" | null): r
 function MachineSheet({
 	barred,
 	file,
-	hardware,
 	changed,
 	row,
 	rule,
@@ -321,7 +304,6 @@ function MachineSheet({
 	/** Why the file keeps it out. */
 	readonly barred: Barred | undefined;
 	readonly file: FileView | null;
-	readonly hardware: Hardware | undefined;
 	readonly changed: boolean;
 	readonly row: Row;
 	readonly rule: MachineRule;
@@ -394,7 +376,7 @@ function MachineSheet({
 		<RowSheet
 			data={{ "data-balancer-sheet": row.machine }}
 			Icon={MemoryIcon}
-			line={lineOf(rule, hardware, when, t) ?? receivesWords(rule, barred, t)}
+			line={lineOf(rule, when, t) ?? receivesWords(rule, barred, t)}
 			onClose={onClose}
 			title={row.name}
 		>
@@ -460,34 +442,17 @@ function MachineSheet({
 							data={{ "data-balancer-limit": "maxSessions" }}
 							description={t("maxSessionsNote")}
 							label={t("maxSessions")}
-							onPick={
-								own &&
-								((picked) =>
-									own({ maxSessions: picked === "auto" ? "auto" : picked === NONE ? null : Number(picked) }))
-							}
+							onPick={own && ((picked) => own({ maxSessions: picked === "auto" ? "auto" : Number(picked) }))}
 							options={[
-								{
-									value: "auto",
-									label: hardware === undefined ? t("auto") : t("autoNumber", autoLimit(hardware)),
-								},
+								{ value: "auto", label: t("auto") },
 								...withValue([1, 2, 3, 4, 5, 6, 8, 10], rule.maxSessions).map((each) => ({
 									value: String(each),
 									label: String(each),
 								})),
-								{ value: NONE, label: t("noLimit") },
 							]}
 							presentation="dropdown"
-							value={rule.maxSessions === null ? NONE : String(rule.maxSessions)}
+							value={rule.maxSessions === null ? "auto" : String(rule.maxSessions)}
 						/>
-						{rule.maxSessions !== "auto" ? null : (
-							<li>
-								<RowNote data={{ "data-balancer-auto": "" }}>
-									{hardware === undefined
-										? t("autoUnknown")
-										: t("autoFrom", autoLimit(hardware), hardware.cores, hardware.ramTotalGb)}
-								</RowNote>
-							</li>
-						)}
 						<SwitchRow
 							checked={rule.brake}
 							data={{ "data-balancer-brake": "" }}
@@ -556,7 +521,7 @@ function RepoSheet({
 			Icon={MemoryIcon}
 			line={t("reposNote")}
 			onClose={onClose}
-			title={rule?.repo ?? t("addRepo")}
+			title={rule === undefined ? t("addRepo") : rule.repo === OTHER_REPOS ? t("otherRepos") : rule.repo}
 		>
 			{({ close }) => {
 				const save = async (next: Record<string, Complexity> | null) => {

@@ -16,7 +16,7 @@ import {
 } from "../contract.ts";
 import { dispatchPath, parseDispatch, readDispatch, viewOf } from "../dispatch.ts";
 import { governed } from "../governed.ts";
-import { autoLimit, fromV1 } from "../limits.ts";
+import { fromV1 } from "../limits.ts";
 import { lines } from "../lines.ts";
 import { isAnother, readMeasure } from "../measure.ts";
 
@@ -175,14 +175,27 @@ const FILE = {
 };
 
 describe("what a machine can take", () => {
-	it("is worked out from its cores and memory when nobody said", () => {
-		assert.equal(autoLimit({ cores: 4, ramTotalGb: 7.7 }), 4, "overo");
-		assert.equal(autoLimit({ cores: 2, ramTotalGb: 11.6 }), 4, "oficina");
-		assert.equal(autoLimit({ cores: 1, ramTotalGb: 1 }), 1);
-		assert.equal(autoLimit({ cores: 32, ramTotalGb: 128 }), 8);
-		const auto = one("a", { maxSessions: "auto" }, { sessions: 8 });
-		assert.equal(whyNot(auto), "full: 8 of 8 sessions");
-		assert.equal(whyNot({ ...auto, sessions: 7 }), undefined);
+	it("is what its CPU and memory allow when nobody set a number", () => {
+		assert.equal(whyNot(one("a", { maxSessions: "auto" }, { sessions: 40 })), undefined);
+		assert.match(whyNot(one("a", { maxSessions: "auto" }, { ram: 1 }))!, /RAM available/);
+	});
+
+	it("is only for the repos that name it when everything else has its own machines", () => {
+		const config: Config = {
+			...NO_CONFIG,
+			repos: [
+				{ repo: "acme/tienda", machines: { mac: "high" } },
+				{ repo: "*/*", machines: { taller: "medium" } },
+			],
+		};
+		const all = [one("mac"), one("taller")];
+		const able = (wanted: Wanted) => choose(config, all, wanted, []).ranked.map(({ name }) => name);
+		assert.deepEqual(able({ repo: "Acme/Tienda" }), ["mac"]);
+		assert.deepEqual(able({ repo: "acme/otro" }), ["taller"]);
+		assert.deepEqual(able({}), ["taller"], "work that names no repo");
+		assert.deepEqual(able({ complexity: "high" }), []);
+		assert.equal(choose(config, all, {}, []).discarded[0]?.why, "only for the repos that name it");
+		assert.equal(anyway(config, all)?.name, "taller", "a person's too");
 	});
 
 	const with_ = (measured: Partial<Measured>, rule: Partial<MachineRule> = {}, name = "a") => {

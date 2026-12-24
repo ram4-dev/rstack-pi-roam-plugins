@@ -14,6 +14,7 @@ import {
 } from "./contract.ts";
 import type { Barred } from "./governed.ts";
 import { braked, cpuStrain, limitOf } from "./limits.ts";
+import { OTHER_REPOS } from "./repos.ts";
 
 /** One machine, however many names it has here. */
 export type Candidate<Id extends string = string> = {
@@ -104,18 +105,20 @@ export function refusal(
 	if (rule.paused) return "paused";
 	if (!one.access) return "its agents may not work there from here";
 	if (role !== undefined && !rule.roles.includes(role === "architect" ? "worker" : role)) return `takes no ${role}`;
-	if (repo !== undefined) {
-		const exception = config.repos.find((each) => each.repo.toLowerCase() === repo.toLowerCase());
-		if (exception !== undefined) {
-			const most = one.ids.map((id) => exception.machines[id]).find((each) => each !== undefined);
-			if (most === undefined) return `not a machine for ${repo}`;
-			if (complexity !== undefined && COMPLEXITIES.indexOf(complexity) > COMPLEXITIES.indexOf(most))
-				return `takes ${repo} up to ${most} complexity`;
-		}
+	const named = repo?.toLowerCase();
+	const exception =
+		config.repos.find((each) => each.repo.toLowerCase() === named) ??
+		config.repos.find((each) => each.repo === OTHER_REPOS);
+	if (exception !== undefined) {
+		const others = exception.repo === OTHER_REPOS;
+		const most = one.ids.map((id) => exception.machines[id]).find((each) => each !== undefined);
+		if (most === undefined) return others ? "only for the repos that name it" : `not a machine for ${repo}`;
+		if (complexity !== undefined && COMPLEXITIES.indexOf(complexity) > COMPLEXITIES.indexOf(most))
+			return `takes ${others ? "other work" : repo} up to ${most} complexity`;
 	}
 	if (role === "verifier" && config.separateVerifier && one.ids.some((id) => worker.includes(id)))
 		return "its worker ran there";
-	const limit = limitOf(rule, measured);
+	const limit = limitOf(rule);
 	if (takesPlace(role) && limit !== null && sessions >= limit) return `full: ${sessions} of ${limit} sessions`;
 	if (measured === null) return one.problem ?? "it could not be measured";
 	const { ramGb, cpuPercent } = expected(one, measured);
@@ -164,7 +167,7 @@ export function fullness(one: Candidate): number {
 	const { measured, rule, sessions } = one;
 	if (measured === null) return 1;
 	const { ramGb, cpuPercent } = expected(one, measured);
-	const limit = limitOf(rule, measured);
+	const limit = limitOf(rule);
 	return Math.max(
 		cpuPercent / 100,
 		cpuStrain(measured),
@@ -178,7 +181,7 @@ export function reason({ ranked }: Choice<string>): string {
 	const [best, ...others] = ranked;
 	if (best === undefined) return "no machine can take it now";
 	const { rule, sessions, measured } = best;
-	const limit = limitOf(rule, measured);
+	const limit = limitOf(rule);
 	const same = others.filter((each) => each.rule.priority === rule.priority).length;
 	return (
 		`${others.length === 0 ? "the only one that can" : same === 0 ? `the only one of ${rule.priority} priority` : `the freest of ${rule.priority} priority`}: ` +

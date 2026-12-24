@@ -178,7 +178,7 @@ export class Placer {
 			name: one.name,
 			alsoAs: [...one.alsoAs],
 			rule: one.rule,
-			limit: limitOf(one.rule, one.measured),
+			limit: limitOf(one.rule),
 			sessions: one.sessions,
 			measured: one.measured,
 			busy: [...one.busy],

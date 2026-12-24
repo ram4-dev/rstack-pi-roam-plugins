@@ -1,24 +1,11 @@
-// What a machine can take: how many sessions at once when nobody said, and when it is too busy for one more.
+// What a machine can take: by its CPU and memory, and by a number of sessions only where a person set one.
 
-import type { ConfigV1, Hardware, MachineRule, Measured } from "./contract.ts";
+import type { ConfigV1, MachineRule, Measured } from "./contract.ts";
 import { type Config, MACHINE_ROLES } from "./contract.ts";
 
-/**
- * Sessions at once for `cores` and `ramTotalGb`. A session weighs little by itself (its agent runs on Pi's server): this
- * leaves room for the commands of some, two a core, 1.5 GB each, 1 GB for the system.
- */
-export function autoLimit({ cores, ramTotalGb }: Pick<Hardware, "cores" | "ramTotalGb">): number {
-	return Math.max(1, Math.min(8, 2 * cores, Math.floor((ramTotalGb - 1) / 1.5)));
-}
-
-/** The limit of `rule` on a machine made of `hardware`; `null`: none, or not known yet. */
-export function limitOf(
-	{ maxSessions }: Pick<MachineRule, "maxSessions">,
-	hardware: Pick<Hardware, "cores" | "ramTotalGb"> | null | undefined,
-): number | null {
-	if (maxSessions !== "auto") return maxSessions;
-	return hardware == null ? null : autoLimit(hardware);
-}
+/** The most sessions at once by `rule`; `null`: no number, its CPU and memory alone decide (`auto` too). */
+export const limitOf = ({ maxSessions }: Pick<MachineRule, "maxSessions">): number | null =>
+	maxSessions === "auto" ? null : maxSessions;
 
 /** Work waited for CPU more than this share of the last minute, in percent. */
 export const CPU_WAIT_PERCENT = 60;

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Where the Balancer is set up the crew size doesn't count: the machines' CPU and memory decide. Without it, it holds as before. No captain has more than 50 sessions.
+
 ## [0.7.0]
 
 - The panel has three tabs: issues, crew and setup. Issues of every repository and local ones are one list, with what needs a person first (blocked, failed, in review), then what is in progress and what waits; the done ones are folded. Each has the sign and color of its state, who is on it and when it changed; nine or more can be searched.
