@@ -1,14 +1,11 @@
-// What the picker browses: a harness, then one of its providers. Browsing changes no choice. The harnesses are always
+// What the picker browses: Pi's model providers, then the harnesses. Browsing changes no choice. The harnesses are always
 // all listed; where the session's machine is known, only what that machine has can be chosen, and why not is told.
-import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import type { ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { HarnessThere, MachineHarnesses } from "../contract.ts";
 import { ANTIGRAVITY, type HarnessFacts, HARNESSES, OPENCODE } from "../harnesses.ts";
 
 export type Harness = { readonly id: string; readonly name: string };
 const PI: Harness = { id: "pi", name: "Pi" };
-
-/** Every harness, in the picker's order. */
-export const ALL: readonly Harness[] = [PI, ...HARNESSES];
 
 /**
  * Where the choice is for: the session's machine (`machine`; undefined: none chosen, or not known), and what every
@@ -27,7 +24,14 @@ export type ScopedRows = ProviderRows & {
 	/** Where the session's machine isn't known: the machines that have each model, by its id. */
 	readonly on?: ReadonlyMap<string, string>;
 };
-export type PickerScope = { readonly harness: string; readonly group?: string };
+
+/** One stop of the picker's rail: a model provider of Pi's own, or a harness with all it offers. */
+export type Stop = {
+	readonly id: string;
+	readonly name: string;
+	/** Pi's own provider; a harness has none. */
+	readonly provider?: ProviderId;
+};
 
 /** `agy` names no provider for its models: their family, read from the id. OpenCode's ids start with it. */
 function familyOf(facts: HarnessFacts, model: string): string {
@@ -79,21 +83,22 @@ function namesOf({ machines }: Where, harness: string): ReadonlyMap<string, stri
 	return names;
 }
 
-/** The harness `provider` is of: read from every row, also one whose models the machine lacks. */
-export function harnessFor(rows: readonly ProviderRows[], provider: string | undefined): string {
-	const name = rows.find((row) => row.provider === provider)?.providerName;
-	return HARNESSES.find((each) => each.name === name)?.id ?? PI.id;
+/** The rail: Pi's providers with models, the nearest first, then every harness. */
+export function stopsOf(rows: readonly ScopedRows[]): readonly Stop[] {
+	const own = rows
+		.filter((row) => row.harness === PI && row.models.length > 0)
+		.map(({ provider, name }): Stop => ({ id: provider, name, provider }))
+		.reverse();
+	return [...own, ...HARNESSES.map(({ id, name }): Stop => ({ id, name }))];
 }
 
-/** What `scope` leaves of `rows`: its harness, whatever it offers, and its providers that offer models. */
-export function scopeModels(rows: readonly ScopedRows[], scope: PickerScope) {
-	const harness = ALL.find(({ id }) => id === scope.harness) ?? PI;
-	const providers = rows.filter((row) => row.harness.id === harness.id && row.models.length > 0);
-	const group = providers.find((row) => row.group === scope.group)?.group;
-	return {
-		harness,
-		providers,
-		group,
-		models: group === undefined ? providers : providers.filter((row) => row.group === group),
-	};
+/** The stop `provider`'s models are at: read from every row, also one whose models the machine lacks. */
+export function stopFor(rows: readonly ProviderRows[], provider: string): string {
+	const name = rows.find((row) => row.provider === provider)?.providerName;
+	return HARNESSES.find((each) => each.name === name)?.id ?? provider;
+}
+
+/** Whether a provider's rows are at `stop`. */
+export function isAt(row: ScopedRows, stop: Stop): boolean {
+	return stop.provider === undefined ? row.harness.id === stop.id : row.provider === stop.provider;
 }

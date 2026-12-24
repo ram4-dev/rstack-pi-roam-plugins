@@ -1,7 +1,7 @@
 {
 	"name": "ram4.antigravity",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Harnesses",
-	"description": "Runs a conversation's turns in Claude Code, Codex, OpenCode or Antigravity, on the machine the session works on, chosen by harness, provider and model in the model picker.",
-	"requires": ["pi.providers", "pi.harness", "pi.environments", "pi.sessions"]
+	"description": "Runs a conversation's turns in Claude Code, Codex, OpenCode or Antigravity, on the machine the session works on, chosen in the model picker: one card with the providers, their models, the reasoning level, the speed and the session's access.",
+	"requires": ["pi.providers", "pi.harness", "pi.environments", "pi.sessions", "pi.tools"]
 }
