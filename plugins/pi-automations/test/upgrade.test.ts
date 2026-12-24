@@ -1,4 +1,5 @@
-// 0.1.0 with automations made, updated in place as `pi-roam apply` does. Needs this repository's history.
+// 0.1.0 with automations made, updated in place as `pi-roam apply` does. Needs the plugin's history from before
+// this repository; skipped without it.
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
@@ -13,7 +14,17 @@ import { MINUTE, ROOT, world } from "./world.ts";
 const OLD = "27c4b5d";
 const ended = (card: Card) => card.runs.length > 0 && !["waiting", "starting", "running"].includes(card.runs[0]!.state);
 
-it("keeps every automation, its times and its history", { timeout: 120_000 }, async () => {
+const known = () => {
+	try {
+		execSync(`git -C "${ROOT}" cat-file -e ${OLD}^{commit}`, { stdio: "ignore" });
+		return true;
+	} catch {
+		return false;
+	}
+};
+const when = { skip: known() ? false : `no commit ${OLD}`, timeout: 120_000 };
+
+it("keeps every automation, its times and its history", when, async () => {
 	const work = mkdtempSync(join(tmpdir(), "automations-upgrade-"));
 	const folder = join(work, "pi-automations");
 	mkdirSync(folder);

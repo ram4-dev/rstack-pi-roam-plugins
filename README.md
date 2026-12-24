@@ -2,6 +2,10 @@
 
 Los plugins de [Pi Roam](https://pi.dev/roam) que usamos para desarrollar con [rstack](https://github.com/ram4-dev/rstack): agentes que dirigen a otros, en qué máquina corre cada sesión, PRs, automatizaciones y la barra lateral.
 
+[![12 plugins para Pi Roam. Ver el video, dura 1:15](docs/video.webp)](https://github.com/ram4-dev/rstack-pi-roam-plugins/releases/download/video/rstack-pi-roam-plugins.mp4)
+
+El botón descarga el video (24 MB).
+
 ## Plugins
 
 Necesitan Pi Roam 1.10.0 o posterior.
@@ -43,22 +47,9 @@ pi-roam plugin install ./plugins/pi-balancer
 - Captains, Balancer y Automations se integran entre sí, pero cada uno funciona solo.
 - Harnesses y Modelos por fecha cambian el mismo selector de modelos. Harnesses ya los ordena por fecha: elegí uno.
 
-## Desarrollo
+## Contribuir
 
-Los cambios entran por PR: [AGENTS.md](AGENTS.md) tiene las reglas.
-
-Necesita Node 26.15.1 o posterior. Pi Roam no puede quedar dentro de la carpeta del repo, así que se enlaza el instalado:
-
-```sh
-cd plugins/pi-captains
-npm install --ignore-scripts
-rm -rf node_modules/@earendil-works
-ln -s "$(realpath ~/.local/share/pi/install/current/node_modules/@earendil-works)" node_modules/@earendil-works
-npm run check && npm test
-```
-
-- Los tests que juntan varios plugins usan las carpetas de al lado, y cada una necesita ese mismo enlace.
-- Los `upgrade.test.ts` de Automations y Mail comparan con commits anteriores a este repo: acá no corren.
+[CONTRIBUTING.md](CONTRIBUTING.md) dice cómo avisar de un error, preparar el entorno y mandar un cambio.
 
 ## Licencia
 
