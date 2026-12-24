@@ -21,7 +21,7 @@ Lo cambian personas con rol Admin en Pi; los agentes lo leen, y lo único que pu
 | Recibe sesiones | Apagada, sí o **nunca** | apagada |
 | Pausada | Termina lo que tiene y no recibe más | no |
 | Prioridad | Alta, normal o último recurso | normal |
-| Sesiones a la vez | El cupo: automático, un número o sin límite | automático |
+| Sesiones a la vez | Por CPU y RAM, o un número | por CPU y RAM |
 | Frenar cuando está cargada | No recibe otra mientras le falta CPU o memoria | sí |
 | RAM disponible y disco libre mínimos | En GB de 1024³ bytes | 1,5 y 3 |
 | CPU en uso, como máximo | Opcional | sin límite |
@@ -32,7 +32,16 @@ Además: que un verifier vaya a otra máquina que su worker, y **excepciones por
 
 **No usarla cuando esté ocupada:** se deja de usar mientras se cumple **todo** lo que pongas. Con «CPU en uso, más de 50 %» y «RAM disponible, menos de 7 GB», una máquina con la CPU al 62 % y 9 GB disponibles se sigue usando; con 5,8 GB, no. Lo que quede en «No cuenta» no se mira. En cambio, la CPU máxima y la RAM mínima de arriba descartan cada una por su cuenta.
 
-**Cupo automático:** el menor entre 2 por núcleo y (RAM total − 1 GB) ÷ 1,5 GB, entre 1 y 8. Con 4 núcleos y 7,7 GB da 4; con 2 núcleos y 11,6 GB, también 4. Ajustes muestra el número y de dónde sale. Al actualizar desde 0.1, un cupo ya puesto no cambia: para usar el automático hay que elegirlo.
+**Por CPU y RAM:** no hay un número de sesiones. La máquina recibe mientras tenga la RAM mínima disponible y su CPU no esté saturada; cada sesión recién abierta se cuenta como 1 núcleo y 1 GB durante 3 minutos. Una sesión quieta casi no usa nada, así que puede haber muchas abiertas: cada una gasta tokens. Quien quiera un tope pone un número.
+
+**Una máquina solo para un repo:** nombrala en la línea de ese repo y dejala afuera de `*/*`.
+
+```json
+"repos": {
+  "acme/tienda": { "oficina": "high" },
+  "*/*": { "taller": "high" }
+}
+```
 
 **El cupo limita al abrir.** Una sesión abierta no se mueve ni se frena. Lo que satura una máquina suele ser que varias corran a la vez una suite o un build; eso se ordena con turnos en la máquina, no con el cupo.
 
@@ -48,8 +57,9 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 | --- | --- |
 | Rol `worker`, `verifier` o `validation` | Recibe sesiones de esos roles |
 | Solo `captain`, o no figura | No recibe nunca |
-| `maxSessions` | El cupo; si falta, el automático |
+| `maxSessions` | El cupo; si falta, deciden la CPU y la RAM |
 | `minFree`, `verifier.separateMachine`, `repos` | Lo mismo, tal cual |
+| `"*/*"` en `repos` | Las únicas máquinas de **todo lo demás**: los repos sin línea propia y el trabajo que no nombra ninguno |
 
 - **El nombre tiene que coincidir con una sola máquina de Pi,** sin distinguir mayúsculas ni acentos. Las que no coinciden se avisan y no frenan al resto.
 - **Ajustes muestra esos campos sin dejar cambiarlos.** Prioridad, pausa, CPU máxima, cuándo está ocupada y el freno por carga no existen en rstack: siguen en Ajustes. Un **nunca** puesto a mano le gana al archivo.

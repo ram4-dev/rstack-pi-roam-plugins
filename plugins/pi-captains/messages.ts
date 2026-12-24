@@ -134,7 +134,8 @@ export const messages = captainsPlugin.messages({
 		notesFile: "Notes (NOTES.md)",
 		emptyFile: "Empty",
 		limit: "Crew size",
-		limitHint: "How many crew sessions it may have at once.",
+		limitHint:
+			"How many crew sessions it may have at once. With the Balancer set up it doesn't count: CPU and memory decide.",
 		save: "Save",
 		changeIcon: "Change icon",
 		searchIcons: "Search icons",
@@ -256,7 +257,8 @@ export const messages = captainsPlugin.messages({
 		notesFile: "Notas (NOTES.md)",
 		emptyFile: "Vacío",
 		limit: "Tamaño de la tripulación",
-		limitHint: "Cuántas sesiones puede tener a la vez.",
+		limitHint:
+			"Cuántas sesiones puede tener a la vez. Con el Balanceador configurado no cuenta: deciden la CPU y la memoria.",
 		save: "Guardar",
 		changeIcon: "Cambiar ícono",
 		searchIcons: "Buscar íconos",

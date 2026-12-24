@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DispatchView } from "./contract.ts";
+import { OTHER_REPOS } from "./repos.ts";
 
 export const ROLES = ["captain", "worker", "verifier", "validation"] as const;
 export type Role = (typeof ROLES)[number];
@@ -130,7 +131,8 @@ export function parseDispatch(text: string): Dispatch {
 	const repos = new Map<string, ReadonlyMap<string, Complexity>>();
 	for (const [repo, value] of Object.entries(object(exceptions ?? {}, "repos"))) {
 		const where = `repos.${repo}`;
-		if (!REPO.test(repo)) problems.push(`${where}: a repo is owner/name`);
+		if (!REPO.test(repo) && repo !== OTHER_REPOS)
+			problems.push(`${where}: a repo is owner/name, or ${OTHER_REPOS} for all the others`);
 		if (repos.has(repo.toLowerCase())) problems.push(`${where}: named twice`);
 		const limits = new Map(Object.entries(object(value, where)));
 		if (isObject(value) && limits.size === 0) problems.push(`${where}: must name at least one machine`);
