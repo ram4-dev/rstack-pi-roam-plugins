@@ -20,7 +20,8 @@ import {
 	writeNotes,
 } from "../wiki.ts";
 import { HISTORY_MAX, PAGE_OLD_MS, VERSIONS_MAX, type Wiki } from "../wiki-contract.ts";
-import { INDEX_MAX, indexText, isOver, marksOf, memoryPrompt, RULES_MAX, usedPrompt } from "../wiki-prompt.ts";
+import { INDEX_MAX, isOver, marksOf, RULES_MAX } from "../wiki-marks.ts";
+import { indexText, memoryPrompt, usedPrompt } from "../wiki-prompt.ts";
 
 const NOTES = readFileSync(new URL("./memory/notes.md", import.meta.url), "utf8");
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");

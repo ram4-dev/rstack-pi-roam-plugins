@@ -2,7 +2,7 @@
 
 import type { Book } from "./contract.ts";
 import { NOTICE, type Tracker } from "./github-contract.ts";
-import { ISSUES_MAX } from "./wiki-prompt.ts";
+import { ISSUES_MAX } from "./wiki-marks.ts";
 
 export function captainPrompt({ limit }: Pick<Book, "limit">, namespace: string): string {
 	return [

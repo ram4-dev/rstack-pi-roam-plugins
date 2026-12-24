@@ -25,19 +25,30 @@ import { CaptainPanelParts } from "./contract.web.ts";
 import { type Crew, CrewList, useCrew } from "./crew-list.tsx";
 import { IssueDetail, type IssueFrame } from "./issue-detail.tsx";
 import { IssueList, type ListView } from "./issue-list.tsx";
+import { Section } from "./issue-parts.tsx";
+import { MemoryList } from "./memory-list.tsx";
+import { History, MemoryPage } from "./memory-page.tsx";
 import { messages } from "./messages.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 
-export const LOGBOOK_READ = ["book", "tracker"] as const;
+export const LOGBOOK_READ = ["book", "tracker", "wiki"] as const;
 
-const LABELS = { mission: "missionFile", rules: "rulesFile", crew: "crewFile", notes: "notesFile" } as const;
+/** The files in the setup; the notes are the memory's pages. */
+const SHOWN_FILES = FILES.filter((file) => file !== "notes");
+type ShownFile = Exclude<BookFile, "notes">;
+const LABELS = { mission: "missionFile", rules: "rulesFile", crew: "crewFile" } as const;
 const LIMITS = [1, 2, 3, DEFAULT_LIMIT, 8, 12, 20, 50];
-const TABS = ["issues", "crew", "setup"] as const;
+const TABS = ["issues", "crew", "memory", "setup"] as const;
 type Tab = (typeof TABS)[number];
 
 /** What each captain's panel shows, while the page lives: hidden and back, or back from an issue, it is as it was. */
-const Shown = plugin(captainsPlugin.name).pageSlot<{ readonly tab: Tab; readonly view: ListView }>("panel-shown", {
+const Shown = plugin(captainsPlugin.name).pageSlot<{
+	readonly tab: Tab;
+	readonly view: ListView;
+	/** The page of the memory that is open: `null` a new one. */
+	readonly page?: string | null | undefined;
+}>("panel-shown", {
 	initial: { tab: "issues", view: { query: "", ended: false } },
 });
 
@@ -72,9 +83,10 @@ function Panel({
 	const { book } = held.data;
 	const { issue, open, frame } = opened;
 	const crew = useCrew(home, book);
-	const [{ tab, view }, setShown] = usePageSlot(Shown, home);
+	const [{ tab, view, page }, setShown] = usePageSlot(Shown, home);
 	const setTab = (next: Tab) => setShown((now) => ({ ...now, tab: next }));
 	const setView = (next: ListView) => setShown((now) => ({ ...now, view: next }));
+	const setPage = (next: string | null | undefined) => setShown((now) => ({ ...now, page: next }));
 	const list = useRef<HTMLDivElement>(null);
 	// Back from an issue: the keyboard goes on at its row.
 	const left = useRef<string | null>(null);
@@ -89,9 +101,28 @@ function Panel({
 	if (issue !== first) entered.current = true;
 	if (issue !== null)
 		return <IssueDetail entered={entered.current} frame={frame} held={held} id={issue} key={issue} open={open} />;
+	if (tab === "memory" && page !== undefined)
+		return (
+			<MemoryPage
+				held={held}
+				home={home}
+				id={page}
+				key={page}
+				onBack={() => setPage(undefined)}
+				onMade={setPage}
+				readOnly={readOnly}
+			/>
+		);
 	return (
 		<div className={styles.logbook} data-captain-logbook="" ref={list}>
-			<Tabs book={book} crew={crew} onTab={setTab} tab={tab} tracker={held.data.tracker} />
+			<Tabs
+				book={book}
+				crew={crew}
+				onTab={setTab}
+				pages={held.data.wiki.pages.length}
+				tab={tab}
+				tracker={held.data.tracker}
+			/>
 			{tab === "issues" ? (
 				<IssueList
 					crew={crew.rows ?? []}
@@ -103,6 +134,8 @@ function Panel({
 				/>
 			) : tab === "crew" ? (
 				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} />
+			) : tab === "memory" ? (
+				<MemoryList held={held} home={home} onNew={() => setPage(null)} open={setPage} readOnly={readOnly} />
 			) : (
 				<Setup held={held} home={home} readOnly={readOnly} />
 			)}
@@ -117,7 +150,9 @@ function Tabs({
 	book,
 	tracker,
 	crew,
+	pages,
 }: {
+	readonly pages: number;
 	readonly tab: Tab;
 	readonly onTab: (tab: Tab) => void;
 	readonly book: Book;
@@ -130,6 +165,7 @@ function Tabs({
 			tracker.repos.reduce((sum, repo) => sum + repo.open, 0) +
 			book.issues.filter(({ status }) => status !== "done").length,
 		crew: crew.rows?.length ?? 0,
+		memory: pages,
 		setup: 0,
 	};
 	return (
@@ -158,7 +194,7 @@ function Setup({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 	const added = useRegistry(CaptainPanelParts);
 	return (
 		<Stack align="stretch" gap="medium">
-			<Files held={held} readOnly={readOnly} />
+			<Files held={held} home={home} readOnly={readOnly} />
 			{added?.map(({ part, component: Part }) => (
 				<Part captain={home} key={part} />
 			))}
@@ -166,19 +202,19 @@ function Setup({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 	);
 }
 
-function Files({ held, readOnly }: PanelProps) {
+function Files({ held, home, readOnly }: PanelProps & { readonly home: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const { book } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
 	const sheet = useSheet();
-	const open = FILES.find((file) => sheet.isOpen(file));
+	const open = SHOWN_FILES.find((file) => sheet.isOpen(file));
 	const limits = [...new Set([...LIMITS, book.limit])].sort((a, b) => a - b);
 	return (
 		<div>
 			<RowHeading>{t("files")}</RowHeading>
 			<RowList>
-				{FILES.map((file) => (
+				{SHOWN_FILES.map((file) => (
 					<ValueRow
 						data={{ "data-captain-file": file }}
 						description={
@@ -204,12 +240,14 @@ function Files({ held, readOnly }: PanelProps) {
 			<ErrorLine text={action.error} />
 			{open === undefined ? null : (
 				<SheetFrame onClose={sheet.close} title={t(LABELS[open])}>
-					{/* The notes are the captain's memory: read here, changed by telling it. */}
-					{edit === undefined || open === "notes" ? (
+					{edit === undefined ? (
 						<Text className={styles.text}>{book[open].trim() === "" ? t("emptyFile") : book[open]}</Text>
 					) : (
 						<Editor close={sheet.close} edit={edit} file={open} text={book[open]} />
 					)}
+					<Section title={t("history")}>
+						<History edit={edit} held={held} home={home} id={open} rev={book[open]} />
+					</Section>
 				</SheetFrame>
 			)}
 		</div>
@@ -223,7 +261,7 @@ function Editor({
 	close,
 }: {
 	readonly edit: NonNullable<PanelProps["held"]["can"]["edit"]>;
-	readonly file: BookFile;
+	readonly file: ShownFile;
 	readonly text: string;
 	readonly close: () => void;
 }) {

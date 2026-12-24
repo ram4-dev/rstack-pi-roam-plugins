@@ -7,7 +7,7 @@ Agentes de larga vida que dirigen una tripulación de sesiones, como los Captain
 - El título **Captains** pliega y despliega la sección, y al recargar queda como la dejaste.
 - **+** en la sección crea un captain: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el captain y su tripulación leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
-- Al abrirlo ves su chat y, al costado, un panel con tres pestañas: **Issues**, **Tripulación** y **Ajustes** (sus instrucciones, el tamaño de la tripulación y sus automatizaciones).
+- Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Tripulación**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño de la tripulación y sus automatizaciones).
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
 - El captain abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
@@ -36,16 +36,31 @@ Captains no decide qué máquina conviene ni pone cupos por máquina. Eso es de 
 
 ## Qué persiste
 
-El captain es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto, porque la relee antes de cada pedido al modelo:
+El captain es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto:
 
-| Archivo | Qué guarda | Quién lo cambia |
+| Qué | Cuándo le llega | Quién lo cambia |
 | --- | --- | --- |
-| Misión | Para qué es | Vos |
-| `AGENTS.md` | Reglas del captain | Vos y el captain |
-| `CREW.md` | Reglas que lee toda la tripulación | Vos y el captain |
-| `NOTES.md` | Plan y notas | El captain |
+| Misión | En cada pedido | Vos |
+| `AGENTS.md`, reglas del captain | En cada pedido | Vos y el captain |
+| Índice de sus páginas | En cada pedido | Sale de las páginas |
+| Issues locales abiertos | En cada pedido | El captain |
+| Páginas, una por tema | Cuando las lee | Vos y el captain |
+| `CREW.md`, reglas de la tripulación | A cada sesión de la tripulación, en cada pedido. Al captain, cuando las lee | Vos y el captain |
 
 También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo de la tripulación (5 por defecto; solo lo cambia una persona). No son archivos en disco.
+
+## La memoria
+
+Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) en chico: páginas por tema y un índice, sin buscador ni base vectorial.
+
+- **Índice:** una línea por página, con su nombre, qué tiene y cuándo leerla. Se arma desde las páginas en cada pedido. Una página sin describir muestra cómo empieza.
+- **Tope:** lo que viaja siempre debería entrar en 12.000 caracteres: 4.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. El índice acorta sus líneas, pero nunca omite un nombre; de los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al captain y en el panel.
+- **Cambios:** el captain cambia una parte con el texto exacto, agrega al final, renombra o borra. Si la página cambió desde que la leyó, no se guarda nada y recibe la versión actual. Con vos pasa lo mismo: el panel te muestra qué cambió antes de guardar encima.
+- **Historial:** quién, cuándo y qué cambió, de cada página, de la misión y de las reglas. Se guardan hasta 30 versiones de cada una y 200.000 caracteres en total; después se descartan las más viejas. Volver a una versión crea otra nueva.
+- **Al día:** el índice marca las páginas sin tocar hace un mes, las de más de 6.000 caracteres, las casi iguales a otra y las que no tienen descripción. Nada se borra solo.
+- **Texto de otros:** cuando el captain guarda algo de GitHub o de un informe, anota de dónde salió. El índice y la página lo dicen, y él lo toma como dato. Depende de que lo anote: el plugin no puede saberlo por su cuenta.
+- **Límites:** 100 páginas, 60.000 caracteres por página y 400.000 en total.
+- **Volver a 0.8:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
 
 ## Issues en GitHub
 

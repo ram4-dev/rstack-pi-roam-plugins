@@ -707,6 +707,106 @@ button.groupHead {
 	overflow-wrap: anywhere;
 }
 
+.memory {
+	display: grid;
+	gap: 12px;
+	padding-block: 4px 8px;
+}
+
+/* The memory's own pieces have straight corners, whatever the theme's. */
+.pageRow,
+.pageMark,
+.memory .callout,
+[data-captain-page] .callout,
+.diff {
+	border-radius: 0;
+}
+
+.pageRow {
+	align-items: center;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.pageMark {
+	padding-inline: 5px;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.pageFact {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.pageFact > span {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.version {
+	display: grid;
+	/* A long line wraps in its place. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	justify-items: start;
+	padding-block-end: 8px;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.versionHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 8px;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: 8px 0 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.versionHead > strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.versionHead:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.diff {
+	inline-size: 100%;
+	box-sizing: border-box;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-family: var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.diff > * {
+	display: block;
+	padding: 1px 6px 1px 2ch;
+	text-decoration: none;
+	text-indent: -1ch;
+}
+
+.diff > [data-kind="in"] {
+	background: color-mix(in oklab, var(--semantic-color-text-positive) 14%, transparent);
+}
+
+.diff > [data-kind="out"] {
+	background: color-mix(in oklab, var(--semantic-color-text-negative) 14%, transparent);
+}
+
+.diff > [data-skips] {
+	border-block-start: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+}
+
 .text {
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
