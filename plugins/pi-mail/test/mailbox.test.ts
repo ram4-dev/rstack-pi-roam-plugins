@@ -26,7 +26,15 @@ type Options = {
 	users?: string[];
 	user?: string;
 };
-async function start({ gmail = false, capabilities, pace, login, before, users = ["rama"], user }: Options = {}) {
+async function start({
+	gmail = false,
+	capabilities,
+	pace,
+	login,
+	before,
+	users = ["nadie.de.prueba"],
+	user,
+}: Options = {}) {
 	const server = await imapServer({
 		...{ gmail, certs },
 		...(capabilities === undefined ? {} : { capabilities }),
@@ -278,7 +286,7 @@ it("is two at once on one account", async () => {
 	const index = new Index(at);
 	const acc = index.account("a");
 	const other = new Mailbox({
-		...{ index, acc, host: "imap.prueba.example", users: ["rama"], changed: () => undefined },
+		...{ index, acc, host: "imap.prueba.example", users: ["nadie.de.prueba"], changed: () => undefined },
 		...{ login: async () => ({ pass: "secreto" }), turn: (fn) => fn(), pace: PACE },
 	});
 	other.start();
@@ -329,7 +337,7 @@ it(
 			before: (s) => {
 				s.state.tokens.add("t");
 				three(s);
-				s.arrive(mail("Rama <rama@prueba.example>", "enviado"), "[Gmail]/Sent Mail", ["\\Seen"]);
+				s.arrive(mail("Nadie <nadie.de.prueba@prueba.example>", "enviado"), "[Gmail]/Sent Mail", ["\\Seen"]);
 				s.arrive(mail("Ana <a@x.example>", "viejo"), "[Gmail]/All Mail");
 			},
 		},
@@ -374,12 +382,66 @@ for (const [name, change, trouble] of [
 		}),
 	);
 
-it(
-	"tries the name and then the whole address, as Apple says",
-	using({ users: ["rama", "rama@icloud.com"], user: "rama@icloud.com" }, async (w) => {
-		await w.on();
-	}),
-);
+const REFUSED = "NO [AUTHENTICATIONFAILED] Authentication Failed";
+/** What each name gets at a server that greets as Apple's, and what is told of it. */
+for (const [name, short, full, tries, trouble] of [
+	["is let in by the name", undefined, REFUSED, ["nadie.de.prueba"], undefined],
+	["goes on to the address when the name is refused", REFUSED, undefined, ["nadie.de.prueba", "full"], undefined],
+	["goes on to it when refused with no code", "NO no", undefined, ["nadie.de.prueba", "full"], undefined],
+	[
+		"goes on to it when refused as a bad command",
+		"BAD [AUTHENTICATIONFAILED] x",
+		undefined,
+		["nadie.de.prueba", "full"],
+		undefined,
+	],
+	["goes on to it when the door is slammed", "BYE", undefined, ["nadie.de.prueba", "full"], undefined],
+	["goes on to it when the service fails", "NO [UNAVAILABLE] x", undefined, ["nadie.de.prueba", "full"], undefined],
+	["says it was refused twice", REFUSED, REFUSED, ["nadie.de.prueba", "full"], "password"],
+	[
+		"says the service fails, and not that it was refused",
+		REFUSED,
+		"NO [UNAVAILABLE] x",
+		["nadie.de.prueba", "full"],
+		"unavailable",
+	],
+	["doesn't insist after too many tries", "NO [LIMIT] x", undefined, ["nadie.de.prueba"], "tooMany"],
+] as const)
+	it(`at Apple's, ${name}`, async () => {
+		const { connect } = await import("../mailbox.ts");
+		const { triesOf, troubleOf } = await import("../trouble.ts");
+		const server = await imapServer({ certs, like: "apple", pass: "abcd-efgh-ijkl-mnop" });
+		setWorld({ ca: certs.ca, route: { "imap.prueba.example:993": { address: "127.0.0.1", port: server.port } } });
+		server.state.signIn = (who) => (who.includes("@") ? full : short);
+		try {
+			const got = await connect({
+				...{ host: "imap.prueba.example", users: ["nadie.de.prueba", "nadie.de.prueba@icloud.com"] },
+				login: async () => ({ pass: "abcd-efgh-ijkl-mnop" }),
+			}).then(
+				({ client, user }) => {
+					client.close();
+					return { user };
+				},
+				(error: unknown) => ({ trouble: troubleOf(error), tries: triesOf(error) }),
+			);
+			const names = tries.map((each) => (each === "full" ? "nadie.de.prueba@icloud.com" : each));
+			assert.deepEqual(
+				server.state.tried,
+				names.map((each) => `${each} abcd-efgh-ijkl-mnop`),
+			);
+			assert.ok(
+				server.log.every((each) => !/^LOGIN/.test(each)),
+				"by AUTHENTICATE PLAIN, as it offers",
+			);
+			if ("user" in got) assert.deepEqual([got.user, trouble], [names.at(-1), undefined]);
+			else {
+				assert.equal(got.trouble, trouble);
+				assert.equal(got.tries.length, tries.length);
+			}
+		} finally {
+			await server.close();
+		}
+	});
 
 it("says what is wrong with the way there", async () => {
 	const { connect } = await import("../mailbox.ts");
@@ -388,7 +450,7 @@ it("says what is wrong with the way there", async () => {
 	const nobody = certificates("imap.prueba.example");
 	const login = async () => ({ pass: "secreto" });
 	const why = (host: string) =>
-		connect({ host, users: ["rama"], login }).then(
+		connect({ host, users: ["nadie.de.prueba"], login }).then(
 			({ client }) => {
 				client.close();
 				return "nothing";

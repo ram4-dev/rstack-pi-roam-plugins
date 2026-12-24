@@ -23,27 +23,35 @@ Solo quien administra el Pi puede agregar una; después la ve solo esa persona. 
 
 Una sola conexión trae lo de @icloud.com y lo de tu dominio.
 
-1. En [tu cuenta de Apple](https://account.apple.com), **Inicio de sesión y seguridad → Contraseñas específicas de apps**, creá una. Hace falta la [autenticación de dos factores](https://support.apple.com/en-us/102654).
-2. En Pi, **iCloud**. Escribí tu dirección **@icloud.com**, no la de tu dominio, y pegá esa contraseña.
-3. En **Otras direcciones**, una por línea, poné las de tu dominio y tus alias.
+1. En [tu cuenta de Apple](https://account.apple.com/account/manage), **Inicio de sesión y seguridad → Contraseñas específicas de apps**, creá una. Pide [autenticación de dos factores](https://support.apple.com/102654).
+2. En Pi, **iCloud**. Escribí tu dirección **@icloud.com** principal: ni un alias ni la de tu dominio.
+3. Pegá la contraseña y **Conectar**.
+
+En **Dominio propio, alias y nombre** poné tus otras direcciones, una por línea: así cada mail dice a cuál llegó.
 
 ### Gmail
 
-Google pide una «app» tuya, que solo sirve para la cuenta que la crea. Se hace una vez por cada Gmail.
+1. Con esa cuenta, abrí [contraseñas de aplicación](https://myaccount.google.com/apppasswords) y creá una. Pide verificación en dos pasos.
+2. En Pi, **Gmail**. Escribí tu dirección.
+3. Pegá las 16 letras, con o sin espacios, y **Conectar**.
 
-1. Con esa cuenta, abrí el [modo Personal de Google](https://console.cloud.google.com/auth/overview/personal). Elegí **Desktop app**, aceptá y copiá el ID y el secreto: el secreto no se vuelve a mostrar.
-2. En Pi, **Gmail**: tu dirección, el ID y el secreto. **Seguir**.
-3. **Abrir Google** y permití el acceso, con todas las casillas.
-4. La última página no carga: es lo esperado. Copiá su dirección entera, pegala en Pi y **Conectar**.
+[Google no muestra la opción](https://support.google.com/accounts/answer/185833) si la verificación en dos pasos está apagada o usa solo llaves de seguridad, en cuentas de trabajo o estudio, y con Protección Avanzada.
+
+**Con tu propia app de Google.** Solo si ya tenés una: **Usar mi propia app de Google**, al pie. Se crea en el [modo Personal](https://console.cloud.google.com/auth/overview/personal), como **Desktop app**. La última página de Google no carga, y es lo esperado: se copia su dirección entera y se pega en Pi.
 
 ## Si algo falla
 
 | Dice | Qué hacer |
 | --- | --- |
-| Apple rechazó la contraseña | Tiene que ser una específica de app. [Se anulan todas](https://support.apple.com/en-us/102654) al cambiar la de tu cuenta de Apple: creá otra y **Volver a ingresar** |
-| El permiso de Google ya no vale | [Termina](https://developers.google.com/identity/protocols/oauth2#expiration) al cambiar tu contraseña o tras seis meses sin uso. **Volver a ingresar**, con el ID y el secreto vacíos |
+| Apple o Google rechazó la dirección o la contraseña | Creá otra contraseña para apps en esa misma cuenta y **Volver a ingresar**. Se anulan todas al cambiar la de tu cuenta ([Apple](https://support.apple.com/102654), [Google](https://support.google.com/accounts/answer/185833)) |
+| Esto no parece una contraseña de aplicación | Pegaste otra, quizás la de tu cuenta. Avisa antes de enviarla; **Probar igual** la manda |
+| Demasiados intentos | Esperá un rato. Insistir lo alarga |
+| El servicio no está disponible | No es tu contraseña. Vuelve a intentar sola |
+| El permiso de Google ya no vale | Solo con tu propia app. [Termina](https://developers.google.com/identity/protocols/oauth2#expiration) al cambiar tu contraseña o tras seis meses sin uso |
 | No hay conexión | Vuelve a intentar sola, cada vez más espaciado. Lo que ya está se puede leer; lo que hagas sale cuando vuelva |
 | El certificado no es válido | No se envió tu contraseña. Puede haber algo en el medio de tu red |
+
+**Detalles**, junto al error, tiene un código para copiar y pasarle a quien te ayude: no lleva tu dirección, tu contraseña ni lo que dijo el servidor.
 
 ## Qué se guarda y dónde
 

@@ -22,6 +22,10 @@ export function AccountMark({ account, address }: { readonly account: Account; r
 
 const WORDS = {
 	password: "tPassword",
+	appPassword: "tAppPassword",
+	web: "tWeb",
+	tooMany: "tTooMany",
+	unavailable: "tUnavailable",
 	imapOff: "tImapOff",
 	expired: "tExpired",
 	client: "tClient",
@@ -37,5 +41,12 @@ const WORDS = {
 } as const;
 export function useTrouble(): (trouble: Trouble, kind?: Account["kind"]) => string {
 	const { t } = useMessages(messages);
-	return (trouble, kind) => t(trouble === "password" && kind === "icloud" ? "tPasswordIcloud" : WORDS[trouble]);
+	return (trouble, kind) =>
+		t(
+			trouble === "password" && kind !== undefined
+				? kind === "icloud"
+					? "tPasswordIcloud"
+					: "tPasswordGmail"
+				: WORDS[trouble],
+		);
 }

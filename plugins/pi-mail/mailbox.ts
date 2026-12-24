@@ -20,7 +20,16 @@ import {
 } from "./index-db.ts";
 import { placeOf, world } from "./network.ts";
 import { PORT } from "./providers.ts";
-import { MailError, NEEDS_PERSON, type Trouble, troubleOf } from "./trouble.ts";
+import {
+	codeOf,
+	MailError,
+	NEEDS_PERSON,
+	SAME_FOR_ALL,
+	type Trouble,
+	type Try,
+	triesOf,
+	troubleOf,
+} from "./trouble.ts";
 import {
 	type FetchMessageObject,
 	type FetchQueryObject,
@@ -37,6 +46,8 @@ export type Status = {
 	/** `waiting`: it tries again by itself; `stopped`: only the person can solve it. */
 	readonly state: "connecting" | "on" | "waiting" | "stopped";
 	readonly trouble: Trouble | undefined;
+	/** How the last sign-in was answered, if it was refused. */
+	readonly tries: readonly Try[];
 	/** The first copy is still coming. */
 	readonly filling: boolean;
 	/** Acts the server refused, which show again as they were. */
@@ -60,6 +71,8 @@ const PACE = {
 	tries: 4,
 };
 export type Pace = Partial<typeof PACE>;
+/** Nothing a few seconds change, or that a new try makes worse. */
+const SLOW: ReadonlySet<Trouble> = new Set(["certificate", "host", "notPublic", "tooMany"]);
 
 const ROLES: Readonly<Record<string, string>> = {
 	"\\Inbox": "inbox",
@@ -100,6 +113,9 @@ type Parts = {
 	readonly pace?: Pace;
 };
 
+/** Whether the server said hello. */
+const greeted = (client: ImapFlow): boolean => client.greeting !== undefined;
+
 /** Connects, and answers the client signed in. */
 export async function connect(
 	{ host, users, login }: Pick<Parts, "host" | "users" | "login">,
@@ -109,6 +125,7 @@ export async function connect(
 	const { ca } = world();
 	const given = await login();
 	const { expires, ...auth } = { expires: undefined, ...given };
+	const tries: Try[] = [];
 	for (const [at, user] of users.entries()) {
 		const client = new ImapFlow({
 			...{ host: address, port, secure: true, servername: host, logger: false, emitLogs: false },
@@ -127,8 +144,13 @@ export async function connect(
 			return { client, user };
 		} catch (error) {
 			client.close();
+			world().heard?.(error);
 			const trouble = troubleOf(error);
-			if (trouble !== "password" || at === users.length - 1) throw new MailError(trouble);
+			// Before the server greeted there was no sign-in: another name changes nothing.
+			if (!greeted(client)) throw new MailError(trouble);
+			tries.push({ as: user.includes("@") ? "full" : "short", code: codeOf(error) });
+			// Whatever else the first name got, a refusal or a slammed door, the next has its own chance.
+			if (SAME_FOR_ALL.has(trouble) || at === users.length - 1) throw new MailError(trouble, tries);
 		}
 	}
 	throw new MailError("password");
@@ -139,7 +161,7 @@ export class Mailbox {
 	readonly #pace: typeof PACE;
 	readonly #stopped = new AbortController();
 	#client: ImapFlow | undefined;
-	#status: Status = { state: "connecting", trouble: undefined, filling: false, refused: 0, synced: 0 };
+	#status: Status = { state: "connecting", trouble: undefined, tries: [], filling: false, refused: 0, synced: 0 };
 	#poked = Promise.withResolvers<void>();
 	/** Folders to look at, by id. */
 	readonly #wanted = new Map<number, { deep: boolean }>();
@@ -185,12 +207,14 @@ export class Mailbox {
 		while (!this.#stopped.signal.aborted) {
 			const began = Date.now();
 			let trouble: Trouble | undefined;
+			let tries: readonly Try[] = [];
 			try {
 				this.#say({ state: "connecting" });
 				await this.#session();
 			} catch (error) {
 				world().heard?.(error);
 				trouble = troubleOf(error);
+				tries = triesOf(error);
 			}
 			this.#client?.close();
 			this.#client = undefined;
@@ -206,8 +230,8 @@ export class Mailbox {
 			}
 			trouble ??= "network";
 			const stopped = NEEDS_PERSON.has(trouble);
-			this.#say({ state: stopped ? "stopped" : "waiting", trouble, filling: false });
-			const slow = trouble === "certificate" || trouble === "host" || trouble === "notPublic";
+			this.#say({ state: stopped ? "stopped" : "waiting", trouble, tries, filling: false });
+			const slow = SLOW.has(trouble);
 			await this.#sleep(stopped ? undefined : (slow ? this.#pace.slow : wait) * (0.8 + Math.random() * 0.4));
 			wait = Math.min(wait * 2, this.#pace.most);
 		}
@@ -242,7 +266,7 @@ export class Mailbox {
 		client.on("exists", told);
 		client.on("expunge", told);
 		client.on("flags", told);
-		this.#say({ state: "on", trouble: undefined });
+		this.#say({ state: "on", trouble: undefined, tries: [] });
 		let round = 0;
 		let next = 0;
 		for (;;) {

@@ -20,6 +20,7 @@ import { FIRST, type Filter, List } from "./list.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { MailIcon } from "./parts.tsx";
+import type { Kind } from "./provider-kinds.ts";
 import { type MailRoute, threadId } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { arranged, LIST, OpenTabs, paneOf, routeOf, showing, without } from "./tabs.ts";
@@ -68,6 +69,8 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 	const [filter, setFilter] = useState<Filter>(FIRST);
 	/** The subject each tab was opened by, until it says its own. */
 	const [names, setNames] = useState<Readonly<Record<string, string>>>({});
+	/** The kind of account chosen in the list, for the form to open on. */
+	const [adding, setAdding] = useState<Kind>();
 	const action = useAction();
 	const [done, setDone] = useState<Done>();
 	// Opened, or back on the network: looked at again now, however long the next try was away.
@@ -121,7 +124,10 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 					canAdd={connect !== undefined}
 					filter={filter}
 					held={held}
-					onAccounts={() => route.go({ kind: "accounts" })}
+					onAccounts={(kind) => {
+						setAdding(kind);
+						route.go({ kind: "accounts" });
+					}}
 					onFilter={setFilter}
 					onOpen={({ account, thread, subject }) => {
 						const id = threadId(account, thread);
@@ -133,6 +139,8 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 		if (at.kind === "accounts")
 			return (
 				<Accounts
+					adding={adding}
+					key={adding}
 					connect={connect}
 					held={held}
 					isRoot={isRoot}

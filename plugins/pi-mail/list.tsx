@@ -4,11 +4,13 @@
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import { ErrorLine, SettingsIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
+import { AddButtons } from "./accounts.tsx";
 import { type Account, ROLES, type Row } from "./contract.ts";
 import { AttachFileIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { AccountMark, useTrouble } from "./parts.tsx";
+import type { Kind } from "./provider-kinds.ts";
 import { addressesOf, type Held, useAnswer } from "./use-mail.ts";
 
 /** `account` `""`: every one; `place`: a role, or `folder:<id>`; `got` `""`: whichever the address. */
@@ -37,7 +39,8 @@ export function List({
 	readonly canAdd: boolean;
 	readonly onFilter: (filter: Filter) => void;
 	readonly onOpen: (row: Row) => void;
-	readonly onAccounts: () => void;
+	/** To the accounts; `kind`: to add one of it. */
+	readonly onAccounts: (kind?: Kind) => void;
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
@@ -61,13 +64,7 @@ export function List({
 		return (
 			<div className={styles.main} data-mail-list="none">
 				<p className={styles.muted}>{t(canAdd ? "noAccounts" : "notAdmin")}</p>
-				{canAdd ? (
-					<div className={styles.actions}>
-						<Button data-mail-add="" onClick={onAccounts}>
-							{t("add")}
-						</Button>
-					</div>
-				) : null}
+				{canAdd ? <AddButtons onAdd={onAccounts} /> : null}
 			</div>
 		);
 	const byId = new Map(accounts.map((each) => [each.id, each]));
@@ -115,7 +112,7 @@ export function List({
 					className={styles.end!}
 					data-mail-accounts=""
 					hierarchy="tertiary"
-					onClick={onAccounts}
+					onClick={() => onAccounts()}
 					title={t("accounts")}
 				>
 					<SettingsIcon />
@@ -179,7 +176,7 @@ export function List({
 					</Notice.Title>
 					{state === "stopped" ? (
 						<Notice.Actions>
-							<Notice.Action onClick={onAccounts}>{t("solve")}</Notice.Action>
+							<Notice.Action onClick={() => onAccounts()}>{t("solve")}</Notice.Action>
 						</Notice.Actions>
 					) : null}
 				</Notice.Root>

@@ -30,6 +30,8 @@ export const PNG = Buffer.from(
 );
 export const CLIENT = { id: "cliente-de-prueba.apps.googleusercontent.com", secret: "GOCSPX-secreto-de-cliente" };
 export const APP_PASSWORD = "abcd-efgh-ijkl-mnop";
+/** As Google shows it. */
+export const GOOGLE_PASSWORD = "qrst uvwx yzab cdef";
 
 export async function outside() {
 	const names = [
@@ -40,10 +42,24 @@ export async function outside() {
 		"tienda.example",
 	];
 	const certs = certificates(...names);
-	const gmail = await imapServer({ gmail: true, certs });
+	const gmail = await imapServer({
+		...{
+			gmail: true,
+			certs,
+			like: "google",
+			user: "nadie.de.prueba@gmail.com",
+			pass: GOOGLE_PASSWORD.replaceAll(" ", ""),
+		},
+	});
 	const icloud = await imapServer({
 		// What iCloud announces before a sign-in, and no more: what it adds after isn't known without an account.
-		...{ certs, user: "rama", pass: APP_PASSWORD, capabilities: ["UIDPLUS", "SPECIAL-USE"] },
+		...{
+			certs,
+			like: "apple",
+			user: "nadie.de.prueba",
+			pass: APP_PASSWORD,
+			capabilities: ["UIDPLUS", "SPECIAL-USE"],
+		},
 	});
 	for (const name of ["Archive", "Clientes"]) icloud.add(name, name === "Archive" ? "\\Archive" : "");
 	const google = {

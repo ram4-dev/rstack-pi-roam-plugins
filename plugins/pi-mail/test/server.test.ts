@@ -7,10 +7,10 @@ import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { Place, person, TEST_PLACES, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { HOSTILE } from "./hostile.ts";
 import { mail } from "./imap-server.ts";
-import { APP_PASSWORD, CLIENT, inside, outside, ROOT } from "./world.ts";
+import { APP_PASSWORD, CLIENT, GOOGLE_PASSWORD, inside, outside, ROOT } from "./world.ts";
 
-const RAMA = { name: "iCloud", address: "rama@icloud.com", others: ["hola@estudio.example"] };
-const GMAIL = { name: "Personal", address: "rama@gmail.com", others: [] };
+const NADIE = { name: "iCloud", address: "nadie.de.prueba@icloud.com", others: ["hola@estudio.example"] };
+const GMAIL = { name: "Personal", address: "nadie.de.prueba@gmail.com", others: [] };
 
 async function start() {
 	const out = await outside();
@@ -21,7 +21,9 @@ async function start() {
 		server: () => server,
 		w: () => w,
 		icloud: (password = APP_PASSWORD, more: object = {}) =>
-			w.connect((connect, ctx) => connect.icloud({ ...RAMA, password, from: w.pi, ...more }, ctx)),
+			w.connect((connect, ctx) =>
+				connect.password({ kind: "icloud", ...NADIE, password, from: w.pi, ...more }, ctx),
+			),
 		restart: async () => {
 			server = await server.restart(context);
 			w = await inside(server);
@@ -38,10 +40,17 @@ it("signs in to iCloud, reads, acts, and keeps no secret in sight", { timeout: 9
 	const p = await start();
 	const { out } = p;
 	try {
-		out.icloud.arrive(mail("Ana <ana@x.example>", "A la principal", "Hola", { To: "rama@icloud.com" }));
+		out.icloud.arrive(mail("Ana <ana@x.example>", "A la principal", "Hola", { To: "nadie.de.prueba@icloud.com" }));
 		out.icloud.arrive(mail("Bruno <b@x.example>", "Al dominio", "Buenas", { To: "Estudio <hola@estudio.example>" }));
 		out.icloud.arrive(mail("Banco <b@y.example>", "Trampa", HOSTILE, { "Content-Type": "text/html; charset=utf-8" }));
-		assert.deepEqual(await p.icloud("otra"), { kind: "trouble", trouble: "password" });
+		assert.deepEqual(await p.icloud("otra"), {
+			...{ kind: "trouble", trouble: "password" },
+			tries: [
+				{ as: "short", code: "AUTHENTICATIONFAILED" },
+				{ as: "full", code: "AUTHENTICATIONFAILED" },
+			],
+		});
+		assert.deepEqual(out.icloud.state.tried, ["nadie.de.prueba otra", "nadie.de.prueba@icloud.com otra"]);
 		await p.w().mine((all) => all.length === 0, "nothing kept of a refused one");
 		const done = await p.icloud();
 		assert.equal(done.kind, "done");
@@ -179,10 +188,14 @@ it("signs in with Google, over its faults, and lets go of it", { timeout: 90_000
 			["https://mail.google.com/", "offline", "S256", "http://127.0.0.1:47125"],
 		);
 		assert.ok(!url.includes(CLIENT.secret));
-		assert.deepEqual(await back(attempt, "cualquier cosa"), { kind: "trouble", trouble: "state" });
-		assert.deepEqual(await back(attempt, allow(url, { state: "de-otro" })), { kind: "trouble", trouble: "state" });
+		assert.deepEqual(await back(attempt, "cualquier cosa"), { kind: "trouble", trouble: "state", tries: [] });
+		assert.deepEqual(await back(attempt, allow(url, { state: "de-otro" })), {
+			kind: "trouble",
+			trouble: "state",
+			tries: [],
+		});
 		assert.equal((await back(attempt, allow(url))).kind, "done");
-		assert.deepEqual(await back(attempt, allow(url)), { kind: "trouble", trouble: "state" }, "good once");
+		assert.deepEqual(await back(attempt, allow(url)), { kind: "trouble", trouble: "state", tries: [] }, "good once");
 		await p.w().mine((all) => all[0]?.unread === 1, "one unread");
 
 		for (const [change, says, trouble] of [
@@ -193,7 +206,7 @@ it("signs in with Google, over its faults, and lets go of it", { timeout: 90_000
 		] as const) {
 			const again = await go();
 			google.says = says;
-			assert.deepEqual(await back(again.attempt, allow(again.url, change)), { kind: "trouble", trouble });
+			assert.deepEqual(await back(again.attempt, allow(again.url, change)), { kind: "trouble", trouble, tries: [] });
 			google.says = undefined;
 		}
 
@@ -251,3 +264,52 @@ it("shows an account in its workspace and in Pi's own", { timeout: 60_000 }, asy
 		await p.end();
 	}
 });
+
+it(
+	"signs in to Gmail with an app password, as pasted, and leaves the person's own app behind",
+	{ timeout: 90_000 },
+	async () => {
+		const p = await start();
+		const { gmail, google, allow } = p.out;
+		try {
+			gmail.arrive(mail("Ana <ana@x.example>", "Uno"));
+			const enter = (password: string, more: object = {}) =>
+				p
+					.w()
+					.connect((connect, ctx) =>
+						connect.password({ kind: "gmail", ...GMAIL, password, from: p.w().pi, ...more }, ctx),
+					);
+			const { id: clientId, secret: clientSecret } = CLIENT;
+			const { url, attempt } = await p.w().connect(async (connect, ctx) => {
+				const answer = await connect.google({ ...GMAIL, clientId, clientSecret, from: p.w().pi }, ctx);
+				assert.ok(answer.kind === "go");
+				return answer;
+			});
+			await p.w().connect((connect, ctx) => connect.googleBack({ attempt, address: allow(url) }, ctx));
+			const { accounts } = await p.w().mine((all) => all[0]?.unread === 1, "one unread");
+			const done = await enter(`\u200b ${GOOGLE_PASSWORD.replace(" ", "\u00a0")}\n`, { account: accounts[0]!.id });
+			assert.equal(done.kind, "done");
+			assert.equal(gmail.state.tried.at(-1), `nadie.de.prueba@gmail.com ${GOOGLE_PASSWORD.replaceAll(" ", "")}`);
+			const now = await p.w().mine((all) => all[0]?.state === "on" && all[0].unread === 1, "in with it");
+			assert.equal(now.accounts.length, 1);
+			assert.deepEqual(google.revoked, [google.refresh], "nobody uses that permission any more");
+			await p.restart();
+			await p.w().mine((all) => all[0]?.state === "on", "and after a restart");
+
+			for (const [says, trouble, code] of [
+				["NO [ALERT] Application-specific password required: https://x.example (Failure)", "appPassword", "ALERT"],
+				["NO [WEBALERT https://x.example/nadie.de.prueba] Web login required. (Failure)", "web", "WEBALERT"],
+				["NO [ALERT] Too many login attempts for nadie.de.prueba@gmail.com", "tooMany", "ALERT"],
+				["NO [UNAVAILABLE] Temporary System Error", "unavailable", "UNAVAILABLE"],
+				["NO [SECRETO-DE-ALGUIEN] algo", "password", "NO"],
+			] as const) {
+				gmail.state.signIn = () => says;
+				const answer = await enter(GOOGLE_PASSWORD);
+				assert.deepEqual(answer, { kind: "trouble", trouble, tries: [{ as: "full", code }] });
+				assert.doesNotMatch(JSON.stringify(answer), /nadie.de.prueba|x\.example|qrst/i);
+			}
+		} finally {
+			await p.end();
+		}
+	},
+);

@@ -13,6 +13,7 @@ import {
 	forbidden,
 	type IdOf,
 	int,
+	invalid,
 	isChordError,
 	method,
 	obj,
@@ -33,10 +34,12 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { cleanAddress, cleanPassword } from "./app-password.ts";
 import { DeskKind } from "./contract.ts";
 import { Hub, type Keep, type Secret, why } from "./hub.ts";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
+import { APPLE } from "./provider-kinds.ts";
 import { bodyHeaders } from "./safe-html.ts";
 import { type Kept, Store, serveStore } from "./store.ts";
 import { MailError } from "./trouble.ts";
@@ -106,7 +109,12 @@ export default defineFacet((host) => {
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const me = (): PersonId => personOf(caller);
-			const tried = <T>(fn: () => Promise<T>) => fn().catch(why);
+			/** What is wrong with the call itself is thrown on; the rest, told as a word. */
+			const tried = <T>(fn: () => Promise<T>) =>
+				fn().catch((error: unknown) => {
+					if (isChordError(error) && error.code === "invalid") throw error;
+					return why(error);
+				});
 			const others = (all: readonly string[], address: string) => [
 				...new Set(all.map((each) => each.trim()).filter((each) => each.toLowerCase() !== address.toLowerCase())),
 			];
@@ -172,14 +180,19 @@ export default defineFacet((host) => {
 					running().noted(me(), account);
 					return null;
 				},
-				icloud: ({ password, others: also, from, ...args }) =>
-					tried(async () => ({
-						kind: "done" as const,
-						account: await running().connect(
-							{ ...args, kind: "icloud", owner: me(), place: from, others: others(also, args.address) },
-							{ kind: "password", password: password.trim() },
-						),
-					})),
+				password: ({ kind, password, others: also, from, ...args }) =>
+					tried(async () => {
+						const address = cleanAddress(args.address);
+						if (kind === "icloud" && !APPLE.test(address))
+							throw invalid("args", "mail: not an address of Apple's");
+						return {
+							kind: "done" as const,
+							account: await running().connect(
+								{ ...args, kind, address, owner: me(), place: from, others: others(also, address) },
+								{ kind: "password", password: cleanPassword(kind, password) },
+							),
+						};
+					}),
 				google: ({ clientId, clientSecret, others: also, from, ...args }) =>
 					tried(async () => ({
 						kind: "go" as const,
