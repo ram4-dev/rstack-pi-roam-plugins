@@ -51,6 +51,7 @@ export async function captainServer(root: string, input: CaptainInput, script: s
 	return {
 		captain,
 		bookWhen,
+		root: asServer,
 		errors: () => t.errors,
 		/** Acts as the agents of `session`, the captain's by default. */
 		lead: <T>(

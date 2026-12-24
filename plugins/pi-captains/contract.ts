@@ -30,6 +30,17 @@ import { ModelChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/
 import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from "./github-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
+import {
+	DropPage,
+	EditPage,
+	PageName,
+	PageSaved,
+	PagesRead,
+	PageVersion,
+	PutPage,
+	READ_MAX,
+	WikiIndex,
+} from "./wiki-contract.ts";
 
 /** The captain's own view: its chat beside its plan and crew. */
 export const CaptainView = captainsPlugin.view("captain");
@@ -335,10 +346,68 @@ const LogbookKindV5 = LogbookKindV4.evolve((e) =>
 );
 
 /** Version 6: a balancer may choose where a crew session starts, and an architect is a role. */
-export const LogbookKind = LogbookKindV5.evolve((e) =>
+const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 	e
 		.method("start", obj({ ...START, issue: opt(union([int({ min: 1 }), IssueRef])), ...PLACE_ASKED }), Started)
 		.result("listCrew", arr(CrewRow)),
+);
+
+/**
+ * Version 7: the notes are pages, one per topic, with an index and a history. `book.notes` stays, all pages as one text,
+ * and `write` and `setFile` still take it: for whoever is on an older version, and to go back to one.
+ */
+export const LogbookKind = LogbookKindV6.evolve((e) =>
+	e
+		.addState("wiki", WikiIndex)
+		/** Whole pages by name, and the files `mission`, `rules` and `crew`. */
+		.addMethod("readPages", obj({ pages: arr(PageName, { min: 1, max: READ_MAX }) }), PagesRead)
+		.addMethod("putPage", PutPage, PageSaved)
+		/** Also of `rules` and `crew`. */
+		.addMethod("editPage", EditPage, PageSaved)
+		.addMethod("dropPage", DropPage, PageSaved)
+		/** Every version kept of a page or file, the one there is now first. */
+		.addMethod("pageHistory", obj({ key: str({ min: 1, max: 100 }) }), arr(PageVersion))
+		/** A person's: an earlier version becomes a new one. */
+		.addMethod("restorePage", obj({ key: str({ min: 1, max: 100 }), rev: int({ min: 0 }) }), nul())
+		.changeTick("read", {
+			gives: ["book", "captain", "icon", "tracker", "refresh", "showIssue", "wiki", "readPages", "pageHistory"],
+		})
+		.changeTick("edit", {
+			gives: [
+				"read",
+				"setFile",
+				"setLimit",
+				"setIcon",
+				"icons",
+				"linkRepo",
+				"unlinkRepo",
+				"publish",
+				"putPage",
+				"editPage",
+				"dropPage",
+				"restorePage",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				"read",
+				"write",
+				"issue",
+				"start",
+				"listCrew",
+				"tell",
+				"readCrew",
+				"stopCrew",
+				"letGo",
+				"report",
+				"launch",
+				"track",
+				"assign",
+				"putPage",
+				"editPage",
+				"dropPage",
+			],
+		}),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

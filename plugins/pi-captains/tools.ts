@@ -173,7 +173,9 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			name: named("write"),
 			scope: "main",
 			description:
-				"Replaces a file of your logbook with `text`: `rules` (yours), `crew` (read by every crew session), `notes` (your plan and memory).",
+				"Writes a whole file of your logbook: `rules` (yours) and `crew` (read by every crew session) are replaced by `text`; " +
+				"of `notes` each `## Title` part goes to the page of that title, and pages it doesn't name stay. To change a part, " +
+				"and for one page, use edit_page and write_page.",
 			parameters: obj({ file: oneOf("rules", "crew", "notes"), text: str({ max: TEXT_MAX }) }),
 			structuredOutputSchema: DONE,
 			execute: async (args, _api, context) => {

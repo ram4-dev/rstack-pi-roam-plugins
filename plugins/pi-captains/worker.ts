@@ -3,6 +3,7 @@ import {
 	agentTool,
 	contribute,
 	defineFacet,
+	epochNow,
 	type FacetSelf,
 	type RegistryValue,
 	sessionOf,
@@ -15,8 +16,11 @@ import { captainsPlugin } from "./plugin.ts";
 import { captainPrompt, crewPrompt, githubPrompt, issuesPrompt } from "./prompt.ts";
 import { ReportTask, reportHooks } from "./reports.ts";
 import { captainTools } from "./tools.ts";
+import { fileText, memoryPrompt, usedPrompt } from "./wiki-prompt.ts";
+import { wikiTools } from "./wiki-tools.ts";
 
 const TASKS = [ReportTask];
+const USED = "captain_pages_before";
 const NAMESPACE = agentKind(LogbookKind.name);
 
 export default defineFacet((host, self) => {
@@ -44,7 +48,11 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 					"Lead your crew: start sessions, read and answer them, keep issues and your logbook.",
 					...sets.map(({ about }) => about),
 				].join(" "),
-				tools: [...captainTools(held.thing, named), ...sets.flatMap(({ tools }) => tools(named))],
+				tools: [
+					...captainTools(held.thing, named),
+					...wikiTools(held.thing, named),
+					...sets.flatMap(({ tools }) => tools(named)),
+				],
 				tasks: TASKS,
 				// Another plugin's tools come and go with it.
 				again: againAll(
@@ -53,11 +61,37 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 				),
 				prompt: [
 					{ key: "captain", render: () => captainPrompt(book.value, NAMESPACE) },
+					{
+						key: "captain_mission",
+						render: () =>
+							fileText(
+								book.value.mission,
+								"None yet: ask your owner what you are for, then write it into the rules.",
+							),
+					},
+					{ key: "captain_rules", render: () => fileText(book.value.rules, "Empty.") },
+					{
+						key: "captain_index",
+						render: () => {
+							const wiki = held.ref.wiki?.value;
+							// None yet where the server is still on the version before: the notes whole, as it gives them.
+							return wiki === undefined
+								? fileText(book.value.notes, "Empty.")
+								: memoryPrompt(book.value, wiki, epochNow());
+						},
+					},
 					{ key: "captain_issues", render: () => issuesPrompt(book.value) },
 					{ key: "captain_github", render: () => githubPrompt(held.ref.tracker?.value) },
 					{
 						key: "captain_more",
 						render: () => (sets.length === 0 ? undefined : sets.map(({ prompt }) => prompt).join("\n")),
+					},
+					{
+						key: USED,
+						render: ({ shown }) => {
+							const wiki = held.ref.wiki?.value;
+							return wiki === undefined ? undefined : usedPrompt(USED, wiki, shown);
+						},
 					},
 				],
 			};
