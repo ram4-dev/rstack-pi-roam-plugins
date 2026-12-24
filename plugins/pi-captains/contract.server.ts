@@ -3,6 +3,7 @@
 
 import type { Ctx, PersonId, PiRoamPrincipal, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
+import type { CrewRole } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 /** A crew session to place. */
 export type CrewAsked = {
@@ -42,5 +43,27 @@ export type CrewPlacer = {
 
 /** Contributor: a balancer; consumer: Captains' `start`. The first by plugin name is used. */
 export const CrewPlacers = captainsPlugin.registry<CrewPlacer, CrewPlacer | undefined>("crew-placer", {
+	version: 1,
+});
+
+/** A crew session's answered run, as its captain is about to hear of it. */
+export type CrewEnd = {
+	/** The run that ended: asked again after a restart, it is the same. */
+	readonly run: string;
+	readonly session: SessionId;
+	/** The role the captain started it in; `null`: none. A session can't give itself one. */
+	readonly role: CrewRole | null;
+	readonly text: string;
+	/** The repositories its captain is linked to. */
+	readonly repos: readonly string[];
+};
+
+export type CrewListener = {
+	/** What it answers goes to the captain with the report. One that rejects or takes long is left out. */
+	ended(end: CrewEnd, root: Ctx<PiRoamPrincipal>): Promise<string | undefined>;
+};
+
+/** Contributors: whoever does something with what the crew reports; consumer: the logbook's `report`. */
+export const CrewListeners = captainsPlugin.registry<CrewListener, readonly CrewListener[]>("crew-listener", {
 	version: 1,
 });
