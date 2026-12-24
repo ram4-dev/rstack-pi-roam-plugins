@@ -6,6 +6,7 @@ import { type Texts, useCall, useT } from "./calls.ts";
 import type { Draft, ReviewEvent, Submission, Submitted } from "./contract.ts";
 import type { Range } from "./diff.ts";
 import styles from "./panel.module.css";
+import { Act, ActLink, Prose } from "./parts.tsx";
 
 /** What the panel does with the review: the server's `PrReview`, each call rejecting with words for the person. */
 export type ReviewActions = {
@@ -73,13 +74,13 @@ export function DraftCard({
 	return (
 		<article className={styles.comment} data-pending={mine ? "mine" : "agent"} data-draft={draft.draft}>
 			<div className={styles.commentByline}>
-				<span className={styles.badge} data-tone={mine ? "pending" : "accent"}>
+				<span className={styles.state} data-tone={mine ? "pending" : "accent"}>
 					{t(taken ? "beingSent" : "pending")}
 				</span>
 				<strong>{writerLabel(t, review, draft)}</strong>
 				<span className={styles.location}>{rangeLabel(t, draft)}</span>
 				{outdated && (
-					<span className={styles.badge} data-tone="bad">
+					<span className={styles.state} data-tone="bad">
 						{t("outdated")}
 					</span>
 				)}
@@ -91,7 +92,7 @@ export function DraftCard({
 				</>
 			)}
 			{text === undefined ? (
-				<div className={styles.prose}>{draft.body}</div>
+				<Prose text={draft.body} />
 			) : (
 				<form
 					className={styles.form}
@@ -107,12 +108,12 @@ export function DraftCard({
 					{/* biome-ignore lint/a11y/noAutofocus: the person just pressed Edit. */}
 					<textarea id={field} rows={3} value={text} autoFocus onChange={(event) => setText(event.target.value)} />
 					<div className={styles.toolbar}>
-						<button type="submit" className={styles.action} disabled={busy || !text.trim()}>
+						<Act type="submit" act="main" disabled={busy || !text.trim()}>
 							{t("save")}
-						</button>
-						<button type="button" className={styles.subtleButton} onClick={() => setText(undefined)}>
+						</Act>
+						<Act act="quiet" onClick={() => setText(undefined)}>
 							{t("cancel")}
-						</button>
+						</Act>
 					</div>
 				</form>
 			)}
@@ -124,28 +125,34 @@ export function DraftCard({
 			{!taken && text === undefined && (
 				<div className={styles.toolbar}>
 					{mine && (
-						<button type="button" className={styles.button} disabled={busy} onClick={() => setText(draft.body)}>
+						<Act act="quiet" density="compact" disabled={busy} onClick={() => setText(draft.body)}>
 							{t("edit")}
-						</button>
+						</Act>
 					)}
 					{mine && outdated && (
-						<button type="button" className={styles.button} disabled={busy} onClick={() => onMove(draft)}>
+						<Act act="plain" density="compact" disabled={busy} onClick={() => onMove(draft)}>
 							{t("chooseItsLine")}
-						</button>
+						</Act>
 					)}
-					<button
-						type="button"
-						className={styles.subtleButton}
+					<Act
+						act="drop"
+						density="compact"
 						disabled={busy}
 						onClick={() => void run(() => review.actions.remove(draft.draft))}
 					>
 						{t(mine ? "delete" : "discard")}
-					</button>
+					</Act>
 				</div>
 			)}
 		</article>
 	);
 }
+
+/** The button that sends it says what it does by its color too. */
+const SENDS = { COMMENT: "main", REQUEST_CHANGES: "stop", APPROVE: "go" } as const satisfies Record<
+	ReviewEvent,
+	string
+>;
 
 const EVENTS = [
 	{ event: "COMMENT", label: "eventComment", line: "eventCommentLine" },
@@ -153,11 +160,15 @@ const EVENTS = [
 	{ event: "APPROVE", label: "eventApprove", line: "eventApproveLine" },
 ] as const satisfies { event: ReviewEvent; label: string; line: string }[];
 
-/** The count of pending comments, always in view, and the sheet that sends them. */
+/** A review GitHub may or may not have: someone has to look. */
+export const isLost = ({ state }: Submission) => state === "uncertain";
+
+/** The count of pending comments, and the sheet that sends them. */
 export function ReviewBar({
 	review,
 	sha,
 	own,
+	docked,
 	disabled,
 	onSent,
 }: {
@@ -165,6 +176,8 @@ export function ReviewBar({
 	sha: string;
 	/** Whether the PR is the GitHub account's own: it takes only comments then. */
 	own: boolean;
+	/** Whether it stays in sight at the panel's foot; else it is a line where it is put. */
+	docked: boolean;
 	disabled: boolean;
 	onSent: (sent: Submitted) => void;
 }) {
@@ -175,23 +188,22 @@ export function ReviewBar({
 	const mine = review.drafts.filter((draft) => isMine(review, draft));
 	const outdated = mine.filter((draft) => draft.sha !== sha).length;
 	const others = review.drafts.length - mine.length;
-	const lost = review.submissions.find((row) => isMine(review, row) && row.state === "uncertain");
+	const lost = review.submissions.find((row) => isMine(review, row) && isLost(row));
 	return (
-		<section className={styles.reviewBar} aria-label={t("yourReview")}>
+		<section className={docked ? styles.reviewBar : styles.reviewLine} aria-label={t("yourReview")}>
 			<output data-pending-count={mine.length}>
 				<strong>{t("pendingCount", mine.length)}</strong>
 				{outdated > 0 && ` · ${t("outdatedCount", outdated)}`}
 				{others > 0 && ` · ${t("fromAgents", others)}`}
 			</output>
-			<button type="button" className={styles.action} disabled={disabled} onClick={() => sheet.open("finish")}>
+			<Act act={mine.length > 0 ? "main" : "plain"} disabled={disabled} onClick={() => sheet.open("finish")}>
 				{t("finishReview")}
-			</button>
+			</Act>
 			{lost && (
 				<div className={styles.notice} role="alert">
 					{t("reviewLost")}{" "}
-					<button
-						type="button"
-						className={styles.button}
+					<Act
+						act="plain"
 						disabled={busy}
 						onClick={() =>
 							void run(async () => {
@@ -202,7 +214,7 @@ export function ReviewBar({
 						}
 					>
 						{t(busy ? "checking" : "checkOnGithub")}
-					</button>
+					</Act>
 				</div>
 			)}
 			{(error || checked) && !(lost && !error) && <output className={styles.feedback}>{error ?? checked}</output>}
@@ -268,9 +280,8 @@ function FinishReview({
 			{outdated > 0 && (
 				<div className={styles.notice} role="alert">
 					{t("earlierCommit", outdated)}{" "}
-					<button
-						type="button"
-						className={styles.button}
+					<Act
+						act="plain"
 						disabled={busy}
 						onClick={() =>
 							void run(async () => {
@@ -280,7 +291,7 @@ function FinishReview({
 						}
 					>
 						{t("moveSame")}
-					</button>
+					</Act>
 				</div>
 			)}
 			{moved && <output className={styles.feedback}>{moved}</output>}
@@ -326,9 +337,9 @@ function FinishReview({
 					{error}
 				</p>
 			)}
-			<button type="submit" className={styles.action} data-send-review="" disabled={busy || empty}>
+			<Act type="submit" act={SENDS[event]} data-send-review="" disabled={busy || empty}>
 				{busy ? t("sending") : t("sendReview", ready.length)}
-			</button>
+			</Act>
 		</form>
 	);
 }
@@ -341,7 +352,7 @@ export function SentReviews({ review, onAsk }: { review: Review; onAsk: (submiss
 	return (
 		<section className={styles.stack} aria-label={t("sentReviews")}>
 			<h3>{t("sentReviews")}</h3>
-			<ul className={styles.checks}>
+			<ul className={styles.sent}>
 				{sent.map((row) => (
 					<li key={row.submission}>
 						<span>
@@ -349,12 +360,12 @@ export function SentReviews({ review, onAsk }: { review: Review; onAsk: (submiss
 							{t("didReview", row.event, row.sha.slice(0, 7), row.count)}
 						</span>
 						<span className={styles.toolbar}>
-							<a href={row.url} target="_blank" rel="noopener noreferrer">
-								{t("view")} ↗
-							</a>
-							<button type="button" className={styles.button} onClick={() => onAsk(row.submission)}>
+							<ActLink act="quiet" href={row.url}>
+								{t("view")}
+							</ActLink>
+							<Act act="plain" onClick={() => onAsk(row.submission)}>
 								{t("askForChanges")}
-							</button>
+							</Act>
 						</span>
 					</li>
 				))}

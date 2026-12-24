@@ -126,6 +126,7 @@
 }
 
 .panel {
+	background: var(--semantic-color-background-canvas);
 	flex: none;
 	inline-size: 22rem;
 	padding: 0 var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-medium);
@@ -153,7 +154,6 @@
 	position: absolute;
 	inset-block: 0;
 	inset-inline-end: 0;
-	background: var(--semantic-color-background-canvas);
 }
 
 /* Where the mouse finds a hidden panel, as wide as the sidebar's own edge. Above the panel coming in under the pointer. */
@@ -189,6 +189,11 @@
 	}
 }
 
+/* Beside the chat its ground is a shade off it, for all that is in it. */
+.panel:not([data-whole]) {
+	--semantic-color-background-canvas: var(--semantic-color-background-surface);
+}
+
 /* An issue as big as the screen, over the chat. */
 .panel[data-whole] {
 	position: absolute;
@@ -196,9 +201,64 @@
 	z-index: 1;
 	inline-size: auto;
 	border-inline-start: 0;
-	background: var(--semantic-color-background-canvas);
 }
 
+/* A color of a state, wherever one is said. */
+:is(.mark, .status, .rowText, .callout, .outcome)[data-tone="neutral"] {
+	--tone: var(--semantic-color-text-secondary);
+}
+
+:is(.mark, .status, .rowText, .callout, .outcome)[data-tone="information"] {
+	--tone: var(--semantic-color-text-information);
+}
+
+:is(.mark, .status, .rowText, .callout, .outcome)[data-tone="positive"] {
+	--tone: var(--semantic-color-text-positive);
+}
+
+:is(.mark, .status, .rowText, .callout, .outcome)[data-tone="warning"] {
+	--tone: var(--semantic-color-text-warning);
+}
+
+:is(.mark, .status, .rowText, .callout, .outcome)[data-tone="negative"] {
+	--tone: var(--semantic-color-text-negative);
+}
+
+.mark {
+	display: block;
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+	fill: none;
+	stroke: var(--tone);
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.markFill {
+	fill: var(--tone);
+	stroke: none;
+}
+
+.markFull {
+	fill: var(--tone);
+}
+
+.markSign {
+	stroke: var(--semantic-color-background-canvas);
+}
+
+.status {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	color: var(--tone);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.tabs,
 .issueBar {
 	position: sticky;
 	inset-block-start: 0;
@@ -206,15 +266,248 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-block: var(--semantic-dimension-space-padding-x-small);
-	background: var(--semantic-color-background-canvas);
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	background: inherit;
 }
 
-.issueSize {
+/* The panel's own ground goes down to what sticks in it. */
+.logbook,
+.issue {
+	background: inherit;
+}
+
+.tabs button {
+	gap: 6px;
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.issues {
+	display: grid;
+	gap: 20px;
+	padding-block: 4px 8px;
+}
+
+.groupHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	inline-size: 100%;
+	margin: 0;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-align: start;
+}
+
+button.groupHead {
+	cursor: pointer;
+}
+
+.fold {
+	margin-inline-start: auto;
+	rotate: 0deg;
+}
+
+[aria-expanded="true"] > .fold {
+	rotate: 90deg;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A row is pressed anywhere on it: its one control's area is the row, under whatever else it holds. */
+.row {
+	position: relative;
+	display: flex;
+	gap: 10px;
+	padding: 8px;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.rowMark,
+.rowEnd {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 16px;
+	block-size: 20px;
+}
+
+/* A session with nothing to tell has an empty mark: a faint dot keeps the names in line with something. */
+.rowMark:has(> [data-session-mark="idle"])::before {
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 50%;
+	background: var(--semantic-color-border-secondary);
+	content: "";
+}
+
+.rowMark > [data-session-mark="idle"] {
+	display: none;
+}
+
+.rowBody {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.rowMain {
+	display: grid;
+	gap: 2px;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	line-height: 20px;
+	text-align: start;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.rowMain::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.rowMain:focus-visible {
+	outline: none;
+}
+
+.row:has(> .rowBody > .rowMain:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.rowTitle,
+.rowText {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
+}
+
+.rowText {
+	color: var(--tone, var(--semantic-color-text-secondary));
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rowMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	min-inline-size: 0;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.rowLink {
+	position: relative;
+	z-index: 1;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	font-family: var(--semantic-font-family-code);
+	cursor: pointer;
+}
+
+.number {
+	font-family: var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+}
+
+.cut {
+	max-inline-size: 11rem;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.row:hover,
+	button.groupHead:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.row:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.source {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-inline-size: 0;
+	padding-inline: 4px;
+}
+
+.source > button:first-child {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Something that stops the work, or that isn't as it seems: said once, on a ground of its color. */
+.callout {
+	display: grid;
+	gap: 4px;
+	padding: 10px 12px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: color-mix(in oklab, var(--tone) 12%, transparent);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.callout > strong {
+	color: var(--tone);
+}
+
+.issueBar .number {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.issueActs {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	margin-inline-start: auto;
 }
 
 .issueBody {
+	padding: 4px 8px 16px;
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
@@ -228,59 +521,97 @@
 .issueTitle {
 	margin: 0;
 	font: var(--semantic-typography-heading-app-5);
+	text-wrap: pretty;
 }
 
 .issueHeading {
 	margin: 0;
-	padding-block: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-small);
+	padding-block: 16px 4px;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-.issueSession {
+.facts {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: 6px 10px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.chips,
-.refs {
+/* A label of GitHub may be as long as a line. */
+.facts > * {
+	max-inline-size: 100%;
+}
+
+.card {
+	display: grid;
+	/* A wide table scrolls in its place. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	margin-block: 4px;
+	padding: 12px;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.cardHead > .cut {
+	max-inline-size: none;
+}
+
+.cardHead {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-inline-size: 0;
+}
+
+.toEnd {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+.outcome {
+	margin: 0;
+	color: var(--tone);
+}
+
+.chips {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.chips a {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-}
-
-/* A label of GitHub may be as long as a line. */
-.chips > * {
-	max-inline-size: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
 .refs,
 .comments {
-	flex-direction: column;
-	align-items: stretch;
+	display: grid;
+	gap: 6px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.comments > li {
-	padding-block: var(--semantic-dimension-space-padding-small);
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+.refs > li {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.comments > li:last-child {
-	border-block-end: 0;
+.refs a {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+	text-decoration-color: var(--semantic-color-border-primary);
+	text-underline-offset: 0.2em;
+}
+
+.comments {
+	gap: 16px;
 }
 
 .problem {
@@ -291,12 +622,32 @@
 	overflow-wrap: anywhere;
 }
 
-.after {
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
+.muted {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.muted {
-	color: var(--semantic-color-text-secondary);
+/* What answers a press moves a little, and at once. */
+@media (prefers-reduced-motion: no-preference) {
+	.fold {
+		transition: rotate 160ms ease-out;
+	}
+
+	.row {
+		transition: background-color 120ms ease-out;
+	}
+
+	.issueBody {
+		transition:
+			opacity 180ms ease-out,
+			translate 180ms cubic-bezier(0.23, 1, 0.32, 1);
+
+		@starting-style {
+			opacity: 0;
+			translate: 0 6px;
+		}
+	}
 }
 
 /* Wide tables and code scroll in place, never the panel. */

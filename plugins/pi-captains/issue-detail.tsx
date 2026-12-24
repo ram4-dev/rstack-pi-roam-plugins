@@ -1,14 +1,15 @@
 // One issue, in the panel beside the captain's chat or over the whole screen: all that is known of it, and in words
 // what is not, so it is never blank.
 
-import { Button, Chip, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { ArrowBackIcon, CompressIcon, OpenInFullIcon, useMessages, useSheet } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./captains.module.css";
 import type { Issue } from "./contract.ts";
 import { parseRef } from "./github-contract.ts";
 import { GithubIssue } from "./github-issue.tsx";
 import { IssueWork, Prose, Section } from "./issue-parts.tsx";
+import { StatusWord } from "./issue-status.tsx";
 import type { LogbookHeld } from "./logbook-panel.tsx";
 import { messages } from "./messages.ts";
 import { PublishSheet } from "./repos-sheet.tsx";
@@ -19,6 +20,9 @@ export type IssueFrame = {
 	readonly onBack: () => void;
 	readonly onFull?: ((full: boolean) => void) | undefined;
 };
+
+/** The place in the bar for what is done with an issue: `null` until it is drawn. */
+export const IssueActs = createContext<HTMLElement | null>(null);
 
 /** Issue `id`: a number of the logbook's own, or `owner/name#number`. */
 export function IssueDetail({
@@ -69,6 +73,8 @@ function IssueShell({
 }) {
 	const { t } = useMessages(messages);
 	const back = useRef<HTMLButtonElement>(null);
+	// Where the issue below puts its own acts, once it is known what it is.
+	const [acts, setActs] = useState<HTMLElement | null>(null);
 	// The row that opened it is gone: the keyboard goes on from here.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: as it opens, once.
 	useEffect(() => {
@@ -88,11 +94,13 @@ function IssueShell({
 				>
 					<ArrowBackIcon />
 				</IconButton>
-				<span className={styles.muted}>{label}</span>
+				<span className={styles.number} data-not-a-pr="">
+					{label}
+				</span>
+				<span className={styles.issueActs} data-captain-issue-acts="" ref={setActs} />
 				{onFull === undefined ? null : (
 					<IconButton
 						aria-label={size}
-						className={styles.issueSize}
 						data-captain-issue-full={full ? "on" : "off"}
 						hierarchy="tertiary"
 						onClick={() => onFull(!full)}
@@ -102,7 +110,9 @@ function IssueShell({
 					</IconButton>
 				)}
 			</div>
-			<div className={styles.issueBody}>{children}</div>
+			<IssueActs.Provider value={acts}>
+				<div className={styles.issueBody}>{children}</div>
+			</IssueActs.Provider>
 		</section>
 	);
 }
@@ -123,19 +133,19 @@ function LocalIssue({
 	const text = tracker.texts.find((each) => each.id === issue.id)?.text ?? "";
 	return (
 		<Stack align="stretch" gap="small">
-			<h2 className={styles.issueTitle}>{issue.title.trim() === "" ? t("noTitle") : issue.title}</h2>
-			<div className={styles.chips}>
-				<Chip.Root data-captain-issue-status={issue.status} variant="soft">
-					<Chip.Label>{t(issue.status)}</Chip.Label>
-				</Chip.Root>
-				<Chip.Root data-captain-issue-local="" title={t("localHint")} variant="outline">
-					<Chip.Label>{t("local")}</Chip.Label>
-				</Chip.Root>
+			<div className={styles.facts}>
+				<StatusWord status={issue.status} />
+				<span data-captain-issue-local="" title={t("localHint")}>
+					{t("local")}
+				</span>
 			</div>
+			<h2 className={styles.issueTitle}>{issue.title.trim() === "" ? t("noTitle") : issue.title}</h2>
 			<IssueWork book={book} session={issue.session} />
-			<Section title={t("description")}>
-				{text.trim() === "" ? <Text className={styles.muted}>{t("noDescription")}</Text> : <Prose text={text} />}
-			</Section>
+			{text.trim() === "" ? null : (
+				<Section title={t("description")}>
+					<Prose text={text} />
+				</Section>
+			)}
 			{edit === undefined || tracker.repos.length === 0 || issue.status === "done" ? null : (
 				<div>
 					<Button data-captain-publish-open="" hierarchy="secondary" onClick={() => sheet.open("publish")}>

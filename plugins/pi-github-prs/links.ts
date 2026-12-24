@@ -7,6 +7,8 @@ import { type PrRef, parsePrUrl, prsIn } from "./pr-route.ts";
 
 /** What this plugin draws: a link there goes where it says. */
 export const OWN = "data-github-prs";
+/** Put by whoever draws it on a name that looks like a pull request and is not one (an issue's own number). */
+const NOT_ONE = "[data-not-a-pr]";
 /** Where a press already does something, or writes. */
 const TAKEN =
 	'a, button, input, textarea, select, option, label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="textbox"]';
@@ -47,7 +49,7 @@ export function openPrOnClick(document: Document, open: (ref: PrRef, from: Eleme
 
 /** The PR the text under a press names; none while the person selects, or where a press is something else's. */
 function prAt(document: Document, { clientX: x, clientY: y }: MouseEvent, target: Element): PrRef | undefined {
-	if (target.closest(`${TAKEN}, [${OWN}]`) !== null) return undefined;
+	if (target.closest(`${TAKEN}, [${OWN}], ${NOT_ONE}`) !== null) return undefined;
 	if (document.getSelection()?.isCollapsed === false) return undefined;
 	const caret = caretAt(document, x, y);
 	if (caret === undefined || !target.contains(caret.node)) return undefined;
@@ -153,7 +155,8 @@ export function underlinePrs(document: Document): () => void {
 		forget(node);
 		const { data, parentElement } = node;
 		if (data.length < 5 || data.length > TEXT_MAX || !/#\d|\/pull\/\d/.test(data)) return;
-		if (parentElement === null || parentElement.closest(`${TAKEN}, script, style, [${OWN}]`) !== null) return;
+		if (parentElement === null || parentElement.closest(`${TAKEN}, script, style, [${OWN}], ${NOT_ONE}`) !== null)
+			return;
 		const ranges = prsIn(data).map(({ start, end }) => {
 			const range = document.createRange();
 			range.setStart(node, start);

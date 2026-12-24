@@ -1,0 +1,67 @@
+/* The scene of a start left alone (idle.tsx). It is drawn only while it shows, and only where motion is wanted. */
+
+.scene {
+	position: absolute;
+	z-index: -1;
+	inset-block-end: 0;
+	inset-inline: 0;
+	overflow: clip;
+	pointer-events: none;
+	animation: come 1.6s ease-out both;
+}
+
+.ground {
+	margin: 0;
+	color: light-dark(var(--ram4-ground), var(--ram4-mark-1));
+	font: 400 12px / 14px var(--semantic-font-family-code);
+	letter-spacing: 0;
+	white-space: pre;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.mini {
+	position: absolute;
+	inset-block-end: 10px;
+	inset-inline-start: 24px;
+	inline-size: 56px;
+	block-size: 48px;
+	background: url("./assets/mini-walk.png") 0 0 / 224px 48px no-repeat;
+	image-rendering: pixelated;
+	/* The light edge of its sticker: blue on blue, it would be lost. */
+	filter: drop-shadow(2px 0 #fdfdff) drop-shadow(-2px 0 #fdfdff) drop-shadow(0 2px #fdfdff) drop-shadow(0 -2px #fdfdff);
+	animation:
+		walk 560ms steps(4) infinite,
+		stroll 72s linear infinite;
+}
+
+@keyframes come {
+	from {
+		opacity: 0;
+		translate: 0 24px;
+	}
+}
+
+@keyframes walk {
+	to {
+		background-position: -224px 0;
+	}
+}
+
+@keyframes stroll {
+	0% {
+		transform: none;
+	}
+
+	49.8% {
+		transform: translateX(calc(100cqi - 104px));
+	}
+
+	50% {
+		transform: translateX(calc(100cqi - 104px)) scaleX(-1);
+	}
+
+	99.8% {
+		transform: scaleX(-1);
+	}
+}

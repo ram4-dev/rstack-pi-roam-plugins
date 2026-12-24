@@ -1,5 +1,6 @@
 // The panel wherever it shows: a tab of a session's area, or the dock where there is none. Its bar (back, another one,
 // full screen, close), its connection to the server, and the pull request itself.
+import { IconButton } from "@earendil-works/elanor-react";
 import { type PersonId, type SessionId, str, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -20,9 +21,10 @@ import { useCalls, useT } from "./calls.ts";
 import { type MergeArgs, PrRemote, PrReview } from "./contract.ts";
 import { keepSnapshot, keyOf, SeenPrs, withSeen } from "./kept.ts";
 import { OWN } from "./links.ts";
-import { type Note, PrPanel } from "./PrPanel.tsx";
+import { BarActs, type Note, PrPanel } from "./PrPanel.tsx";
 import { PrStart } from "./PrStart.tsx";
 import styles from "./panel.module.css";
+import { Act } from "./parts.tsx";
 import { type PrRef, prUrl } from "./pr-route.ts";
 import type { Review } from "./ReviewParts.tsx";
 
@@ -50,24 +52,25 @@ export function Viewer({ pr, onPr, beside, onClose, whole = false }: Props) {
 	const sheet = useSheet();
 	const full = sheet.isOpen("full") && !whole;
 	const back = full ? sheet.close : onClose;
+	const [acts, setActs] = useState<HTMLElement | null>(null);
 	return (
 		<Stage full={full} onEscape={full ? sheet.close : undefined}>
 			<div className={styles.bar} data-pr-bar="">
 				{back && (
-					<button type="button" className={styles.barButton} onClick={back} data-pr-back="">
-						<ArrowBackIcon /> {t("back")}
-					</button>
+					<Act act="quiet" iconStart={<ArrowBackIcon />} onClick={back} data-pr-back="">
+						{t("back")}
+					</Act>
 				)}
 				{pr && owner && (
-					<button type="button" className={styles.barButton} onClick={() => onPr(undefined)} data-pr-other="">
+					<Act act="quiet" onClick={() => onPr(undefined)} data-pr-other="">
 						{t("openOther")}
-					</button>
+					</Act>
 				)}
 				<span className={styles.barEnd}>
+					<span className={styles.barActs} ref={setActs} />
 					{!whole && (
-						<button
-							type="button"
-							className={styles.barButton}
+						<IconButton
+							density="default"
 							aria-label={t(full ? "leaveFullScreen" : "fullScreen")}
 							title={t(full ? "leaveFullScreen" : "fullScreen")}
 							aria-pressed={full}
@@ -75,26 +78,27 @@ export function Viewer({ pr, onPr, beside, onClose, whole = false }: Props) {
 							data-pr-full=""
 						>
 							{full ? <CompressIcon /> : <OpenInFullIcon />}
-						</button>
+						</IconButton>
 					)}
 					{onClose && (
-						<button
-							type="button"
-							className={styles.barButton}
+						<IconButton
+							density="default"
 							aria-label={t("close")}
 							title={t("close")}
 							onClick={onClose}
 							data-pr-close=""
 						>
 							<CloseIcon />
-						</button>
+						</IconButton>
 					)}
 				</span>
 			</div>
 			{me === undefined ? (
 				<Waiting />
 			) : owner ? (
-				<Connected pr={pr} onPr={onPr} beside={beside} me={me.person} />
+				<BarActs.Provider value={acts}>
+					<Connected pr={pr} onPr={onPr} beside={beside} me={me.person} />
+				</BarActs.Provider>
 			) : (
 				<p className={styles.lone}>{t("ownerOnly")}</p>
 			)}
@@ -169,9 +173,9 @@ function Reload({ words }: { words: string }) {
 	return (
 		<div role="alert" className={styles.lone}>
 			<p>{words}</p>
-			<button type="button" className={styles.button} onClick={() => location.reload()}>
+			<Act act="plain" onClick={() => location.reload()}>
 				{t("reloadPage")}
-			</button>
+			</Act>
 		</div>
 	);
 }

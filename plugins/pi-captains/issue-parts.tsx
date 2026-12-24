@@ -1,10 +1,10 @@
 // What every open issue shows, wherever it lives: its session, its last report, and texts people or agents wrote.
 
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
-import { Link, Stack, Text } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { Button, Text } from "@earendil-works/elanor-react";
+import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useLinks, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { markOf, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
+import { markOf, reasonOf, SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ReactNode } from "react";
 import styles from "./captains.module.css";
 import type { Book } from "./contract.ts";
@@ -17,40 +17,37 @@ const TASKS = { ticked: new Map<number, boolean>(), onChange: () => {} };
 
 export function Section({ title, children }: { readonly title: ReactNode; readonly children: ReactNode }) {
 	return (
-		<div>
+		<section>
 			<h3 className={styles.issueHeading}>{title}</h3>
 			{children}
-		</div>
+		</section>
 	);
 }
 
-/** The crew session on an issue and the last it reported. */
+/** The crew session on an issue and the last it reported, as one thing: who works on it and where it is. */
 export function IssueWork({ session, book }: { readonly session: SessionId | null; readonly book: Book }) {
 	const { t } = useMessages(messages);
-	const report = session === null ? undefined : book.reports.findLast((each) => each.session === session);
+	if (session === null) return <Text className={styles.muted}>{t("noSession")}</Text>;
+	const report = book.reports.findLast((each) => each.session === session);
 	return (
-		<>
-			<Section title={t("workedBy")}>
-				{session === null ? (
-					<Text className={styles.muted}>{t("noSession")}</Text>
-				) : (
-					<WorkingSession session={session} />
-				)}
-			</Section>
-			<Section title={t("lastReport")}>
-				{report === undefined ? (
-					<Text className={styles.muted}>{t(session === null ? "noReportNoSession" : "noReport")}</Text>
-				) : (
-					<Stack align="stretch" gap="xSmall">
-						<Text className={styles.muted}>{t("reportedAt", report.at)}</Text>
-						{report.outcome === "answered" ? null : (
-							<Text>{t(report.outcome === "failed" ? "failed" : "stopped")}</Text>
-						)}
-						{report.text.trim() === "" ? null : <Prose text={report.text} />}
-					</Stack>
-				)}
-			</Section>
-		</>
+		<section aria-label={t("workedBy")} className={styles.card}>
+			<WorkingSession session={session} />
+			{report === undefined ? (
+				<Text className={styles.muted}>{t("noReport")}</Text>
+			) : (
+				<>
+					{report.outcome === "answered" ? null : (
+						<p className={styles.outcome} data-tone={report.outcome === "failed" ? "negative" : "warning"}>
+							{t(report.outcome === "failed" ? "failed" : "stopped")}
+						</p>
+					)}
+					{report.text.trim() === "" ? null : <Prose text={report.text} />}
+					<p className={styles.rowMeta}>
+						{t("lastReport")} · <TimeAgo at={report.at as EpochMs} />
+					</p>
+				</>
+			)}
+		</section>
 	);
 }
 
@@ -63,7 +60,7 @@ export function Prose({ text }: { readonly text: string }) {
 	);
 }
 
-/** A link to the session, or why there is none to open: a released one is in the archive. */
+/** The session, with the way into it, or why there is none: a released one is in the archive. */
 function WorkingSession({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -78,12 +75,18 @@ function WorkingSession({ session }: { readonly session: SessionId }) {
 		);
 	const { info, activity } = hold.held.data;
 	const row = { attention: activity.attention, summary: activity.summary, marks: {} };
+	const status = markOf(row);
 	return (
-		<div className={styles.issueSession}>
-			<Link data-captain-issue-session="live" href={links.href({ kind: "workspace", workspace: session })}>
-				{info.name}
-			</Link>
-			<SessionMark reason={reasonOf(row)} status={markOf(row)} />
+		<div className={styles.cardHead} data-captain-issue-session="live">
+			{status === "idle" ? null : <SessionMark reason={reasonOf(row)} status={status} />}
+			<strong className={styles.cut}>{info.name}</strong>
+			<Button
+				className={styles.toEnd}
+				density="compact"
+				hierarchy="secondary"
+				nativeButton={false}
+				render={<a href={links.href({ kind: "workspace", workspace: session })}>{t("openSession")}</a>}
+			/>
 		</div>
 	);
 }

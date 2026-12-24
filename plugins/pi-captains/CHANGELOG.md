@@ -1,7 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0]
 
+- The panel has three tabs: issues, crew and setup. Issues of every repository and local ones are one list, with what needs a person first (blocked, failed, in review), then what is in progress and what waits; the done ones are folded. Each has the sign and color of its state, who is on it and when it changed; nine or more can be searched.
+- An open issue says first its state, what blocks it, the session on it with its last report and a button to it, and its pull requests with their state. What it does not have is not listed. Refresh and Open in GitHub are in its bar.
+- The crew shows what each session is on and the start of its last report as plain words.
+- The panel keeps its tab when it is hidden and shown, and its ground is a shade off the chat's.
 - Agents make captains too, when a person asks: `make` of `ram4__captains__captain`, for a session with Editor at the place. The captain acts for the person who made that session; with no single such person it is refused.
 - The panel beside a captain's chat slides away and back as the sidebar does, the chat keeping its place. A reload keeps it hidden.
 - Hidden, the mouse at the window's edge brings it over the chat, and leaving it takes it away unless it is in use. The header's button fixes it, as before.

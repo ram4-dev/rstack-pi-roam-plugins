@@ -42,7 +42,7 @@
 
 [class*="composer-module_inputGroup__"]:focus-within:not([data-disabled]) {
 	border-color: var(--semantic-color-border-information);
-	box-shadow: 0 0 0 3px var(--semantic-color-focus-halo);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--semantic-color-border-information) 14%, transparent);
 }
 
 :is(input, textarea, [contenteditable="true"]) {
@@ -73,9 +73,24 @@ svg[viewBox="0 0 4 4"] > rect {
 	letter-spacing: -0.02em;
 }
 
-/* Full blocks of the palette's color: the row in use and what the reader said. */
-:root [data-coding-rail] :is(:has(> a[data-active]), [data-current]),
-:root [data-transcript-user="own"] [class*="message-module_bubble__"] {
+/*
+ * Beside the main view (the rail, a session's panes, a captain's panel, a pull request) the ground is a shade off it, so
+ * what is read and what only goes with it are told apart without a word. Everything in them that asks for the canvas,
+ * as a bar that stays, takes theirs. A pane is beside something only while a chat shows in the same split: one that fills
+ * the main view (an app's page, a pane made big) is the main view.
+ */
+[data-coding-sidebar],
+[data-coding-app] [class*="drawer-module_popup__"],
+[data-direction]:has([data-pane="transcript"]) [data-pane-group]:not([data-zoomed], :has([data-pane="transcript"])),
+[data-captain-side]:not([data-whole]),
+[data-pr-dock="beside"] {
+	--semantic-color-background-canvas: var(--ram4-side);
+
+	background-color: var(--ram4-side);
+}
+
+/* The one full block of the palette's color: where the reader is. */
+:root [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
 	--semantic-color-text-primary: var(--ram4-onBlock);
 	--semantic-color-text-secondary: color-mix(in oklab, var(--ram4-onBlock) 84%, var(--ram4-block));
 	--semantic-color-text-link: var(--ram4-onBlock);
@@ -236,93 +251,86 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 	box-sizing: content-box;
 }
 
-/* The start: the mini at three times, or the logo with the collie where the window has the room (200 px of dog). */
-[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-	inline-size: 84px;
-	block-size: 72px;
-	background: url("./assets/mini-rest.png") 0 0 / 252px 72px no-repeat;
-	mask: none;
-	image-rendering: pixelated;
-}
-
-@container (width >= 44rem) and (height >= 46rem) {
-	[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-		inline-size: 602px;
-		block-size: 228px;
-		margin-block: -110px 12px;
-		background: url("./assets/logo-light.webp") center / contain no-repeat;
-		image-rendering: auto;
-	}
-
-	:root[data-color-scheme="dark"] [data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-		background-image: url("./assets/logo-dark.webp");
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:root:not([data-color-scheme]) [data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
-			background-image: url("./assets/logo-dark.webp");
-		}
-	}
-}
-
-/* The start's ground: pixels rising from its foot, below any text, and the mini out on its walk. */
+/* The start: the logo, the question and the field. In the palettes that are not its blue, the logo in one ink. */
 [data-coding-start] {
 	position: relative;
 	isolation: isolate;
 }
 
-@container (width >= 20rem) and (height >= 46rem) {
-	[data-coding-start]::before {
-		content: "";
-		position: absolute;
-		z-index: -1;
-		inset-block-end: 0;
-		inset-inline: 0;
-		block-size: 224px;
-		background: var(--ram4-ground);
-		mask: url("./assets/ground.png") 0 100% / 1024px 224px repeat-x;
-		pointer-events: none;
-	}
+[data-coding-start-composer] svg[viewBox="0 0 4 4"][width="52"] {
+	inline-size: 207px;
+	block-size: 56px;
+	margin-block-end: 14px;
+	background: var(--ram4-text);
+	mask: url("./assets/wordmark-ink.png") center / contain no-repeat;
+}
 
-	[data-coding-start]::after {
-		content: "";
-		position: absolute;
-		z-index: -1;
-		inset-block-end: 16px;
-		inset-inline-start: 24px;
-		inline-size: 56px;
-		block-size: 48px;
-		background: url("./assets/mini-walk.png") 0 0 / 224px 48px no-repeat;
-		image-rendering: pixelated;
-		/* The light edge of its sticker: blue on blue, it would be lost. */
-		filter: drop-shadow(2px 0 #fdfdff) drop-shadow(-2px 0 #fdfdff) drop-shadow(0 2px #fdfdff)
-			drop-shadow(0 -2px #fdfdff);
-		pointer-events: none;
+:root:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+	[data-coding-start-composer]
+	svg[viewBox="0 0 4 4"][width="52"] {
+	background: url("./assets/wordmark-light.webp") center / contain no-repeat;
+	mask: none;
+}
+
+:root[data-color-scheme="dark"]:is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+	[data-coding-start-composer]
+	svg[viewBox="0 0 4 4"][width="52"] {
+	background-image: url("./assets/wordmark-dark.webp");
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]):is([data-ram4-palette="ram4"], [data-ram4-palette="medianoche"])
+		[data-coding-start-composer]
+		svg[viewBox="0 0 4 4"][width="52"] {
+		background-image: url("./assets/wordmark-dark.webp");
 	}
 }
 
-/* The stroke: a line by hand, drawn under what is in front, the start's question and the tab in use. */
-[data-coding-start-composer] h2,
+/*
+ * A chat is to read and to write in. What is only looked up (the figures, Share, an older answer's buttons) waits for
+ * the pointer or the keyboard to come near, in its own place, so nothing moves; a finger has it always, dimmer. The
+ * figures come by themselves once the context is close to full.
+ */
+[data-transcript-edge="start"] {
+	opacity: 0;
+}
+
+:is([data-composer-figures], [data-coding-here-share]) {
+	opacity: 0.55;
+	transition: opacity 150ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	[data-composer-figures]:not(:has([data-semantic="warning"], [data-semantic="negative"])),
+	[data-coding-here-share],
+	[data-row-key]:not(:last-child) [data-transcript-answer-foot] {
+		opacity: 0;
+		transition: opacity 150ms ease-out;
+	}
+
+	[data-composer]:is(:hover, :focus-within:has(:focus-visible:not([contenteditable]))) [data-composer-figures],
+	[data-composer-figures]:is(:hover, :focus-within),
+	[data-coding-session]:has([data-composer]:hover) [data-coding-here-share],
+	[data-coding-here-share]:is(:hover, :focus-visible, [aria-expanded="true"]),
+	[data-row-key]:is(:hover, :focus-within) [data-transcript-answer-foot] {
+		opacity: 1;
+	}
+}
+
+/* The stroke: a line by hand, drawn under the tab in use. */
 [data-pane-tabs][data-focused] [data-active] {
 	position: relative;
 }
 
-[data-coding-start-composer] h2::after,
 [data-pane-tabs][data-focused] [data-active]::after {
 	content: "";
 	position: absolute;
-	inset-inline: 0;
-	inset-block-start: calc(100% + 2px);
-	block-size: 14px;
+	inset-block-end: 2px;
+	inset-inline: 12px;
+	block-size: 7px;
 	background: var(--ram4-detail);
 	mask: url("./assets/stroke.svg") center / 100% 100% no-repeat;
 	pointer-events: none;
-}
-
-[data-pane-tabs][data-focused] [data-active]::after {
-	inset-block: auto 2px;
-	inset-inline: 12px;
-	block-size: 7px;
 }
 
 /* The stroke says which tab is in use, in place of Pi's line over it. */

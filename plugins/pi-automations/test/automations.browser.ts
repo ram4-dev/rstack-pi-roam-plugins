@@ -216,8 +216,10 @@ for (const language of ["es", "en"] as const) {
 
 			// In the captain's panel, its own, which open here; its message in the chat is the automation's.
 			await browser.click(`[data-captain="${place}"] [data-coding-row]`);
-			await browser.wait(`document.querySelectorAll("[data-automations-captain] li").length === 2`);
 			await has("[data-automation-message]");
+			await browser.settled("[data-captain-logbook]");
+			await browser.click("[data-captain-tab=setup]");
+			await browser.wait(`document.querySelectorAll("[data-automations-captain] li").length === 2`);
 			await browser.settled("[data-captain-logbook]");
 			await shot("8-captain");
 			await browser.click("[data-automations-captain] li a");

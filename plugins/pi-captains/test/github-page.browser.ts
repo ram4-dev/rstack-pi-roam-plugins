@@ -51,6 +51,14 @@ async function reads(viewport: Viewport, name: string) {
 		await browser.wait(shows(row(`${APP}#57`)));
 		assert.ok(await browser.evaluate(fits), "the list fits");
 		await page.shot(`github-list-${name}`);
+		// What needs a person comes first, what ended waits behind its heading.
+		const groups = await browser.evaluate<string[]>(
+			`[...document.querySelectorAll("[data-captain-group]")].map((each) => each.dataset.captainGroup)`,
+		);
+		assert.deepEqual(groups, ["attention", "underway", "closed"]);
+		assert.equal(await browser.evaluate(shows(row(`${APP}#12`))), false);
+		await browser.click("[data-captain-ended]");
+		await browser.wait(shows(row(`${APP}#12`)));
 		await browser.click(row(`${APP}#57`));
 		await browser.wait(`${text("[data-captain-issue]")}.includes("All of them.")`);
 		await browser.wait(`${text("[data-captain-issue-session]")}.includes("Passkeys crew")`);
@@ -65,7 +73,8 @@ async function reads(viewport: Viewport, name: string) {
 			"<script>",
 			"Which browsers?",
 			"Keys in the vault",
-			"Passkeys · Draft",
+			"Passkeys",
+			"Draft",
 			"Half done",
 			"Read from GitHub",
 		])

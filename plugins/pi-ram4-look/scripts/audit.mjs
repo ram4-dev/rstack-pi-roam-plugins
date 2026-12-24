@@ -23,6 +23,7 @@ const KEPT = [
 	[/v1\/web\/pi-mark/, "Pi's mark, the logo's last stroke in look.module.css"],
 	[/coding\/share-glyph/, "drawn, known by its viewBox"],
 	[/pi-captains\/icon/, "drawn, or a captain's own icon with the recipe in look.module.css"],
+	[/pi-captains\/issue-status/, "the sign of an issue's state, in the color it has"],
 	[/elanor-react\/dist\/message/, "the clock of a message on its way, with the recipe in look.module.css"],
 ];
 

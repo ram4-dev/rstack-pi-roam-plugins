@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useCall, useT } from "./calls.ts";
 import { PrSessions } from "./contract.ts";
 import styles from "./panel.module.css";
+import { Act } from "./parts.tsx";
 
 export function AskSession({
 	current,
@@ -62,23 +63,18 @@ export function AskSession({
 				{rows.length === 0 && <small>{t("askNone")}</small>}
 			</fieldset>
 			{list.moreAfter && (
-				<button
-					type="button"
-					className={styles.button}
-					disabled={more.pending}
-					onClick={() => void more.run((ctx) => list.more(ctx))}
-				>
+				<Act act="plain" disabled={more.pending} onClick={() => void more.run((ctx) => list.more(ctx))}>
 					{t("showMore")}
-				</button>
+				</Act>
 			)}
 			{error && (
 				<p role="alert" className={styles.notice}>
 					{error}
 				</p>
 			)}
-			<button type="submit" className={styles.action} disabled={busy || picked === undefined}>
+			<Act type="submit" act="main" disabled={busy || picked === undefined}>
 				{busy ? t("sending") : picked === undefined ? t("askChoose") : t("ask", picked.name || t("untitled"))}
-			</button>
+			</Act>
 		</form>
 	);
 }

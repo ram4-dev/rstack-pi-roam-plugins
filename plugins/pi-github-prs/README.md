@@ -11,7 +11,7 @@ El panel muestra la descripción y conversación, checks de CI del commit actual
 
 ## Review
 
-En **Files**, tocá el número de una línea para comentarla. Para un rango, tocá otra con Shift o elegí **From line**. **Add to review** la guarda como borrador en Pi: nada sale a GitHub todavía, y sobrevive a recargar. La barra de abajo cuenta los pendientes. **Finish review…** los manda todos en una sola review, con un resumen opcional, como comentario, pedido de cambios o aprobación. En una PR propia GitHub solo deja comentar.
+En **Files**, tocá el número de una línea para comentarla. Para un rango, tocá otra con Shift o elegí **From line**. **Add to review** la guarda como borrador en Pi: nada sale a GitHub todavía, y sobrevive a recargar. La barra de abajo cuenta los pendientes; en **Overview**, sin ninguno, es una línea debajo del merge. **Finish review…** los manda todos en una sola review, con un resumen opcional, como comentario, pedido de cambios o aprobación. En una PR propia GitHub solo deja comentar.
 
 - Si la PR tiene commits nuevos, los comentarios escritos antes quedan marcados como **Outdated**, con el código sobre el que se escribieron, y no se mandan. Se pueden mover solos si sus líneas siguen iguales, o eligiendo otra línea.
 - Si GitHub rechaza la review, los borradores quedan. Si la respuesta se pierde, no se sabe si llegó: el próximo envío (o **Check on GitHub**) la busca primero, por una marca invisible en su texto, y no manda dos.
@@ -20,7 +20,7 @@ En **Files**, tocá el número de una línea para comentarla. Para un rango, toc
 
 ## Merge
 
-**Overview** muestra checks, conflictos, borrador, reviews y merge queue. **Merge…** aparece solo cuando nada lo impide; si no, dice por qué. Pide confirmación con repo, PR, rama destino, método y commit, y mergea exactamente ese commit. Con merge queue, encola y lo dice así. No borra ramas ni activa auto-merge.
+**Overview** dice en un recuadro si se puede mergear y qué falta: checks, reviews, conversaciones abiertas, conflictos y merge queue, solo lo que esa PR tiene. **Merge…** aparece solo cuando nada lo impide; si no, dice por qué. Pide confirmación con repo, PR, rama destino, método y commit, y mergea exactamente ese commit. Con merge queue, encola y lo dice así. No borra ramas ni activa auto-merge.
 
 Nunca usa excepciones de administrador. Mergea con `PUT /pulls/{n}/merge-async` y `bypass_rules: false` ([docs](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously)), y antes comprueba por su cuenta las reglas de la rama (rulesets y protección clásica), porque a una cuenta exenta GitHub no se las aplica. Una regla que no puede comprobar para una cuenta exenta lo frena. Si ese camino no está disponible, no prueba otro.
 

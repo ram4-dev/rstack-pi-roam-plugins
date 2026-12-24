@@ -14,6 +14,9 @@
 	--primitive-dimension-radius-200: 0.625rem;
 	--primitive-dimension-radius-300: 1rem;
 
+	/* What stands beside the main view, a shade off it: most of the way to a panel. */
+	--ram4-side: color-mix(in oklab, var(--ram4-canvas) 20%, var(--ram4-panel));
+
 	/* The mini's light panel: its outline is dark, whatever the palette. */
 	--ram4-chip: light-dark(transparent, color-mix(in oklab, var(--ram4-action) 38%, #ffffff));
 }

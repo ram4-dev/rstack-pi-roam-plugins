@@ -8,6 +8,7 @@ import "./colors.module.css";
 import "./icons.module.css";
 import "./look.module.css";
 import "./motion.module.css";
+import { Idle } from "./idle.tsx";
 import { messages } from "./messages.ts";
 import { MiniMark } from "./mini-mark.tsx";
 import { PaletteHold } from "./palette-hold.tsx";
@@ -28,6 +29,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PaletteHold);
 	pageHold(self, PaletteCommand);
 	pageHold(self, Arrivals);
+	pageHold(self, Idle);
 });
 
 function PaletteCommand() {
