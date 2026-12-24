@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2]
+
+- Los mails sin leer son más tranquilos: en oscuro, su fondo es un poco más oscuro, y lo que acompaña al nombre y al asunto, un poco más gris.
+
 ## [0.3.1]
 
 - En los mails sin leer se lee todo bien, también la dirección, las etiquetas y la hora, en claro y en oscuro.
