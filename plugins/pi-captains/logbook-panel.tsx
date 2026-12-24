@@ -18,7 +18,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import styles from "./captains.module.css";
 import { type Book, type BookFile, DEFAULT_LIMIT, FILES, type LogbookKind } from "./contract.ts";
 import { CaptainPanelParts } from "./contract.web.ts";
@@ -26,13 +26,14 @@ import { type Crew, CrewList, useCrew } from "./crew-list.tsx";
 import { IssueDetail, type IssueFrame } from "./issue-detail.tsx";
 import { IssueList, type ListView } from "./issue-list.tsx";
 import { Section } from "./issue-parts.tsx";
-import { MemoryList } from "./memory-list.tsx";
+import { MEMORY_READ, type MemoryHeld, MemoryList } from "./memory-list.tsx";
 import { History, MemoryPage } from "./memory-page.tsx";
 import { messages } from "./messages.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { useLogbook } from "./use-logbook.ts";
 
-export const LOGBOOK_READ = ["book", "tracker", "wiki"] as const;
+export const LOGBOOK_READ = ["book", "tracker"] as const;
 
 /** The files in the setup; the notes are the memory's pages. */
 const SHOWN_FILES = FILES.filter((file) => file !== "notes");
@@ -103,15 +104,19 @@ function Panel({
 		return <IssueDetail entered={entered.current} frame={frame} held={held} id={issue} key={issue} open={open} />;
 	if (tab === "memory" && page !== undefined)
 		return (
-			<MemoryPage
-				held={held}
-				home={home}
-				id={page}
-				key={page}
-				onBack={() => setPage(undefined)}
-				onMade={setPage}
-				readOnly={readOnly}
-			/>
+			<Memory home={home}>
+				{(memory) => (
+					<MemoryPage
+						held={memory}
+						home={home}
+						id={page}
+						key={page}
+						onBack={() => setPage(undefined)}
+						onMade={setPage}
+						readOnly={readOnly}
+					/>
+				)}
+			</Memory>
 		);
 	return (
 		<div className={styles.logbook} data-captain-logbook="" ref={list}>
@@ -128,12 +133,36 @@ function Panel({
 			) : tab === "crew" ? (
 				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} />
 			) : tab === "memory" ? (
-				<MemoryList held={held} home={home} onNew={() => setPage(null)} open={setPage} readOnly={readOnly} />
+				<Memory home={home}>
+					{(memory) => (
+						<MemoryList
+							book={book}
+							held={memory}
+							home={home}
+							onNew={() => setPage(null)}
+							open={setPage}
+							readOnly={readOnly}
+						/>
+					)}
+				</Memory>
 			) : (
 				<Setup held={held} home={home} readOnly={readOnly} />
 			)}
 		</div>
 	);
+}
+
+/** The pages, read only while they are looked at: they change more often than the rest is drawn. */
+function Memory({
+	home,
+	children,
+}: {
+	readonly home: WorkspaceId;
+	readonly children: (held: MemoryHeld) => ReactNode;
+}) {
+	const thing = useLogbook(home, MEMORY_READ);
+	if (thing.kind === "failed") return <ErrorLine text={thing.error} />;
+	return thing.kind === "ready" ? children(thing.held) : null;
 }
 
 /** What the panel shows, each with how much of it there is now. */
@@ -237,7 +266,7 @@ function Files({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 						<Editor close={sheet.close} edit={edit} file={open} text={book[open]} />
 					)}
 					<Section title={t("history")}>
-						<History edit={edit} held={held} home={home} id={open} rev={book[open]} />
+						<History edit={edit} home={home} id={open} read={held.can.read} rev={book[open]} />
 					</Section>
 				</SheetFrame>
 			)}

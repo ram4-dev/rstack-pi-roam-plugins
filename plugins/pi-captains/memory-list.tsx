@@ -6,10 +6,14 @@ import { ErrorLine, useAction, useMe, useMessages, usePeople } from "@earendil-w
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useState } from "react";
 import styles from "./captains.module.css";
-import type { LogbookHeld } from "./logbook-panel.tsx";
+import type { Book } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { useLogbook } from "./use-logbook.ts";
 import type { PageBy, PageLine } from "./wiki-contract.ts";
 import { isOver, marksOf } from "./wiki-marks.ts";
+
+export const MEMORY_READ = ["wiki"] as const;
+export type MemoryHeld = Extract<ReturnType<typeof useLogbook<typeof MEMORY_READ>>, { kind: "ready" }>["held"];
 
 /** Who wrote, as a person reads it. */
 export function Writer({ by, home }: { readonly by: PageBy; readonly home: WorkspaceId }) {
@@ -38,20 +42,22 @@ export function Marks({ page }: { readonly page: PageLine }) {
 const MARKS = { old: "markOld", long: "markLong", undescribed: "markUndescribed" } as const;
 
 export function MemoryList({
+	book,
 	held,
 	home,
 	readOnly,
 	open,
 	onNew,
 }: {
-	readonly held: LogbookHeld;
+	readonly book: Book;
+	readonly held: MemoryHeld;
 	readonly home: WorkspaceId;
 	readonly readOnly: boolean;
 	readonly open: (key: string) => void;
 	readonly onNew: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { book, wiki } = held.data;
+	const { wiki } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(edit);
 	const [showsGone, setShowsGone] = useState(false);

@@ -9,12 +9,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import styles from "./captains.module.css";
 import { Prose } from "./issue-parts.tsx";
 import { lineDiff } from "./line-diff.ts";
-import type { LogbookHeld } from "./logbook-panel.tsx";
-import { Marks, Writer } from "./memory-list.tsx";
+import { Marks, type MemoryHeld, Writer } from "./memory-list.tsx";
 import { messages } from "./messages.ts";
 import type { Page, PageVersion } from "./wiki-contract.ts";
 
-type Edit = NonNullable<LogbookHeld["can"]["edit"]>;
+type Edit = NonNullable<MemoryHeld["can"]["edit"]>;
+type Read = MemoryHeld["can"]["read"];
 type Mode = "read" | "write" | "history";
 
 /** The page of `key`, or a new one (`null`). */
@@ -27,7 +27,7 @@ export function MemoryPage({
 	onMade,
 }: {
 	readonly id: string | null;
-	readonly held: LogbookHeld;
+	readonly held: MemoryHeld;
 	readonly home: WorkspaceId;
 	readonly readOnly: boolean;
 	readonly onBack: () => void;
@@ -79,7 +79,7 @@ export function MemoryPage({
 				{id !== null && line === undefined ? (
 					<Text className={styles.muted}>{t("pageGone")}</Text>
 				) : mode === "history" && line !== undefined ? (
-					<History edit={edit} held={held} home={home} id={line.key} rev={line.rev} />
+					<History edit={edit} home={home} id={line.key} read={held.can.read} rev={line.rev} />
 				) : mode === "write" && edit !== undefined ? (
 					<PageForm
 						edit={edit}
@@ -125,7 +125,7 @@ function Fact({ name, children }: { readonly name: string; readonly children: Re
 }
 
 /** A page whole, read again when it changes; meanwhile the one before. */
-function usePage(held: LogbookHeld, name: string | undefined, rev: number | undefined) {
+function usePage(held: MemoryHeld, name: string | undefined, rev: number | undefined) {
 	const read = held.can.read;
 	const { overlap, error } = useAction(read);
 	const [page, setPage] = useState<Page>();
@@ -289,18 +289,17 @@ function PageForm({
 export function History({
 	id,
 	rev,
-	held,
+	read,
 	edit,
 	home,
 }: {
 	readonly id: string;
 	readonly rev: number | string;
-	readonly held: LogbookHeld;
+	readonly read: Read;
 	readonly edit: Edit | undefined;
 	readonly home: WorkspaceId;
 }) {
 	const { t } = useMessages(messages);
-	const read = held.can.read;
 	const { overlap, error } = useAction(read);
 	const action = useAction(edit);
 	const [versions, setVersions] = useState<readonly PageVersion[]>();
