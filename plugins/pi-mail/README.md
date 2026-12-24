@@ -60,7 +60,7 @@ En **Dominio propio, alias y nombre** poné tus otras direcciones, una por líne
 - **Contraseñas y permisos:** en la bóveda de Pi. No vuelven a la página, ni a un agente, ni a un registro.
 - **El correo:** una copia en la carpeta de caché de Pi, fuera de su copia de seguridad y sin cifrar. Se rehace sola.
 - **Cuánto:** los 10.000 más nuevos de la bandeja y 1.000 de cada otra carpeta; **Traer más antiguos** suma de a 500. Hasta 50 MB de mensajes abiertos y 200 MB de adjuntos: salen los que hace más no se usan.
-- **Agentes:** no tienen ninguna herramienta de correo.
+- **Agentes:** no tienen ninguna herramienta de correo. Con [Agent access](../pi-agent-access/README.md), uno lee solo lo que le abras.
 - **Un agente con terminal en el equipo donde corre Pi podría leer esa copia.** No le des esa máquina.
 
 ## Instalar

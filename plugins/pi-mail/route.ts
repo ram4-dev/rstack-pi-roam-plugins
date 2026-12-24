@@ -4,6 +4,8 @@ export type MailRoute =
 	| { readonly kind: "list" }
 	/** The accounts, and signing in to one. */
 	| { readonly kind: "accounts" }
+	/** What agents read and left (`agent-parts.web.ts`). */
+	| { readonly kind: "agents" }
 	| { readonly kind: "thread"; readonly id: string };
 
 /** A conversation's name in an address: which account's, and its own, which may hold any letter. */
@@ -26,8 +28,9 @@ export const mailRoute: RouteShape<MailRoute> = {
 	parse: ([first, id, ...more]) => {
 		if (first === undefined) return { value: { kind: "list" }, inner: [] };
 		if (first === "accounts" && id === undefined) return { value: { kind: "accounts" }, inner: [] };
+		if (first === "agents" && id === undefined) return { value: { kind: "agents" }, inner: [] };
 		if (first !== "thread" || id === undefined || more.length > 0) return undefined;
 		return { value: { kind: "thread", id }, inner: [] };
 	},
-	format: (value) => (value.kind === "list" ? [] : value.kind === "accounts" ? ["accounts"] : ["thread", value.id]),
+	format: (value) => (value.kind === "list" ? [] : value.kind === "thread" ? ["thread", value.id] : [value.kind]),
 };

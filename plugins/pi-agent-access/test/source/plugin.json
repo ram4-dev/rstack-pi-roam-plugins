@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "test.source",
+	"version": "0.0.1",
+	"title": "Test source",
+	"description": "Invented messages for the tests: a source that keeps what it is told to send."
+}

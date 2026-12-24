@@ -22,6 +22,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
 | [RAM4 look](plugins/pi-ram4-look/README.md) | Viste todo Pi con la identidad de RAM4: íconos, siete paletas y el collie mini contando en qué anda el agente |
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía. **Viene apagado**: se enciende en Plugins |
+| [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Visuals](plugins/pi-visuals/README.md) | Los agentes contestan con gráficos, flujos y comparaciones dentro del chat, y con menos texto |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |

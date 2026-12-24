@@ -10,9 +10,11 @@ import * as google from "./google.ts";
 import { Index, LIMITS, type Row as Mail, type Person, type Shape } from "./index-db.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
 import { picturesOf } from "./pictures.ts";
+import { plainOf, tidy } from "./plain-text.ts";
 import type { Kind } from "./provider-kinds.ts";
 import { HOSTS, usersOf } from "./providers.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
+import { type MailScope, scopeOf } from "./scope.ts";
 import type { Kept } from "./store.ts";
 import { MailError, type Trouble, type Try, triesOf, troubleOf } from "./trouble.ts";
 
@@ -56,6 +58,11 @@ const SHOWN_MS = 2 * 60_000;
 /** Opened by a program of the person's own, these may run what is in them. */
 const RUNS =
 	/\.(x?html?|svg|xml|m?js|vbs?|wsf|hta|exe|msi|com|bat|cmd|ps1|sh|scr|jar|app|dmg|pkg|apk|lnk|url|iso|img|reg|do[ct]m|xl[st]m|pp[st]m)$/i;
+type Named = { scope: string; name: string; account: string };
+/** What a whole folder is looked through for an agent, at most. */
+const RECENT = 500;
+/** The folders every account has, as the page calls them; in a name that is kept, so in one language. */
+const PLACES: Readonly<Record<string, string>> = { inbox: "Bandeja", sent: "Enviados" };
 const MADE = { archive: "Archive", trash: "Trash" } as const;
 
 export class Hub {
@@ -293,12 +300,8 @@ export class Hub {
 			messages: rows.map(messageOf),
 		};
 	}
-	/** A message's text; or, if it is HTML, a page of its own, kept a moment for its frame to load. */
-	async body(
-		owner: PersonId,
-		id: number,
-		images: boolean,
-	): Promise<{ kind: "text"; text: string } | { kind: "html"; blocked: number }> {
+	/** What it says, brought here whole if it wasn't. */
+	async #body(owner: PersonId, id: number): Promise<{ html: string; plain: string; pictures: string }> {
 		const { open, row } = this.#message(owner, id);
 		let kept = this.#index.body(id);
 		const bring = async () => {
@@ -313,6 +316,15 @@ export class Hub {
 			kept = await bring().catch(() => kept);
 		}
 		kept ??= await bring();
+		return kept;
+	}
+	/** A message's text; or, if it is HTML, a page of its own, kept a moment for its frame to load. */
+	async body(
+		owner: PersonId,
+		id: number,
+		images: boolean,
+	): Promise<{ kind: "text"; text: string } | { kind: "html"; blocked: number }> {
+		const kept = await this.#body(owner, id);
 		if (kept.html === "") return { kind: "text", text: kept.plain.replace(/\r\n/g, "\n") };
 		const inside = Object.assign(Object.create(null), JSON.parse(kept.pictures)) as Record<string, string>;
 		for (const [cid, data] of Object.entries(inside)) inside[cidOf(cid)] = data;
@@ -348,6 +360,59 @@ export class Hub {
 		const name = (JSON.parse(row.shape) as Shape).parts.find((each) => each.part === part)?.name;
 		const kept = this.#index.file(id, part);
 		return kept === undefined || name === undefined ? undefined : { ...kept, name };
+	}
+
+	// For agents a person let in (`agents.ts`): only ever one person's, and only read.
+
+	/** Every folder and label of a person's, to open as a whole; not what was thrown away. */
+	openable(owner: PersonId): Named[] {
+		return [...this.#open.values()]
+			.filter(({ row }) => row.owner === owner)
+			.flatMap(({ row, acc }) =>
+				this.#index
+					.folders(acc)
+					.filter(({ role }) => ["inbox", "sent", ""].includes(role))
+					.map(({ id, role, name }) => ({
+						scope: scopeOf({ kind: "place", account: row.id, id: role === "" ? `folder:${id}` : role }),
+						name: role === "" ? name : (PLACES[role] ?? name),
+						account: row.name,
+					})),
+			);
+	}
+	described(owner: PersonId, { kind, account, id }: MailScope, scope: string): Named | undefined {
+		const open = this.#open.get(account);
+		if (open === undefined || open.row.owner !== owner) return undefined;
+		if (kind === "place") return this.openable(owner).find((each) => each.scope === scope);
+		const [first] = this.#messages(open, id).rows;
+		return first === undefined ? undefined : { scope, name: first.subject, account: open.row.name };
+	}
+	/** The newest of them, oldest first, in words. */
+	async said(
+		owner: PersonId,
+		{ kind, account, id }: MailScope,
+		{ unread, before, limit }: { unread: boolean; before?: number; limit: number },
+	): Promise<{ messages: { who: string; at: number; text: string; unread: boolean }[]; left: number }> {
+		const open = this.#one(owner, account);
+		const all = (
+			kind === "thread" ? this.#messages(open, id).rows : this.#index.recent(this.#places(open, id), RECENT)
+		).filter(({ seen, at }) => (!unread || seen === 0) && (before === undefined || at <= before));
+		const messages = [];
+		for (const row of all.slice(-limit)) {
+			// One that can't be brought now doesn't hide the others.
+			const body = await this.#body(owner, row.id).catch(() => undefined);
+			const text =
+				body === undefined
+					? `[${row.start.trim()}… the rest can't be reached now]`
+					: body.html === ""
+						? tidy(body.plain)
+						: plainOf(body.html);
+			const from = row.who === "" ? row.addr : `${row.who} <${row.addr}>`;
+			messages.push({
+				...{ who: from, at: row.at, unread: row.seen === 0 },
+				text: kind === "thread" ? text : `${row.subject}\n\n${text}`,
+			});
+		}
+		return { messages, left: Math.max(0, all.length - limit) };
 	}
 
 	// Acting.

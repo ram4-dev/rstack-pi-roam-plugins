@@ -25,16 +25,20 @@ const entity = (name: string): string => {
 	const [, letter = "", mark = ""] = /^([a-z])(acute|grave|circ|tilde|uml|cedil)$/i.exec(name) ?? [];
 	return letter === "" ? (NAMED[name.toLowerCase()] ?? " ") : `${letter}${MARKS[mark]}`.normalize("NFC");
 };
+/** Its characters written as `&…;`, read. */
+export const textOf = (words: string): string =>
+	words.replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,5})|(\w+));/gi, (_all, ten?: string, hex?: string, name?: string) => {
+		if (name !== undefined) return entity(name);
+		const point = ten === undefined ? Number.parseInt(hex!, 16) : Number(ten);
+		return point > 31 && point < 0x110000 ? String.fromCodePoint(point) : " ";
+	});
 const wordsOf = (html: string): string =>
-	html
-		.replace(/<(head|style|script|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
-		.replace(/<!--[\s\S]*?(-->|$)/g, " ")
-		.replace(/<[^>]*(>|$)/g, " ")
-		.replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,5})|(\w+));/gi, (_all, ten?: string, hex?: string, name?: string) => {
-			if (name !== undefined) return entity(name);
-			const point = ten === undefined ? Number.parseInt(hex!, 16) : Number(ten);
-			return point > 31 && point < 0x110000 ? String.fromCodePoint(point) : " ";
-		});
+	textOf(
+		html
+			.replace(/<(head|style|script|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
+			.replace(/<!--[\s\S]*?(-->|$)/g, " ")
+			.replace(/<[^>]*(>|$)/g, " "),
+	);
 
 /** What makes text lie about itself: controls, direction marks, invisible spaces. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what it takes out.

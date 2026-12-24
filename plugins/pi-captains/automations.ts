@@ -1,4 +1,4 @@
-// The captains, as the Automations plugin needs them: who is captain where, and a crew session opened for one of them.
+// The captains, as Automations and Agent access need them: who is captain where, and a crew session opened for one.
 
 import {
 	type Ctx,
@@ -13,7 +13,8 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { AutomationHosts } from "./automations.contract.ts";
+import { AccessCaptainsRegistry } from "./agent-access.contract.ts";
+import { AutomationHosts, type CaptainThere } from "./automations.contract.ts";
 import { type Book, LogbookKind } from "./contract.ts";
 import { crewOf, nameOf } from "./logbook.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -37,15 +38,19 @@ async function bookAt(at: WorkspaceId, root: Root): Promise<{ thing: string; boo
 	return { thing, book: await until(withTicks(held, "read")!.book, () => true, root) };
 }
 
+/** The captain whose place `place` is; `null`: it is no captain's, or it has none yet. */
+export async function captainAt(place: WorkspaceId, root: Root): Promise<CaptainThere | null> {
+	const found = await bookAt(place, root);
+	if (found === undefined || found.book.home !== place || found.book.captain === null) return null;
+	return { captain: found.book.captain, owner: found.book.owner, name: await nameOf(place, root) };
+}
+
 export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("automations"), (self) => {
 		const runtime = self.registry(ServerRuntime);
+		self.contribute(AccessCaptainsRegistry, { captainAt });
 		self.contribute(AutomationHosts, {
-			captainAt: async (place, root) => {
-				const found = await bookAt(place, root);
-				if (found === undefined || found.book.home !== place || found.book.captain === null) return null;
-				return { captain: found.book.captain, owner: found.book.owner, name: await nameOf(place, root) };
-			},
+			captainAt,
 			placeOf: async (session, root) => {
 				const book = (await bookAt(session, root))?.book;
 				return book?.captain === session ? book.home : null;

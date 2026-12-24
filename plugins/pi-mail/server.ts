@@ -34,6 +34,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { serveForAgents } from "./agents.ts";
 import { cleanAddress, cleanPassword } from "./app-password.ts";
 import { DeskKind } from "./contract.ts";
 import { Hub, type Keep, type Secret, why } from "./hub.ts";
@@ -210,6 +211,7 @@ export default defineFacet((host) => {
 		},
 	});
 	serveRoutes(host, running);
+	serveForAgents(host, running);
 });
 
 function personOf(caller: Caller): PersonId {

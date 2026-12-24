@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.1]
+
+- With the Agent access plugin installed, a captain may have readers: agents that read some of its person's mail for it (`list_readers`, `ask_reader`). What they find reaches it once the person lets it through.
+
 ## [0.8.0]
 
 - The title of the sidebar's **Captains** section folds and unfolds it, and a reload keeps it as you left it.

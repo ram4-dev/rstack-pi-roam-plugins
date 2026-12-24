@@ -1,6 +1,6 @@
 # Correo en Pi: diseño
 
-Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El uso está en el [README](README.md). Documentación oficial consultada el 23/12/2026.
+Estado: entrega 1 (leer) implementada. La 3 (agentes) está en [Agent access](../pi-agent-access/DESIGN.md). Falta la 2 (enviar). El uso está en el [README](README.md). Documentación oficial consultada el 23/12/2026.
 
 ## Alcance
 
@@ -25,7 +25,7 @@ Estado: entrega 1 (leer) implementada. Faltan la 2 (enviar) y la 3 (agentes). El
 
 - **Una cuenta no es una cosa de Pi** (cambia lo diseñado antes). Una cosa aparece en listas, búsquedas y herramientas de agentes; una fila de la tabla del plugin, en ninguna.
 - Cada fila tiene dueño. Todo pedido se filtra por la persona que llama, también las direcciones del HTML y de los adjuntos. Otra persona con rol Admin no ve ni que la cuenta existe.
-- Los dos permisos del plugin son «solo personas»: un agente no recibe ninguno. Agregar cuentas exige Admin en Root.
+- Los dos permisos del plugin son «solo personas»: un agente no recibe ninguno. Lo que un lector lee pasa por Agent access, que le pide a `agents.ts` a nombre de la persona dueña. Agregar cuentas exige Admin en Root.
 - La página avisa «hay algo nuevo» con un número, sin decir qué.
 
 ## Credenciales
@@ -122,4 +122,4 @@ SQLite es el que trae Node.
 
 **2, enviar:** la respuesta sale de la dirección que recibió. Un mensaje nuevo desde «Todas» no se envía hasta elegir cuenta. El botón nombra desde dónde sale, y pregunta si no es la de siempre.
 
-**3, agentes:** por defecto, nada. A pedido y sobre una conversación: resumir y preparar un borrador, con un modelo sin herramientas; o pasarla a un captain como cita de terceros. Un borrador lo envía solo una persona, viendo cada dirección y el texto.
+**3, agentes:** hecha en Agent access. De acá salen tres cosas, solo de lectura: qué carpetas hay, cómo se llama una conversación y qué dicen sus mensajes (`hub.ts`, `plain-text.ts`). El HTML se pasa a texto sin lo que el mail oculta con sus propios estilos; lo oculto desde una hoja de estilos no se detecta. Cuando exista enviar, se suma `send` en `agents.ts`.
