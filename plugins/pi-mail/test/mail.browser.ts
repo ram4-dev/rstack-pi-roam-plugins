@@ -264,10 +264,16 @@ for (const language of ["es", "en"] as const)
 			gmail.state.signIn = undefined;
 			await browser.click("[data-mail-connect]");
 			await rows(6);
-			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "3"`);
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "2"`);
 			// Who waits, and what isn't read: of the inbox.
 			await browser.click("[data-mail-view=waits]");
 			await rows(3);
+			// The «bank» may not be a person: folded under them, and in no number.
+			await has("[data-mail-firsts='1'] [data-mail-row^='Tu cuenta'] [data-mail-first]");
+			const folded = `${q("[data-mail-firsts] [data-mail-row]")}.checkVisibility()`;
+			assert.equal(await browser.evaluate(folded), false);
+			await browser.click("[data-mail-firsts] summary");
+			await browser.wait(folded);
 			await shot("06b-te-esperan");
 			await browser.click("[data-mail-view=unread]");
 			await rows(3);
@@ -402,10 +408,17 @@ for (const language of ["es", "en"] as const)
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.deepEqual(await readdir(saved), ["contrato-2027.pdf"]);
 			// Read isn't answered: it waits until the person says otherwise.
-			assert.equal(await browser.evaluate(`${q("[data-mail-waits]")}?.innerText`), "3");
+			assert.equal(await browser.evaluate(`${q("[data-mail-waits]")}?.innerText`), "2");
 			await browser.click("[data-mail-act=done]");
-			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "2"`);
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "1"`);
 			await gone("[data-mail-act=done]");
+			// And whether that goes for all that they write; which is said there, and taken back.
+			await has("[data-mail-sender=asked]");
+			await shot("11b-nunca-espera");
+			await browser.click("[data-mail-quiet=on]");
+			await has("[data-mail-sender=quiet]");
+			await browser.click("[data-mail-quiet=off]");
+			await gone("[data-mail-sender]");
 
 			// Archived by the key and undone; to the trash for good; a label.
 			await browser.click("[data-mail-act=archive]");

@@ -144,9 +144,21 @@ function Opened({
 			});
 		});
 	};
-	const { value: waits } = useAnswer(`${account.id} ${threadId}`, held.data.mine.beat, (ctx) =>
-		read.isWaiting({ account: account.id, thread: threadId }, ctx),
+	const { value: standing } = useAnswer(`${account.id} ${threadId}`, held.data.mine.beat, (ctx) =>
+		read.standing({ account: account.id, thread: threadId }, ctx),
 	);
+	/** Put aside just now: whether that goes for all that its sender writes. */
+	const [settled, setAside] = useState(false);
+	const settle = () =>
+		void action.run(async (ctx) => {
+			await read.settle({ account: account.id, thread: threadId, done: true }, ctx);
+			setAside(true);
+		});
+	const quiet = (on: boolean) =>
+		void action.run(async (ctx) => {
+			await read.quiet({ account: account.id, from: standing!.from, on }, ctx);
+			setAside(false);
+		});
 	/** Takes it from here: the tab closes, and for a moment it can be undone. */
 	const away = async (what: "archive" | "trash" | "inbox" | "move", says: Done["says"], arg?: number) => {
 		const batch = await act(what, arg);
@@ -183,16 +195,8 @@ function Opened({
 	return (
 		<div className={styles.thread} data-mail-thread={subject}>
 			<div className={styles.tools}>
-				{waits === true
-					? button(
-							t("doDone"),
-							"done",
-							<CheckIcon />,
-							() =>
-								void action.run(async (ctx) => {
-									await read.settle({ account: account.id, thread: threadId, done: true }, ctx);
-								}),
-						)
+				{standing?.waits === true || standing?.first === true
+					? button(t("doDone"), "done", <CheckIcon />, settle)
 					: null}
 				{aside || !places.includes("inbox")
 					? button(t("doInbox"), "inbox", <InboxIcon />, () => void away("inbox", "moved"))
@@ -220,6 +224,21 @@ function Opened({
 				{parts === undefined ? null : <parts.Hand {...of} />}
 			</div>
 			<ErrorLine text={refused ?? action.error} />
+			{standing === undefined || standing.from === "" || (!standing.quiet && !settled) ? null : (
+				<div className={styles.actions} data-mail-sender={standing.quiet ? "quiet" : "asked"}>
+					<span className={styles.muted}>
+						{standing.quiet ? t("neverWaitsNow", standing.from) : t("noLongerWaits")}
+					</span>
+					<Button
+						data-mail-quiet={standing.quiet ? "off" : "on"}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => quiet(!standing.quiet)}
+					>
+						{t(standing.quiet ? "waitsAgain" : "neverWaits")}
+					</Button>
+				</div>
+			)}
 			<header className={styles.head}>
 				<h3 className={styles.title}>{subject === "" ? t("noSubject") : subject}</h3>
 				<div className={styles.arrived}>

@@ -7,11 +7,13 @@ import { pathToFileURL } from "node:url";
 import { ROOT } from "./world.ts";
 
 export const OLD = "967d526";
-export function oldPlugin(): { readonly work: string; readonly folder: string } {
-	const work = mkdtempSync(join(tmpdir(), "mail-041-"));
+/** 0.5.0: it knows who waits, by another rule. */
+export const BEFORE = "3884270";
+export function oldPlugin(version = OLD): { readonly work: string; readonly folder: string } {
+	const work = mkdtempSync(join(tmpdir(), "mail-old-"));
 	const folder = join(work, "pi-mail");
 	mkdirSync(folder);
-	execSync(`git -C "${ROOT}" archive ${OLD} | tar x -C "${folder}"`);
+	execSync(`git -C "${ROOT}" archive ${version} | tar x -C "${folder}"`);
 	symlinkSync(join(ROOT, "node_modules"), join(work, "node_modules"));
 	return { work, folder };
 }

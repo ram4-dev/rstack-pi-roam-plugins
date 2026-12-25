@@ -59,19 +59,32 @@ En **Dominio propio, alias y nombre** poné tus otras direcciones, una por líne
 
 ## Qué cuenta como «te espera»
 
-Lo que dice el propio mail, sin IA ni leer el texto. Ante la duda, cuenta.
+Lo que dicen el propio mail y tus enviados, sin IA ni leer el texto.
 
-| Cuenta | No cuenta |
+| | |
 | --- | --- |
-| Lo escribió una persona y estás en Para, o en ningún lado | Estás solo en Cc |
-| Un formulario de tu sitio, si dice a quién contestarle | Avisos automáticos y direcciones `no-reply` |
-| Una lista en la que vos habías escrito | Boletines y las demás listas |
+| **Cuenta seguro** | Le escribiste alguna vez a esa dirección, o te contesta en un hilo tuyo |
+| **Cuenta** | Nunca le escribiste, pero parece una persona: su dirección es su nombre, usa Gmail o iCloud, o escribe desde su programa de correo |
+| **Primer contacto** | No es seguro. Su fila lo dice, no suma, y está al pie de **Te esperan** |
+| **No cuenta** | Avisos, boletines, listas donde no escribiste y lo que te llega solo en Cc |
+| **No cuenta** | Al menos dos señales de un servicio, y una es que lo manda una plataforma o que ya van tres sin respuesta. Las otras: dirección genérica (`info@`, `facturacion@`) o nombre de empresa |
+
+Una señal sola no descarta a nadie, y todo sigue en la bandeja. Los formularios de un sitio cuentan por la dirección que dejó la persona.
 
 **En qué se puede equivocar:**
-- Un aviso que no dice que lo es (un pedido de una tienda chica, por ejemplo) cuenta como de una persona. Tocá ✓.
-- Una persona que escribe desde un sistema de tickets o por una lista puede no contar. Se ve igual en la bandeja, sin leer.
-- Si contestaste desde otro programa, puede tardar hasta un minuto con Correo o Inbox abiertos, y hasta 15 cerrados.
-- Un «gracias» cuenta: no se adivina si pide algo.
+- Un servicio que firma con nombre y apellido, desde una dirección con ese nombre, puede contar. Tocá ✓ y después **Este remitente nunca espera respuesta**.
+- Una persona que escribe desde una dirección de empresa genérica queda como primer contacto. Si manda tres mails sin respuesta, deja de aparecer ahí. Con un mail tuyo cuenta siempre.
+- Un servicio al que le escribiste una vez cuenta desde entonces.
+
+### Medirlo en tu correo
+
+Muestra cuántas conversaciones hay por motivo, sin direcciones, nombres ni asuntos. Con el Node que trae Pi, en `plugins/pi-mail`:
+
+```sh
+npm run medir -- /ruta/a/la/carpeta/index.db
+```
+
+No escribe en esa base: hace una copia en la carpeta temporal y la borra al terminar. Si es de una versión anterior, estima lo que falta y lo avisa.
 
 ## Qué se guarda y dónde
 

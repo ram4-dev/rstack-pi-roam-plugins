@@ -13,6 +13,7 @@ Una sola lista con lo que te espera: tu correo, tus chats de WhatsApp y lo que t
 - **Abrir:** al lado, en una pestaña; en el celular, a pantalla completa. Mirar un chat no avisa que lo leíste.
 - **Un mail** se abre como en Correo: queda leído, con sus imágenes y sus enlaces. Correo todavía no envía: contestá desde tu app de siempre.
 - **Contestar un chat:** ahí mismo. Al pie dice por dónde sale, desde qué cuenta y para quién. A un agente se le contesta con el formulario de Pi.
+- **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Te esperan**.
 - **Al acercarte a una fila:** no espera respuesta, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos.
 - **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre.
 

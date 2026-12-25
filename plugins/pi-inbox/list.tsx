@@ -29,7 +29,7 @@ const MuteIcon = (props: SVGProps<SVGSVGElement>) => (
 	</svg>
 );
 const ACT_ICONS: Readonly<Record<SourceAct, ComponentType>> = {
-	...{ done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
+	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
 };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
@@ -76,6 +76,29 @@ export function List({
 	const { rows, more } = merged(given);
 	const waits = Object.values(answers).reduce((sum, each) => sum + each.waits, 0);
 	const waited = asked.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting");
+	const firsts = merged(
+		Object.fromEntries(
+			Object.entries(given).flatMap(([id, { firsts }]) =>
+				firsts === undefined ? [] : [[id, { rows: firsts.rows, more: false }]],
+			),
+		),
+	).rows;
+	const firstCount = Object.values(given).reduce((sum, each) => sum + (each.firsts?.count ?? 0), 0);
+	const drawn = (row: Row) => {
+		const { title, source } = byId.get(row.source)!;
+		return (
+			<ListRow
+				account={(row.account ?? answers[row.source]!.account).name}
+				Icon={source.Icon}
+				key={`${row.source} ${row.id} ${row.reach ?? ""}`}
+				onAct={(act) => onAct(row, act)}
+				onOpen={() => onOpen(row)}
+				open={open === `${row.source} ${row.id}`}
+				row={row}
+				service={title}
+			/>
+		);
+	};
 	return (
 		<div className={styles.list} data-inbox-list="">
 			<div className={styles.top}>
@@ -152,19 +175,10 @@ export function List({
 				{rows.map((row, at) => {
 					const before = rows[at - 1];
 					const fresh = before === undefined || t("day", before.at) !== t("day", row.at);
-					const { title, source } = byId.get(row.source)!;
 					return (
 						<Fragment key={`${row.source} ${row.id} ${row.reach ?? ""}`}>
 							{fresh ? <li className={styles.day}>{t("day", row.at)}</li> : null}
-							<ListRow
-								account={(row.account ?? answers[row.source]!.account).name}
-								Icon={source.Icon}
-								onAct={(act) => onAct(row, act)}
-								onOpen={() => onOpen(row)}
-								open={open === `${row.source} ${row.id}`}
-								row={row}
-								service={title}
-							/>
+							{drawn(row)}
 						</Fragment>
 					);
 				})}
@@ -181,6 +195,13 @@ export function List({
 									: "empty",
 					)}
 				</p>
+			)}
+			{view !== "waits" || words.trim() !== "" || firstCount === 0 ? null : (
+				<details className={styles.firsts} data-inbox-firsts={firstCount}>
+					<summary>{t("firsts", firstCount)}</summary>
+					<p className={styles.apart}>{t("firstsLine")}</p>
+					<ul className={styles.rows}>{firsts.map(drawn)}</ul>
+				</details>
 			)}
 			{more && limit < 1_000 ? (
 				<Button data-inbox-more="" hierarchy="tertiary" onClick={() => onFilter({ limit: limit + PAGE })}>
@@ -218,7 +239,7 @@ function ListRow({
 	readonly onAct: (act: SourceAct) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { who, subject = "", start, at, unread, waits, why, muted, draft, acts } = row;
+	const { who, subject = "", start, at, unread, waits, why, first, muted, draft, acts } = row;
 	/** Drawn from the first time somebody comes near: three buttons a row are most of what a list costs. */
 	const [near, setNear] = useState(false);
 	return (
@@ -251,12 +272,13 @@ function ListRow({
 				<span className={styles.by}>
 					<span className={styles.account}>{[service, account].filter(Boolean).join(" · ")}</span>
 					{waits && why !== undefined ? <span className={styles.why}>{t(WHY[why])}</span> : null}
+					{first === true ? <span data-inbox-first="">{t("firstContact")}</span> : null}
 					{draft === true ? <span>{t("draft")}</span> : null}
 					{muted ? <span>{t("muted")}</span> : null}
 				</span>
 			</button>
 			<div className={styles.acts}>
-				{(near ? acts : []).map((act) => {
+				{(near ? acts.filter((act) => act !== "quiet") : []).map((act) => {
 					const ActIcon = ACT_ICONS[act];
 					return (
 						<IconButton

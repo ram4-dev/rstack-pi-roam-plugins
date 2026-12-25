@@ -7,9 +7,10 @@ const OWN = ["nadie@icloud.com", "hola@estudio.example"];
 const who = (...addresses: string[]) => addresses.map((address) => ({ name: "", address }));
 const by = (from: string, head = "", to = who("nadie@icloud.com"), cc = who()) =>
 	judged(signsIn(head, from), from, [to, cc], OWN);
+const PERSON = { by: "person", copied: false, who: "ana@cliente.example", form: false };
 
 it("tells a person's mail from a program's", () => {
-	assert.deepEqual(by("ana@cliente.example"), { by: "person", copied: false });
+	assert.deepEqual(by("ana@cliente.example"), PERSON);
 	for (const head of [
 		"Auto-Submitted: auto-generated",
 		"Auto-Submitted: auto-replied (vacation)",
@@ -47,6 +48,11 @@ it("tells a person's mail from a program's", () => {
 		assert.ok(!isNobody(from) && by(from).by === "person", from);
 	// A site's form: who wrote is who the answer goes to.
 	assert.equal(by("no-reply@formularios.example", "Reply-To: Bruno <bruno@taller.example>").by, "person");
+	assert.deepEqual(by("hola@estudio.example", "Reply-To: bruno@taller.example"), {
+		...PERSON,
+		who: "bruno@taller.example",
+		form: true,
+	});
 	assert.equal(by("no-reply@x.example", "Reply-To: noreply@x.example").by, "machine");
 	assert.equal(by("hola@estudio.example", "Reply-To: bruno@taller.example").by, "person");
 	assert.equal(by("Hola@Estudio.example").by, "own");

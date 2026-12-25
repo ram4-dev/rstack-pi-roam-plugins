@@ -153,6 +153,9 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 					ago(3),
 				),
 			);
+			icloud.arrive(mail("Taller Paz <info@tallerpaz.example>", "¿Cuánto sale una página?", "Buenas.", to, ago(4)));
+			for (let n = 0; n < 3; n += 1)
+				icloud.arrive(mail("Acme <facturacion@acme.example>", `Tu factura ${n}`, "Adjunta.", to, ago(5 + n)));
 			const w = await post.inside(server);
 			for (const [kind, name, address, password] of [
 				["icloud", "Estudio", "nadie.de.prueba@icloud.com", post.APP_PASSWORD],
@@ -315,17 +318,23 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.accounts();
 		await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
 		await p.home();
-		// Lucía, Ana and the collie: neither the shop nor a copy.
+		// Lucía, Ana and the collie: neither the shop, nor a copy, nor invoices, nor who may not be a person.
 		await p.waits(3);
 		await p.browser.wait(`${MAIL_IN_BAR} === false && ${WHATSAPP_IN_BAR} === false`);
 		await p.open();
-		await p.count(6);
+		await p.count(10);
 		await p.gone("[data-inbox-apart]");
 		await p.gone("[data-inbox-off]");
 		await p.browser.wait(`document.body.innerText.includes("¿Lo pudiste ver?")`);
 		await p.shot("es-10-tres-juntos");
 		await p.press("[data-inbox-view=waits]");
-		await p.count(3);
+		await p.count(4);
+		// Folded under them, the first contact that nobody can be sure of.
+		await p.has("[data-inbox-firsts='1']");
+		const folded = `${q("[data-inbox-firsts] [data-inbox-row]")}.checkVisibility()`;
+		assert.equal(await p.browser.evaluate(folded), false);
+		await p.press("[data-inbox-firsts] summary");
+		assert.equal(await p.browser.evaluate(folded), true);
 		await p.shot("es-11-tres-te-esperan");
 		await p.press("[data-inbox-view=unread]");
 		await p.has("[data-inbox-row^='Tu resumen']");
@@ -333,14 +342,14 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 
 		// Opened, it is read there, as from Mail; nothing else changes, and it still waits.
 		const flags = () => p.letters.icloud.box("INBOX").mails.map((each: { flags: Set<string> }) => [...each.flags]);
-		assert.deepEqual(flags(), [[]]);
+		assert.ok(flags().every((each: string[]) => each.length === 0));
 		await p.press("[data-inbox-row^='Contrato']");
 		await p.has("[data-mail-thread^=Contrato] [data-mail-body=text]");
 		await p.browser.wait(`${q("[data-inbox-via=mail]")}.innerText.includes("todavía no envía")`);
 		await p.shot("es-12-mail-abierto");
 		for (let tries = 0; tries < 100 && flags()[0]!.length === 0; tries += 1)
 			await new Promise((resolve) => setTimeout(resolve, 50));
-		assert.deepEqual(flags(), [["\\Seen"]]);
+		assert.deepEqual(flags().flat(), ["\\Seen"]);
 		await p.waits(3);
 
 		// HTML in its frame, with its pictures brought by Pi and its links.
@@ -361,19 +370,34 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.waits(2);
 		await p.press("[data-mail-act=archive]");
 		await p.has("[data-mail-note=archived] [data-mail-undo]");
-		await p.count(5);
+		await p.count(9);
 		await p.press("[data-mail-undo]");
 		await p.has("[data-mail-thread^=Contrato]");
-		await p.count(6);
+		await p.count(10);
 		// From the list, too.
 		await p.browser.evaluate(
 			`${q("[data-inbox-row^='Tu resumen']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
 		);
 		await p.press("li:has(> [data-inbox-row^='Tu resumen']) [data-inbox-act=trash]");
 		await p.has("[data-inbox-note=trash]");
-		await p.count(5);
+		await p.count(9);
 		await p.press("[data-inbox-undo]");
-		await p.count(6);
+		await p.count(10);
+		// A sender that never waits: said once, for all of theirs; and taken back.
+		await p.has("[data-inbox-row^='¿Cuánto'] [data-inbox-first]");
+		await p.browser.evaluate(
+			`${q("[data-inbox-row^='¿Cuánto']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
+		);
+		await p.press("li:has([data-inbox-row^='¿Cuánto']) [data-inbox-act=done]");
+		await p.has("[data-inbox-quiet]");
+		await p.shot("es-16-nunca-espera");
+		await p.press("[data-inbox-quiet]");
+		await p.has("[data-inbox-note=quiet]");
+		await p.gone("[data-inbox-first]");
+		await p.press("[data-inbox-row^='¿Cuánto']");
+		await p.has("[data-mail-sender=quiet]");
+		await p.press("[data-mail-quiet=off]");
+		await p.gone("[data-mail-sender]");
 		await p.fill("[data-inbox-search]", "presupuesto");
 		await p.count(1);
 		await p.fill("[data-inbox-search]", "contrato");
@@ -392,7 +416,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		// On a phone.
 		await p.browser.size(PHONE);
 		await p.open();
-		await p.count(7);
+		await p.count(11);
 		assert.ok(await p.browser.evaluate(fits), "the list fits");
 		await p.shot("es-13-celular-tres", "[data-inbox-search]");
 		await p.press("[data-inbox-row='Otra cosa']");

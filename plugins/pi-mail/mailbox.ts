@@ -505,7 +505,7 @@ export class Mailbox {
 	async #sign(
 		client: ImapFlow,
 		id: number,
-		rows: readonly { id: number; uid: number; addr: string }[],
+		rows: readonly { id: number; uid: number; addr: string; msgid: string }[],
 	): Promise<void> {
 		const { index, acc } = this.#parts;
 		await this.#in(client, index.folder(id)!.path, async (box) => {
@@ -523,7 +523,7 @@ export class Mailbox {
 				{ uid: true },
 			)) {
 				const row = byUid.get(uid);
-				if (row !== undefined) read.set(row.id, signsIn(unfolded(headers), row.addr));
+				if (row !== undefined) read.set(row.id, signsIn(unfolded(headers), row.addr, row.msgid));
 			}
 			index.signed(acc, read);
 		});
@@ -813,7 +813,7 @@ function seenOf(each: FetchMessageObject): Seen {
 			.filter((address) => address.includes("@"))
 			.slice(0, 30),
 		subject: line(envelope.subject ?? "", 500),
-		signs: signsIn(head, sender.address),
+		signs: signsIn(head, sender.address, msgid),
 		shape: shapeOf(bodyStructure),
 	};
 }

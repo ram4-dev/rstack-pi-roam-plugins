@@ -4,10 +4,11 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { plain } from "./addresses.ts";
 import type { ACTIONS, Account, Message, Row, RowsAsk, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
-import { Index, LIMITS, type Row as Mail, type Person, type Shape } from "./index-db.ts";
+import { Index, LIMITS, type Row as Mail, type Person, type Shape, type Waits } from "./index-db.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
 import { picturesOf } from "./pictures.ts";
 import { plainOf, tidy } from "./plain-text.ts";
@@ -236,14 +237,46 @@ export class Hub {
 
 	// Who waits for the person.
 
-	#waits(open: Open): ReadonlyMap<string, Mail> {
-		return this.#index.waiting(open.acc, this.#places(open, "inbox"));
+	#waits(open: Open): Waits {
+		// Whoever the person answers from one of their accounts, they know in all.
+		const accs = [...this.#open.values()].filter(({ row }) => row.owner === open.row.owner).map(({ acc }) => acc);
+		return this.#index.waiting(open.acc, this.#places(open, "inbox"), accs);
 	}
-	waiting(owner: PersonId, from: WorkspaceId): number {
-		return this.#mine(owner, from).reduce((sum, open) => sum + this.#waits(open).size, 0);
+	waiting(owner: PersonId, from: WorkspaceId): { waits: number; firsts: number } {
+		const all = this.#mine(owner, from).map((open) => this.#waits(open));
+		return {
+			waits: all.reduce((sum, { all }) => sum + all.size, 0),
+			firsts: all.reduce((sum, { firsts }) => sum + firsts.size, 0),
+		};
 	}
 	isWaiting(owner: PersonId, account: string, thread: string): boolean {
-		return this.#waits(this.#one(owner, account)).has(thread);
+		return this.#waits(this.#one(owner, account)).all.has(thread);
+	}
+	/** The first contacts in doubt, newest first. */
+	firstRows(owner: PersonId, from: WorkspaceId, account: string, limit: number): WaitRow[] {
+		return this.#mine(owner, from)
+			.filter(({ row }) => account === "" || row.id === account)
+			.flatMap((open) => [...this.#waits(open).firsts.values()].map((row) => ({ open, row })))
+			.sort((a, b) => b.row.at - a.row.at)
+			.slice(0, limit)
+			.map(({ open, row }) => ({ ...this.#row(row, open), waits: false, address: row.addr }));
+	}
+	standing(
+		owner: PersonId,
+		account: string,
+		thread: string,
+	): { waits: boolean; first: boolean; quiet: boolean; from: string } {
+		const open = this.#one(owner, account);
+		const { all, firsts } = this.#waits(open);
+		const own = [open.row.address, ...open.row.others].map(plain);
+		const last = this.#messages(open, thread).rows.findLast((row) => !own.includes(this.#index.whoOf(row)));
+		const from = last === undefined ? "" : this.#index.whoOf(last);
+		const quiet = from !== "" && this.#index.isQuiet(open.acc, from);
+		return { waits: all.has(thread), first: firsts.has(thread), quiet, from };
+	}
+	quiet(owner: PersonId, account: string, from: string, on: boolean): void {
+		this.#index.quiet(this.#one(owner, account).acc, from, on);
+		this.#changed();
 	}
 	settle(owner: PersonId, account: string, thread: string, done: boolean): void {
 		const open = this.#one(owner, account);
@@ -272,14 +305,14 @@ export class Hub {
 				most,
 			);
 		else if (view === "waits")
-			found = open.flatMap((each) => [...this.#waits(each).values()]).sort((a, b) => b.at - a.at);
+			found = open.flatMap((each) => [...this.#waits(each).all.values()]).sort((a, b) => b.at - a.at);
 		else found = view === "unread" ? this.#index.unreadRows(places, most) : this.#index.list(places, most);
 		if (people.length > 0)
 			found = found.filter(({ addr }) => people.some((each) => each.toLowerCase() === addr.toLowerCase()));
 		return {
 			rows: found.slice(0, limit).map((row) => {
 				const of = byAcc.get(row.acc)!;
-				const waits = this.#waits(of).get(row.thread);
+				const waits = this.#waits(of).all.get(row.thread);
 				// The words of who waits, though a notice came after.
 				return { ...this.#row(waits ?? row, of), at: row.at, waits: waits !== undefined, address: row.addr };
 			}),

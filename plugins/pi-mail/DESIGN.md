@@ -72,6 +72,8 @@ Mover a la papelera es lo más que hace: no hay borrado definitivo.
 
 `signs.ts` decide de quién es un mail por sus encabezados (`List-Id`, `List-Unsubscribe`, `Auto-Submitted`, `Precedence`, `Reply-To`) y su remitente. `waiting` (`index-db.ts`) busca, en la bandeja de los últimos 30 días, lo último de una persona sin nada tuyo después: en Enviados, o desde una dirección tuya. Un borrador no es una respuesta.
 
+`sender.ts` decide si quien nunca recibió un mail tuyo parece una persona. Suma señales a favor y en contra: descarta con dos en contra, una de ellas propia de un programa; con menos, es un primer contacto. «Le escribiste» sale de Para y Cc de todos los Enviados, de todas tus cuentas.
+
 - **Se cuenta una vez** por cambio, para la barra y para todas las páginas.
 - **Lo leído antes** de conectar la cuenta o de actualizar no cuenta.
 - **Enviados se mira** al abrir Correo o Inbox y cuando cambia una marca en la bandeja, no más de una vez por minuto; si no, en la vuelta de cada 15.
@@ -82,11 +84,13 @@ Mover a la papelera es lo más que hace: no hay borrado definitivo.
 
 **Lo que falta** de los mails que ya estaban son esos encabezados. Se piden con `BODY.PEEK`, que no los marca como leídos, de a 200 y con pausas; solo los de la bandeja del último mes. Hasta saberlo, un mail no cuenta como que te espera.
 
-`test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
+0.5.1 hace lo mismo con otras dos: `trace`, cómo se mandó cada mail, y `quiet`, los remitentes que nunca esperan. 0.5.0 sigue con las suyas. Mientras faltan los encabezados nuevos, solo cuenta a quien le escribiste o te contesta en un hilo.
+
+`test/first.test.ts` hace el mismo recorrido desde el 0.5.0 publicado. `test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
 
 ## Para el Inbox
 
-`source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 2, que solo suma; la 1 se sigue aceptando. Lo que usan los agentes no cambió.
+`source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 3, que solo suma; la 1 y la 2 se siguen aceptando. Lo que usan los agentes no cambió.
 
 ## Servidor chico
 
@@ -105,14 +109,14 @@ Medido con 30.000 mails en tres cuentas contra Dovecot, en un servidor ARM con S
 | Mayor pausa de Pi | 0,12 s |
 | Abrir la bandeja / buscar | 2 ms / 12 ms |
 
-Lo de 0.5.0, con 30.000 mails inventados en tres cuentas (`npm run bench`, servidor x86_64):
+Lo de 0.5.1, con 30.000 mails inventados en tres cuentas (`npm run bench`, servidor x86_64):
 
 | | Repartidos en un año | Todos en un mes |
 | --- | --- | --- |
-| Te esperan | 99 | 1.101 |
-| El número de la barra, después de un cambio | 10 ms | 71 ms |
+| Te esperan | 93 | 1.050 |
+| El número de la barra, después de un cambio | 13 ms | 96 ms |
 | Sin cambios | menos de 0,1 ms | menos de 0,1 ms |
-| La lista, 50 filas, con quién espera | 10 ms | 74 ms |
+| La lista, 50 filas, con quién espera | 13 ms | 98 ms |
 | Solo sin leer | 1 ms | 1 ms |
 
 En la notebook va a tardar más: no se midió ahí.

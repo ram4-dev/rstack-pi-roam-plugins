@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1]
+
+- **Primer contacto,** con Correo 0.5.1: quien te escribe por primera vez y quizá no es una persona no suma. Está plegado al pie de **Te esperan**.
+- Después de tocar ✓ en un mail se puede decir que ese remitente nunca espera respuesta, y deshacerlo.
+
 ## [0.2.0]
 
 - **Correo está en la lista,** con sus cuentas: se lee, se archiva y se busca junto con lo demás. Necesita Correo 0.5.0. Todavía no envía: la lista lo dice.

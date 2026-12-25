@@ -246,7 +246,7 @@ export const WaitRow = obj({
 });
 export type WaitRow = Static<typeof WaitRow>;
 
-export const DeskKind = DeskKindV1.evolve((e) =>
+export const DeskKindV2 = DeskKindV1.evolve((e) =>
 	e
 		/** How many conversations wait for the person, of the accounts of `mine`. */
 		.addState("waiting", int())
@@ -260,6 +260,25 @@ export const DeskKind = DeskKindV1.evolve((e) =>
 				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
 				...(["change", "show", "remove", "noted"] as const),
 				...(["waiting", "rows", "isWaiting", "settle"] as const),
+			],
+		}),
+);
+
+/** Version 3, of 0.5.1. It only adds, too. */
+export const DeskKind = DeskKindV2.evolve((e) =>
+	e
+		/** How many first contacts there are in doubt: in no number of who waits. */
+		.addState("firsts", int())
+		.addMethod("firstRows", obj({ account: Where.account, limit: int({ min: 1, max: 1_000 }) }), arr(WaitRow))
+		/** How one stands. `from`: whom to know it by; `quiet`: the person said that nobody ever waits of theirs. */
+		.addMethod("standing", obj(One), obj({ waits: bool(), first: bool(), quiet: bool(), from: str() }))
+		.addMethod("quiet", obj({ account: AccountId, from: str({ min: 1, max: 320 }), on: bool() }), nul())
+		.changeTick("read", {
+			gives: [
+				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+				...(["change", "show", "remove", "noted"] as const),
+				...(["waiting", "rows", "isWaiting", "settle"] as const),
+				...(["firsts", "firstRows", "standing", "quiet"] as const),
 			],
 		}),
 );

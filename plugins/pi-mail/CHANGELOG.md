@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1]
+
+- **Te esperan es más estricto.** Cuenta quien ya recibió un mail tuyo, quien te contesta y quien parece una persona. Un servicio que no dice en ningún lado que lo es ya no suma por eso solo.
+- **Primer contacto:** cuando no es seguro que te escriba una persona, su fila lo dice y no suma. Están plegados al pie de **Te esperan**, con su cantidad.
+- **Este remitente nunca espera respuesta:** se ofrece después de tocar ✓. Se deshace desde cualquiera de sus mails.
+- Se actualiza sin volver a conectar ni a bajar el correo, y se puede volver a 0.5.0 o a 0.4.1.
+- `npm run medir` cuenta, en una copia del correo, cuántas conversaciones te esperan y por qué. Solo números.
+
 ## [0.5.0]
 
 - **Te esperan:** los mails que te escribió una persona, a vos, y todavía no contestaste. Tienen su filtro, junto a **Sin leer**, y el número de la barra cuenta esos y no los sin leer. Los avisos, los boletines y lo que te llega en copia se ven igual, pero no suman.

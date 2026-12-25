@@ -50,6 +50,7 @@ const DID = {
 	trash: "didTrash",
 	mute: "didMute",
 	unmute: "didUnmute",
+	quiet: "didQuiet",
 } as const;
 
 /** `/` searches; `j` and `k` go through the list, without opening anything. */
@@ -102,6 +103,8 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		readonly says: string;
 		readonly act: SourceAct;
 		readonly undo?: () => Promise<void>;
+		/** Put aside: whether all that its sender writes goes with it. */
+		readonly quiet?: () => void;
 	}>();
 	useEffect(() => {
 		if (did === undefined) return;
@@ -133,9 +136,14 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const failed = (act: SourceAct) => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
 	const act = (row: Row, what: SourceAct) =>
-		void answers[row.source]
-			?.act(row.id, what)
-			.then((undo) => setDid({ act: what, says: t(DID[what]), undo }), failed(what));
+		void answers[row.source]?.act(row.id, what).then(
+			(undo) =>
+				setDid({
+					...{ act: what, says: t(DID[what]), undo },
+					...(what === "done" && row.acts.includes("quiet") ? { quiet: () => act(row, "quiet") } : {}),
+				}),
+			failed(what),
+		);
 	const contentOf = (pane: PaneId) => {
 		const { source, id } = ofPane(pane);
 		const service = services.find((each) => each.id === source);
@@ -169,6 +177,11 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		did === undefined ? null : (
 			<output className={styles.note} data-inbox-note={did.act}>
 				<span>{did.says}</span>
+				{did.quiet === undefined ? null : (
+					<Button data-inbox-quiet="" density="compact" hierarchy="tertiary" onClick={did.quiet}>
+						{t("neverWaits")}
+					</Button>
+				)}
 				{did.undo === undefined ? null : (
 					<Button
 						data-inbox-undo=""
