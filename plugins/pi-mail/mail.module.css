@@ -883,7 +883,8 @@
 }
 
 /* While what is above it finds its height, they move: a finger on its way would miss them, and nothing would be said. */
-.message:has([data-mail-body="waiting"], [data-mail-moving]) .answers {
+.message:has([data-mail-body="waiting"], [data-mail-moving]) .answers,
+.thread:has(> .head:is([data-mail-moving], :has([data-mail-moving]))) .answers {
 	visibility: hidden;
 }
 

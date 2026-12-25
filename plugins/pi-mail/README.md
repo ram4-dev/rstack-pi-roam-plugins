@@ -23,7 +23,7 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Lee, ordena, contesta y e
 - **A quién va:** la dirección se muestra siempre, no solo el nombre. Avisa si un mail pide la respuesta en otra dirección que la de quien lo mandó, y si una dirección usa letras de otro alfabeto. Sugiere solo a quienes ya les escribiste.
 - **La cita** va como texto, sin las imágenes ni el formato del original, y se puede sacar. **Adjuntos:** hasta 14 MB en total; al reenviar, van los del original.
 - **Tu nombre** en lo que enviás es el que usaste la última vez desde esa cuenta. Si nunca enviaste nada desde ella, va solo la dirección.
-- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió y ver la dirección de internet desde donde corre Pi: si corre en tu casa, la de tu casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**.
+- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió y ver la dirección de internet desde donde corre Pi: si corre en tu casa, la de tu casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**, y también si tardan más de 3 segundos y moverían los botones que estás viendo.
 - **Buscar:** al instante en lo que Pi tiene. **Buscar en todo el correo** le pregunta al servidor.
 - **Teclas:** `j` `k` recorren, `Enter` abre, `e` archiva, `#` a la papelera, `u` no leído, `s` destaca, `/` busca, `r` responde, `a` a todos, `f` reenvía, `c` escribe uno nuevo.
 

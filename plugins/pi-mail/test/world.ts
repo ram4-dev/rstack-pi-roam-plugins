@@ -90,6 +90,8 @@ export async function outside() {
 		asked: [] as string[],
 	};
 	const seen: string[] = [];
+	/** How long the site takes to give one. */
+	const pictures = { late: 0 };
 	let made = 0;
 	const web = createServer(certs, (request, answer) => {
 		seen.push(`${request.headers.host}${request.url}`);
@@ -107,7 +109,9 @@ export async function outside() {
 					return answer.end();
 				}
 				answer.writeHead(200, { "content-type": request.url === "/a.svg" ? "image/svg+xml" : "image/png" });
-				return answer.end(request.url === "/a.svg" ? "<svg xmlns='http://www.w3.org/2000/svg'/>" : PNG);
+				const picture = request.url === "/a.svg" ? "<svg xmlns='http://www.w3.org/2000/svg'/>" : PNG;
+				if (pictures.late === 0) return answer.end(picture);
+				return setTimeout(() => answer.end(picture), pictures.late);
 			}
 			if (request.url === "/revoke") {
 				google.revoked.push(form.get("token") ?? "");
@@ -151,7 +155,7 @@ export async function outside() {
 	};
 	setWorld(world);
 	return {
-		...{ gmail, icloud, smtp, google, seen, heard },
+		...{ gmail, icloud, smtp, google, seen, heard, pictures },
 		/** What Google's page sends the browser back to, once the person says yes. */
 		allow: (address: string, change: Readonly<Record<string, string>> = {}) => {
 			const { searchParams } = new URL(address);

@@ -14,7 +14,7 @@ import {
 	useRegistry,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MailAgentParts } from "./agent-parts.web.ts";
 import { Body } from "./body.tsx";
 import { Composer } from "./composer.tsx";
@@ -246,6 +246,19 @@ function Opened({
 			if (unread) mark.current!();
 		}
 	}, [seen, unread]);
+	/** The letters it is written with are here: another one takes other room. */
+	const [lettered, setLettered] = useState(false);
+	const head = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		// Asked for where it stands, they begin to come now, if they weren't here.
+		void head.current?.offsetHeight;
+		if (document.fonts.status === "loaded") return setLettered(true);
+		let old = false;
+		void document.fonts.ready.then(() => old || setLettered(true));
+		return () => {
+			old = true;
+		};
+	}, []);
 	const aside = place === "trash" || place === "junk";
 	const got = [...new Set(thread.messages.map((each) => each.got).filter((each) => each !== ""))];
 	const button = (label: string, key: string, icon: ReactNode, run: () => void) => (
@@ -290,7 +303,7 @@ function Opened({
 				{parts === undefined ? null : <parts.Hand {...of} />}
 			</div>
 			<ErrorLine text={refused ?? action.error} />
-			<header className={styles.head}>
+			<header className={styles.head} data-mail-moving={lettered ? undefined : ""} ref={head}>
 				<h3 className={styles.title}>{subject === "" ? t("noSubject") : subject}</h3>
 				<div className={styles.arrived}>
 					<span className={styles.muted}>{t("arrivedAt")}</span>
@@ -484,7 +497,7 @@ function Item({
 				: null}
 			<ErrorLine text={failed ?? action.error} />
 			{!open || onAnswer === undefined ? null : (
-				<div className={`${styles.actions} ${styles.answers}`}>
+				<div className={`${styles.actions} ${styles.answers}`} data-mail-answers="">
 					<Button
 						aria-keyshortcuts={last ? "r" : undefined}
 						data-mail-answer="answer"

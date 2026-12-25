@@ -4,7 +4,10 @@
 import { createHash } from "node:crypto";
 import { type CssNode, parseCss, sanitize } from "./vendor/mail-libs.cjs";
 
-/** Ours, the only script the CSP lets run (by its hash): tells the page the body's height and the link pressed. */
+/**
+ * Ours, the only script the CSP lets run (by its hash): tells the page the body's height and the link pressed. `room`: how
+ * tall its frame is now; `whole`: everything of it is here, its pictures too.
+ */
 const SCRIPT = `(() => {
 	const tell = (message) => parent.postMessage(message, "*");
 	const { body, documentElement: root } = document;
@@ -13,7 +16,8 @@ const SCRIPT = `(() => {
 		body.style.zoom = 1;
 		const room = root.clientWidth / root.scrollWidth;
 		if (room < 1) body.style.zoom = Math.max(room, 0.4);
-		tell({ kind: "height", height: Math.ceil(body.getBoundingClientRect().height) });
+		const height = Math.ceil(body.getBoundingClientRect().height);
+		tell({ kind: "height", height, room: innerHeight, whole: document.readyState === "complete" });
 	};
 	new ResizeObserver(size).observe(body);
 	addEventListener("resize", size);
