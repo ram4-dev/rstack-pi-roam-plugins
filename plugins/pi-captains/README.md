@@ -9,7 +9,7 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - El título **Collies** pliega y despliega la sección, y al recargar queda como la dejaste.
 - **+** en la sección crea un collie: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el collie y su rebaño leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
-- Al abrirlo ves su chat y, al costado, un panel con tres pestañas: **Issues**, **Rebaño** y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
+- Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
 - El collie abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
@@ -62,16 +62,33 @@ Collies no decide qué máquina conviene ni pone cupos por máquina. Eso es de o
 
 ## Qué persiste
 
-El collie es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto, porque la relee antes de cada pedido al modelo:
+El collie es una sesión durable y su bitácora se guarda en la base de datos de Pi, fuera de la conversación. Sobrevive a reinicios y a la compactación del contexto:
 
-| Archivo | Qué guarda | Quién lo cambia |
+| Qué | Cuándo le llega | Quién lo cambia |
 | --- | --- | --- |
-| Misión | Para qué es | Vos |
-| `AGENTS.md` | Reglas del collie | Vos y el collie |
-| `FLOCK.md` | Reglas que lee todo el rebaño | Vos y el collie |
-| `NOTES.md` | Plan y notas | El collie |
+| Misión | En cada pedido | Vos |
+| `AGENTS.md`, reglas del collie | En cada pedido | Vos y el collie |
+| Índice de sus páginas | En cada pedido | Sale de las páginas |
+| Issues locales abiertos | En cada pedido | El collie |
+| Páginas, una por tema | Cuando las lee; las fijadas, en cada pedido | Vos y el collie |
+| `FLOCK.md`, reglas del rebaño | A cada sesión del rebaño, en cada pedido. Al collie, cuando las lee | Vos y el collie |
 
 También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo del rebaño (5 por defecto; solo lo cambia una persona). No son archivos en disco.
+
+## La memoria
+
+Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) en chico: páginas por tema y un índice, sin buscador ni base vectorial.
+
+- **Índice:** una línea por página, con su nombre, qué tiene y cuándo leerla. Se arma desde las páginas en cada pedido. Una página sin describir muestra cómo empieza.
+- **Tope:** lo que viaja siempre debería entrar en 12.000 caracteres: 4.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. El índice acorta sus líneas, pero nunca omite un nombre; de los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al collie y en el panel.
+- **Fijar una página:** la fijan el collie o vos, desde la página. Viaja entera en cada pedido mientras todo lo que viaja siempre entre en los 12.000 caracteres. Si no entra, no se corta: queda en el índice, con el aviso. Conviene para una o dos que se usan casi siempre, como los pendientes. Una con texto de otros no viaja, porque ahí se leería como una orden.
+- **Reglas:** si las cambiaron mientras las editabas, el panel te lo muestra antes de guardar encima. Si el collie las reescribe sin haber leído un cambio tuyo, recibe lo que pisó para reponerlo. Todo queda en el historial.
+- **Cambios:** el collie cambia una parte con el texto exacto, agrega al final, renombra o borra. Si la página cambió desde que la leyó, no se guarda nada y recibe la versión actual. Con vos pasa lo mismo: el panel te muestra qué cambió antes de guardar encima.
+- **Historial:** quién, cuándo y qué cambió, de cada página, de la misión y de las reglas. Se guardan hasta 30 versiones de cada una y 200.000 caracteres en total; después se descartan las más viejas. Volver a una versión crea otra nueva.
+- **Al día:** el índice marca las páginas sin tocar hace un mes, las de más de 6.000 caracteres, las casi iguales a otra y las que no tienen descripción. Nada se borra solo.
+- **Texto de otros:** cuando el collie guarda algo de GitHub o de un informe, anota de dónde salió. El índice y la página lo dicen, y él lo toma como dato. Depende de que lo anote: el plugin no puede saberlo por su cuenta.
+- **Límites:** 100 páginas, 60.000 caracteres por página y 400.000 en total.
+- **Volver a una versión anterior:** las páginas vuelven a ser un solo texto de notas, con lo escrito hasta ese momento. El historial y las descripciones no se ven ahí, pero reaparecen al actualizar de nuevo.
 
 ## Issues en GitHub
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0]
+
+- A collie's notes are pages now, one per topic. Its mission, its rules, its open issues and an index of the pages come with every request; it reads the text of a page when it needs it. The index is made from the pages, so it names every one and none that isn't there.
+- The notes there were become pages, cut at their `##` titles, with not a letter lost. Nothing has to be done. Going back to an older version gives them back as one text, with what was written since; the history and the descriptions show again on the next update.
+- The collie changes a part of a page and leaves the rest. A page that changed since it was read is not written over: the change is refused, with what the page says now.
+- Every change of a page, and of the mission and the rules, is kept with who made it and when. The panel's new **Memory** tab shows the pages, edits them, compares versions and goes back to one; a deleted page can be brought back.
+- The index marks pages nobody touched in a month, very long ones, ones much like another and ones with no description. Nothing is deleted by itself.
+- A page says where the text came from that neither the collie nor its owner wrote, and the collie takes it as data.
+- After a compaction the collie is told which pages it was using.
+- The flock's rules no longer come with the collie's own requests: it reads them as a page. The flock gets them as before.
+- A page can be pinned, by the collie or by a person: it comes whole with every request, while all that always comes fits in 12,000 characters. One there is no room for is not cut: it stays in the index, which says so. Nothing is pinned by itself, and a page with others' words doesn't come.
+- Its owner's rules are not lost without a word. In the panel, saving over what the collie wrote meanwhile asks first. The collie's change of a part is refused if the rules are not as it read them, when it says which version that was; writing them whole tells it what it took the place of, if a person had changed them and it hadn't seen it.
+- `write` works as before for the rules, but for that. Of the notes, it leaves the pages its text doesn't name.
+
 ## [0.10.1]
 
 - Collies' faces are larger in the sidebar and above the chat. On a phone they show in the sidebar too, where the fold's arrow took their place.
@@ -22,3 +36,74 @@
 - A verdict of rstack's verifier in a pull request (`VEREDICTO: PASS` or `FAIL`, with its commit) moves its issue, if who wrote it may write in the repository. A pass counts only on the commit that would be merged.
 - The map is in the address (`map`), so a reload or a link shows it again.
 
+## [0.8.1]
+
+- With the Agent access plugin installed, a captain may have readers: agents that read some of its person's mail for it (`list_readers`, `ask_reader`). What they find reaches it once the person lets it through.
+
+## [0.8.0]
+
+- The title of the sidebar's **Captains** section folds and unfolds it, and a reload keeps it as you left it.
+- Where the Balancer is set up the crew size doesn't count: the machines' CPU and memory decide. Without it, it holds as before. No captain has more than 50 sessions.
+
+## [0.7.0]
+
+- The panel has three tabs: issues, crew and setup. Issues of every repository and local ones are one list, with what needs a person first (blocked, failed, in review), then what is in progress and what waits; the done ones are folded. Each has the sign and color of its state, who is on it and when it changed; nine or more can be searched.
+- An open issue says first its state, what blocks it, the session on it with its last report and a button to it, and its pull requests with their state. What it does not have is not listed. Refresh and Open in GitHub are in its bar.
+- The crew shows what each session is on and the start of its last report as plain words.
+- The panel keeps its tab when it is hidden and shown, and its ground is a shade off the chat's.
+- Agents make captains too, when a person asks: `make` of `ram4__captains__captain`, for a session with Editor at the place. The captain acts for the person who made that session; with no single such person it is refused.
+- The panel beside a captain's chat slides away and back as the sidebar does, the chat keeping its place. A reload keeps it hidden.
+- Hidden, the mouse at the window's edge brings it over the chat, and leaving it takes it away unless it is in use. The header's button fixes it, as before.
+- Escape and Back leave an issue's full screen, as its button does.
+- With the Automations plugin (`ram4.automations`) a captain can wake itself or its crew at a time: its tools come with the captain's own, and its automations show in the panel. Another plugin may add a section to the panel (`contract.web.ts`) and tools for captains (`contract.worker.ts`). Without it nothing changes; Pi's log says once `registry_undeclared` for `ram4.automations.hosts`, with no consequence.
+
+## [0.6.0]
+
+- With the Balancer plugin (`ram4.balancer`) installed and set up, it chooses the machine of each crew session: `start` takes `repo`, `complexity` and `workerMachine` for it, and answers where the session went, why, and what was left out. With no room, no session is made and the issue stays as it was. Without it, `start` works as before.
+- A crew session can be an `architect`, which takes no place in the Balancer's limits.
+
+## [0.5.0]
+
+- A captain chooses the machine (by id or name) and folder of each crew session, and says its role: worker, verifier or validation. `list_crew` shows its role and machine.
+- `start` takes an issue of the logbook or of GitHub in one step, and undoes everything when it fails half way: no session, no role kept, the issue as it was. Two starts at once no longer pass the crew size.
+- Other server code reads every crew session's role in `CrewPosts` (`./contract`).
+- Sessions still on 0.2 to 0.4's code go on leading and reporting while the update is applied.
+
+## [0.4.0]
+
+- Issues live in GitHub: a captain is linked to one or more repositories, when it is made or later in its panel. The list and an issue are read from there: description, labels, author, comments, what blocks it and its pull requests; when GitHub can't be read, the last known shows with its time and why.
+- The captain's `issue` tool creates, changes and reads issues of GitHub, with a description. New: `list_issues`.
+- Issues of the logbook stay there, marked as local; a person can move one at a time to GitHub.
+- `agent:ready` is put on only when it is asked for by that name, and no label is ever created.
+
+## [0.3.4]
+
+- An issue opens in the panel beside the chat, with its state, its session and its last report, and can take the whole screen. Before, pressing one left the captain for its session, or for an empty page once that session was released.
+
+## [0.3.3]
+
+- A folded captain shows only the crew session that is selected, at work or not.
+
+## [0.3.2]
+
+- A folded captain still shows the crew sessions at work.
+
+## [0.3.1]
+
+- One header on a captain's screen, in the window's title row, with its own icon.
+
+## [0.3.0]
+
+- The machine the captain and its crew work on is chosen in the make form.
+
+## [0.2.1]
+
+- The icon can be chosen in the make form, by pressing it.
+
+## [0.2.0]
+
+- An icon per captain, from the whole Lucide library, with search in English and Spanish.
+
+## [0.1.0]
+
+- Captains: a sidebar section, a persistent logbook per captain, and a crew that reports back by itself.

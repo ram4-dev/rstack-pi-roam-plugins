@@ -29,7 +29,11 @@ const done = () => answered({ done: true });
 const FROM = "`session` from `start` or `list_crew`";
 
 /** Kebab-case verbs of the kind's namespace; `main`: subagents of the captain don't lead. */
-export function captainTools(thing: LogbookId, named: (verb: string) => string): readonly HarnessTool[] {
+export function captainTools(
+	thing: LogbookId,
+	named: (verb: string) => string,
+	rulesSeen: () => number | undefined,
+): readonly HarnessTool[] {
 	const open = (ctx: Ctx<PiRoamPrincipal>) => getThingWith(LogbookKind, thing, "work", ctx);
 	return [
 		defineTool({
@@ -173,12 +177,19 @@ export function captainTools(thing: LogbookId, named: (verb: string) => string):
 			name: named("write"),
 			scope: "main",
 			description:
-				"Replaces a file of your logbook with `text`: `rules` (yours), `crew` (read by every flock session), `notes` (your plan and memory).",
+				"Writes a whole file of your logbook: `rules` (yours) and `crew` (read by every flock session) are replaced by `text`; " +
+				"of `notes` each `## Title` part goes to the page of that title, and pages it doesn't name stay. To change a part, " +
+				"and for one page, use edit_page and write_page. `replaced`: your owner had changed the file since you read it, and " +
+				"this is what it said: put back what still holds, and tell them.",
 			parameters: obj({ file: oneOf("rules", "crew", "notes"), text: str({ max: TEXT_MAX }) }),
-			structuredOutputSchema: DONE,
+			structuredOutputSchema: obj({ done: lit(true), replaced: opt(str()) }),
 			execute: async (args, _api, context) => {
-				await chord(async (ctx) => (await open(ctx)).write(args, ctx), context);
-				return done();
+				const seen = args.file === "rules" ? rulesSeen() : undefined;
+				const { replaced } = await chord(
+					async (ctx) => (await open(ctx)).write(seen === undefined ? args : { ...args, seen }, ctx),
+					context,
+				);
+				return answered({ done: true as const, ...(replaced === null ? {} : { replaced: replaced.text }) });
 			},
 		}),
 	];
