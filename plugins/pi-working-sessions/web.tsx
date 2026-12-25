@@ -38,10 +38,20 @@ const section = workingSessions.id("sidebar");
 const sleepScreen = workingSessions.id("sleep-sidebar");
 const sleepControl = workingSessions.id("row-sleep");
 const archiveControl = workingSessions.id("row-archive");
-const Archiving = webPlugin(workingSessions.name).pageSlot<SessionRow | undefined>("archiving", { initial: undefined });
+const Archives = webPlugin(workingSessions.name).pageSlot<readonly Archive[]>("archives", { initial: [] });
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 type SessionRow = Extract<RailRow, { kind: "workspace" }>;
+/**
+ * A session being archived, from its button to the server's answer: `sent` once confirmed, `shown` while its
+ * confirmation is on the page (the request goes on without it), `error` why the last try failed.
+ */
+type Archive = {
+  readonly row: SessionRow;
+  readonly sent: boolean;
+  readonly shown: boolean;
+  readonly error: string | undefined;
+};
 type Unit = "minutes" | "hours" | "days";
 const UNIT_MS: Record<Unit, number> = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
 const MAX_SLEEP_MS = 3650 * UNIT_MS.days;
@@ -100,7 +110,7 @@ function WorkingSectionSlot(props: Props) {
       <span data-working-sessions-anchor="" hidden ref={marker} />
       {slot ? createPortal(content, slot) : content}
       <ArchiveRow rail={rail} root={props.root} />
-      <ArchiveConfirmation model={props.model} />
+      <ArchiveConfirmations model={props.model} />
     </>
   );
 }
@@ -378,45 +388,84 @@ function ArchiveButton({ row }: { readonly row: SessionRow }) {
       data-coding-row-control=""
       data-session-archive-button=""
       hierarchy="tertiary"
-      onClick={() => slotOf(host, Archiving).set(row)}
+      onClick={() =>
+        // One already on its way isn't asked about again.
+        slotOf(host, Archives).set((all) =>
+          all.some((each) => each.row.workspace === row.workspace)
+            ? all
+            : [...all, { row, sent: false, shown: true, error: undefined }],
+        )
+      }
     >
       <ArchiveIcon aria-hidden="true" />
     </IconButton>
   );
 }
 
-/** The rail owns the confirmation so a session can move between sections while it's open. */
-function ArchiveConfirmation({ model }: { readonly model: RailModel }) {
-  const [row, setArchiving] = usePageSlot(Archiving);
-  return row === undefined ? null : (
-    <ConfirmArchive key={row.workspace} model={model} row={row} onClose={() => setArchiving(undefined)} />
-  );
+/** The rail owns the confirmations so a session can move between sections while its own is open. */
+function ArchiveConfirmations({ model }: { readonly model: RailModel }) {
+  const [archives] = usePageSlot(Archives);
+  return archives.map((archive) => <ConfirmArchive archive={archive} key={archive.row.workspace} model={model} />);
 }
 
-function ConfirmArchive({ model, row, onClose }: {
+/**
+ * Asks, then archives. Pi's Archive leaves the session first when it's the one on screen, and on a phone that closes the
+ * drawer with every sheet over it, this one too. `ConfirmSheet` takes that for Back and aborts its context, so the
+ * request runs on the page's own, and a refusal that finds the sheet gone opens it again to say so.
+ */
+function ConfirmArchive({ model, archive: { row, shown, error } }: {
   readonly model: RailModel;
-  readonly row: SessionRow;
-  readonly onClose: () => void;
+  readonly archive: Archive;
 }) {
   const { t } = useMessages(messages);
+  const slot = slotOf(useHost(), Archives);
+  const request = useAction();
   const { menus } = model;
   const levels = menus.levelsOf(row);
   const own = menus.source.useFacts(levels.own);
   const parent = menus.source.useFacts(levels.parent);
   const menu = menus.menu(row, { own, parent, sessions: { kind: "loading" } });
-  const archive = menu.kind === "ready" ? menu.end.find((item) => item.id === "pi.coding.archive") : undefined;
+  // A slow network answers what the menu reads after the sheet shows: a confirmation given before then waits for it.
+  const latest = useRef(menu);
+  const [known] = useState(() => Promise.withResolvers<void>());
+  useLayoutEffect(() => {
+    latest.current = menu;
+    if (menu.kind !== "loading") known.resolve();
+  });
+  const mine = () => slot.read().find((each) => each.row.workspace === row.workspace);
+  const change = (next: Partial<Archive>) =>
+    slot.set((all) => all.map((each) => (each.row.workspace === row.workspace ? { ...each, ...next } : each)));
+  const forget = () => slot.set((all) => all.filter((each) => each.row.workspace !== row.workspace));
+
+  const confirm = async () => {
+    change({ error: undefined });
+    await known.promise;
+    // Back while it waited: nothing was sent.
+    if (mine() === undefined) return;
+    const now = latest.current;
+    const archive = now.kind === "ready" ? now.end.find((item) => item.id === "pi.coding.archive") : undefined;
+    if (archive?.kind !== "run") throw new Error(t("archiveUnavailable"));
+    change({ sent: true });
+    const result = await request.run(archive.run);
+    if (result.kind !== "failed") return forget();
+    const reopens = mine()?.shown === false;
+    change({ sent: false, shown: true, error: reopens ? result.error : undefined });
+    // Still open: the sheet says it.
+    if (!reopens) throw new Error(result.error);
+  };
+
+  if (!shown) return null;
   return (
     <ConfirmSheet
       act={t("archive")}
       danger={false}
       title={t("archiveTitle", row.name)}
       text={t("archiveText")}
-      onClose={onClose}
-      onConfirm={async (ctx) => {
-        if (archive?.kind !== "run") throw new Error(t("archiveUnavailable"));
-        await archive.run(ctx);
-      }}
-    />
+      onClose={() => (mine()?.sent ? change({ shown: false }) : forget())}
+      onConfirm={confirm}
+    >
+      <ErrorLine text={error} />
+    </ConfirmSheet>
   );
 }
 
