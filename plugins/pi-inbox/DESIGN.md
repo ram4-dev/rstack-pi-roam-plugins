@@ -21,6 +21,26 @@ Cada servicio le contesta a quien mira, como en su propia sección. No aparece n
 
 `merged` no muestra nada anterior a lo más viejo que dio un servicio que tiene más: podría faltar algo en el medio.
 
+## La fila
+
+Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, no dibujo.
+
+- **Leído, no leído y abierto** se distinguen por fondo, peso y contraste. **Te espera** no toca ninguno de los tres: es una etiqueta.
+- **El rojo es solo de lo que espera.** Por eso el punto es del color informativo y no del acento, como en Correo.
+- **El ancho decide, no el equipo** (`@container`): un renglón desde 44rem, dos si hay menos. En dos renglones, las etiquetas y la dirección van como texto junto a la cuenta.
+- **Un chat silenciado con mensajes** se ve como leído y conserva su cantidad.
+
+`test/inbox.browser.ts` mide 4,5:1 en cada texto, en los tres niveles, en claro y oscuro, con RAM4 y con el tema de Pi. Falla si leído y no leído comparten fondo, peso o contraste.
+
+## Correo solo y Correo acá
+
+| En Correo | Acá |
+| --- | --- |
+| Fondo, punto y negrita en lo no leído; adjuntos, destacado, etiquetas, dirección y cantidad | Igual |
+| `e`, `#`, `u`, `s`, `j`, `k` y `/` | Igual, y también en la fila enfocada |
+| Archivar o borrar cierra la pestaña, con deshacer | Igual |
+| Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Correo** → **Abrir Correo** |
+
 ## Sumar un servicio
 
 1. Copiar `source.web.ts` en su plugin y servir `sourceOf("<nombre>")` desde su `web.tsx`, con `compose: ([first]) => first?.value`, y contribuirle su `Source`.

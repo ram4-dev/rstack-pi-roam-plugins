@@ -4,9 +4,10 @@
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ArchiveIcon, CheckIcon, DeleteIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, Fragment, type SVGProps, useState } from "react";
+import { type ComponentType, Fragment, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import type { Answers, Apart, Service } from "./feeds.tsx";
+import { AttachFileIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, MuteIcon, StarIcon } from "./icons.tsx";
 import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
@@ -22,15 +23,12 @@ export type Filter = {
 };
 export const PAGE = 50;
 
-/** Google Material Symbols, Apache-2.0: `volume_off`, which Pi's page doesn't export. */
-const MuteIcon = (props: SVGProps<SVGSVGElement>) => (
-	<svg aria-hidden="true" fill="currentColor" height={20} viewBox="0 0 24 24" width={20} {...props}>
-		<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
-	</svg>
-);
 const ACT_ICONS: Readonly<Record<SourceAct, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
+	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon },
 };
+/** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
+const SHORT: Partial<Record<SourceAct, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
 /** A service's own section: its settings, and all that isn't in this list. */
@@ -107,6 +105,7 @@ export function List({
 					data-inbox-search=""
 					onValueChange={(value) => onFilter({ words: value })}
 					placeholder={t("search")}
+					rootClassName={styles.search!}
 					value={words}
 				/>
 				<SegmentedControl.Root
@@ -138,6 +137,15 @@ export function List({
 						</button>
 					))}
 				</fieldset>
+				{chosen === undefined ? null : (
+					<p className={styles.home}>
+						{chosen.id === AGENTS ? (
+							<PiInboxLink workspace={workspace} />
+						) : chosen.desk === undefined ? null : (
+							<Home desk={chosen.desk} title={chosen.title} workspace={workspace} />
+						)}
+					</p>
+				)}
 			</div>
 			{asked.map(({ id, title, desk }) => {
 				const state = answers[id]?.state;
@@ -208,19 +216,14 @@ export function List({
 					{t("more")}
 				</Button>
 			) : null}
-			{chosen === undefined ? null : (
-				<p className={styles.apart}>
-					{chosen.id === AGENTS ? (
-						<PiInboxLink workspace={workspace} />
-					) : chosen.desk === undefined ? null : (
-						<Home desk={chosen.desk} title={chosen.title} workspace={workspace} />
-					)}
-				</p>
-			)}
 		</div>
 	);
 }
 
+/**
+ * One row, the same for every service: who, what and when, and in the background through where it came. In one line where
+ * there is room and in two where there isn't (inbox.module.css), so what is told in chips there is told in words here.
+ */
 function ListRow({
 	row,
 	Icon,
@@ -239,55 +242,102 @@ function ListRow({
 	readonly onAct: (act: SourceAct) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { who, subject = "", start, at, unread, waits, why, first, muted, draft, acts } = row;
+	const { who, subject = "", start, at, unread, waits, why = "direct", first, muted, draft, acts } = row;
+	const { count = 0, starred, files, labels = [], got = "" } = row;
+	const isUnread = unread !== 0 && !muted;
 	/** Drawn from the first time somebody comes near: three buttons a row are most of what a list costs. */
 	const [near, setNear] = useState(false);
+	const item = useRef<HTMLLIElement>(null);
+	// Opening one makes the list narrower and its rows taller: the open one stays in sight.
+	useEffect(() => {
+		if (open) item.current?.scrollIntoView({ block: "nearest" });
+	}, [open]);
+	const told = [
+		...(first === true ? [t("firstContact")] : []),
+		...(draft === true ? [t("draft")] : []),
+		...(muted ? [t("muted")] : []),
+	];
+	const via = row.account?.name || service;
+	const name = subject === "" ? who : subject;
 	return (
-		<li className={styles.item} onFocus={() => setNear(true)} onPointerEnter={() => setNear(true)}>
+		<li className={styles.item} onFocus={() => setNear(true)} onPointerEnter={() => setNear(true)} ref={item}>
 			<button
 				aria-current={open ? "true" : undefined}
 				className={styles.row}
-				data-inbox-row={subject === "" ? who : subject}
+				data-inbox-row={name}
 				data-muted={muted ? "" : undefined}
 				data-source={row.source}
-				data-unread={unread === 0 || muted ? undefined : ""}
+				data-unread={isUnread ? "" : undefined}
 				data-waits={waits ? "" : undefined}
 				onClick={onOpen}
 				type="button"
 			>
+				<span className={styles.dot}>
+					{isUnread ? <span aria-label={t("notRead")} data-inbox-dot="" role="img" /> : null}
+				</span>
 				<span className={styles.icon} title={service}>
 					<Icon />
 				</span>
-				<span className={styles.who}>{who}</span>
+				<span className={styles.who}>
+					<span className={styles.name}>{who}</span>
+					{count > 1 ? <span className={styles.size}>{count}</span> : null}
+				</span>
+				<span className={styles.via} title={[service, account, got].filter(Boolean).join(" · ")}>
+					{via}
+					<span className={styles.told}>
+						{[...told, got, ...labels].filter(Boolean).map((each) => ` · ${each}`)}
+					</span>
+				</span>
 				<span className={styles.when}>{t("when", at)}</span>
 				<span className={styles.what}>
 					{subject === "" ? null : <span className={styles.subject}>{subject}</span>}
 					<span className={styles.start}>{start}</span>
 				</span>
-				{subject !== "" || unread === 0 ? null : (
-					<span aria-label={t("unreadMessages", unread)} className={styles.many} role="img">
-						{unread < 0 ? "" : unread > 99 ? "99+" : unread}
+				<span className={styles.marks}>
+					<span className={styles.chips}>
+						{told.map((each) => (
+							<span className={styles.chip} data-inbox-first={first === true ? "" : undefined} key={each}>
+								{each}
+							</span>
+						))}
+						{got === "" ? null : (
+							<span className={styles.chip} data-inbox-got={got} title={t("cameTo", got)}>
+								{got}
+							</span>
+						)}
+						{labels.map((label) => (
+							<span className={styles.chip} data-inbox-label={label} key={label}>
+								{label}
+							</span>
+						))}
 					</span>
-				)}
-				<span className={styles.by}>
-					<span className={styles.account}>{[service, account].filter(Boolean).join(" · ")}</span>
-					{waits && why !== undefined ? <span className={styles.why}>{t(WHY[why])}</span> : null}
-					{first === true ? <span data-inbox-first="">{t("firstContact")}</span> : null}
-					{draft === true ? <span>{t("draft")}</span> : null}
-					{muted ? <span>{t("muted")}</span> : null}
+					{files === true ? <AttachFileIcon aria-label={t("files")} /> : null}
+					{starred === true ? <StarIcon aria-label={t("starred")} /> : null}
+					{subject !== "" || unread <= 0 ? null : (
+						<span aria-label={t("unreadMessages", unread)} className={styles.many} role="img">
+							{unread > 99 ? "99+" : unread}
+						</span>
+					)}
+					{waits ? (
+						<span className={styles.waits} title={t(WHY[why])}>
+							{t(why === "mention" ? "named" : "waitsYou")}
+						</span>
+					) : null}
 				</span>
 			</button>
 			<div className={styles.acts}>
 				{(near ? acts.filter((act) => act !== "quiet") : []).map((act) => {
 					const ActIcon = ACT_ICONS[act];
+					const key = SHORT[act];
+					const label = t(act === "unread" ? "markUnread" : act);
 					return (
 						<IconButton
-							aria-label={`${t(act)}: ${subject === "" ? who : subject}`}
+							aria-label={`${label}: ${name}`}
 							data-inbox-act={act}
 							hierarchy="tertiary"
 							key={act}
 							onClick={() => onAct(act)}
-							title={t(act)}
+							title={key === undefined ? label : `${label} · ${key}`}
 						>
 							<ActIcon />
 						</IconButton>

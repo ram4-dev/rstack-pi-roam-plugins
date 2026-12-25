@@ -41,11 +41,62 @@ import {
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const at = (name: string) => join(PLUGINS, name);
 /** Its types need Baileys', which this plugin doesn't have. */
-const { ANA, GROUP, HISTORY, inside, message, outside } = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
+const { ANA, BRUNO, GROUP, HISTORY, inside, message, outside } = await import(
+	join(PLUGINS, "pi-whatsapp/test/world.ts")
+);
 /** Mail's, the same way: iCloud and Gmail on this machine. */
 const post = await import(join(PLUGINS, "pi-mail/test/world.ts"));
 const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
 const WIDE = { ...DESKTOP, width: 1440 };
+/** Each row, as drawn: its ground, what says that it isn't read, how far its name stands from the page, and its texts under 4.5 to 1 (WCAG 2.2). */
+const DRAWN = `(() => {
+	const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	const over = (color, under) => {
+		paint.fillStyle = \`rgb(\${under.join(" ")})\`;
+		paint.fillRect(0, 0, 1, 1);
+		paint.fillStyle = color;
+		paint.fillRect(0, 0, 1, 1);
+		return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+	};
+	const light = (rgb) => {
+		const [r, g, b] = rgb.map((each) => each / 255).map((each) => (each <= 0.04045 ? each / 12.92 : ((each + 0.055) / 1.055) ** 2.4));
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const contrast = (one, other) => {
+		const [most, least] = [light(one), light(other)].sort((a, b) => b - a);
+		return (most + 0.05) / (least + 0.05);
+	};
+	const groundOf = (element) => {
+		const grounds = [];
+		for (let at = element; at !== null; at = at.parentElement) grounds.unshift(getComputedStyle(at).backgroundColor);
+		return grounds.reduce((under, color) => over(color, under), [255, 255, 255]);
+	};
+	const has = (each) => contrast(over(getComputedStyle(each).color, groundOf(each)), groundOf(each));
+	return [...document.querySelectorAll("[data-inbox-row]")].filter((row) => row.checkVisibility()).map((row) => {
+		const texts = [...row.querySelectorAll("span")].filter((each) => each.checkVisibility({ visibilityProperty: true }) && [...each.childNodes].some((node) => node.nodeType === 3 && node.data.trim() !== ""));
+		const dot = row.querySelector("[data-inbox-dot]");
+		return {
+			row: row.dataset.inboxRow,
+			level: row.ariaCurrent === "true" ? "open" : "unread" in row.dataset ? "unread" : "read",
+			ground: groundOf(row).join(),
+			name: Math.round(contrast(over(getComputedStyle(texts[0]).color, groundOf(row.closest("ul"))), groundOf(row.closest("ul"))) * 10) / 10,
+			weight: getComputedStyle(texts[0]).fontWeight,
+			dot: dot !== null && dot.checkVisibility() && dot.getBoundingClientRect().width > 4,
+			waits: "waits" in row.dataset,
+			faint: texts.flatMap((each) => (has(each) < 4.5 ? [each.textContent + " " + has(each).toFixed(2)] : [])),
+		};
+	});
+})()`;
+type Drawn = {
+	row: string;
+	level: string;
+	ground: string;
+	name: number;
+	weight: string;
+	dot: boolean;
+	waits: boolean;
+	faint: string[];
+};
 const fits = "document.documentElement.scrollWidth <= innerWidth";
 const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 /** As an entry or among the things of the tree. */
@@ -121,14 +172,14 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 					ctx,
 				),
 			),
-		link: async () => {
+		link: async (history: () => object = HISTORY) => {
 			const w = await inside(server);
 			await w.connect((connect: never, ctx: never) =>
 				(connect as { link: (...args: object[]) => unknown }).link({}, ctx),
 			);
 			await w.mine((line: { qr?: unknown }) => line.qr !== undefined, "the QR");
 			await out.scan();
-			await out.emit("messaging-history.set", HISTORY());
+			await out.emit("messaging-history.set", history());
 			await w.mine((line: { state: string }) => line.state === "on", "linked");
 		},
 		/** Two accounts, with who waits and who doesn't. */
@@ -170,6 +221,124 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 				"both accounts",
 			);
 			return w;
+		},
+		/** A morning like any: read and not, waiting and not, of the three. `chats` first, with `link`. */
+		morning: async () => {
+			const { icloud, gmail } = letters;
+			const [mine, other] = ["nadie.de.prueba@icloud.com", "nadie.de.prueba@gmail.com"];
+			const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+			const seen = ["\\Seen"];
+			const put = (
+				box: { arrive: (...all: unknown[]) => { labels: Set<string>; flags: Set<string> } },
+				[from, subject, body]: readonly [string, string, string],
+				hours: number,
+				{ flags = [] as string[], head = {} as Record<string, string> } = {},
+			) =>
+				box.arrive(
+					mail(from, subject, body, { To: box === icloud ? mine : other, ...head }, ago(hours)),
+					"INBOX",
+					flags,
+				);
+			const paper = (name: string, text: string) => ({
+				head: { "Content-Type": 'multipart/mixed; boundary="m"' },
+				body: ["--m", "Content-Type: text/plain; charset=utf-8", "", text, "--m", "Content-Type: application/pdf"]
+					.concat(["Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="${name}"`, ""])
+					.concat([Buffer.from("contenido").toString("base64"), "--m--", ""])
+					.join("\r\n"),
+			});
+			const contract = paper(
+				"contrato-2027.pdf",
+				"Te paso el contrato corregido. ¿Lo podés mirar antes del viernes?",
+			);
+			put(icloud, ["Lucía Paz <lucia.paz@cliente.example>", "Contrato 2027: falta tu visto", contract.body], 0.4, {
+				head: contract.head,
+			});
+			const list = { "List-Unsubscribe": "<https://tienda.example/baja>" };
+			put(
+				gmail,
+				[
+					"Tienda Ejemplo <novedades@tienda.example>",
+					"Tu resumen de diciembre",
+					"Gracias por comprar este año. Mirá lo que viene en enero.",
+				],
+				1.2,
+				{ head: list },
+			);
+			put(
+				gmail,
+				[
+					"Repositorio <avisos@repo.example>",
+					"[app] Los checks de la PR 57 pasaron",
+					"Todos los checks terminaron bien.",
+				],
+				1.6,
+				{ flags: seen, head: { "Auto-Submitted": "auto-generated" } },
+			);
+			put(
+				icloud,
+				[
+					"Taller Paz <info@tallerpaz.example>",
+					"¿Cuánto sale una página?",
+					"Buenas, vi el trabajo que hicieron para la panadería.",
+				],
+				4,
+			);
+			put(
+				gmail,
+				["Marta Luna <marta@familia.example>", "Fotos del cumpleaños", "Te dejo las que salieron mejor."],
+				27,
+				{ flags: [...seen, "\\Flagged"] },
+			).labels.add("Familia");
+			const bill = paper("factura-0012.pdf", "Adjuntamos la factura del mes.");
+			put(icloud, ["Acme Hosting <facturacion@acme.example>", "Tu factura de diciembre", bill.body], 29, {
+				flags: seen,
+				head: { ...bill.head, "Auto-Submitted": "auto-generated" },
+			});
+			put(
+				icloud,
+				[
+					"Bruno Sosa <bruno.sosa@taller.example>",
+					"Para que sepas: cambio de horario",
+					"Va copia, no hace falta que hagas nada.",
+				],
+				31,
+				{ flags: seen, head: { To: "otra@x.example", Cc: mine } },
+			);
+			put(
+				gmail,
+				[
+					"Boletín de Diseño <hola@boletin.example>",
+					"Diez ideas para una lista que se lee sola",
+					"El contraste primero, el color después.",
+				],
+				50,
+				{ head: list },
+			);
+			const w = await post.inside(server);
+			for (const [kind, name, address, password, others] of [
+				["icloud", "Estudio", mine, post.APP_PASSWORD, ["hola@estudio.example"]],
+				["gmail", "Personal", other, post.GOOGLE_PASSWORD, []],
+			])
+				await w.connect((connect: { password: (...all: object[]) => Promise<{ kind: string }> }, ctx: object) =>
+					connect.password({ kind, name, address, password, others, from: pi }, ctx),
+				);
+			await w.mine(
+				(all: readonly { state: string; filling: boolean; unread: number }[]) =>
+					all.length === 2 && all.every(({ state, filling, unread }) => state === "on" && !filling && unread > 0),
+				"both accounts",
+			);
+			// Read, and still waiting: what was read before the account was there counts as settled.
+			const again = put(
+				icloud,
+				[
+					"Martín Suárez <martin.suarez@obra.example>",
+					"¿Seguimos con la segunda etapa?",
+					"Tengo el presupuesto aprobado, me falta tu fecha de inicio.",
+				],
+				3,
+				{ head: { To: "hola@estudio.example" } },
+			);
+			return () => again.flags.has("\\Seen");
 		},
 		end: async () => {
 			await page.close(context);
@@ -369,10 +538,39 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.press("[data-mail-act=done]");
 		await p.waits(2);
 		await p.press("[data-mail-act=archive]");
-		await p.has("[data-mail-note=archived] [data-mail-undo]");
+		// As in Mail: its tab closes, the list says it, and takes it back.
+		await p.has("[data-inbox-note=closed]");
+		await p.gone("[data-inbox-conversation]");
 		await p.count(9);
-		await p.press("[data-mail-undo]");
-		await p.has("[data-mail-thread^=Contrato]");
+		await p.press("[data-inbox-undo]");
+		await p.count(10);
+		await p.gone("[data-inbox-note]");
+		// Its keys, too: in the conversation, and in the row one is at. Marked as unread, it is let go and says no more.
+		const key = async (text: string) => {
+			await p.browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: text, text });
+			await p.browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: text });
+		};
+		await p.press("[data-inbox-row^='Contrato']");
+		await p.has("[data-mail-thread^=Contrato] [data-mail-act=unread]");
+		await p.gone("[data-inbox-row^='Contrato'][data-unread]");
+		await key("s");
+		await p.has("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
+		await key("s");
+		await p.gone("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
+		await key("u");
+		await p.gone("[data-inbox-conversation]");
+		await p.has("[data-inbox-row^='Contrato'][data-unread]");
+		await p.browser.evaluate(`${q("[data-inbox-row^='Contrato']")}.focus()`);
+		await p.has("li:has(> [data-inbox-row^='Contrato']) [data-inbox-act=read]");
+		await key("u");
+		await p.gone("[data-inbox-row^='Contrato'][data-unread]");
+		await p.press("[data-inbox-undo]");
+		await p.has("[data-inbox-row^='Contrato'][data-unread]");
+		await p.browser.evaluate(`${q("[data-inbox-row^='Contrato']")}.focus()`);
+		await key("e");
+		await p.has("[data-inbox-note=archive]");
+		await p.count(9);
+		await p.press("[data-inbox-undo]");
 		await p.count(10);
 		// From the list, too.
 		await p.browser.evaluate(
@@ -437,6 +635,149 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.shot("es-15-correo-te-necesita");
 	});
 });
+
+const [CARLA, DIEGO, CLUB] = [
+	"5491100000003@s.whatsapp.net",
+	"5491100000004@s.whatsapp.net",
+	"120363000000000002@g.us",
+];
+const CHATS = () => {
+	const usual = HISTORY();
+	return {
+		...usual,
+		contacts: [
+			...usual.contacts,
+			{ id: CARLA, name: "Carla Sosa" },
+			{ id: DIEGO, name: "Diego" },
+			{ id: CLUB, name: "Club de lectura" },
+		],
+		chats: [
+			...usual.chats,
+			{ id: CARLA, unreadCount: 0 },
+			{ id: DIEGO, unreadCount: 0 },
+			{ id: CLUB, name: "Club de lectura", unreadCount: 14 },
+		],
+		messages: [
+			...usual.messages,
+			message(CARLA, "Nos vemos a las 11 en la oficina", { ago: 5_600, id: "CAR1" }),
+			message(CARLA, "Perfecto, llevo los planos", { ago: 5_400, mine: true, id: "YO2", status: 4 }),
+			message(CLUB, "Para el jueves llegamos hasta el capítulo ocho, el que pueda", {
+				ago: 9_000,
+				who: BRUNO,
+				id: "CL1",
+			}),
+			message(DIEGO, "Gracias, ya quedó andando", { ago: 88_000, id: "DIE1" }),
+			message(DIEGO, "Cualquier cosa avisame", { ago: 87_000, mine: true, id: "YO3", status: 4 }),
+		],
+	};
+};
+
+for (const look of ["ram4", "pi"] as const)
+	it(
+		`tells at a glance what isn't read, what is, what is open and who waits (${look})`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const p = await start(look === "ram4" ? ALL : ALL.slice(0, 3));
+			const shot = (name: string, over: string) => p.shot(look === "ram4" ? name : `${look}-${name}`, over);
+			await during(p, async () => {
+				await p.link(CHATS);
+				const isRead = await p.morning();
+				await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
+				await p.open();
+				await p.count(15);
+				// Read and not answered.
+				await p.press("[data-inbox-row^='¿Seguimos']");
+				await p.has("[data-mail-thread^='¿Seguimos'] [data-mail-body=text]");
+				for (let tries = 0; tries < 200 && !isRead(); tries += 1)
+					await new Promise((resolve) => setTimeout(resolve, 50));
+				await p.waits(4);
+				const point = (x: number, y: number) =>
+					p.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+				/** Three grounds, and in each every text at 4.5 to 1. */
+				const distinct = async (where: string, levels: readonly string[]) => {
+					await new Promise((resolve) => setTimeout(resolve, 250));
+					const rows = await p.browser.evaluate<Drawn[]>(DRAWN);
+					assert.deepEqual(
+						rows.flatMap(({ row, faint }) => faint.map((each) => `${row}: ${each}`)),
+						[],
+						where,
+					);
+					const of = (level: string) => rows.filter((each) => each.level === level);
+					for (const level of levels) {
+						assert.ok(of(level).length > 0, `${where}: ${level}`);
+						assert.equal(
+							new Set(of(level).map(({ ground }) => ground)).size,
+							1,
+							`${where}: one ground, ${level}`,
+						);
+					}
+					assert.equal(
+						new Set(levels.map((level) => of(level)[0]!.ground)).size,
+						levels.length,
+						`${where}: grounds`,
+					);
+					if (levels.length === 0) return;
+					const [unread, read] = [of("unread")[0]!, of("read")[0]!];
+					assert.ok(
+						of("unread").every(({ dot, weight }) => dot && Number(weight) >= 700),
+						`${where}: unread`,
+					);
+					assert.ok(
+						of("read").every(({ dot, weight }) => !dot && Number(weight) < 600),
+						`${where}: read`,
+					);
+					assert.ok(unread.name > read.name, `${where}: ${unread.name} over ${read.name}`);
+					// Waiting is another matter: of what is read and of what isn't, on the same ground as the rest.
+					assert.ok(of("unread").some(({ waits }) => waits) && of("read").some(({ waits }) => waits), where);
+				};
+				const schemes = ["dark", "light"] as const;
+				const sizes = [
+					[WIDE, "escritorio"],
+					[PHONE, "celular"],
+				] as const;
+				// On a phone last: its touch stays with the page, and nothing is near a finger.
+				for (const [size, name] of sizes)
+					for (const scheme of schemes) {
+						await p.browser.colorScheme(scheme);
+						await p.browser.size(size);
+						await p.open();
+						await p.count(15);
+						await shot(`lista-${name}-${scheme}`, "[data-inbox-search]");
+						await distinct(`${name} ${scheme}`, ["unread", "read"]);
+						assert.ok(await p.browser.evaluate(fits), `the list fits, ${name}`);
+						if (name === "celular") continue;
+						const { x, y } = await p.browser.box("[data-inbox-row^='Tu resumen']");
+						await point(x + 300, y + 10);
+						await p.browser.wait(
+							`${q("li:has(> [data-inbox-row^='Tu resumen']) [data-inbox-act=read]")}?.checkVisibility()`,
+						);
+						if (scheme === "dark") await shot(`fila-${name}-${scheme}`, "[data-inbox-search]");
+						await distinct(`${name} ${scheme}, under the pointer`, []);
+						await point(5, 890);
+					}
+				for (const scheme of schemes)
+					for (const [size, name] of sizes) {
+						await p.browser.colorScheme(scheme);
+						await p.browser.size(size);
+						for (const [row, there, what] of [
+							["[data-inbox-row^='Contrato']", "[data-mail-thread^=Contrato] [data-mail-body=text]", "mail"],
+							["[data-inbox-row='Ana Ríos']", "[data-wa-chat]", "chat"],
+							[
+								"[data-inbox-row^='¿Publico']",
+								"[data-inbox-request] :is([role=radio], input[type=radio])",
+								"pedido",
+							],
+						] as const) {
+							await p.open();
+							await p.press(row);
+							await p.has(there);
+							await shot(`${what}-${name}-${scheme}`, "[data-inbox-conversation]");
+							if (name === "escritorio") await distinct(`${what} ${scheme}`, ["unread", "read", "open"]);
+						}
+					}
+			});
+		},
+	);
 
 it("on a phone", { skip: BROWSER_SKIP }, async () => {
 	const p = await start(ALL);

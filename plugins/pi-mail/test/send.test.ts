@@ -331,7 +331,7 @@ it("says that the answer goes elsewhere, and hands on a message with its file", 
 		await p.end();
 	}
 });
-it("from 0.5.1 and back: its accounts stay, and a draft waits for the new one", { timeout: 120_000 }, async () => {
+it("from 0.5.2 and back: its accounts stay, and a draft waits for the new one", { timeout: 120_000 }, async () => {
 	const { work, folder } = oldPlugin(READS);
 	const { DeskKind: OldKind } = await fromOld<{ DeskKind: typeof DeskKind }>(folder, "contract.ts");
 	const out = await outside();

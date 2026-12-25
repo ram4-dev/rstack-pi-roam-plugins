@@ -25,7 +25,7 @@ import {
 	paneTree,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import { requestsBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
@@ -51,22 +51,47 @@ const DID = {
 	mute: "didMute",
 	unmute: "didUnmute",
 	quiet: "didQuiet",
+	read: "didRead",
+	unread: "didUnread",
 } as const;
 
+/** The keys of Mail, by what they press: in the row one is at, or in the conversation that is open. */
+const KEYS: Readonly<Record<string, readonly [inRow: string, inOpen: string]>> = {
+	e: ["[data-inbox-act=archive]", "[data-mail-act=archive]"],
+	"#": ["[data-inbox-act=trash]", "[data-mail-act=trash]"],
+	u: ["[data-inbox-act=read], [data-inbox-act=unread]", "[data-mail-act=unread]"],
+	s: ["", "[data-mail-act=star]"],
+};
 /** `/` searches; `j` and `k` go through the list, without opening anything. */
 function pressed(event: KeyboardEvent<HTMLElement>): void {
 	const { key, currentTarget, target } = event;
-	if (event.ctrlKey || event.metaKey || event.altKey) return;
-	if (target instanceof Element && target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog]"))
+	if (event.ctrlKey || event.metaKey || event.altKey || !(target instanceof Element)) return;
+	if (target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]") !== null)
 		return;
 	if (key === "/") {
 		event.preventDefault();
 		currentTarget.querySelector<HTMLElement>("[data-inbox-search]")?.focus();
+		return;
 	}
-	if (key !== "j" && key !== "k") return;
 	const rows = [...currentTarget.querySelectorAll<HTMLElement>("[data-inbox-row]")];
-	const at = rows.indexOf(document.activeElement as HTMLElement);
-	rows[Math.min(Math.max(at + (key === "j" ? 1 : -1), 0), rows.length - 1)]?.focus();
+	if (key === "j" || key === "k") {
+		const at = rows.indexOf(document.activeElement as HTMLElement);
+		rows[Math.min(Math.max(at + (key === "j" ? 1 : -1), 0), rows.length - 1)]?.focus();
+		return;
+	}
+	const [inRow, inOpen] = KEYS[key] ?? [];
+	if (inOpen === undefined) return;
+	// At the row of the one that is open, it is the conversation that is meant.
+	const row = target.closest("li:has(> [data-inbox-row]:not([aria-current]))");
+	const element =
+		row !== null && inRow !== ""
+			? row.querySelector<HTMLElement>(inRow!)
+			: [...currentTarget.querySelectorAll<HTMLElement>(`[data-inbox-conversation] :is(${inOpen})`)].find((each) =>
+					each.checkVisibility(),
+				);
+	if (element == null) return;
+	event.preventDefault();
+	element.click();
 }
 
 export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
@@ -101,7 +126,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	}, [answers]);
 	const [did, setDid] = useState<{
 		readonly says: string;
-		readonly act: SourceAct;
+		readonly act: SourceAct | "closed";
 		readonly undo?: () => Promise<void>;
 		/** Put aside: whether all that its sender writes goes with it. */
 		readonly quiet?: () => void;
@@ -112,6 +137,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		return () => clearTimeout(timer);
 	}, [did]);
 
+	const whole = useRef<HTMLDivElement>(null);
 	const at = route.value;
 	const shown = at.kind === "open" ? (paneName(at.source, at.id) as PaneId) : undefined;
 	const [{ tree: kept }, keep] = usePageSlot(Tabs, workspace);
@@ -125,15 +151,21 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		if (leaving !== undefined && leaving !== shown) setLeaving(undefined);
 		if (!narrow && tree !== kept) keep({ tree } as Stored);
 	}, [leaving, shown, narrow, tree, kept, keep]);
-	const close = (panes: readonly PaneId[]) => {
+	/** Closed by the person, the next tab shows; done with (`done`), the list, as in Mail. */
+	const close = (panes: readonly PaneId[], done = false) => {
 		if (narrow || shown === undefined) return route.replace({ kind: "list" });
 		const left = closePanes(tree, panes, shown);
 		keep({ tree: left.tree } as Stored);
-		if (left.focus === shown) return;
+		const next = done && panes.includes(shown) ? undefined : left.focus;
+		if (next === shown) return;
 		setLeaving(shown);
-		route.replace(left.focus === undefined ? { kind: "list" } : { kind: "open", ...ofPane(left.focus) });
+		route.replace(next === undefined ? { kind: "list" } : { kind: "open", ...ofPane(next) });
 	};
-	const failed = (act: SourceAct) => (error: unknown) =>
+	// The keys work from the moment it shows.
+	useEffect(() => {
+		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
+	}, [shown]);
+	const failed = (act: SourceAct | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
 	const act = (row: Row, what: SourceAct) =>
 		void answers[row.source]?.act(row.id, what).then(
@@ -153,6 +185,10 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 				id={id}
 				reach={at.kind === "open" && shown === pane ? at.reach : undefined}
 				row={known[pane]}
+				onClose={(done) => {
+					close([pane], true);
+					if (done !== undefined) setDid({ act: "closed", ...done });
+				}}
 				service={service}
 				workspace={workspace}
 			/>
@@ -200,7 +236,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	if (narrow)
 		return (
 			// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
-			<div className={styles.phone} data-inbox-board="phone" onKeyDown={pressed}>
+			<div className={styles.phone} data-inbox-board="phone" onKeyDown={pressed} ref={whole} tabIndex={-1}>
 				{feeds}
 				{shown === undefined ? null : (
 					<div className={styles.back}>
@@ -233,29 +269,38 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			...(service === undefined ? {} : { icon: service.source.Icon }),
 		};
 	});
+	/** The list has the whole width until something is opened. Its tabs are kept for the next one. */
+	const reading = shown !== undefined && there.length > 0;
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
-		<div className={styles.board} data-inbox-board="desktop" onKeyDown={pressed}>
+		<div className={styles.board} data-inbox-board="desktop" onKeyDown={pressed} ref={whole} tabIndex={-1}>
 			{feeds}
 			<header
 				className={styles.head}
 				ref={bar}
 				style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}
 			>
+				{reading ? (
+					<IconButton
+						aria-label={t("back")}
+						data-inbox-back=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => route.go({ kind: "list" })}
+						title={t("back")}
+					>
+						<ArrowBackIcon />
+					</IconButton>
+				) : null}
 				<h2 className={styles.heading}>{title}</h2>
 			</header>
-			<div className={styles.sides}>
+			<div className={styles.sides} data-reading={reading ? "" : undefined}>
 				<div className={styles.side}>
 					{list}
 					{note}
 				</div>
-				<div className={styles.open}>
-					{panes.length === 0 ? (
-						<div className={styles.pick} data-inbox-pick="">
-							<p>{t("pick")}</p>
-							<p>{t("pickLine")}</p>
-						</div>
-					) : (
+				{reading ? (
+					<div className={styles.open}>
 						<PaneLayout
 							focused={shown}
 							onChange={(edit) =>
@@ -270,8 +315,8 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 							panes={panes}
 							tree={tree}
 						/>
-					)}
-				</div>
+					</div>
+				) : null}
 			</div>
 		</div>
 	);
@@ -285,6 +330,7 @@ function Conversation({
 	row,
 	account,
 	workspace,
+	onClose,
 }: {
 	readonly service: Service;
 	readonly id: string;
@@ -292,6 +338,7 @@ function Conversation({
 	readonly row: Row | undefined;
 	readonly account: SourceAccount | undefined;
 	readonly workspace: WorkspaceId;
+	readonly onClose: ComponentProps<Service["source"]["View"]>["onClose"];
 }) {
 	const { t } = useMessages(messages);
 	const from = row?.account ?? account;
@@ -304,16 +351,21 @@ function Conversation({
 		<div className={styles.conversation} data-inbox-conversation={name}>
 			<div className={styles.filled}>
 				<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
-					<source.View id={id} {...(reach === undefined ? {} : { reach })} workspace={workspace} />
+					<source.View
+						id={id}
+						{...(onClose === undefined ? {} : { onClose })}
+						{...(reach === undefined ? {} : { reach })}
+						workspace={workspace}
+					/>
 				</Guard>
 			</div>
 			{source.answers === false ? (
-				<p className={styles.via} data-inbox-via={name}>
+				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>{t("cantAnswer", title)}</span>
 				</p>
 			) : name === AGENTS || row === undefined || from === undefined ? null : (
-				<p className={styles.via} data-inbox-via={name}>
+				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>
 						{t("goesOut", title, [from.name, from.address].filter(Boolean).join(" · "))}{" "}

@@ -57,6 +57,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const rowOf = (row: WaitRow): SourceRow => {
 		const { account: id, thread, who, address, subject, start, at, unread, waits, got } = row;
+		const { count, starred, files, labels } = row;
 		const account = byId.get(id);
 		const first = firsts.has(threadId(id, thread));
 		return {
@@ -64,8 +65,14 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			...{ subject: subject === "" ? t("noSubject") : subject, start, muted: false },
 			...(waits ? { why: "direct" as const } : {}),
 			...(first ? { first } : {}),
+			...{ count, starred, files, labels, got },
 			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
-			acts: [...(waits || first ? (["done", "quiet"] as const) : []), "archive", "trash"],
+			acts: [
+				...(waits || first ? (["done", "quiet"] as const) : []),
+				unread ? "read" : "unread",
+				"archive",
+				"trash",
+			],
 		};
 	};
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
@@ -90,6 +97,14 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 				return async () =>
 					void (await asPerson((ctx) => read.quiet({ account: one.account, from, on: false }, ctx)));
 			}
+			if (what === "read" || what === "unread") {
+				const mark = async (act: "read" | "unread") => {
+					const marked = await asPerson((ctx) => read.act({ ...one, place: "inbox", act }, ctx));
+					if (marked.kind === "trouble") throw new Error(say(marked.trouble, byId.get(one.account)?.kind));
+				};
+				await mark(what);
+				return () => mark(what === "read" ? "unread" : "read");
+			}
 			if (what !== "archive" && what !== "trash") return async () => undefined;
 			const place = ask.words.trim() === "" ? "inbox" : "";
 			const done = await asPerson((ctx) => read.act({ ...one, place, act: what }, ctx));
@@ -108,15 +123,28 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	return null;
 };
 
-const View: Source["View"] = ({ workspace, id }) => {
+const View: Source["View"] = ({ workspace, id, onClose }) => {
 	const { t } = useMessages(messages);
 	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, ONE);
 	const action = useAction();
+	const host = useHost();
 	/** Archived or thrown away from here: its place says so, and takes it back while it can. */
 	const [done, setDone] = useState<Done>();
 	const [closed, setClosed] = useState(false);
+	/** What was just done, for whoever shows this to say it once it closes (`onClose`). */
+	const last = useRef<Done>(undefined);
 	if (hold.kind !== "ready") return null;
 	const { held } = hold;
+	const close = () => {
+		if (onClose === undefined) return setClosed(true);
+		const { says, undo: of } = last.current ?? {};
+		if (says === undefined) return onClose();
+		const back = async () => {
+			if (!(await host.root((ctx) => held.can.read!.undo(of!, ctx), BACKGROUND_CONTEXT)))
+				throw new Error(t("tooLateToUndo"));
+		};
+		onClose({ says: t(says), ...(of === undefined ? {} : { undo: back }) });
+	};
 	const undo = (of: NonNullable<Done["undo"]>) =>
 		void action.run(async (ctx) => {
 			if (!(await held.can.read!.undo(of, ctx))) return setDone({ says: "tooLate" });
@@ -139,8 +167,11 @@ const View: Source["View"] = ({ workspace, id }) => {
 				<ThreadView
 					held={held}
 					id={id}
-					onClose={() => setClosed(true)}
-					onDone={setDone}
+					onClose={close}
+					onDone={(done) => {
+						last.current = done;
+						setDone(done);
+					}}
 					place="inbox"
 					seen
 					workspace={workspace}

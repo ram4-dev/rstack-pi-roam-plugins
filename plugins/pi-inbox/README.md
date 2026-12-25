@@ -7,15 +7,16 @@ Una sola lista con lo que te espera: tu correo, tus chats de WhatsApp y lo que t
 ## Uso
 
 - **En la barra:** una entrada, **Inbox**. El número rojo son las conversaciones que te esperan. Correo, WhatsApp y la bandeja de Pi dejan de mostrar la suya.
-- **La lista:** una fila por conversación, de la más nueva a la más vieja, con su servicio y su cuenta. Un grupo sube una vez, no con cada mensaje. En rojo, solo lo que te espera.
+- **La lista:** una fila por conversación, de la más nueva a la más vieja, con su servicio y su cuenta. Un grupo sube una vez, no con cada mensaje.
+- **Cómo se lee:** lo no leído tiene fondo, un punto y negrita; lo leído queda en gris; lo abierto, con un borde. La etiqueta roja **Te espera** va aparte: puede estar en un mail que ya leíste.
 - **Filtros:** Todo, Te esperan o Sin leer, y por servicio. La próxima vez está el último que usaste, en cualquier equipo.
 - **Buscar:** en todos los servicios a la vez.
-- **Abrir:** al lado, en una pestaña; en el celular, a pantalla completa. Mirar un chat no avisa que lo leíste.
+- **Abrir:** al lado, en una pestaña, y la lista se angosta. La flecha junto a **Inbox** la devuelve a todo el ancho; en el celular, a pantalla completa. Mirar un chat no avisa que lo leíste.
 - **Un mail** se abre como en Correo: queda leído, con sus imágenes y sus enlaces. Correo todavía no envía: contestá desde tu app de siempre.
 - **Contestar un chat:** ahí mismo. Al pie dice por dónde sale, desde qué cuenta y para quién. A un agente se le contesta con el formulario de Pi.
 - **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Te esperan**.
-- **Al acercarte a una fila:** no espera respuesta, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos.
-- **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre.
+- **Al acercarte a una fila:** no espera respuesta, leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos.
+- **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
 
 Qué cuenta como «te espera» está en [Correo](../pi-mail/README.md#qué-cuenta-como-te-espera) y en [WhatsApp](../pi-whatsapp/README.md#uso). Lo que pide un agente espera siempre.
 
@@ -45,7 +46,7 @@ El último filtro, en tus preferencias. Ningún mensaje, ni lo que buscás. Los 
 pi-roam plugin install ./pi-inbox
 ```
 
-Necesita Correo 0.5.0 y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
+Necesita Correo 0.5.0 (0.5.2 para ver etiquetas, adjuntos y destacados) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
 
 ## Desarrollo
 

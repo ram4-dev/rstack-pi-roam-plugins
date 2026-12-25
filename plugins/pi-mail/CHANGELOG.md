@@ -7,8 +7,13 @@
 - **Una sola vez.** Si algo se corta y no se sabe si salió, lo dice y no lo repite solo.
 - Los borradores se guardan solos y siguen en cualquier equipo.
 - El borrador de un lector pasa al editor de Correo, con [Agent access](../pi-agent-access/README.md) 0.2.1.
-- **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.1: los borradores quedan guardados y reaparecen al actualizar otra vez.
+- **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.2: los borradores quedan guardados y reaparecen al actualizar otra vez.
 - **En Gmail, un alias tiene que estar en «Enviar correo como».** Si no, Google lo cambia por tu dirección principal.
+
+## [0.5.2]
+
+- En Inbox, cada mail muestra sus adjuntos, si está destacado, sus etiquetas y a qué dirección llegó, y se marca como leído o no leído desde la fila.
+- En Inbox, marcar un mail como no leído ya no dice «Esto ya no está».
 
 ## [0.5.1]
 

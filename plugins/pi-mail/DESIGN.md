@@ -182,7 +182,7 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 
 ### Qué se guarda
 
-En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.1 no las ve y sigue andando.
+En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.2 no las ve y sigue andando.
 
 ## Dirección de llegada
 
