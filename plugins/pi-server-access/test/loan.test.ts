@@ -1,6 +1,7 @@
 // A loan ends by itself: with Pi on, with Pi started again meanwhile, and with Pi off when its hour came.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
+import { loanLeft } from "../limits.ts";
 import { bash, eventually, pause, type World, world } from "./world.ts";
 
 let w: World;
@@ -54,4 +55,45 @@ it("ends as Pi starts, when it was off at its hour", async () => {
 	const { log, agents } = await w.view();
 	assert.equal(agents.find(({ session }) => session === s)?.chosen, "cut");
 	assert.deepEqual([log[0]?.act, log[0]?.name], ["loanOver", "Slept"]);
+});
+
+it("one it opens has it no longer than it does", async () => {
+	const place = await w.place("Lending");
+	const s = await w.session("Opener", ["ok"], place);
+	await w.role(s, "editor", place);
+	await w.cut(s);
+	process.env.RAM4_SERVER_ACCESS_LOAN_MS = "6000";
+	await lend(s);
+	const until = Date.now() + 6_000;
+	const child = await w.session("Child", ["ok"], place);
+	const grandchild = await w.session("Grandchild", ["ok"], place);
+	await eventually("told as lent", async () => (await w.row(child)).chosen === "lent");
+	assert.deepEqual([await w.may(child), await w.may(grandchild)], [true, true]);
+	await eventually(
+		"all ended",
+		async () => !(await Promise.all([s, child, grandchild].map((one) => w.may(one)))).some(Boolean),
+		until - Date.now() + 2_500,
+	);
+	assert.equal(
+		(await w.view()).log.some(({ act, name }) => act === "heirLent" && name === "Child"),
+		true,
+	);
+});
+
+it("a clock set back gives no more of it", async () => {
+	const s = await w.session("Clock");
+	await w.cut(s);
+	process.env.RAM4_SERVER_ACCESS_LOAN_MS = "4000";
+	await lend(s);
+	const real = Date.now;
+	try {
+		// Behind the loan's beginning, and then only a little behind.
+		Date.now = () => real() - 3_000;
+		await eventually("it ended", async () => !(await w.may(s)), 5_500);
+	} finally {
+		Date.now = real;
+	}
+	assert.equal(loanLeft({ since: 1_000, until: 5_000, spent: 0 }, 900), 0);
+	assert.equal(loanLeft({ since: 1_000, until: 5_000, spent: 3_500 }, 1_100), 500);
+	assert.equal(loanLeft({ since: 1_000, until: 5_000, spent: 0 }, 4_000), 1_000);
 });

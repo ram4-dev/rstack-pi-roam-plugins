@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { Request, ShareList, until as untilOf, withTicks } from "@earendil-works/pi-roam/v1";
+import { SessionTerminals } from "../terminals.ts";
 import { agentOf, bash, eventually, pause, script, T, told, type World, world } from "./world.ts";
 
 let w: World;
@@ -68,37 +69,53 @@ it("ends what runs: the command, the terminal, the program let loose, and the tu
 	const told = await w.access((access, ctx) => access.preview({ sessions: [s] }, ctx));
 	assert.deepEqual([told.here, told.commands, told.terminals, told.programs.length], [["Three"], 1, 1, 1]);
 	await w.cut(s);
+	await w.settled(s);
 	for (const name of ["front", "terminal", "loose"]) assert.equal(await w.grows(name), false, name);
 	assert.equal(w.read("next"), null);
 	const row = await w.row(s);
 	assert.deepEqual([row.left, row.trouble, row.working], [[], "", false]);
 });
 
-it("says it when something of it still runs, and ends that when asked", async () => {
+it("ends only what its agents surely started: what may be a person's is shown, and ended when asked", async () => {
 	const s = await w.session("Four", [
 		bash(`setsid nohup sh -c 'trap "" TERM; ${w.loop("own")}' >/dev/null 2>&1 &`),
 		"ok",
-		// Without the mark, and out of the session's folder, nobody can tell whose it is.
-		bash(`cd /; env -u RAM4_PI_SESSION setsid nohup sh -c '${w.loop("nobodys")}' >/dev/null 2>&1 &`),
-		"ok",
+		// As a person's own would be: without the mark, in the session's folder and out of it.
 		bash(`env -u RAM4_PI_SESSION setsid nohup sh -c '${w.loop("inside")}' >/dev/null 2>&1 &`),
+		"ok",
+		bash(`cd /; env -u RAM4_PI_SESSION setsid nohup sh -c '${w.loop("outside")}' >/dev/null 2>&1 &`),
 		"ok",
 	]);
 	for (let turn = 0; turn < 3; turn++) await w.turn(s);
-	await eventually("all", () => w.size("own") && w.size("nobodys") && w.size("inside"));
+	// A terminal that the person opened in that session.
+	await w.as(w.owner, async (ctx) => {
+		const { rows } = await untilOf((await ctx.get(SessionTerminals, { session: s })).terminals, () => true, ctx);
+		assert.equal(rows.length, 0);
+		const held = await ctx.get(SessionTerminals, { session: s });
+		await held.open({ at: { machine: w.device as never }, name: "mine", size: { cols: 80, rows: 24 } }, ctx);
+	});
+	await eventually("all", () => w.size("own") && w.size("inside") && w.size("outside"));
 	await w.cut(s);
+	await w.settled(s);
 	assert.equal(await w.grows("own"), false);
-	assert.equal(await w.grows("inside"), false);
-	assert.equal(await w.grows("nobodys"), true);
-	const { loose } = await w.view();
-	const stray = loose.find(({ kind, name }) => kind === "program" && name.startsWith("sh"));
-	assert.ok(stray, JSON.stringify(loose));
-	await w.access((access, ctx) => access.end({ id: stray.id }, ctx));
-	assert.equal(await w.grows("nobodys"), false);
+	assert.equal(await w.grows("inside"), true);
+	assert.equal(await w.grows("outside"), true);
+	const { loose, agents } = await w.view();
+	const row = agents.find(({ session }) => session === s)!;
+	assert.deepEqual(
+		row.left.map(({ kind, name, sure }) => [kind, name, sure]),
+		[["terminal", "mine", false]],
+	);
+	const strays = loose.filter(({ kind, name }) => kind === "program" && name.startsWith("sh"));
+	assert.equal(strays.length, 2, JSON.stringify(loose));
+	for (const { id } of [...strays, ...row.left]) await w.access((access, ctx) => access.end({ id }, ctx));
+	assert.deepEqual([await w.grows("inside"), await w.grows("outside")], [false, false]);
+	const after = await w.view();
 	assert.equal(
-		(await w.view()).loose.some(({ id }) => id === stray.id),
+		after.loose.some(({ id }) => strays.some((stray) => stray.id === id)),
 		false,
 	);
+	assert.deepEqual(after.agents.find(({ session }) => session === s)!.left, []);
 	// A pid is no name: another process, or Pi itself, is never ended by a made-up one.
 	await w.access((access, ctx) => access.end({ id: `p:${process.pid}:1` }, ctx));
 	assert.equal(await w.may(s), false);
@@ -197,6 +214,16 @@ it("one without it can't open another that has it", async () => {
 	const free = await w.session("Free");
 	await pause(500);
 	assert.equal(await w.may(free), true);
+	// Cutting one tells which others it could have opened, and takes it from them too if asked.
+	const other = await w.place("Other team");
+	const [older, maker] = [await w.session("Older", ["ok"], other), await w.session("Second maker", ["ok"], other)];
+	await w.role(maker, "editor", other);
+	const child = await w.session("Its child", ["ok"], other);
+	await eventually("known", async () => (await w.view()).agents.some(({ session }) => session === child));
+	const { opened } = await w.access((access, ctx) => access.preview({ sessions: [maker] }, ctx));
+	assert.deepEqual(opened, [{ session: child, name: "Its child" }]);
+	await w.access((access, ctx) => access.cut({ sessions: [maker, child], lower: false }, ctx));
+	assert.deepEqual([await w.may(maker), await w.may(child), await w.may(older)], [false, false, true]);
 });
 
 it("takes it from everyone at once, and from who comes after before it runs anything", async () => {

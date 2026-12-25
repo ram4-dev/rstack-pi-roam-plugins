@@ -12,7 +12,9 @@ import {
 	SessionId,
 	type Static,
 	str,
+	type ThingId,
 	uuidv7,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ACTS, LogRow } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
@@ -25,6 +27,10 @@ const CHOICE = {
 	wasAdmin: bool(),
 	/** Its own role on the machine before it was taken here; `""`: none of its own, as Pi makes sessions. */
 	row: str(),
+	/** With these plugin roles, one a line. */
+	extras: str(),
+	/** How long a loan has run for certain, in ms, whatever the clock says. */
+	spent: int(),
 	/** Why it is not taken back yet, though it should be. */
 	trouble: str(),
 	/** It may not, but what it left running was not looked at to the end. */
@@ -41,6 +47,7 @@ const Choices = accessPlugin.table("choices", {
 /** What a session had when the machine was taken from everyone, for as long as that lasts. */
 const BEFORE = {
 	session: SessionId,
+	spent: int(),
 	name: str(),
 	since: int(),
 	until: int(),
@@ -59,6 +66,12 @@ const Befores = accessPlugin.table("before", {
 	columns: { ...BEFORE, chosen: str<Before["chosen"]>() },
 	key: ["session"],
 });
+
+/** The MCP servers this turned off, and how each was reached (its transport, as JSON). */
+const STOPPED = { server: str<ThingId>(), place: WorkspaceId, name: str(), transport: str() };
+export const Stopped = obj(STOPPED);
+export type Stopped = Static<typeof Stopped>;
+const StoppedTable = accessPlugin.table("stopped", { version: 1, columns: STOPPED, key: ["server"] });
 
 const LogTable = accessPlugin.table("log", {
 	version: 1,
@@ -89,7 +102,7 @@ export const Kept = obj({
 	newBefore: NewOnes,
 	choices: arr(Choice),
 	before: arr(Before),
-	log: arr(LogRow),
+	stopped: arr(Stopped),
 });
 export type Kept = Static<typeof Kept>;
 const Noted = obj({ act: oneOf(...ACTS), who: str(), name: str() });
@@ -101,13 +114,19 @@ export const Store = accessPlugin.local("store", {
 		all: method(obj({}), Kept),
 		/** Writes `choices` and what is said of them, in one. */
 		write: method(obj({ choices: arr(Choice), notes: arr(Noted) })),
-		/** What they ran was ended, or why not: of the same cut (`since`) only, as it may have been given again meanwhile. */
-		finish: method(obj({ ended: arr(obj({ session: SessionId, since: int(), trouble: str() })) })),
 		setNew: method(obj({ newOnes: NewOnes })),
-		/** It is taken from everyone from `at` on: new ones are born without it, and `before` is what there was. */
-		everyone: method(obj({ at: int(), before: arr(Before) })),
-		/** That is over: `choices` are what is left of it, and all others are forgotten. */
-		over: method(obj({ choices: arr(Choice), notes: arr(Noted) })),
+		/** It is taken from everyone from `at` on: new ones are born without it. */
+		everyone: method(obj({ at: int(), who: str() })),
+		/** What one had before that; the first word counts. */
+		had: method(obj({ before: Before })),
+		/** That ends: new ones are born as before. What there was stays known until `over`. */
+		ending: method(obj({})),
+		over: method(obj({ who: str() })),
+		stopped: method(obj({ stopped: Stopped })),
+		started: method(obj({ server: str<ThingId>() })),
+		/** Nobody chooses for it any more. */
+		unchoose: method(obj({ session: SessionId })),
+		log: method(obj({}), arr(LogRow)),
 		forget: method(obj({ sessions: arr(SessionId) })),
 	},
 });
@@ -118,22 +137,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const log = self.table(LogTable);
 		const settings = self.table(Settings);
 		const befores = self.table(Befores);
+		const stops = self.table(StoppedTable);
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const all: Choice[] = [];
 					for await (const row of tx.rows(choices, query(Choices))) all.push(row);
-					const said: LogRow[] = [];
-					for await (const row of tx.rows(log, query(LogTable))) said.push(row);
-					said.sort((a, b) => (a.id < b.id ? 1 : -1));
 					const before: Before[] = [];
 					for await (const row of tx.rows(befores, query(Befores))) before.push(row);
+					const stopped: Stopped[] = [];
+					for await (const row of tx.rows(stops, query(StoppedTable))) stopped.push(row);
 					const { id: _id, ...set } = (await tx.get(settings, ID)) ?? FIRST;
 					return {
 						...set,
 						choices: all,
 						before,
-						log: said.slice(0, SHOWN),
+						stopped,
 					};
 				}, ctx),
 			write: ({ choices: rows, notes }, ctx) =>
@@ -146,38 +165,60 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const id of ids.sort().slice(0, Math.max(0, ids.length - LOGGED))) tx.delete(log, { id });
 					return null;
 				}, ctx),
-			finish: ({ ended }, ctx) =>
-				self.tx(async (tx) => {
-					for (const { session, since, trouble } of ended) {
-						const row = await tx.get(choices, { session });
-						if (row?.chosen === "cut" && row.since === since)
-							tx.put(choices, { ...row, trouble, unfinished: trouble !== "" });
-					}
-					return null;
-				}, ctx),
 			setNew: ({ newOnes }, ctx) =>
 				self.tx(async (tx) => {
 					tx.put(settings, { ...((await tx.get(settings, ID)) ?? FIRST), newOnes });
 					return null;
 				}, ctx),
-			everyone: ({ at, before }, ctx) =>
+			everyone: ({ at, who }, ctx) =>
 				self.tx(async (tx) => {
 					const set = (await tx.get(settings, ID)) ?? FIRST;
-					tx.put(settings, { ...ID, newOnes: "chosen", everyoneAt: at, newBefore: set.newOnes });
-					for (const row of before) tx.put(befores, row);
+					// Taken again while it lasts, what there was before the first time is still what counts.
+					if (set.everyoneAt === 0)
+						tx.put(settings, { ...ID, newOnes: "chosen", everyoneAt: at, newBefore: set.newOnes });
+					else tx.put(settings, { ...set, newOnes: "chosen" });
+					tx.put(log, { id: uuidv7(), at: Date.now(), act: "cutAll", who, name: "" });
 					return null;
 				}, ctx),
-			over: ({ choices: rows, notes }, ctx) =>
+			had: ({ before }, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(befores, { session: before.session })) === undefined) tx.put(befores, before);
+					return null;
+				}, ctx),
+			ending: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const set = (await tx.get(settings, ID)) ?? FIRST;
+					tx.put(settings, { ...set, newOnes: set.newBefore });
+					return null;
+				}, ctx),
+			over: ({ who }, ctx) =>
 				self.tx(async (tx) => {
 					const set = (await tx.get(settings, ID)) ?? FIRST;
 					tx.put(settings, { ...FIRST, newOnes: set.newBefore });
 					for await (const { session } of tx.rows(befores, query(Befores))) tx.delete(befores, { session });
-					const stay = new Set(rows.map(({ session }) => session));
-					for await (const { session } of tx.rows(choices, query(Choices)))
-						if (!stay.has(session)) tx.delete(choices, { session });
-					for (const row of rows) tx.put(choices, row);
-					for (const note of notes) tx.put(log, { id: uuidv7(), at: Date.now(), ...note });
+					tx.put(log, { id: uuidv7(), at: Date.now(), act: "restored", who, name: "" });
 					return null;
+				}, ctx),
+			stopped: ({ stopped }, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(stops, stopped);
+					return null;
+				}, ctx),
+			started: ({ server }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(stops, { server });
+					return null;
+				}, ctx),
+			unchoose: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(choices, { session });
+					return null;
+				}, ctx),
+			log: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const said: LogRow[] = [];
+					for await (const row of tx.rows(log, query(LogTable))) said.push(row);
+					return said.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, SHOWN);
 				}, ctx),
 			forget: ({ sessions }, ctx) =>
 				self.tx(async (tx) => {

@@ -38,6 +38,8 @@ export const Live = obj({
 	folder: str(),
 	/** Epoch ms; 0: not known. */
 	since: int(),
+	/** An agent of the session started it, for certain. */
+	sure: bool(),
 });
 export type Live = Static<typeof Live>;
 
@@ -58,8 +60,12 @@ export const AgentRow = obj({
 	admin: bool(),
 	/** It was Admin of all of Pi until it was taken here. */
 	wasAdmin: bool(),
+	/** It was taken, and what it runs is being ended now. */
+	ending: bool(),
 	/** Known to run still, of one that may not. */
 	left: arr(Live),
+	/** The MCP servers it may use that run programs on this machine still. */
+	doors: arr(str()),
 	/** Why the last try to take it back did not end; `""`: it did. */
 	trouble: str(),
 });
@@ -73,6 +79,7 @@ export const ACTS = [
 	"loanOver",
 	"bornCut",
 	"heirCut",
+	"heirLent",
 	"cutAgain",
 	"adminGone",
 	"adminBack",
@@ -80,6 +87,8 @@ export const ACTS = [
 	"newAll",
 	"newChosen",
 	"ended",
+	"mcpOff",
+	"mcpOn",
 ] as const;
 export const LogRow = obj({
 	id: str(),
@@ -99,6 +108,8 @@ export const View = obj({
 	/** While it is taken from everyone; `at` 0: it is not. The rest is what giving it back would do. */
 	everyone: obj({
 		at: int(),
+		/** Those it was not taken from yet, though it should: they are tried again. */
+		missing: arr(str()),
 		/** Whether new sessions may use it again then. */
 		newOnes: oneOf("all", "chosen"),
 		/** Those that administer Pi again then. */
@@ -109,6 +120,10 @@ export const View = obj({
 		raised: bool(),
 	}),
 	agents: arr(AgentRow),
+	/** Whether `agents` is surely all of them. */
+	whole: bool(),
+	/** The MCP servers that are off for as long as one without access could use them. */
+	mcpOff: arr(str()),
 	/** Programs nobody answers for, which an agent may have left. */
 	loose: arr(Live),
 	/** Whether this system lets us look at what runs, and at its terminals. */
@@ -131,6 +146,10 @@ export const Preview = obj({
 	commands: int(),
 	terminals: int(),
 	programs: arr(str()),
+	/** The MCP servers with a program here that are turned off, for everyone. */
+	mcp: arr(str()),
+	/** Those that may use the machine and that the one asked about could have opened. */
+	opened: arr(obj({ session: SessionId, name: str() })),
 });
 export type Preview = Static<typeof Preview>;
 
@@ -146,7 +165,7 @@ export const Access = accessPlugin.remote("access", {
 		/** What taking it back from `sessions` would stop; all that may use the machine when it is empty. */
 		preview: method(Sessions, Preview),
 		/** `lower`: also takes the Admin role over all of Pi from one that has it, without which nothing is taken. */
-		cut: method(obj({ session: SessionId, lower: bool() })),
+		cut: method(obj({ sessions: arr(SessionId, { min: 1, max: 5_000 }), lower: bool() })),
 		/** Everyone, and whoever comes after. */
 		cutAll: method(obj({ lower: bool() })),
 		/** `admin`: also the Admin role that was taken from it here. */

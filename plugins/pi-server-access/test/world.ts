@@ -77,8 +77,10 @@ export async function world(beside: readonly string[] = [], installed = false) {
 		device: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as never as string,
 	}));
 	let asked = 0;
+	let shared: Awaited<ReturnType<typeof w.model>> | undefined;
 	const size = (name: string) => (existsSync(join(folder, name)) ? statSync(join(folder, name)).size : 0);
 	const w = {
+		by,
 		folder,
 		owner,
 		pi,
@@ -124,6 +126,42 @@ export async function world(beside: readonly string[] = [], installed = false) {
 				return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, args, ctx)).workspace);
 			});
 		},
+		/** `count` sessions that follow one model, a few at a time. */
+		many: async (name: string, count: number, workspace: WorkspaceId = pi): Promise<SessionId[]> => {
+			shared ??= await w.model("Many", ["ok"]);
+			const model = shared;
+			const made: SessionId[] = [];
+			for (let from = 0; from < count; from += 10)
+				made.push(
+					...(await Promise.all(
+						Array.from({ length: Math.min(10, count - from) }, (_none, n) =>
+							asServer(async (ctx) => {
+								const args = { workspace, name: `${name} ${from + n}`, input: { model } as never, by };
+								const { workspace: at } = await makeWorkspace(
+									await ctx.get(Things, {}),
+									SessionWorkspace,
+									args,
+									ctx,
+								);
+								return sessionOf(at);
+							}),
+						),
+					)),
+				);
+			return made;
+		},
+		/** The sessions there are, by Pi's own places and not by the plugin's list. */
+		sessions: (workspace: WorkspaceId = pi) =>
+			asServer(async (ctx) => {
+				const { children } = await ctx.get(Workspace, { workspace });
+				return (await until(children, () => true, ctx)).rows.map((row) => row.workspace as string);
+			}),
+		/** Once it is cut, and what it ran is ended. */
+		settled: (session: SessionId) =>
+			eventually("it is ended", async () => {
+				const row = await w.row(session);
+				return !row.may && !row.ending;
+			}),
 		say: (session: SessionId, text = "Go on.") =>
 			asServer(async (ctx) =>
 				(await ctx.get(SessionControl, { session })).send(
@@ -185,14 +223,24 @@ export async function world(beside: readonly string[] = [], installed = false) {
 			}),
 		row: async (session: SessionId): Promise<AgentRow> =>
 			(await w.view()).agents.find((agent) => agent.session === session)!,
-		cut: (session: SessionId, lower = false) => w.access((access, ctx) => access.cut({ session, lower }, ctx)),
-		archive: (session: SessionId, archived: boolean, from: WorkspaceId = pi) =>
-			as(owner, async (ctx) =>
-				withTicks(await ctx.get(Workspace, { workspace: from }), "move")!.archiveWorkspace(
-					{ workspace: session, archived },
-					ctx,
-				),
-			),
+		cut: (session: SessionId, lower = false) =>
+			w.access((access, ctx) => access.cut({ sessions: [session], lower }, ctx)),
+		archive: async (session: SessionId, archived: boolean, from: WorkspaceId = pi) => {
+			// Pi refuses while a session just made is still being set up.
+			for (let tries = 0; ; tries++) {
+				try {
+					return await as(owner, async (ctx) =>
+						withTicks(await ctx.get(Workspace, { workspace: from }), "move")!.archiveWorkspace(
+							{ workspace: session, archived },
+							ctx,
+						),
+					);
+				} catch (error) {
+					if (tries > 50 || !String(error).includes("still being made")) throw error;
+					await pause(100);
+				}
+			}
+		},
 		close: async () => {
 			await t.close(context);
 			// What a test let loose on purpose.

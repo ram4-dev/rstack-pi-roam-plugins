@@ -21,7 +21,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import styles from "./access.module.css";
 import { Access, type AgentRow, type DeskKind, type Live, type Preview, type View } from "./contract.ts";
 import { messages, type T } from "./messages.ts";
-import { stateOf } from "./state.ts";
+import { everyoneWords, stateOf } from "./state.ts";
 
 type Held = PlainAccess<typeof Access>;
 type Asked =
@@ -29,11 +29,11 @@ type Asked =
 	| { readonly kind: "cutAll"; readonly preview: Preview }
 	| { readonly kind: "give" | "lend"; readonly agent: AgentRow }
 	| { readonly kind: "restore"; readonly everyone: View["everyone"] }
-	| { readonly kind: "giveAll" }
+	| { readonly kind: "giveAll"; readonly admins: readonly string[] }
 	| { readonly kind: "end"; readonly live: Live };
 
 const READ = ["view"] as const;
-/** How many of those without access show at first: there may be hundreds. */
+/** How many of each show at first: there may be hundreds. */
 const FIRST = 8;
 
 export function Board(_props: ThingViewProps<typeof DeskKind, readonly []>) {
@@ -86,14 +86,18 @@ function Who({ held }: { readonly held: Held }) {
 	const now = useNow();
 	const [asked, ask] = useState<Asked>();
 	const [all, setAll] = useState(false);
+	const [allMay, setAllMay] = useState(false);
 	if (view === undefined) return null;
 	const { agents, everyone, loose, log, newOnes, plugins } = view;
 	const may = agents.filter((agent) => agent.may);
+	const sure = everyone.at > 0 && may.length === 0 && view.whole;
 	const cut = agents
 		.filter((agent) => !agent.may)
 		// What asks for a look goes first.
 		.sort((a, b) => Number(isLoud(b)) - Number(isLoud(a)) || b.since - a.since);
 	const shown = all ? cut : cut.filter((agent, at) => at < FIRST || isLoud(agent));
+	const first = [...may].sort((a, b) => Number(isFirst(b)) - Number(isFirst(a)));
+	const shownMay = allMay ? may : first.filter((agent, at) => at < FIRST || isFirst(agent));
 	/** The question waits for what it would stop. */
 	const askCut = (agent: AgentRow | undefined) =>
 		void action
@@ -123,10 +127,10 @@ function Who({ held }: { readonly held: Held }) {
 			<p className={styles.words}>{t("intro")}</p>
 			{everyone.at === 0 ? null : (
 				<section className={styles.everyone} data-server-access-everyone="">
-					<output>
-						{may.length === 0 ? t("everyoneCut", everyone.at) : t("everyoneBut", everyone.at, may.length)}
-					</output>
+					<output data-server-access-sure={sure ? "" : undefined}>{everyoneWords(view, may.length, t)}</output>
+					{everyone.missing.length === 0 ? null : <span>{t("everyoneMissing", everyone.missing)}</span>}
 					<span>{t("everyoneNew")}</span>
+					{view.mcpOff.length === 0 ? null : <span>{t("mcpOff", view.mcpOff)}</span>}
 					<div className={styles.all}>
 						<Button
 							data-server-access-restore=""
@@ -136,10 +140,15 @@ function Who({ held }: { readonly held: Held }) {
 							{t("restore")}
 						</Button>
 					</div>
-					{cut.length === 0 ? null : <span className={styles.faint}>{t("everyoneSome")}</span>}
+					{cut.length === 0 ? null : <span className={styles.faint}>{t("everyoneChoose")}</span>}
 				</section>
 			)}
-			{everyone.at > 0 && may.length === 0 ? null : (
+			{everyone.at > 0 || view.mcpOff.length === 0 ? null : (
+				<p className={styles.words} data-server-access-mcp="">
+					{t("mcpOff", view.mcpOff)}
+				</p>
+			)}
+			{sure ? null : (
 				<div className={styles.all}>
 					<Button
 						data-server-access-cut-all=""
@@ -154,16 +163,29 @@ function Who({ held }: { readonly held: Held }) {
 			)}
 			<ErrorLine text={action.error ?? (view.trouble === "" ? undefined : view.trouble)} />
 
+			{view.whole ? null : (
+				<p className={styles.warning} data-server-access-partly="">
+					{t("partly", agents.length)}
+				</p>
+			)}
+
 			<section>
 				<RowHeading>{t("mayHeading", may.length)}</RowHeading>
-				{may.length === 0 ? (
+				{may.length === 0 && !view.whole ? null : may.length === 0 ? (
 					<p className={styles.words} data-server-access-nobody="">
 						{t("mayNone")}
 					</p>
 				) : (
 					<ul className={styles.agents} data-server-access-may="">
-						{may.map(row)}
+						{shownMay.map(row)}
 					</ul>
+				)}
+				{shownMay.length === may.length ? null : (
+					<div className={styles.foot}>
+						<Button data-server-access-show-may="" hierarchy="secondary" onClick={() => setAllMay(true)}>
+							{t("showAll", may.length)}
+						</Button>
+					</div>
 				)}
 			</section>
 
@@ -208,7 +230,7 @@ function Who({ held }: { readonly held: Held }) {
 					</ul>
 					<div className={styles.foot}>
 						{shown.length === cut.length ? null : (
-							<Button hierarchy="secondary" onClick={() => setAll(true)}>
+							<Button data-server-access-show-all="" hierarchy="secondary" onClick={() => setAll(true)}>
 								{t("showAll", cut.length)}
 							</Button>
 						)}
@@ -216,7 +238,12 @@ function Who({ held }: { readonly held: Held }) {
 							<Button
 								data-server-access-give-all=""
 								hierarchy="secondary"
-								onClick={() => ask({ kind: "giveAll" })}
+								onClick={() =>
+									ask({
+										kind: "giveAll",
+										admins: cut.flatMap(({ wasAdmin, name }) => (wasAdmin ? [name] : [])),
+									})
+								}
 							>
 								{t("giveAll")}
 							</Button>
@@ -250,7 +277,10 @@ function Who({ held }: { readonly held: Held }) {
 	);
 }
 
-const isLoud = ({ left, trouble }: AgentRow) => left.length > 0 || trouble !== "";
+/** Of those with access, what one looks for first. */
+const isFirst = ({ admin, working, chosen, trouble }: AgentRow) =>
+	admin || working || chosen === "lent" || trouble !== "";
+const isLoud = ({ left, trouble, doors }: AgentRow) => left.length > 0 || trouble !== "" || doors.length > 0;
 
 function Agent({
 	agent,
@@ -345,7 +375,10 @@ function Lives({ lives, onEnd }: { readonly lives: readonly Live[]; readonly onE
 			{lives.map((live) => (
 				<li data-server-access-live={live.kind} key={live.id}>
 					<span className={styles.liveWords}>
-						<span>{t(live.kind, live.name)}</span>
+						<span>
+							{t(live.kind, live.name)}
+							{live.sure ? null : ` · ${t("unsure")}`}
+						</span>
 						<span className={styles.faint}>
 							{[live.folder, ...(live.since === 0 ? [] : [t("startedAt", live.since)])]
 								.filter((each) => each !== "")
@@ -378,6 +411,7 @@ function Question({
 	readonly t: T;
 }) {
 	const [checked, setChecked] = useState(asked.kind === "cut" || asked.kind === "cutAll");
+	const [more, setMore] = useState(true);
 	const data = { "data-server-access-question": asked.kind };
 	const common = { data, onClose };
 	switch (asked.kind) {
@@ -388,17 +422,39 @@ function Question({
 				<ConfirmSheet
 					{...common}
 					act={t("cut")}
-					onConfirm={(ctx) => held.cut({ session: agent.session, lower: admin && checked }, ctx)}
+					onConfirm={(ctx) =>
+						held.cut(
+							{
+								sessions: [agent.session, ...(more ? preview.opened.map(({ session }) => session) : [])],
+								lower: admin && checked,
+							},
+							ctx,
+						)
+					}
 					text={<Stops one preview={preview} t={t} text={t("cutText")} />}
 					title={t("cutTitle", agent.name)}
 				>
+					{preview.opened.length === 0 ? null : (
+						<RowList>
+							<CheckRow
+								checked={more}
+								data={{ "data-server-access-opened": "" }}
+								description={t(
+									"openedHint",
+									preview.opened.map(({ name }) => name),
+								)}
+								label={t("opened", preview.opened.length)}
+								onChange={setMore}
+							/>
+						</RowList>
+					)}
 					{admin ? (
 						<RowList>
 							<CheckRow
 								checked={checked}
 								data={{ "data-server-access-lower": "" }}
-								description={t("lowerOneHint")}
-								label={t("lowerOne")}
+								description={t("lowerOneHint", agent.name)}
+								label={t("lower")}
 								onChange={setChecked}
 							/>
 						</RowList>
@@ -422,7 +478,7 @@ function Question({
 								checked={checked}
 								data={{ "data-server-access-lower": "" }}
 								description={t("lowerAllHint", preview.admins)}
-								label={t("lowerAll")}
+								label={t("lower")}
 								onChange={setChecked}
 							/>
 						</RowList>
@@ -488,7 +544,12 @@ function Question({
 					act={t("giveAll")}
 					danger={false}
 					onConfirm={(ctx) => held.giveAll({}, ctx)}
-					text={t("giveAllText")}
+					text={
+						<span className={styles.stops}>
+							<span>{t("giveAllText")}</span>
+							{asked.admins.length === 0 ? null : <span>{t("restoreAdmins", asked.admins)}</span>}
+						</span>
+					}
 					title={t("giveAllTitle")}
 				/>
 			);
@@ -517,7 +578,7 @@ function Stops({
 	readonly t: T;
 	readonly one?: boolean;
 }) {
-	const { here, commands, terminals, programs } = preview;
+	const { here, commands, terminals, programs, mcp } = preview;
 	return (
 		<span className={styles.stops}>
 			<span>{text}</span>
@@ -525,6 +586,7 @@ function Stops({
 			{here.length === 0 ? null : <span>{one ? t("stopsHereOne") : t("stopsHere", here)}</span>}
 			{commands + terminals === 0 ? null : <span>{t("stopsRunning", commands, terminals)}</span>}
 			{programs.length === 0 ? null : <span>{t("stopsPrograms", programs)}</span>}
+			{mcp.length === 0 ? null : <span>{t("stopsMcp", mcp)}</span>}
 			<span>{t("stopsPlugins")}</span>
 			<span>{t("stopsReviews")}</span>
 			<span>{t("stopsNot")}</span>

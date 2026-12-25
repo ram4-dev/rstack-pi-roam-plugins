@@ -1,7 +1,7 @@
-// What runs on this machine for Pi's agents, as Linux tells it. Three ways to know whose a program is: it hangs from a
-// session's worker; it carries the mark the worker gives to all it starts (`MARK`), which it keeps when it is let loose;
-// or it is a stray in the server's own control group, in the folder Pi made for a session. A stray in another folder is
-// nobody's. Only what can be told is told: elsewhere than on Linux nothing is.
+// What runs on this machine for Pi's agents, as Linux tells it. A program is a session's only when it is certain that its
+// agents started it: it hangs from the session's worker, or it carries the mark the worker gives to all it starts
+// (`MARK`), which it keeps when it is let loose. A stray in the server's own control group without it may be anybody's: it
+// is told, never ended on its own. Elsewhere than on Linux nothing is told.
 
 import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import { basename } from "node:path";
@@ -36,8 +36,6 @@ export type Seen = {
 const TICKS = 100;
 /** Its own programs, and those of whoever signed in to the machine. */
 const NOT_AN_AGENTS = new Set(["systemd", "(sd-pam)", "sshd", "sshd-session", "login", "dbus-daemon", "pi-env"]);
-/** The folder Pi makes for a session that chose none (`machineScratch`): named by it. */
-const SCRATCH = /\/scratch\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/;
 /** How the shell that ends a worker's programs with it begins (`pi.environments`, `WATCHDOG`). */
 const WATCHDOG = "trap '' INT HUP TERM\ngroups=";
 
@@ -77,7 +75,9 @@ export class Processes {
 		}
 
 		const strays = [...all.values()].filter(({ pid }) => !pis.has(pid));
-		const marked = new Set(strays.flatMap(({ pid, mark }) => (mark === "" ? [] : [pid])));
+		// A Pi that an agent's command started has that session's mark itself, and so has what a person starts from it.
+		const doubtful = all.get(server)?.mark ?? "";
+		const marked = new Set(strays.flatMap(({ pid, mark }) => (mark === "" || mark === doubtful ? [] : [pid])));
 		for (const each of strays) if (marked.has(each.pid) && !marked.has(each.parent)) add(each.mark, each, "program");
 		const home = all.get(server)?.cgroup ?? "";
 		const nobodys = strays.filter(
@@ -90,10 +90,7 @@ export class Processes {
 				!NOT_AN_AGENTS.has(comm) &&
 				(all.get(parent) === undefined || NOT_AN_AGENTS.has(all.get(parent)!.comm)),
 		);
-		// One in the folder that Pi made for a session is that session's, whatever it did with its mark.
-		const found = nobodys.map((each) => running(each, "program", SCRATCH.exec(each.folder)?.[1] ?? "", bootedAt));
-		for (const each of found) if (each.session !== "") of.set(each.session, [...(of.get(each.session) ?? []), each]);
-		return { of, nobodys: found.filter(({ session }) => session === "") };
+		return { of, nobodys: nobodys.map((each) => running(each, "program", "", bootedAt)) };
 	}
 
 	/** Ends `those` and all that hangs from them, asking first and then not. Answers once they are gone, or it gave up. */
@@ -186,7 +183,7 @@ function running(each: Process, kind: Live["kind"], session: string, bootedAt: n
 	const name = `${basename(first)}${second === "" || second.startsWith("-") ? "" : ` ${basename(second)}`}`;
 	return {
 		id: `p:${each.pid}:${each.start}`,
-		...{ kind, session, name: name.slice(0, 80), folder: each.folder },
+		...{ kind, session, name: name.slice(0, 80), folder: each.folder, sure: session !== "" },
 		since: bootedAt + each.start * (1000 / TICKS),
 		...{ pid: each.pid, start: each.start },
 	};

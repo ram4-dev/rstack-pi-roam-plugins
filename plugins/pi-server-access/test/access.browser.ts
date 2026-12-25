@@ -156,11 +156,13 @@ for (const [name, viewport, language, scheme, look] of [
 				script(
 					`return await tools.pi__terminals__tools__open({ name: "dev", command: ${JSON.stringify(w.loop("terminal"))}, wait: "none" });`,
 				),
-				bash(
-					`cd / && env -u RAM4_PI_SESSION setsid nohup sh -c '${w.loop("stray")}' >/dev/null 2>&1 & ${w.loop("front")}`,
-				),
+				bash(`cd /; env -u RAM4_PI_SESSION setsid nohup sh -c '${w.loop("stray")}' >/dev/null 2>&1 &`),
+				bash(w.loop("front")),
 				"ok",
 			]);
+			// More than a page of Pi's, as in a Pi that is used.
+			if (name.startsWith("phone-es"))
+				await Promise.all(Array.from({ length: 60 }, (_none, n) => w.session(`Sesión ${n + 1}`)));
 			const boss = await w.session(es ? "Collie principal" : "Main collie");
 			await w.session(es ? "Revisar facturas" : "Check invoices");
 			await w.admin(boss);
@@ -175,10 +177,12 @@ for (const [name, viewport, language, scheme, look] of [
 			await w.shot(`${name}-2-question`, "[data-server-access-question=cut]");
 			await w.confirm("cut");
 			await w.has(`[data-server-access-without] [data-server-access-agent="${one}"]`);
+			await w.browser.wait(
+				`${es ? "/no puede empezar nada nuevo en este equipo/" : "/can't start anything new/"}.test(${q(`[data-server-access-agent="${one}"]`)}.innerText)`,
+			);
 			const before = w.size("front") + w.size("terminal") + w.size("loose");
 			await pause(900);
 			assert.equal(w.size("front") + w.size("terminal") + w.size("loose"), before);
-			assert.match(await w.words(), es ? /no puede empezar nada nuevo en este equipo/ : /can't start anything new/);
 
 			await w.press("[data-server-access-cut-all]");
 			await w.has("[data-server-access-question=cutAll] [data-server-access-lower]");
@@ -186,6 +190,9 @@ for (const [name, viewport, language, scheme, look] of [
 			await w.confirm("cutAll");
 			await w.has("[data-server-access-nobody]");
 			await w.has("[data-server-access-everyone]");
+			await w.browser.wait(
+				`${es ? "/Cortado para todos/" : "/Taken from everyone/"}.test(${q("[data-server-access-everyone]")}.innerText)`,
+			);
 			assert.match(
 				await w.words(),
 				es ? /Cortado para todos desde las? \d\d:\d\d\n/ : /Taken from everyone since \d\d:\d\d\n/,
@@ -193,6 +200,7 @@ for (const [name, viewport, language, scheme, look] of [
 			await w.has("[data-server-access-loose] [data-server-access-live=program]");
 			await w.shot(`${name}-4-after`);
 
+			if (name.startsWith("phone-es")) await w.press("[data-server-access-show-all]");
 			await w.press(`[data-server-access-agent="${one}"] [data-server-access-lend]`);
 			await w.confirm("lend");
 			await w.has(`[data-server-access-may] [data-server-access-agent="${one}"]`);
