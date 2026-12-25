@@ -1,6 +1,8 @@
 // The desk on the server: it hears who calls and hands on to the hub, and serves a mail's body and files.
 
+import { createWriteStream } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import {
 	BACKGROUND_CONTEXT,
 	type Caller,
@@ -28,6 +30,7 @@ import {
 	type HttpRequest,
 	type HttpResponse,
 	OneThing,
+	PageHeadScripts,
 	ServerRuntime,
 	Things,
 	thingServer,
@@ -36,18 +39,23 @@ import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { serveForAgents } from "./agents.ts";
 import { cleanAddress, cleanPassword } from "./app-password.ts";
-import { DeskKind } from "./contract.ts";
+import { DeskKind, MOST_BYTES } from "./contract.ts";
 import { Hub, type Keep, type Secret, why } from "./hub.ts";
+import { LettersStore, serveLetters } from "./letters-store.ts";
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
 import { APPLE } from "./provider-kinds.ts";
 import { bodyHeaders } from "./safe-html.ts";
+import { SEND_TROUBLES, type SendTrouble } from "./send-troubles.ts";
+import { SendError } from "./smtp.ts";
+import { FORGET_SCRIPT } from "./stash.ts";
 import { type Kept, Store, serveStore } from "./store.ts";
-import { MailError } from "./trouble.ts";
+import { MailError, troubleOf } from "./trouble.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 const BODY = "/x/ram4.mail/body";
 const FILE = "/x/ram4.mail/file";
+const ATTACH = "/x/ram4.mail/attach";
 /** The page is told at most this often. */
 const BEAT_MS = 300;
 
@@ -56,6 +64,7 @@ const Pulse = mailPlugin.local("pulse", { version: 1, params: {}, members: { bea
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveLetters(host);
 	host.serve(Pulse, (_params, self) => {
 		const beat = self.writable(0);
 		return {
@@ -88,7 +97,7 @@ export default defineFacet((host) => {
 				desk: await until((await at.get(OneThing, { kind: DeskKind.name })).thing, (id) => id !== "", at),
 			}));
 			const ours = new Hub({
-				...{ cacheDir: runtime.value.cacheDir, root, changed },
+				...{ cacheDir: runtime.value.cacheDir, dataDir: runtime.value.dataDir, root, changed },
 				keep: keepOf(desk as ThingId, (fn) => asServer(fn, BACKGROUND_CONTEXT)),
 			});
 			hub = ours;
@@ -108,7 +117,7 @@ export default defineFacet((host) => {
 
 	thingServer(host, DeskKind, {
 		// A page of before, not loaded again: nothing it knows changed.
-		accepts: { 1: {}, 2: {}, 3: {} },
+		accepts: { 1: {}, 2: {}, 3: {}, 4: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const me = (): PersonId => personOf(caller);
@@ -117,6 +126,12 @@ export default defineFacet((host) => {
 				fn().catch((error: unknown) => {
 					if (isChordError(error) && error.code === "invalid") throw error;
 					return why(error);
+				});
+			/** As `tried`, for what is written and sent. */
+			const wrote = <T>(fn: () => Promise<T>) =>
+				fn().catch((error: unknown) => {
+					if (isChordError(error)) throw error;
+					return { kind: "trouble" as const, trouble: sendTroubleOf(error) };
 				});
 			const others = (all: readonly string[], address: string) => [
 				...new Set(all.map((each) => each.trim()).filter((each) => each.toLowerCase() !== address.toLowerCase())),
@@ -230,6 +245,44 @@ export default defineFacet((host) => {
 							{ id: clientId.trim(), secret: clientSecret.trim() },
 						)),
 					})),
+				letters: () =>
+					self.derive([pulse.beat], () =>
+						caller.kind === "person" ? (hub?.letters.lines(caller.person) ?? []) : [],
+					),
+				senders: async () => running().letters.senders(me()),
+				known: async ({ words }) => running().known(me(), words),
+				begin: (args) => wrote(() => running().letters.begin(me(), args)),
+				letter: async ({ id }) => running().letters.letter(me(), id) ?? { kind: "gone" as const },
+				keep: (args) => running().letters.keep(me(), args),
+				discard: async ({ id }) => {
+					await running().letters.discard(me(), id);
+					return null;
+				},
+				attach: ({ id, name, size }, ctx) =>
+					wrote(async () => {
+						running().letters.fits(me(), id, size);
+						const path = `${ATTACH}/${workspace}/${thing}/${encodeURIComponent(id)}/${encodeURIComponent(name)}`;
+						return { kind: "url" as const, url: await signed(path, ctx) };
+					}),
+				bring: ({ id, message, part }) =>
+					wrote(async () => {
+						await running().letters.bring(me(), id, message, part);
+						return { kind: "done" as const };
+					}),
+				detach: async ({ id, file }) => {
+					await running().letters.detach(me(), id, file);
+					return null;
+				},
+				send: async (args, ctx) => {
+					const by = byHand(ctx);
+					if (by !== me()) throw forbidden("mail: only its person sends it");
+					return wrote(() => running().letters.send(by, args));
+				},
+				unsend: async ({ id }) => running().letters.unsend(me(), id),
+				noticed: async ({ id }) => {
+					await running().letters.noticed(me(), id);
+					return null;
+				},
 				googleBack: ({ attempt, address }) =>
 					tried(async () => ({
 						kind: "done" as const,
@@ -245,6 +298,20 @@ export default defineFacet((host) => {
 function personOf(caller: Caller): PersonId {
 	if (caller.kind !== "person") throw forbidden("mail: a person's only", { message: messages.message("noSignIn") });
 	return caller.person;
+}
+/**
+ * Who sends, if it is a person at a page of theirs. What a plugin, an agent or a job does in somebody's name brings that
+ * name and no sign-in: it sends nothing.
+ */
+function byHand({ principal }: Root): PersonId {
+	if (principal?.kind !== "person" || principal.signIn === undefined)
+		throw forbidden("mail: only a person sends", { message: messages.message("noSignInSend") });
+	return principal.person;
+}
+function sendTroubleOf(error: unknown): SendTrouble {
+	if (error instanceof SendError) return error.trouble;
+	const trouble = troubleOf(error);
+	return SEND_TROUBLES.find((each) => each === trouble) ?? "server";
 }
 /** `path`, signed in as whoever asks, once; `hour`: a phone's browser asks for a file more than once. */
 async function signed(path: string, ctx: Root, lasts: "once" | "hour" = "once"): Promise<string> {
@@ -308,6 +375,15 @@ function keepOf(desk: ThingId, asServer: <T>(fn: (root: Root) => Promise<T>) => 
 			}),
 		forget: (token) =>
 			asServer(async (root) => void (await (await root.get(Secrets, {})).remove({ thing: desk, token }, root))),
+		letters: {
+			froms: () => asServer(async (root) => (await root.get(LettersStore, {})).froms({}, root)),
+			mark: (row) => asServer(async (root) => void (await (await root.get(LettersStore, {})).mark(row, root))),
+			all: () => asServer(async (root) => (await root.get(LettersStore, {})).all({}, root)),
+			one: (id) =>
+				asServer(async (root) => (await (await root.get(LettersStore, {})).one({ id }, root)) ?? undefined),
+			swap: (was, row) => asServer(async (root) => (await root.get(LettersStore, {})).swap({ was, row }, root)),
+			drop: (id, was) => asServer(async (root) => (await root.get(LettersStore, {})).drop({ id, was }, root)),
+		},
 	};
 }
 
@@ -373,12 +449,29 @@ function serveRoutes(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void
 			throw error;
 		}
 	};
+	const attach = async (request: HttpRequest, ctx: Ctx): Promise<HttpResponse> => {
+		const person = await reader(request, ctx as Root);
+		if (person === undefined) return { kind: "error", status: 403 };
+		const { letter = "", name = "" } = request.params;
+		try {
+			await running().letters.attach(person, letter, name, (path) =>
+				pipeline(request.body(MOST_BYTES), createWriteStream(path, { mode: 0o600 })),
+			);
+			return { kind: "json", value: {} };
+		} catch (error) {
+			if (error instanceof SendError) return { kind: "error", status: error.trouble === "big" ? 413 : 404 };
+			// A body too long or cut short is the request's own answer.
+			throw error;
+		}
+	};
 	contribute(host, mailPlugin.id("routes"), (self) => {
+		self.contribute(PageHeadScripts, { source: FORGET_SCRIPT, when: "signedOut" });
 		self.contribute(Http, {
 			csp: { "frame-src": ["'self'"] },
 			routes: {
 				[`GET ${BODY}/:workspace/:desk/:message/:images`]: { handler: body },
 				[`GET ${FILE}/:workspace/:desk/:message/:part`]: { handler: file },
+				[`PUT ${ATTACH}/:workspace/:desk/:letter/:name`]: { handler: attach },
 			},
 		});
 	});

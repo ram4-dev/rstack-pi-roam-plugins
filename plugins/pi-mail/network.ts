@@ -15,6 +15,9 @@ export type World = {
 	readonly ca?: string;
 	/** Hears what went wrong, whole: outside tests only the word for it is kept. */
 	readonly heard?: (error: unknown) => void;
+	/** Other times than a person's for what is sent (`letters.ts`), and who hears each step of it. */
+	readonly pace?: Readonly<Record<string, number | readonly number[]>>;
+	readonly step?: (step: string) => void;
 };
 const TEST = Symbol.for("ram4.mail.test-world");
 export const world = (): World => ((globalThis as Record<symbol, unknown>)[TEST] as World | undefined) ?? {};

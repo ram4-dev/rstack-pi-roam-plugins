@@ -1,6 +1,6 @@
 # Mail
 
-Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y ordena; todavía no envía.
+Tu correo de Gmail y de iCloud en la barra de Pi Roam. Lee, ordena, contesta y envía.
 
 **Viene apagado.** Para usarlo, encendé **Mail** en Plugins.
 
@@ -16,9 +16,16 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y orden
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.
 - **Desde la lista:** al acercarte a una fila, archivar y borrar aparecen donde estaba la hora.
 - **Acciones:** archivar, mover a la papelera, no leído, destacar, etiquetar (Gmail) o mover (iCloud). Archivar, borrar y mover se deshacen por unos segundos. Nada se borra para siempre desde acá.
-- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió y ver la dirección de internet desde donde corre Pi: si corre en tu casa, la de tu casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**.
+- **Contestar:** **Responder**, **A todos** y **Reenviar** están debajo de cada mensaje abierto. Se escribe ahí mismo. Sale desde la dirección a la que te escribieron, y se puede cambiar por otra tuya en **Desde**. **Escribir**, arriba de la bandeja, empieza uno nuevo; con varias cuentas y sin una elegida, hay que decir desde cuál.
+- **Enviar:** solo cuando tocás **Enviar**. Espera 10 segundos, con **Deshacer** a la vista. Si cerrás la página, sale igual; si Pi se reinicia en ese rato, no sale y lo dice.
+- **Desde un alias o tu dominio:** la primera vez pregunta, porque recién al enviar se sabe si Gmail o Apple lo respetan. Si salió desde otra dirección, te avisa y no la vuelve a elegir sola.
+- **Borradores:** se guardan solos en Pi mientras escribís. Siguen en su conversación y en **Borradores**, también desde otro equipo. Los de Pi no se ven en Gmail ni en Mail de Apple.
+- **A quién va:** la dirección se muestra siempre, no solo el nombre. Avisa si un mail pide la respuesta en otra dirección que la de quien lo mandó, y si una dirección usa letras de otro alfabeto. Sugiere solo a quienes ya les escribiste.
+- **La cita** va como texto, sin las imágenes ni el formato del original, y se puede sacar. **Adjuntos:** hasta 14 MB en total; al reenviar, van los del original.
+- **Tu nombre** en lo que enviás es el que usaste la última vez desde esa cuenta. Si nunca enviaste nada desde ella, va solo la dirección.
+- **Imágenes:** aparecen solas, bajadas por Pi. Quien mandó el mail puede saber que se abrió y ver la dirección de internet desde donde corre Pi: si corre en tu casa, la de tu casa. No ve el equipo ni el navegador con que lo leés. Las de un píxel, hechas para avisar, no se piden. En Spam hay que tocar **Mostrar imágenes**, y también si tardan más de 3 segundos y moverían los botones que estás viendo.
 - **Buscar:** al instante en lo que Pi tiene. **Buscar en todo el correo** le pregunta al servidor.
-- **Teclas:** `j` `k` recorren, `Enter` abre, `e` archiva, `#` a la papelera, `u` no leído, `s` destaca, `/` busca.
+- **Teclas:** `j` `k` recorren, `Enter` abre, `e` archiva, `#` a la papelera, `u` no leído, `s` destaca, `/` busca, `r` responde, `a` a todos, `f` reenvía, `c` escribe uno nuevo.
 
 ## Conectar una cuenta
 
@@ -32,7 +39,7 @@ Una sola conexión trae lo de @icloud.com y lo de tu dominio.
 2. En Pi, **iCloud**. Escribí tu dirección **@icloud.com** principal: ni un alias ni la de tu dominio.
 3. Pegá la contraseña y **Conectar**.
 
-En **Dominio propio, alias y nombre** poné tus otras direcciones, una por línea: así cada mail dice a cuál llegó.
+En **Dominio propio, alias y nombre** poné tus otras direcciones, una por línea: así cada mail dice a cuál llegó, y podés escribir desde ellas.
 
 ### Gmail
 
@@ -55,6 +62,11 @@ En **Dominio propio, alias y nombre** poné tus otras direcciones, una por líne
 | El permiso de Google ya no vale | Solo con tu propia app. [Termina](https://developers.google.com/identity/protocols/oauth2#expiration) al cambiar tu contraseña o tras seis meses sin uso |
 | No hay conexión | Vuelve a intentar sola, cada vez más espaciado. Lo que ya está se puede leer; lo que hagas sale cuando vuelva |
 | El certificado no es válido | No se envió tu contraseña. Puede haber algo en el medio de tu red |
+
+| No salió | Dice por qué. El mail sigue ahí: corregilo y volvé a enviar. No le llegó a nadie |
+| No se sabe si salió | Pi le entregó el mail al servidor y se cortó antes de la respuesta. No se reenvía solo. Fijate en Enviados o preguntá; **Enviar de nuevo** puede hacer que llegue dos veces |
+| El servidor no deja escribir desde esa dirección | En iCloud, la dirección tiene que estar en tu cuenta de Apple. Elegí otra en **Desde** |
+| Salió desde otra dirección | Gmail la cambió por la principal. Agregala en su configuración, en **Enviar correo como** |
 
 **Detalles**, junto al error, tiene un código para copiar y pasarle a quien te ayude: no lleva tu dirección, tu contraseña ni lo que dijo el servidor.
 

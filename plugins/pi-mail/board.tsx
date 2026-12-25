@@ -15,10 +15,12 @@ import { type Pane, type PaneId, PaneLayout, panesOf } from "@earendil-works/pi-
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Accounts } from "./accounts.tsx";
 import { MailAgentParts } from "./agent-parts.web.ts";
-import type { DeskKind } from "./contract.ts";
+import { Composer } from "./composer.tsx";
+import type { DeskKind, Letter, LetterLine } from "./contract.ts";
 import { FIRST, type Filter, List } from "./list.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
+import { Outbox } from "./outbox.tsx";
 import { MailIcon } from "./parts.tsx";
 import type { Kind } from "./provider-kinds.ts";
 import { type MailRoute, threadId } from "./route.ts";
@@ -27,7 +29,7 @@ import { parsed, SOURCE } from "./scope.ts";
 import { SenderChoice } from "./sender-choice.tsx";
 import { arranged, LIST, OpenTabs, paneOf, routeOf, showing, without } from "./tabs.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { useConnect, useLookAgain } from "./use-mail.ts";
+import { useConnect, useLookAgain, useTongue } from "./use-mail.ts";
 
 /** What a key presses, in the pane shown. */
 const KEYS: Readonly<Record<string, string>> = {
@@ -36,14 +38,19 @@ const KEYS: Readonly<Record<string, string>> = {
 	"#": "[data-mail-act=trash]",
 	u: "[data-mail-act=unread]",
 	s: "[data-mail-act=star]",
+	c: "[data-mail-write]",
 };
+/** On the message read last. */
+const ANSWERS: Readonly<Record<string, string>> = { r: "answer", a: "all", f: "forward" };
 
 function pressed(event: KeyboardEvent<HTMLElement>): void {
 	const { key, currentTarget, target } = event;
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (
 		target instanceof Element &&
-		target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]") !== null
+		target.closest(
+			"input, textarea, [contenteditable], [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]",
+		) !== null
 	)
 		return;
 	const shown = [...currentTarget.querySelectorAll<HTMLElement>("[data-mail-pane]")].find((pane) =>
@@ -56,14 +63,25 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 		return;
 	}
 	const found = KEYS[key];
-	const element = found === undefined ? null : (shown ?? currentTarget).querySelector<HTMLElement>(found);
-	if (element === null) return;
+	const how = ANSWERS[key];
+	const element =
+		how !== undefined
+			? [...(shown?.querySelectorAll<HTMLElement>(`[data-mail-answer=${how}]`) ?? [])].at(-1)
+			: found === undefined
+				? null
+				: ((shown ?? currentTarget).querySelector<HTMLElement>(found) ??
+					currentTarget.querySelector<HTMLElement>(found));
+	if (element == null) return;
 	event.preventDefault();
 	if (key === "/") element.focus();
 	else element.click();
 }
 
-export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind, readonly ["mine"], MailRoute>) {
+export function Board({
+	held,
+	workspace,
+	route,
+}: ThingViewProps<typeof DeskKind, readonly ["mine", "letters"], MailRoute>) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const { connect, isRoot } = useConnect(workspace);
@@ -75,6 +93,23 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 	const [adding, setAdding] = useState<Kind>();
 	const action = useAction();
 	const [done, setDone] = useState<Done>();
+	/** The new ones this page began, by what they started as. */
+	const [begun, setBegun] = useState<Readonly<Record<string, Letter>>>({});
+	const tongue = useTongue();
+	const compose = () =>
+		void action.run(async (ctx) => {
+			const letter = await held.can.write!.begin({ account: filter.account, how: "new", ...tongue }, ctx);
+			if ("kind" in letter) return;
+			setBegun((before) => ({ ...before, [letter.id]: letter }));
+			route.go({ kind: "letter", id: letter.id });
+		});
+	const seeLetter = ({ id, home, thread, subject }: LetterLine) => {
+		if (thread === "" || !held.data.mine.accounts.some((each) => each.id === home))
+			return route.go({ kind: "letter", id });
+		const of = threadId(home, thread);
+		setNames((before) => ({ ...before, [of]: subject }));
+		route.go({ kind: "thread", id: of });
+	};
 	useLookAgain(held.can.read?.refresh);
 	const parts = useRegistry(MailAgentParts);
 	const [bar, room] = useRowRoom();
@@ -118,6 +153,9 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 						route.go({ kind: "accounts" });
 					}}
 					onDone={setDone}
+					onLetter={seeLetter}
+					onWrite={compose}
+					writing={action.pending}
 					onFilter={setFilter}
 					onOpen={({ account, thread, subject }) => {
 						const id = threadId(account, thread);
@@ -151,6 +189,19 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 					workspace={workspace}
 				/>
 			);
+		if (at.kind === "letter")
+			return (
+				<div className={styles.form}>
+					<Composer
+						begun={begun[at.id]}
+						focus={1}
+						held={held}
+						id={at.id}
+						key={at.id}
+						onGone={() => close([pane], true)}
+					/>
+				</div>
+			);
 		return (
 			<ThreadView
 				workspace={workspace}
@@ -159,6 +210,10 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 				key={at.id}
 				onClose={() => close([pane], true)}
 				onDone={setDone}
+				// Its tab is called by it also when it wasn't opened from the list: the page was loaded again, or it is another.
+				onName={(subject) =>
+					setNames((before) => (before[at.id] === subject ? before : { ...before, [at.id]: subject }))
+				}
 				place={filter.words.trim() === "" ? filter.place : ""}
 				seen={shown === pane}
 			/>
@@ -169,6 +224,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 		if (at.kind === "list") return t("inbox");
 		if (at.kind === "accounts") return t("accounts");
 		if (at.kind === "agents") return t("agents");
+		if (at.kind === "letter") return held.data.letters.find(({ id }) => id === at.id)?.subject || t("newMail");
 		return names[at.id] || t("mail");
 	};
 	const undo = (of: NonNullable<Done["undo"]>) =>
@@ -176,7 +232,8 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 			const undone = await held.can.read!.undo(of, ctx);
 			setDone(undone ? undefined : { says: "tooLate" });
 		});
-	const said =
+	const at = routeOf(shown);
+	const noted =
 		done === undefined ? null : (
 			<output className={styles.note} data-mail-note={done.says}>
 				<span>{t(done.says)}</span>
@@ -205,6 +262,18 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 				)}
 			</output>
 		);
+	const said = (
+		<div className={styles.notes}>
+			<Outbox
+				held={held}
+				onSee={seeLetter}
+				open={({ id, home, thread }) =>
+					(at.kind === "letter" && at.id === id) || (at.kind === "thread" && at.id === threadId(home, thread))
+				}
+			/>
+			{noted}
+		</div>
+	);
 	useEffect(() => {
 		if (done === undefined) return;
 		// A little less than the server waits (`UNDO_MS`): the button never comes late.

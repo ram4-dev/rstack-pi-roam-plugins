@@ -899,3 +899,33 @@ it("names the sites of a text however they are written, and says when something 
 	for (const text of ["Hola, ¿qué tal?\n\tBien\r\n", "Gracias ❤️ 👩‍👩‍👧 1️⃣ 🏴󠁧󠁢󠁥󠁮󠁧󠁿 🇦🇷", "日本語 العربية हिन्दी"])
 		assert.equal(hidden(text), false, text);
 });
+
+it("a draft is for the newest message its reader got whole, whatever came after, and none of its name goes to the model", async () => {
+	const p = await start([calls(["read", READ]), calls(["draft", { ...SOPORTE, text: "Dale" }]), says("Listo.")]);
+	await p.idle();
+	// Nobody said how they are called: nobody knows which it is for.
+	assert.deepEqual(p.desk.answers(RAMA), []);
+	const all = p.chat.state.messages.soporte!;
+	p.chat.state.messages.soporte = all.map((each, at) => ({ ...each, key: `<clave-${at}@x>` }));
+	p.script.splice(0, 9, calls(["read", READ]), calls(["draft", { ...SOPORTE, text: "Dale, mañana" }]), says("Listo."));
+	await p.desk.say(RAMA, p.id, "De nuevo");
+	await p.idle();
+	const { id: draft } = p.desk.view(RAMA).drafts[0]!;
+	assert.deepEqual(p.desk.answers(RAMA), [{ draft, message: "<clave-1@x>" }]);
+	assert.deepEqual(p.desk.answers(OTRA), []);
+	assert.doesNotMatch(JSON.stringify(p.heard), /clave-/);
+	// One that came later, and one of which only the beginning came, aren't what it read.
+	p.chat.state.messages.soporte.push({
+		who: "Lucía",
+		at: 3_000,
+		text: "[Otra… the rest can't be reached now]",
+		unread: true,
+		key: "<clave-2@x>",
+	});
+	p.script.splice(0, 9, calls(["read", READ]), calls(["draft", { ...SOPORTE, text: "Sí" }]), says("Listo."));
+	await p.desk.say(RAMA, p.id, "Otra vez");
+	await p.idle();
+	assert.equal(p.desk.answers(RAMA)[0]!.message, "<clave-1@x>");
+	// Kept with it.
+	assert.deepEqual((await p.open()).answers(RAMA), [{ draft, message: "<clave-1@x>" }]);
+});

@@ -12,9 +12,10 @@ import { messages } from "./messages.ts";
 import { MailIcon } from "./parts.tsx";
 import { mailPlugin } from "./plugin.ts";
 import { useSeenEntry } from "./seen-entry.ts";
+import { asksPerson } from "./use-mail.ts";
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
-const MINE = ["mine", "waiting"] as const;
+const MINE = ["mine", "waiting", "letters"] as const;
 
 function RailSection({ root, model }: Props) {
 	const seen = useSeenEntry(root);
@@ -51,7 +52,9 @@ function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 	useEffect(() => {
 		if (ready) onSeen({ desk, waiting: waits });
 	}, [ready, desk, waits, onSeen]);
-	const asks = accounts.some(({ state, refused }) => state === "stopped" || refused > 0);
+	const asks =
+		accounts.some(({ state, refused }) => state === "stopped" || refused > 0) ||
+		(ready && hold.held.data.letters.some(asksPerson));
 	return (
 		<div
 			className={elsewhere ? `${styles.entry} ${styles.ceded}` : styles.entry}

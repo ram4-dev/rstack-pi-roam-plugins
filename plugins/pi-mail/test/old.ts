@@ -11,6 +11,8 @@ export const OLD = "967d526";
 export const BEFORE = "3884270";
 /** 0.5.1: it knows who may be a person, and counts who waits for an answer. */
 export const LAST = "d13e2fd";
+/** 0.5.3: it only reads. */
+export const READS = "c4652a6";
 export function oldPlugin(version = OLD): { readonly work: string; readonly folder: string } {
 	const work = mkdtempSync(join(tmpdir(), "mail-old-"));
 	const folder = join(work, "pi-mail");

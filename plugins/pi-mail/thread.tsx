@@ -1,30 +1,33 @@
 // A conversation: which account and address it arrived at, its messages, and what to do with it.
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, Notice } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
 	DeleteIcon,
 	ErrorLine,
 	InboxIcon,
+	ReplyIcon,
 	SheetFrame,
 	useAction,
 	useMessages,
 	useRegistry,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MailAgentParts } from "./agent-parts.web.ts";
 import { Body } from "./body.tsx";
-import type { ACTIONS, Account, Message, Thread } from "./contract.ts";
+import { Composer } from "./composer.tsx";
+import type { ACTIONS, Account, Letter, Message, Thread } from "./contract.ts";
 import { AttachFileIcon, DriveFileMoveIcon, LabelIcon, MarkEmailUnreadIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import { AccountMark, Hint, useTrouble } from "./parts.tsx";
+import { AccountMark, Hint, useSendTrouble, useTrouble } from "./parts.tsx";
+import { unlike } from "./people.ts";
 import { threadOf } from "./route.ts";
 import { SOURCE, scopeOf } from "./scope.ts";
 import { SenderChoice } from "./sender-choice.tsx";
-import { type Held, useAnswer } from "./use-mail.ts";
+import { addressesOf, type Held, useAnswer, useTongue } from "./use-mail.ts";
 
 /** The keys the board listens to (`KEYS`, board.tsx), by what they do. */
 const SHORT: Readonly<Record<string, string>> = { archive: "e", trash: "#", unread: "u", star: "s" };
@@ -43,6 +46,7 @@ export function ThreadView({
 	held,
 	place,
 	seen,
+	onName,
 	onClose,
 	onDone,
 }: {
@@ -53,6 +57,8 @@ export function ThreadView({
 	readonly place: string;
 	/** Whether it is the tab the person looks at. */
 	readonly seen: boolean;
+	/** What it is about, once it is known. */
+	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
 	readonly onDone: (done: Done) => void;
 }) {
@@ -86,6 +92,7 @@ export function ThreadView({
 			held={held}
 			onClose={onClose}
 			onDone={onDone}
+			onName={onName}
 			place={place}
 			seen={seen}
 			thread={thread}
@@ -103,6 +110,7 @@ function Opened({
 	held,
 	place,
 	seen,
+	onName,
 	onClose,
 	onDone,
 }: {
@@ -113,6 +121,8 @@ function Opened({
 	readonly held: Held;
 	readonly place: string;
 	readonly seen: boolean;
+	/** What it is about, once it is known. */
+	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
 	readonly onDone: (done: Done) => void;
 }) {
@@ -124,6 +134,73 @@ function Opened({
 	const sheet = useSheet();
 	const { subject, labels, starred, unread, places, folder } = thread;
 	const parts = useRegistry(MailAgentParts);
+	const naming = useRef(onName);
+	naming.current = onName;
+	useEffect(() => naming.current?.(subject), [subject]);
+	const write = held.can.write;
+	const sayWhy = useSendTrouble();
+	const tongue = useTongue();
+	/** What was begun from here and nothing was written in yet: with words, it is in the desk's own list. */
+	const [begun, setBegun] = useState<{ readonly letter: Letter; readonly times: number }>();
+	/** Its own: what is being done with the conversation, or its being marked as read, doesn't swallow an answer. */
+	const beginning = useAction();
+	const marking = useAction();
+	const [cant, setCant] = useState<string>();
+	/** The letter whose message nobody could tell. */
+	const [guessed, setGuessed] = useState("");
+	const flushes = useRef(new Map<string, () => Promise<boolean>>());
+	const [bringing, setBringing] = useState(false);
+	const waits = held.data.letters
+		.filter(
+			(line) =>
+				line.thread === threadId &&
+				line.home === account.id &&
+				(line.state === "draft" || line.state === "failed" || line.state === "unknown"),
+		)
+		.map(({ id }) => id)
+		.reverse();
+	const going = held.data.letters.some(({ id, state }) => id === begun?.letter.id && state !== "draft");
+	const letters =
+		begun === undefined || going || waits.includes(begun.letter.id) ? waits : [...waits, begun.letter.id];
+	/** `text`: words to begin with; `key`: the message they answer, instead. Answers whether it began. */
+	const start = async (
+		how: "answer" | "all" | "forward",
+		message: Message,
+		text?: string,
+		key?: string,
+	): Promise<boolean> => {
+		setCant(undefined);
+		let done = false;
+		await beginning.run(async (ctx) => {
+			// What is being written here goes first: the other words are put above it, and not in its place.
+			if (text !== undefined)
+				for (const flush of [...flushes.current.values()]) if (!(await flush())) return setCant(t("clashFirst"));
+			const letter = await write!.begin(
+				{
+					...{ account: account.id, how, ...tongue },
+					...(key === undefined ? { message: message.id } : { of: { thread: threadId, key } }),
+					...(text === undefined ? {} : { text }),
+				},
+				ctx,
+			);
+			if ("kind" in letter) return setCant(sayWhy(letter.trouble));
+			done = true;
+			if (text !== undefined && key === undefined) setGuessed(letter.id);
+			setBegun((before) => ({ letter, times: (before?.times ?? 0) + 1 }));
+			if (how !== "forward" || letter.files.length > 0 || message.files.length === 0) return;
+			setBringing(true);
+			try {
+				for (const { part } of message.files) {
+					const said = await write!.bring({ id: letter.id, message: message.id, part }, ctx);
+					if (said.kind === "trouble") return setCant(sayWhy(said.trouble));
+				}
+			} finally {
+				setBringing(false);
+			}
+		});
+		return done;
+	};
+	const last = thread.messages.at(-1);
 	/** This conversation, as agents may be let into it. */
 	const of = {
 		...{ workspace, source: SOURCE, name: subject === "" ? t("noSubject") : subject },
@@ -155,15 +232,33 @@ function Opened({
 	};
 	// Read by being opened, once: marked as unread from here, it stays so.
 	const opened = useRef(false);
-	const mark = useRef(act);
-	mark.current = act;
+	const mark = useRef<() => void>(undefined);
+	mark.current = () =>
+		void marking.run(async (ctx) => {
+			const one = { account: account.id, thread: threadId, place, act: "read" } as const;
+			const answer = await read.act(one, ctx);
+			if (answer.kind === "trouble") setRefused(say(answer.trouble, account.kind));
+		});
 	useEffect(() => {
 		if (!seen) opened.current = false;
 		else if (!opened.current) {
 			opened.current = true;
-			if (unread) void mark.current("read");
+			if (unread) mark.current!();
 		}
 	}, [seen, unread]);
+	/** The letters it is written with are here: another one takes other room. */
+	const [lettered, setLettered] = useState(false);
+	const head = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		// Asked for where it stands, they begin to come now, if they weren't here.
+		void head.current?.offsetHeight;
+		if (document.fonts.status === "loaded") return setLettered(true);
+		let old = false;
+		void document.fonts.ready.then(() => old || setLettered(true));
+		return () => {
+			old = true;
+		};
+	}, []);
 	const aside = place === "trash" || place === "junk";
 	const got = [...new Set(thread.messages.map((each) => each.got).filter((each) => each !== ""))];
 	const button = (label: string, key: string, icon: ReactNode, run: () => void) => (
@@ -208,7 +303,7 @@ function Opened({
 				{parts === undefined ? null : <parts.Hand {...of} />}
 			</div>
 			<ErrorLine text={refused ?? action.error} />
-			<header className={styles.head}>
+			<header className={styles.head} data-mail-moving={lettered ? undefined : ""} ref={head}>
 				<h3 className={styles.title}>{subject === "" ? t("noSubject") : subject}</h3>
 				<div className={styles.arrived}>
 					<span className={styles.muted}>{t("arrivedAt")}</span>
@@ -229,12 +324,47 @@ function Opened({
 						key={message.id}
 						last={at === thread.messages.length - 1}
 						message={message}
+						own={[...addressesOf(account), message.got]}
+						starting={beginning.pending}
+						{...(write === undefined
+							? {}
+							: { onAnswer: (how: "answer" | "all" | "forward") => void start(how, message) })}
 						// A sender of junk is told nothing until the person asks.
 						pictures={!places.includes("junk")}
 					/>
 				))}
 			</ol>
-			{parts === undefined ? null : <parts.Waiting {...of} />}
+			{letters.map((id) => {
+				const mine = begun?.letter.id === id ? begun : undefined;
+				return (
+					<Composer
+						begun={mine?.letter}
+						bringing={mine !== undefined && bringing}
+						flushes={flushes.current}
+						focus={mine?.times ?? 0}
+						held={held}
+						id={id}
+						// Asked for again it is the same one, with what is being written in it.
+						key={id}
+						onGone={() => setBegun(undefined)}
+					/>
+				);
+			})}
+			{letters.includes(guessed) ? (
+				<Notice.Root data-mail-guessed="" live semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{t("whichUnknown")}</Notice.Title>
+				</Notice.Root>
+			) : null}
+			<Said text={cant ?? beginning.error} />
+			{parts === undefined ? null : (
+				<parts.Waiting
+					{...of}
+					{...(write === undefined || last === undefined
+						? {}
+						: { onWrite: (text: string, key?: string) => start("answer", last, text, key) })}
+				/>
+			)}
 			{sheet.isOpen("mail-sort") && seen ? (
 				<SheetFrame onClose={sheet.close} title={t(account.labels ? "labelIn" : "moveTo", account.name)}>
 					<div className={styles.choices} data-mail-sorter="">
@@ -278,6 +408,19 @@ function Opened({
 	);
 }
 
+/** Why it couldn't begin, brought in sight: what was pressed may be far from it. */
+function Said({ text }: { readonly text: string | undefined }) {
+	const at = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (text !== undefined) at.current?.scrollIntoView({ block: "nearest" });
+	}, [text]);
+	return (
+		<div data-mail-cant={text === undefined ? undefined : ""} ref={at}>
+			<ErrorLine text={text} />
+		</div>
+	);
+}
+
 const all = (people: Message["to"]): string => people.map(({ address }) => address).join(", ");
 
 function Item({
@@ -285,11 +428,19 @@ function Item({
 	last,
 	held,
 	pictures,
+	own,
+	starting,
+	onAnswer,
 }: {
 	readonly message: Message;
 	readonly last: boolean;
 	readonly held: Held;
 	readonly pictures: boolean;
+	/** The person's own addresses. */
+	readonly own: readonly string[];
+	/** One is being begun. */
+	readonly starting: boolean;
+	readonly onAnswer?: (how: "answer" | "all" | "forward") => void;
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
@@ -297,6 +448,11 @@ function Item({
 	const [open, setOpen] = useState(last);
 	const [failed, setFailed] = useState<string>();
 	const { id, from, to, cc, at, start, files } = message;
+	/** Everybody in it but the person. */
+	const others = unlike(
+		[from, ...to, ...cc].filter(({ address }) => address !== ""),
+		own,
+	);
 	const download = (part: string) => {
 		setFailed(undefined);
 		void action.run(async (ctx) => {
@@ -340,6 +496,42 @@ function Item({
 					))
 				: null}
 			<ErrorLine text={failed ?? action.error} />
+			{!open || onAnswer === undefined ? null : (
+				<div className={`${styles.actions} ${styles.answers}`} data-mail-answers="">
+					<Button
+						aria-keyshortcuts={last ? "r" : undefined}
+						data-mail-answer="answer"
+						density="compact"
+						disabled={starting}
+						hierarchy="tertiary"
+						onClick={() => onAnswer("answer")}
+					>
+						<ReplyIcon />
+						{t("answer")}
+					</Button>
+					{others.length < 2 ? null : (
+						<Button
+							aria-label={t("answerAll")}
+							data-mail-answer="all"
+							density="compact"
+							disabled={starting}
+							hierarchy="tertiary"
+							onClick={() => onAnswer("all")}
+						>
+							{t("toAll")}
+						</Button>
+					)}
+					<Button
+						data-mail-answer="forward"
+						density="compact"
+						disabled={starting}
+						hierarchy="tertiary"
+						onClick={() => onAnswer("forward")}
+					>
+						{t("forward")}
+					</Button>
+				</div>
+			)}
 		</li>
 	);
 }

@@ -9,17 +9,18 @@ import { type Account, DeskKind, type Reason, type WaitRow } from "./contract.ts
 import { useInstead } from "./elsewhere.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
+import { Outbox } from "./outbox.tsx";
 import { MailIcon, REASON_WORDS, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
+import { asksPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
-const LIST = ["mine", "waiting", "firsts"] as const;
+const LIST = ["mine", "waiting", "firsts", "letters"] as const;
 const FIRSTS = 200;
 const NO_REASONS: readonly { account: string; thread: string; why: Reason }[] = [];
 const NO_ROWS: readonly WaitRow[] = [];
-const ONE = ["mine"] as const;
+const ONE = ["mine", "letters"] as const;
 
 /** One that is on is enough to go on; one that needs its person is told, whatever the others do. */
 function stateOf(ready: boolean, accounts: readonly Account[]): SourceAnswer["state"] {
@@ -82,7 +83,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
 	const [first] = accounts;
 	const answer: SourceAnswer = {
-		state: loaded ? stateOf(ready, accounts) : "starting",
+		// One that didn't go needs its person as much as an account does.
+		state: !loaded ? "starting" : held?.data.letters.some(asksPerson) ? "stopped" : stateOf(ready, accounts),
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
 		firsts: { count: held?.data.firsts ?? 0, rows: firstRows.map(rowOf) },
 		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },
@@ -181,9 +183,12 @@ const View: Source["View"] = ({ workspace, id, onClose }) => {
 					workspace={workspace}
 				/>
 			)}
+			<div className={styles.notes}>
+				<Outbox held={held} open={({ home, thread }) => !closed && threadId(home, thread) === id} />
+			</div>
 		</div>
 	);
 };
 export const SOURCE: Source = {
-	...{ id: "mail", name: messages.message("mail"), Icon: MailIcon, answers: false, Feed, View },
+	...{ id: "mail", name: messages.message("mail"), Icon: MailIcon, Feed, View },
 };
