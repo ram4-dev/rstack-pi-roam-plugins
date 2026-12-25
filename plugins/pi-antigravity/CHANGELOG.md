@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.4.1]
+- Opening a session no longer runs the harnesses' commands on every machine: they are asked the first time, and after that when the picker or a harness's settings open.
+
 ## [0.4.0]
 - The start screen's composer names the machine the session will work on, beside the access, and changes it before the first message. Another machine means a new scratch folder there; the place's default machine gives its default folder back.
 - The composer's foot is on one line: Pi's computer icon and figures hung 6px below the model and the access.

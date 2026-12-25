@@ -53,7 +53,7 @@ function Settings({
 	const { info, models, modelsRefreshedAt } = held.data;
 	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const action = useAction(held.can.manage);
-	const { machines } = useHarnesses(workspace);
+	const { machines } = useHarnesses(workspace, true);
 	return (
 		<Stack align="stretch" gap="small">
 			<Text>{t("settingsHint", facts.name, facts.signIn)}</Text>
