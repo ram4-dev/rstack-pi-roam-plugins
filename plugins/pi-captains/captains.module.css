@@ -69,12 +69,12 @@
 /* A collie's face is what tells it apart: larger than an icon, its row as tall as it needs. Its flock's names still start
  * under its own. */
 [data-captains] {
-	--face: 2.25rem;
+	--face: 2.9375rem;
 }
 
 [data-captains] [data-captain] > div:has(> :first-child [data-captain-icon]) {
 	grid-template-columns: var(--face) minmax(0, 1fr) fit-content(40%);
-	min-block-size: calc(var(--face) + 0.75rem);
+	min-block-size: calc(var(--face) + 0.5rem);
 }
 
 [data-captains] [data-captain] > div > :first-child:has([data-captain-icon]),
@@ -100,8 +100,8 @@
 }
 
 [data-captains] [data-captain] svg[data-captain-icon] {
-	inline-size: 1.5rem;
-	block-size: 1.5rem;
+	inline-size: 2rem;
+	block-size: 2rem;
 }
 
 [data-captains] .crew {
@@ -109,7 +109,7 @@
 }
 
 .bar [data-captain-change-icon] {
-	--face: 2rem;
+	--face: 2.25rem;
 
 	margin-inline: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 }
