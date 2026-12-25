@@ -32,7 +32,7 @@ How you work:
  * Where its issues live on GitHub, and which sessions are on them. No text of GitHub: anyone may write in a public
  * repository, and this is read as the captain's own instructions.
  */
-export function githubPrompt(tracker: Tracker | undefined): string | undefined {
+export function githubPrompt(tracker: Tracker | undefined, board = false): string | undefined {
 	if (tracker === undefined || tracker.repos.length === 0) return undefined;
 	return [
 		"Your issues live in GitHub, the source of truth of their titles, states and comments. Linked repositories:",
@@ -42,6 +42,11 @@ export function githubPrompt(tracker: Tracker | undefined): string | undefined {
 				: `- ${repo}${visibility === "unknown" ? "" : ` (${visibility})`}`,
 		),
 		"New issues are created there; `list_issues` reads them all, `issue` one.",
+		...(board
+			? [
+					"When a pull request that closes one of them is merged, the issue is closed for you, and a message from Collies says what was closed, what was not and why, and which sessions you may release. Don't watch pull requests for that. Have your workers write `Closes #N` in the pull request that ends an issue, and only there.",
+				]
+			: []),
 		...(tracker.work.length === 0
 			? []
 			: ["Sessions on issues of GitHub:", ...tracker.work.map(({ ref, session }) => `${ref} (session ${session})`)]),

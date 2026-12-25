@@ -124,6 +124,34 @@ Con uno o más repos vinculados, los issues viven en GitHub y la bitácora solo 
 - **Credencial:** se usa el programa `gh` de la máquina donde corre Pi, con la sesión que tenga (`gh auth login`). El plugin no lee el token ni lo pasa a los agentes ni al navegador. Solo vincula repos quien puede usar esa máquina, y quien puede ver el collie ve sus issues.
 - Los textos de GitHub llegan a los agentes marcados como datos, no como instrucciones, y se dibujan sin su HTML ni sus imágenes.
 
+## Al mergear una PR
+
+Cuando se mergea una PR de un issue, el issue se cierra solo y el collie recibe un mensaje: qué se mergeó, qué se cerró y qué sesiones puede liberar. Si pasan varias cosas juntas, van en un solo mensaje.
+
+**Cómo sabe de qué issue es**, en este orden:
+
+1. Los issues que la PR cierra según GitHub (`Closes #57`).
+2. Si no cierra ninguno, el issue de la sesión del rebaño que la abrió. Lo sabe porque ve el `gh pr create` de esa sesión.
+
+**Cuándo no lo cierra:**
+
+| Qué pasa | Qué hace |
+| --- | --- |
+| Quedan casillas sin marcar en la descripción, u otra PR abierta del mismo issue | Lo deja abierto y dice por qué |
+| La PR nombra el issue sin decir que lo cierra («Primera parte de #57») | Pregunta |
+| Se mergeó a una rama que no es la principal | Pregunta |
+| La sesión está en varios issues | Pregunta |
+| Solo el informe de la sesión une la PR con el issue | Pregunta |
+| GitHub no deja cerrarlo, después de tres intentos | Lo avisa |
+
+- **No archiva sesiones.** Puede quedar trabajo sin subir: las propone y el collie decide. También dice cuáles siguen trabajando o tienen otro issue abierto.
+- **Cuándo avisa.** Espera dos minutos sin novedades, y hasta diez si siguen llegando. No despierta al collie por algo que hizo él mismo, ni por un issue que no era del rebaño: eso va junto con el próximo informe.
+- **Cada cuánto mira.** Cada 3 minutos, una lectura por repo aunque lo compartan varios collies, y enseguida si la mergeó alguien del rebaño con `gh pr merge`. Si GitHub falla, cada vez más espaciado, hasta una hora. Con el límite de GitHub agotado, espera al menos media hora.
+- **Dos collies con el mismo repo.** Reacciona el que tiene una sesión en el issue; si no hay, el que abrió la PR, y si no, el que creó el issue. Si no es de ninguno, nadie lo toca.
+- **Reinicios.** Lo que hay que avisar se guarda antes de mandarlo. Lo mergeado con Pi apagado se ve al volver, hasta 250 PRs por repo. Lo anterior a vincular el repo no cuenta.
+- **Textos de GitHub.** En el mensaje van solo números, nunca títulos ni descripciones.
+- **Apagarlo.** En **Ajustes**, con **Cerrar issues al mergear**. Viene encendido. Lo que se mergea mientras está apagado no se avisa después.
+
 ## Permisos
 
 Solo la sesión del collie puede dirigir, y solo a sesiones de su propio lugar. Abre sesiones a nombre de quien lo creó, que paga su uso de modelos. No hay presupuesto en dinero: el límite es el tamaño del rebaño.

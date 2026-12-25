@@ -30,6 +30,7 @@ import { callerOf, makeWorkspace, ServerRuntime, Things, thingServer } from "@ea
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { asked as askedHere } from "./automations.ts";
+import { Boards, boardOf } from "./board-desk.ts";
 import { checkThisDevice } from "./captain.ts";
 import { type CrewEnd, CrewListeners, CrewPlacers } from "./contract.server.ts";
 import {
@@ -123,7 +124,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis],
+		values: [Books, Looks, Links, Copies, Wikis, Boards],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -133,6 +134,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			5: BEFORE_BALANCER,
 			6: { methods: BEFORE_PAGES },
 			7: { methods: BEFORE_PAGES },
+			// Only added to since.
+			8: {},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -181,6 +184,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				return { home, owner, host: runtime.value.host, keep: connections.value };
 			};
 			const tracking = trackerOf(self, thing);
+			const board = boardOf(self, thing);
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
 				{ id, title, status, session }: Partial<Book["issues"][number]>,
@@ -257,21 +261,49 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				return answers.map((each) => (each === undefined ? "" : `\n\n---\n${each}`)).join("");
 			};
+			const issueMembers = trackerMembers(tracking, {
+				thing,
+				book: value,
+				localIssue,
+				checkLead: async (session, ctx) => {
+					const { home, captain } = lead();
+					if (session !== null) await asServer((root) => crewMember(home, captain, session, root), ctx);
+				},
+				checkLinker: async (ctx) => {
+					const { home } = now();
+					if (home === null) throw forbidden("collies: this logbook has no collie");
+					await asServer((root) => checkThisDevice(home, caller, root), ctx);
+				},
+			});
 			return {
-				...trackerMembers(tracking, {
-					thing,
-					book: value,
-					localIssue,
-					checkLead: async (session, ctx) => {
-						const { home, captain } = lead();
-						if (session !== null) await asServer((root) => crewMember(home, captain, session, root), ctx);
-					},
-					checkLinker: async (ctx) => {
-						const { home } = now();
-						if (home === null) throw forbidden("collies: this logbook has no collie");
-						await asServer((root) => checkThisDevice(home, caller, root), ctx);
-					},
-				}),
+				...issueMembers,
+				track: async (asked, ctx) => {
+					const issue = await issueMembers.track(asked, ctx);
+					if (asked.status !== undefined) await board.closed(String(issue.id), issue.status === "done", ctx);
+					return issue;
+				},
+				linkRepo: async (asked, ctx) => {
+					await issueMembers.linkRepo(asked, ctx);
+					const { repos } = tracking.links.value.value;
+					const repo = repos.find((each) => sameRepo(each, asked.repo)) ?? asked.repo;
+					await board.members.begin({ repo, at: epochNow() }, ctx);
+					return null;
+				},
+				unlinkRepo: async (asked, ctx) => {
+					await issueMembers.unlinkRepo(asked, ctx);
+					return board.forget(asked.repo, ctx);
+				},
+				board: () => self.derive([board.value.value], ([{ on }]) => ({ on })),
+				setBoard: ({ on }, ctx) => board.turn(on, ctx),
+				sawPull: async (seen, ctx) => {
+					const { home, captain } = now();
+					if (caller.kind !== "agent" || home === null || captain === null)
+						throw forbidden("collies: only a collie and its flock say what they did");
+					const { session } = caller;
+					if (session !== captain) await asServer((root) => crewMember(home, captain, session, root), ctx);
+					await board.saw(seen, session, ctx);
+					return null;
+				},
 				...pages.members,
 				wiki: () => self.derive([kept.value, value.value], () => pages.wiki()),
 				book: () => value.value,
@@ -466,9 +498,20 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx);
 					await runtime.value.host.root(async (root) => {
 						const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
+						// It wakes the captain anyway: what waited for that goes with it. The report goes whatever becomes of that.
+						const news =
+							outcome !== "answered"
+								? ""
+								: await board
+										.reported(session, text, root)
+										.then(() => board.withReport(run, session, root))
+										.catch((error: unknown) => {
+											reportError("collies: the board's news did not go with a report", error, root);
+											return "";
+										});
 						return (await root.get(SessionControl, { session: captain })).send(
 							{
-								text: `${reportText(outcome, text)}${heard}`,
+								text: `${reportText(outcome, text)}${heard}${news}`,
 								author: { kind: "agent", session, name },
 								// The run's: one asked again after a lost answer is placed once.
 								requestId: `report:${run}`,
@@ -572,7 +615,7 @@ async function send(
 }
 
 /** The sessions living in `home` now (an archived one is in no list). */
-async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonly ChildRow[]> {
+export async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonly ChildRow[]> {
 	const place = await root.get(Workspace, { workspace: home });
 	const watch = await place.children.watch(root);
 	await watch.stop();

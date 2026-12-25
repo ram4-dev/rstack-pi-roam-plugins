@@ -416,6 +416,13 @@ export function trackerOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof Logboo
 
 	return {
 		links,
+		/** Whether issue `ref` is open, as last read; `undefined`: it wasn't. */
+		isOpen: (ref: string): boolean | undefined => {
+			const at = parseRef(ref);
+			if (at === undefined) return undefined;
+			const listed = copyOf(at.repo).issues.find(({ number }) => number === at.number);
+			return (listed ?? known(at)?.issue)?.open;
+		},
 		/** The issue of GitHub a local one became. */
 		movedTo: (id: number) => links.value.value.moved.find((each) => each.id === id)?.ref,
 		giveBack,

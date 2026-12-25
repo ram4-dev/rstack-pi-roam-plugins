@@ -4,6 +4,8 @@
 import { homedir } from "node:os";
 import { epochNow } from "@earendil-works/pi-roam/v1";
 import { ProgramFailed, runProgram } from "@earendil-works/pi-roam/v1/server/shell-env";
+import { issuesIn } from "./board.ts";
+import type { Merged } from "./board-contract.ts";
 import {
 	type GithubDetail,
 	type GithubIssue,
@@ -140,9 +142,10 @@ function issueOf(node: Json): GithubIssue {
 	};
 }
 
-async function graph(query: string, repo: string, number?: number): Promise<Json> {
+async function graph(query: string, repo: string, number?: number, after?: string): Promise<Json> {
 	const [owner = "", name = ""] = repo.split("/");
 	const args = ["graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`];
+	if (after !== undefined) args.push("-f", `after=${after}`);
 	const answer = await api(number === undefined ? args : [...args, "-F", `number=${number}`]);
 	const repository = answer?.data?.repository;
 	if (typeof repository !== "object" || repository === null)
@@ -183,7 +186,7 @@ export async function readIssue(repo: string, number: number): Promise<GithubDet
 			issue(number:$number){${ISSUE} body createdAt
 				comments(last:${COMMENTS}){totalCount nodes{author{login} body createdAt}}
 				blockedBy(first:20){nodes{number title state url repository{nameWithOwner}}}
-				closedByPullRequestsReferences(first:10,includeClosedPrs:true){
+				closedByPullRequestsReferences(first:20,includeClosedPrs:true){
 					nodes{number title state isDraft url repository{nameWithOwner}}}}}}`,
 		repo,
 		number,
@@ -359,6 +362,65 @@ export async function readTrails(repo: string): Promise<{ readonly trails: Trail
 		};
 	});
 	return { trails, more: count(found.open?.totalCount) > list(found.open?.nodes).length };
+}
+
+/** Merged pull requests read at once, and how often at most: past them, the oldest of a long absence are left out. */
+const MERGED = 25;
+const MERGED_PAGES = 10;
+
+/** What was merged into `repo` since `since`, oldest first. The texts are read here for the issues they name, no more. */
+export async function readMerged(repo: string, since: number): Promise<Merged[]> {
+	const all: Merged[] = [];
+	let after: string | undefined;
+	for (let page = 0; page < MERGED_PAGES; page++) {
+		const found = await graph(
+			`query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){defaultBranchRef{name}
+				pullRequests(first:${MERGED},after:$after,states:[MERGED],orderBy:{field:UPDATED_AT,direction:DESC}){
+					pageInfo{hasNextPage endCursor}
+					nodes{number title body mergedAt updatedAt baseRefName
+						closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}}}}}`,
+			repo,
+			undefined,
+			after,
+		);
+		const nodes = list(found.pullRequests?.nodes);
+		for (const node of nodes) {
+			const at = time(node.mergedAt);
+			if (at < since) continue;
+			const main = text(node.baseRefName) === text(found.defaultBranchRef?.name);
+			const said = issuesIn(`${text(node.title)}\n${text(node.body)}`, repo);
+			const linked = list(node.closingIssuesReferences?.nodes).map((issue) =>
+				refOf(text(issue.repository?.nameWithOwner) || repo, count(issue.number)),
+			);
+			// GitHub reads the words of what goes into the main branch, and knows a quote from a promise.
+			const closes = main || linked.length > 0 ? linked : said.closes;
+			const number = count(node.number);
+			all.push({ repo, number, at, main, closes, names: said.names.filter((ref) => !closes.includes(ref)) });
+		}
+		// Merging changes one: past the first changed before, none was merged since.
+		const last = nodes.at(-1);
+		if (last === undefined || time(last.updatedAt) < since || found.pullRequests?.pageInfo?.hasNextPage !== true)
+			break;
+		after = text(found.pullRequests.pageInfo.endCursor);
+	}
+	return all.sort((a, b) => a.at - b.at);
+}
+
+/** Which of `pulls` are open. */
+export async function openPulls(pulls: readonly string[]): Promise<string[]> {
+	const byRepo = Map.groupBy(pulls, (ref) => ref.slice(0, ref.indexOf("#")));
+	const open = await Promise.all(
+		[...byRepo].map(async ([repo, refs]) => {
+			const asked = refs.map((ref) => ref.slice(ref.indexOf("#") + 1));
+			const parts = asked.map((number) => `p${number}:pullRequest(number:${number}){state}`).join(" ");
+			const found = await graph(
+				`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${parts}}}`,
+				repo,
+			);
+			return refs.filter((_ref, at) => found[`p${asked[at]}`]?.state === "OPEN");
+		}),
+	);
+	return open.flat();
 }
 
 /** What a write's own answer says of an issue, for when it can't be read again right after. */
