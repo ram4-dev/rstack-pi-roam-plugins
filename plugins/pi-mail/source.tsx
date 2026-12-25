@@ -15,7 +15,9 @@ import type { Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts
 import { type Done, ThreadView } from "./thread.tsx";
 import { useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
-const LIST = ["mine", "waiting"] as const;
+const LIST = ["mine", "waiting", "firsts"] as const;
+const FIRSTS = 200;
+const NO_ROWS: readonly WaitRow[] = [];
 const ONE = ["mine"] as const;
 
 /** One that is on is enough to go on; one that needs its person is told, whatever the others do. */
@@ -43,16 +45,26 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		beat + ask.limit,
 		read === undefined || accounts.length === 0 || ask.limit === 0 ? undefined : (ctx) => read.rows(asked, ctx),
 	);
+	const { value: firstRows = NO_ROWS } = useAnswer(
+		"firsts",
+		beat,
+		read === undefined || accounts.length === 0 || ask.limit === 0
+			? undefined
+			: (ctx) => read.firstRows({ account: "", limit: FIRSTS }, ctx),
+	);
+	const firsts = new Set(firstRows.map(({ account, thread }) => threadId(account, thread)));
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const rowOf = (row: WaitRow): SourceRow => {
 		const { account: id, thread, who, address, subject, start, at, unread, waits, got } = row;
 		const account = byId.get(id);
+		const first = firsts.has(threadId(id, thread));
 		return {
 			...{ id: threadId(id, thread), who, person: address, group: false, at, unread: unread ? 1 : 0, waits },
 			...{ subject: subject === "" ? t("noSubject") : subject, start, muted: false },
 			...(waits ? { why: "direct" as const } : {}),
+			...(first ? { first } : {}),
 			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
-			acts: [...(waits ? (["done"] as const) : []), "archive", "trash"],
+			acts: [...(waits || first ? (["done", "quiet"] as const) : []), "archive", "trash"],
 		};
 	};
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
@@ -60,6 +72,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const answer: SourceAnswer = {
 		state: loaded ? stateOf(ready, accounts) : "starting",
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
+		firsts: { count: held?.data.firsts ?? 0, rows: firstRows.map(rowOf) },
 		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },
 		act: async (id: string, what: SourceAct) => {
 			const one = threadOf(id);
@@ -68,6 +81,12 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			if (what === "done") {
 				await asPerson((ctx) => read.settle({ ...one, done: true }, ctx));
 				return async () => void (await asPerson((ctx) => read.settle({ ...one, done: false }, ctx)));
+			}
+			if (what === "quiet") {
+				const { from } = await asPerson((ctx) => read.standing(one, ctx));
+				await asPerson((ctx) => read.quiet({ account: one.account, from, on: true }, ctx));
+				return async () =>
+					void (await asPerson((ctx) => read.quiet({ account: one.account, from, on: false }, ctx)));
 			}
 			if (what !== "archive" && what !== "trash") return async () => undefined;
 			const place = ask.words.trim() === "" ? "inbox" : "";

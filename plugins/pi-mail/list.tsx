@@ -39,6 +39,7 @@ export type Filter = {
 export const PAGE = 50;
 export const FIRST: Filter = { account: "", place: "inbox", got: "", words: "", limit: PAGE, view: "all" };
 const EVERY = "every";
+const NO_FIRSTS: readonly Row[] = [];
 const VIEW_NAMES = { all: "viewAll", waits: "viewWaits", unread: "viewUnread" } as const;
 const ICONS: Readonly<Record<Role, ComponentType>> = {
 	inbox: InboxIcon,
@@ -97,6 +98,13 @@ export function List({
 					return { ...(await read.rows({ account, view, words: "", people: [], limit }, ctx)), older: false };
 				},
 	);
+	/** Only what isn't sure, told apart: in the list with a word, and folded under who waits. */
+	const { value: firsts = NO_FIRSTS } = useAnswer(
+		`firsts ${account}`,
+		beat,
+		read === undefined || accounts.length === 0 ? undefined : (ctx) => read.firstRows({ account, limit: 1_000 }, ctx),
+	);
+	const isFirst = new Set(firsts.map((row) => `${row.account} ${row.thread}`));
 	const [searched, setSearched] = useState<{ words: string; all: boolean }>();
 	const narrow = (part: Partial<Filter>) => onFilter({ ...filter, limit: PAGE, ...part });
 	const [refused, setRefused] = useState<string>();
@@ -130,6 +138,18 @@ export function List({
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const searching = words.trim() !== "";
 	const rows = page?.rows ?? [];
+	const drawn = (row: Row) => (
+		<ListRow
+			account={byId.get(row.account)}
+			key={`${row.account} ${row.thread}`}
+			{...(place === "inbox" || searching ? { onArchive: () => away(row, "archive") } : {})}
+			{...(place === "trash" ? {} : { onDelete: () => away(row, "trash") })}
+			busy={action.pending}
+			first={place === "inbox" && isFirst.has(`${row.account} ${row.thread}`)}
+			onOpen={() => onOpen(row)}
+			row={row}
+		/>
+	);
 	const troubled = accounts.filter(({ trouble, id }) => trouble !== undefined && (account === "" || id === account));
 	return (
 		<div className={styles.main} data-mail-list="">
@@ -283,24 +303,21 @@ export function List({
 			) : null}
 			<ErrorLine text={error ?? refused ?? action.error} />
 			{page === undefined && error === undefined ? <Waiting /> : null}
-			<ul className={styles.list}>
-				{rows.map((row) => (
-					<ListRow
-						account={byId.get(row.account)}
-						key={`${row.account} ${row.thread}`}
-						{...(place === "inbox" || searching ? { onArchive: () => away(row, "archive") } : {})}
-						{...(place === "trash" ? {} : { onDelete: () => away(row, "trash") })}
-						busy={action.pending}
-						onOpen={() => onOpen(row)}
-						row={row}
-					/>
-				))}
-			</ul>
+			<ul className={styles.list}>{rows.map(drawn)}</ul>
 			{page !== undefined && rows.length === 0 ? (
 				<p className={styles.muted} data-mail-empty="">
 					{t(searching ? "nothingFound" : view === "waits" ? "nobodyWaits" : "empty")}
 				</p>
 			) : null}
+			{view !== "waits" || firsts.length === 0 ? null : (
+				<details className={styles.fold} data-mail-firsts={firsts.length}>
+					<summary>{t("firsts", firsts.length)}</summary>
+					<div className={styles.folded}>
+						<p className={styles.muted}>{t("firstsLine")}</p>
+						<ul className={styles.list}>{firsts.map(drawn)}</ul>
+					</div>
+				</details>
+			)}
 			<div className={styles.actions}>
 				{page?.more === true ? (
 					<Button
@@ -363,6 +380,7 @@ function Waiting() {
 function ListRow({
 	row,
 	account,
+	first,
 	busy,
 	onOpen,
 	onArchive,
@@ -370,6 +388,8 @@ function ListRow({
 }: {
 	readonly row: Row;
 	readonly account: Account | undefined;
+	/** Somebody new, who may be a person. */
+	readonly first: boolean;
 	readonly busy: boolean;
 	readonly onOpen: () => void;
 	readonly onArchive?: () => void;
@@ -412,6 +432,11 @@ function ListRow({
 					{t("at", at)}
 				</span>
 				<span className={styles.what}>
+					{first ? (
+						<span className={styles.label} data-mail-first="">
+							{t("firstContact")}
+						</span>
+					) : null}
 					{got === "" ? null : (
 						<span className={styles.label} data-mail-row-got={got} title={`${t("arrivedAt")} ${got}`}>
 							{got}

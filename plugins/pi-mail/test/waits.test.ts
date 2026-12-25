@@ -60,7 +60,7 @@ async function follow(server: ImapServer, at: string, { Index: Copy, Mailbox: Bo
 	);
 	return {
 		...{ index, acc, box, until, inbox },
-		waits: () => [...(index as Index).waiting(acc, inbox()).values()].map(({ subject }) => subject).sort(),
+		waits: () => [...(index as Index).waiting(acc, inbox()).all.values()].map(({ subject }) => subject).sort(),
 		signed: () => until("all asked", () => (index as Index).unsigned(inbox()[0]!, 10).length === 0),
 		stop: async () => {
 			await box.stop();
@@ -105,7 +105,7 @@ for (const gmail of [false, true])
 			const again = answer("Ana <ana@x.example>", ME, question, ago(1));
 			server.arrive(again);
 			await f.until("again", () => f.waits().length === 1);
-			const [thread, row] = [...f.index.waiting(f.acc, f.inbox())][0]!;
+			const [thread, row] = [...f.index.waiting(f.acc, f.inbox()).all][0]!;
 			f.index.calm(f.acc, thread, row.at);
 			assert.deepEqual(f.waits(), []);
 			f.index.calm(f.acc, thread, 0);
@@ -181,7 +181,7 @@ it("opens a copy of 0.4.1 as it is, asks for what is missing little by little, a
 		for (let n = 0; n < 450; n += 1)
 			server.arrive(
 				mail(
-					n % 3 === 0 ? "Tienda <hola@tienda.example>" : `Persona ${n} <p${n}@x.example>`,
+					n % 3 === 0 ? "Tienda <hola@tienda.example>" : `Persona <persona${n}@x.example>`,
 					`Asunto ${n}`,
 					"Hola",
 					n % 3 === 0 ? { "List-Unsubscribe": "<https://t.example>" } : {},
@@ -220,7 +220,7 @@ it("opens a copy of 0.4.1 as it is, asks for what is missing little by little, a
 		const index = new Index(full);
 		probe.step = undefined;
 		assert.equal(index.whole, false);
-		assert.equal(index.waiting(1, [1]).size, 0);
+		assert.equal(index.waiting(1, [1]).all.size, 0);
 		index.close();
 		assert.deepEqual(contents(full), had, "no room");
 
@@ -232,7 +232,7 @@ it("opens a copy of 0.4.1 as it is, asks for what is missing little by little, a
 				...opened.waiting(
 					1,
 					opened.folders(1).map(({ id }) => id),
-				),
+				).all,
 			],
 			[],
 		);

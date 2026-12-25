@@ -1,11 +1,12 @@
 // Whether a person wrote a mail or a program sent it, and whether it was for the person or only for them to know. By
-// what the mail itself says, never by its words. In doubt it is a person's, and for them: to hide a real one is worse.
+// what the mail itself says, never by its words. Of what says nothing, `sender.ts` tells who seems a person.
 
 import { gotAt, sameAddress } from "./addresses.ts";
 import type { Person } from "./index-db.ts";
+import { TRACES, tracesIn } from "./sender.ts";
 
 /** Asked of the server with each mail: it is only looked at, and stays not read. */
-export const SIGNS = ["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to"];
+export const SIGNS = ["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to", ...TRACES];
 
 /** `machine`: it says that nobody wrote it; `list`: it went to many. */
 export const SORTS = ["machine", "list", "plain"] as const;
@@ -13,6 +14,8 @@ export type Signs = {
 	readonly sort: (typeof SORTS)[number];
 	/** Who an answer goes to, if it isn't who it is from. */
 	readonly reply: string;
+	/** How it was sent (`sender.ts`); left out: it wasn't asked. */
+	readonly traces?: number;
 };
 /** Who it is by: the person themselves (`own`), or as `SORTS`, where `person` is what is left. */
 export type By = "machine" | "list" | "person" | "own";
@@ -22,7 +25,7 @@ const NOBODY =
 export const isNobody = (address: string): boolean => NOBODY.test(address);
 
 /** `head`: its headers, each in one line. */
-export function signsIn(head: string, from: string): Signs {
+export function signsIn(head: string, from: string, msgid = ""): Signs {
 	const value = (name: string) => new RegExp(`^${name}:[ \\t]*(.*)$`, "im").exec(head)?.[1]?.trim() ?? "";
 	const auto = value("auto-submitted").toLowerCase();
 	const precedence = value("precedence").toLowerCase();
@@ -35,16 +38,17 @@ export function signsIn(head: string, from: string): Signs {
 					? "list"
 					: "plain",
 		reply: sameAddress(reply, from) ? "" : reply.slice(0, 320).toLowerCase(),
+		traces: tracesIn(head, msgid, from),
 	};
 }
 
-/** `own`: the person's addresses in that account. */
+/** `own`: the person's addresses in that account. `who`: whom to answer, and to know by; `form`: a site's form sent it. */
 export function judged(
 	{ sort, reply }: Signs,
 	from: string,
 	[to, cc]: readonly [readonly Person[], readonly Person[]],
 	own: readonly string[],
-): { readonly by: By; readonly copied: boolean } {
+): { readonly by: By; readonly copied: boolean; readonly who: string; readonly form: boolean } {
 	const isOwn = (address: string) => own.some((each) => sameAddress(each, address));
 	// A form of a site writes from «no-reply», or from the person's own address, and says who to answer: they wrote it.
 	const behind = reply !== "" && !isNobody(reply) && !isOwn(reply);
@@ -63,5 +67,6 @@ export function judged(
 	const copied = direct.some(isOwn)
 		? false
 		: copy.some(isOwn) || (gotAt(direct, own) === "" && gotAt(copy, own) !== "");
-	return { by, copied };
+	const form = by === "person" && behind && (isOwn(from) || isNobody(from));
+	return { by, copied, who: form ? reply : from, form };
 }

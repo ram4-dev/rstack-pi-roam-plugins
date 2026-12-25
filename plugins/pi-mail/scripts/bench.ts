@@ -38,11 +38,11 @@ for (const days of [365, 30]) {
 			flags: { seen: mine || n % 4 !== 0, flagged: false, deleted: false },
 			from: mine
 				? { name: "Yo", address: "yo@ejemplo.example" }
-				: { name: `P ${n % 700}`, address: `p${n % 700}@x.example` },
+				: { name: `Pepe ${n % 700}`, address: `pepe${n % 700}@empresa${n % 90}.example` },
 			...{ to: [{ name: "", address: "yo@ejemplo.example" }], cc: [], subject: words(n, 5), heard: [] },
 			shape: { parts: [] } as unknown as Seen["shape"],
 			// Seven in ten come from no person.
-			signs: { sort: n % 10 < 7 ? "list" : "plain", reply: "" } satisfies Signs,
+			signs: { sort: n % 10 < 7 ? "list" : "plain", reply: "", traces: n % 7 === 0 ? 1 : 0 } satisfies Signs,
 		});
 		for (let from = 0; from < MAILS; from += 500)
 			index.add(
@@ -59,7 +59,8 @@ for (const days of [365, 30]) {
 		);
 	}
 	const places = accs.map((acc) => index.folders(acc).find(({ role }) => role === "inbox")!.id);
-	const waiting = () => accs.map((acc, at) => index.waiting(acc, [places[at]!]).size).reduce((a, b) => a + b);
+	const waiting = () =>
+		accs.map((acc, at) => index.waiting(acc, [places[at]!], accs).all.size).reduce((a, b) => a + b);
 	/** As after anything changes. */
 	const stale = () => index.calm(accs[0]!, `x${Math.random()}`, 1);
 	const page = (rows: Row[]) => rows.slice(0, 50).map((row) => index.about(row.acc, row.thread));

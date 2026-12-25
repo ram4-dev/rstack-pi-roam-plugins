@@ -9,7 +9,8 @@
 import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ComponentType } from "react";
 
-export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute";
+/** `quiet`: of who writes there, nothing ever waits; offered once one is `done`. */
+export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet";
 /** From where an answer goes out: a mail's account, a phone. */
 export type SourceAccount = { readonly name: string; readonly address: string };
 export type SourceRow = {
@@ -30,6 +31,8 @@ export type SourceRow = {
 	readonly waits: boolean;
 	readonly why?: "direct" | "mention" | "agent";
 	readonly muted: boolean;
+	/** Somebody new, and it isn't sure that they are a person: it is said, and doesn't count. */
+	readonly first?: boolean;
 	/** An agent left a draft here. */
 	readonly draft?: boolean;
 	readonly acts: readonly SourceAct[];
@@ -53,6 +56,8 @@ export type SourceAnswer = {
 	readonly more: boolean;
 	/** Conversations, not messages. */
 	readonly waits: number;
+	/** Those with `first`, for a place apart: some of them, newest first, and how many there are. */
+	readonly firsts?: { readonly count: number; readonly rows: readonly SourceRow[] };
 	readonly account: SourceAccount;
 	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` say. */
 	act(id: string, act: SourceAct): Promise<() => Promise<void>>;

@@ -423,6 +423,17 @@
 	font: inherit;
 }
 
+.firsts {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.firsts > summary {
+	inline-size: fit-content;
+	padding: var(--semantic-dimension-space-padding-small) 0.625rem;
+	cursor: pointer;
+}
+
 .request {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-medium);
@@ -458,6 +469,7 @@
 	z-index: 1;
 	inset-block-end: 0;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);

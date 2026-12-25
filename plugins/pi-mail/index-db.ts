@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-import { gotAt, sameAddress } from "./addresses.ts";
+import { gotAt, plain, sameAddress } from "./addresses.ts";
+import { FORM, type Marks, marksOf, tracesIn, type Verdict, verdictOf } from "./sender.ts";
 import { type By, judged, type Signs } from "./signs.ts";
 
 /**
@@ -184,6 +185,32 @@ create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main
 	delete from sign where msg = old.id;
 end;
 `;
+/**
+ * And of 0.5.1, beside those: how each of those mails was sent, and who to know it by; and from whom the person said that
+ * nobody ever waits. 0.5.0 goes on with its own and doesn't see these.
+ */
+const besideToo = (where: "main" | "temp") => `
+create table ${where}.trace (msg integer primary key, who text not null, traces int not null);
+create table ${where}.quiet (acc int not null, who text not null, at int not null, primary key (acc, who)) without rowid;
+create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main."}trace_gone after delete on main.msg begin
+	delete from trace where msg = old.id;
+end;
+`;
+/** Why a conversation waits, or doesn't. `written`: the person wrote to them before; `reply`: in a thread of theirs. */
+export type Why = "written" | "reply" | "quiet" | "unknown" | Verdict;
+export type Case = {
+	readonly thread: string;
+	readonly row: Row;
+	readonly why: Why;
+	readonly who: string;
+	readonly signs?: { readonly marks: Marks; readonly traces: number; readonly times: number };
+};
+export type Waits = {
+	readonly all: ReadonlyMap<string, Row>;
+	/** First contacts in doubt: told apart, and in no number. */
+	readonly firsts: ReadonlyMap<string, Row>;
+};
+const COUNTS: ReadonlySet<Why> = new Set(["written", "reply", "person"]);
 const DAMAGED = new Set([11, 26]);
 
 /** For the tests: told each step, which may end there. */
@@ -217,17 +244,10 @@ export class Index {
 		}
 		this.#widen();
 	}
-	/** All of it or nothing, touching nothing that was there. With no room it is made in memory, and tried again. */
+	/** Each version's, all of it or nothing, touching nothing that was there. With no room it is made in memory. */
 	#widen(): void {
-		const there = () =>
-			this.#db
-				.prepare(
-					"select count(*) n from main.sqlite_master where name in ('sign', 'sign_who', 'calm', 'since', 'sign_gone')",
-				)
-				.get()!.n === 5;
-		if (there()) return;
 		const now = Date.now();
-		const fill = () => {
+		this.#add(["sign", "sign_who", "calm", "since", "sign_gone"], beside, () => {
 			this.#db.prepare("insert into since (acc, at) select n, ? from acc").run(now);
 			this.#db
 				.prepare(
@@ -235,11 +255,19 @@ export class Index {
 					where role = 'inbox' and deleted = 0 and at > ? group by msg.acc, thread having min(seen) = 1`,
 				)
 				.run(now - WAITS_MS);
-		};
+		});
+		this.#add(["trace", "quiet", "trace_gone"], besideToo, () => undefined);
+	}
+	#add(names: readonly string[], shape: (where: "main" | "temp") => string, fill: () => void): void {
+		const there = () =>
+			this.#db
+				.prepare(`select count(*) n from main.sqlite_master where name in (${names.map(() => "?").join(",")})`)
+				.get(...names)!.n === names.length;
+		if (there()) return;
 		try {
 			this.#db.exec("begin immediate");
 			probe.step?.("begun", this.#db);
-			this.#db.exec(beside("main").replaceAll("on main.msg", "on msg"));
+			this.#db.exec(shape("main").replaceAll("on main.msg", "on msg"));
 			fill();
 			probe.step?.("made", this.#db);
 			this.#db.exec("commit");
@@ -248,7 +276,7 @@ export class Index {
 			if (this.#db.isTransaction) this.#db.exec("rollback");
 			if (there()) return;
 			this.#whole = false;
-			this.#db.exec(beside("temp"));
+			this.#db.exec(shape("temp"));
 			fill();
 		}
 	}
@@ -340,11 +368,17 @@ export class Index {
 				const now = gotAt(JSON.parse(heard) as string[], addresses);
 				if (now !== got) this.#run("update msg set got = ? where id = ?", now, id);
 			}
-			for (const { id, addr, dest, sort, reply } of this.#all<Row & Signs>(
-				"select msg.id, addr, dest, sort, reply from sign join msg on msg.id = sign.msg where sign.acc = ? and sort <> ''",
+			for (const { id, addr, dest, sort, reply, traces } of this.#all<Row & Signs & { traces: number | null }>(
+				"select msg.id, addr, dest, sort, reply, traces from sign join msg on msg.id = sign.msg left join trace on trace.msg = sign.msg where sign.acc = ? and sort <> ''",
 				acc,
 			))
-				this.#sign(id, { sort, reply }, addr, JSON.parse(dest) as [Person[], Person[]], addresses);
+				this.#sign(
+					id,
+					{ sort, reply, ...(traces === null ? {} : { traces }) },
+					addr,
+					JSON.parse(dest) as [Person[], Person[]],
+					addresses,
+				);
 		});
 	}
 	/** Every trace of an account but those still kept in `accounts`. */
@@ -358,6 +392,8 @@ export class Index {
 			this.#run("delete from folder where acc = ?", acc);
 			this.#run("delete from act where acc = ?", acc);
 			this.#run("delete from calm where acc = ?", acc);
+			this.#run("delete from quiet where acc = ?", acc);
+			this.#wrote.delete(acc);
 			this.#run("delete from since where acc = ?", acc);
 			this.#run("delete from acc where n = ?", acc);
 		});
@@ -466,6 +502,7 @@ export class Index {
 					"insert into words (rowid, who, addr, subject, start) values (?, ?, ?, ?, '')",
 					...[lastInsertRowid, from.name, from.address, subject],
 				);
+				if (this.#roles().get(folder) === "sent") this.#wrote.delete(acc);
 				if (this.#roles().get(folder) !== "inbox" || at < Date.now() - WAITS_MS) continue;
 				if (signs !== undefined)
 					this.#sign(lastInsertRowid, signs, from.address, [to, cc], this.#own.get(acc) ?? []);
@@ -569,7 +606,7 @@ export class Index {
 		dest: readonly [readonly Person[], readonly Person[]],
 		own: readonly string[],
 	) {
-		const { by, copied } = judged(signs, from, dest, own);
+		const { by, copied, who, form } = judged(signs, from, dest, own);
 		this.#run(
 			`insert into sign (msg, acc, thread, at, sort, reply, by, copied)
 			select id, acc, thread, at, ?2, ?3, ?4, ?5 from msg where id = ?1
@@ -577,14 +614,22 @@ export class Index {
 			where by <> excluded.by or copied <> excluded.copied`,
 			...[id, signs.sort, signs.reply, by, copied ? 1 : 0],
 		);
+		if (signs.traces === undefined) return;
+		this.#run(
+			"insert into trace (msg, who, traces) values (?, ?, ?) on conflict (msg) do update set who = excluded.who, traces = excluded.traces where who <> excluded.who or traces <> excluded.traces",
+			...[id, plain(who), (signs.traces & ~FORM) | (form ? FORM : 0)],
+		);
 	}
 	#since(acc: number): number {
 		return this.#get<{ at: number }>("select at from since where acc = ?", acc)?.at ?? 0;
 	}
-	/** Of the inbox, the newest that nobody asked about: from before 0.5.0, or brought in some other way. */
-	unsigned(folder: number, limit: number): { readonly id: number; readonly uid: number; readonly addr: string }[] {
+	/** Of the inbox, the newest that nobody asked about: from before 0.5.1, or brought in some other way. */
+	unsigned(
+		folder: number,
+		limit: number,
+	): { readonly id: number; readonly uid: number; readonly addr: string; readonly msgid: string }[] {
 		return this.#all(
-			"select id, uid, addr from msg where place = ?1 and folder = ?1 and deleted = 0 and at > ?2 and id not in (select msg from sign) order by at desc limit ?3",
+			"select id, uid, addr, msgid from msg where place = ?1 and folder = ?1 and deleted = 0 and at > ?2 and id not in (select msg from trace) order by at desc limit ?3",
 			...[folder, Date.now() - WAITS_MS, limit],
 		);
 	}
@@ -594,12 +639,13 @@ export class Index {
 			for (const [id, signs] of all) {
 				const row = this.row(id);
 				if (row === undefined) continue;
-				if (signs === undefined)
+				if (signs === undefined) {
+					this.#run("insert or ignore into trace (msg, who, traces) values (?, ?, 0)", id, plain(row.addr));
 					this.#run(
 						"insert or ignore into sign (msg, acc, thread, at, sort, reply, by, copied) select id, acc, thread, at, '', '', 'machine', 0 from msg where id = ?",
 						id,
 					);
-				else {
+				} else {
 					const dest = JSON.parse(row.dest) as [Person[], Person[]];
 					this.#sign(id, signs, row.addr, dest, this.#own.get(acc) ?? []);
 				}
@@ -630,17 +676,37 @@ export class Index {
 			return by === null ? own.some((each) => sameAddress(each, addr)) : by === "own";
 		});
 	}
-	readonly #waits = new Map<number, { readonly of: string; readonly all: ReadonlyMap<string, Row> }>();
+	/** Everybody the person wrote to from an account, as far as its copy of what was sent goes. */
+	readonly #wrote = new Map<number, ReadonlySet<string>>();
+	#wroteTo(acc: number): ReadonlySet<string> {
+		const kept = this.#wrote.get(acc);
+		if (kept !== undefined) return kept;
+		const sent = this.folders(acc).find(({ role }) => role === "sent")?.id ?? 0;
+		const all = new Set<string>();
+		for (const { dest } of this.#all<{ dest: string }>("select dest from msg where place = ?", sent))
+			for (const { address } of (JSON.parse(dest) as Person[][]).flat()) if (address !== "") all.add(plain(address));
+		this.#wrote.set(acc, all);
+		return all;
+	}
+	/** Nobody ever waits of who writes from `who`; or again as anybody. */
+	quiet(acc: number, who: string, on: boolean): void {
+		if (on) this.#run("insert or ignore into quiet (acc, who, at) values (?, ?, ?)", acc, plain(who), Date.now());
+		else this.#run("delete from quiet where acc = ? and who = ?", acc, plain(who));
+	}
+	isQuiet(acc: number, who: string): boolean {
+		return this.#get("select 1 from quiet where acc = ? and who = ?", acc, plain(who)) !== undefined;
+	}
+	/** Whom to know a mail by: who filled in the form, or who it is from. */
+	whoOf({ id, addr }: Row): string {
+		return this.#get<{ who: string }>("select who from trace where msg = ?", id)?.who ?? plain(addr);
+	}
 	/**
-	 * The conversations that wait for the person, each by the mail that does: the newest that a person wrote to them, in
-	 * the inbox, with nothing of theirs after it. One of a list waits only where the person had written before. Worked
-	 * out once for all who ask, until something changes.
+	 * Each conversation of the inbox whose last word a person may have, to the person and not only a copy, with nothing of
+	 * theirs after it; and why it waits or not, by the newest mail that says. One of a list is here only where the person
+	 * had written before. `accs`: all of the person's accounts, as they may have answered from another. `guess`: of what
+	 * wasn't asked yet, with what there is.
 	 */
-	waiting(acc: number, inbox: readonly number[]): ReadonlyMap<string, Row> {
-		const { n } = this.#get<{ n: number }>("select total_changes() n")!;
-		const of = `${n} ${Math.floor(Date.now() / 60_000)} ${inbox.join()}`;
-		const kept = this.#waits.get(acc);
-		if (kept?.of === of) return kept.all;
+	cases(acc: number, inbox: readonly number[], accs: readonly number[] = [acc], guess = false): readonly Case[] {
 		// Few of the many: first by numbers alone, and only what is left is read whole.
 		const sent = this.folders(acc).find(({ role }) => role === "sent")?.id ?? 0;
 		const answers = new Map(
@@ -654,23 +720,104 @@ export class Index {
 				({ thread, at }) => [thread, at],
 			),
 		);
-		const signed = this.#all<{ msg: number; thread: string; at: number; by: By; copied: number }>(
-			"select msg, thread, at, by, copied from sign where acc = ? and at > ? and by <> 'machine' order by at desc",
+		const quiet = new Set(
+			this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who),
+		);
+		type Signed = {
+			msg: number;
+			thread: string;
+			at: number;
+			by: By;
+			copied: number;
+			who: string | null;
+			traces: number;
+		};
+		const signed = this.#all<Signed>(
+			"select sign.msg, thread, at, by, copied, who, traces from sign left join trace on trace.msg = sign.msg where acc = ? and at > ? and by <> 'machine' order by at desc",
 			...[acc, Date.now() - WAITS_MS],
 		);
-		for (const { thread, at, by } of signed)
+		const threads = new Map<string, Set<string>>();
+		const mails = new Map<string, number>();
+		for (const { thread, at, by, who } of signed)
 			if (by === "own") answers.set(thread, Math.max(at, answers.get(thread) ?? 0));
-		const all = new Map<string, Row>();
-		for (const { msg, thread, at, by, copied } of signed) {
+			else if (by === "person" && who !== null) {
+				mails.set(who, (mails.get(who) ?? 0) + 1);
+				const theirs = threads.get(who);
+				if (theirs === undefined) threads.set(who, new Set([thread]));
+				else theirs.add(thread);
+			}
+		const wrote = accs.map((each) => this.#wroteTo(each));
+		const found = new Map<string, Case>();
+		for (const { msg, thread, at, by, copied, who: known, traces } of signed) {
 			const last = answers.get(thread) ?? 0;
-			if (by === "own" || copied === 1 || at <= last || at <= (calm.get(thread) ?? 0) || all.has(thread)) continue;
+			if (by === "own" || copied === 1 || at <= last || at <= (calm.get(thread) ?? 0)) continue;
 			if (by === "list" && last === 0) continue;
+			const before = found.get(thread)?.why;
+			// A surer one, further back in the same conversation, still counts.
+			if (before !== undefined && COUNTS.has(before)) continue;
 			const row = this.#get<Row & { deleted: number }>("select * from msg where id = ?", msg);
 			if (row === undefined || row.deleted === 1 || !inbox.includes(row.place)) continue;
-			if (!this.#answered(acc, thread, at)) all.set(thread, row);
+			const who = known ?? plain(row.addr);
+			let why: Why;
+			let signs: Case["signs"];
+			if (quiet.has(who)) why = "quiet";
+			else if (last > 0) why = "reply";
+			else if (wrote.some((all) => all.has(who))) why = "written";
+			else if (known === null && !guess) why = "unknown";
+			else {
+				const marks = marksOf({ name: known === null || (traces & FORM) === 0 ? row.who : "", address: who });
+				const how = known === null ? tracesIn("", row.msgid, row.addr) : traces;
+				// Somebody who insists in a conversation isn't a service that writes again and again.
+				const times =
+					known === null
+						? this.#timesOf(acc, row.addr, marks.named)
+						: ((marks.named ? threads.get(who)?.size : mails.get(who)) ?? 1);
+				signs = { marks, traces: how, times };
+				why = verdictOf(marks, how, times);
+			}
+			if (before !== undefined && !COUNTS.has(why) && (before === "doubt" || why !== "doubt")) continue;
+			if (!this.#answered(acc, thread, at))
+				found.set(thread, { thread, row, why, who, ...(signs === undefined ? {} : { signs }) });
 		}
-		this.#waits.set(acc, { of, all });
-		return all;
+		return [...found.values()];
+	}
+	// For `scripts/medir.ts`, which counts and names nobody.
+
+	accounts(): number[] {
+		return this.#all<{ n: number }>("select n from acc order by n").map(({ n }) => n);
+	}
+	census(acc: number): Readonly<Record<"unasked" | "machine" | "list" | "copied" | "sent", number>> {
+		const count = (sql: string, ...values: SQLInputValue[]) => this.#get<{ n: number }>(sql, acc, ...values)!.n;
+		const from = Date.now() - WAITS_MS;
+		const month = "select count(*) n from sign where acc = ? and at > ?";
+		return {
+			unasked: count(`${month} and by <> 'own' and msg not in (select msg from trace)`, from),
+			machine: count(`${month} and by = 'machine'`, from),
+			list: count(`${month} and by = 'list'`, from),
+			copied: count(`${month} and by = 'person' and copied = 1`, from),
+			sent: count("select count(*) n from msg join folder on folder.id = place where msg.acc = ? and role = 'sent'"),
+		};
+	}
+	#timesOf(acc: number, addr: string, named: boolean): number {
+		return this.#get<{ n: number }>(
+			`select count(${named ? "distinct sign.thread" : "*"}) n from sign join msg on msg.id = sign.msg where sign.acc = ? and sign.at > ? and by = 'person' and addr = ?`,
+			...[acc, Date.now() - WAITS_MS, addr],
+		)!.n;
+	}
+	readonly #waits = new Map<number, { readonly of: string; readonly waits: Waits }>();
+	/** Those that wait, and the first contacts in doubt. Worked out once for all who ask, until something changes. */
+	waiting(acc: number, inbox: readonly number[], accs: readonly number[] = [acc]): Waits {
+		const { n } = this.#get<{ n: number }>("select total_changes() n")!;
+		const of = `${n} ${Math.floor(Date.now() / 60_000)} ${inbox.join()} ${accs.join()}`;
+		const kept = this.#waits.get(acc);
+		if (kept?.of === of) return kept.waits;
+		const all = this.cases(acc, inbox, accs);
+		const waits = {
+			all: new Map(all.filter(({ why }) => COUNTS.has(why)).map(({ thread, row }) => [thread, row])),
+			firsts: new Map(all.filter(({ why }) => why === "doubt").map(({ thread, row }) => [thread, row])),
+		};
+		this.#waits.set(acc, { of, waits });
+		return waits;
 	}
 
 	// What the lists show.
