@@ -92,12 +92,18 @@ async function upgrade(commit: string) {
 		const workOf = async (kind: Kind, ctx: Ctx<PiRoamPrincipal>) =>
 			withTicks(await ctx.get(kind.contract, { workspace: captain, thing }), "work")!;
 		type Work = Awaited<ReturnType<typeof workOf>>;
-		const apply = async (put: () => void) => {
+		/**
+		 * `resting`: its run ended before. The captain's worker may be stopping by itself then: the update reaches it or
+		 * doesn't, and its next one starts on the new code either way.
+		 */
+		const apply = async (put: () => void, resting = false) => {
 			put();
 			await until(t.plugins, ({ dirty }) => dirty.length > 0, context);
 			const { steps } = await t.apply(context);
 			assert.deepEqual(
-				steps.flatMap(({ hosts }) => hosts.filter(({ kind }) => kind !== "reloaded")),
+				steps.flatMap(({ hosts }) =>
+					hosts.filter(({ kind, host }) => kind !== "reloaded" && !(resting && host === captain)),
+				),
 				[],
 			);
 		};
@@ -129,14 +135,14 @@ async function upgrade(commit: string) {
 		assert.equal((await answered()).answers.at(-1)?.text, "Done.", "its run went through the update");
 
 		// Back to the version before: the notes are whole, with what was written since.
-		await apply(putOld);
+		await apply(putOld, true);
 		const back = await bookOf(old.LogbookKind);
 		assert.deepEqual([back.notes, back.rules, back.issues.length], [after.notes, RULES, 1]);
 		await lead(old.LogbookKind, (held, ctx) =>
 			held.write({ file: "notes", text: `${back.notes.replace("4310", "4311")}## Otra\nx\n` }, ctx),
 		);
 		// And here again: what was written there is in the pages, the history from before too.
-		await apply(putNew);
+		await apply(putNew, true);
 		await lead(LogbookKind, async (held, ctx) => {
 			const { pages } = await held.readPages({ pages: ["servidor", "otra", "pagos"] }, ctx);
 			assert.match(pages[0]!.text, /4311/);

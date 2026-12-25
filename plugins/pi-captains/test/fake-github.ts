@@ -22,7 +22,18 @@ type FakeIssue = {
 	blockedBy?: object[];
 	pulls?: object[];
 };
-type FakeRepo = { visibility: "PUBLIC" | "PRIVATE"; labels: string[]; issues: FakeIssue[] };
+/** A pull request; `closes`: the issues GitHub has it close, by `number` or `owner/name#number`. */
+type FakePull = {
+	number: number;
+	title?: string;
+	body?: string;
+	state: "OPEN" | "MERGED";
+	mergedAt?: string;
+	updatedAt?: string;
+	base?: string;
+	closes?: (number | string)[];
+};
+type FakeRepo = { visibility: "PUBLIC" | "PRIVATE"; labels: string[]; issues: FakeIssue[]; pulls: FakePull[] };
 export type FakeMode = "" | "heavy" | "offline" | "auth" | "limit" | "forbidden" | "lost";
 
 export const RSTACK_LABELS = ["agent:ready", "agent:running", "agent:question", "agent:review", "agent:failed"];
@@ -48,7 +59,7 @@ export function fakeGithub(repos: Record<string, Partial<FakeRepo>>) {
 	const full = Object.fromEntries(
 		Object.entries(repos).map(([name, repo]) => [
 			name,
-			{ visibility: "PRIVATE", labels: [...RSTACK_LABELS], issues: [], ...repo } satisfies FakeRepo,
+			{ visibility: "PRIVATE", labels: [...RSTACK_LABELS], issues: [], pulls: [], ...repo } satisfies FakeRepo,
 		]),
 	);
 	writeFileSync(file, JSON.stringify({ mode: "", repos: full }));
@@ -81,6 +92,8 @@ export function fakeGithub(repos: Record<string, Partial<FakeRepo>>) {
 		/** The calls that write, each as one line. */
 		writes: () => asked().flatMap((args) => (args.includes("--method") ? [args.join(" ")] : [])),
 		calls: () => asked().length,
+		/** The readings of merged pull requests. */
+		looks: () => asked().filter((args) => args.some((arg) => arg.includes("states:[MERGED]"))).length,
 		/** Nothing ever put `agent:ready` on, in any call; and gives the path back. */
 		close: ({ readyAsked = false } = {}) => {
 			process.env.PATH = before;

@@ -95,6 +95,18 @@ const drag = (to: number) => `(() => {
 	input.dispatchEvent(new Event("input", { bubbles: true }));
 })()`;
 
+/** Waits until `selector` stays where it is: played to its end, the last issue still slides into its place. */
+const rests = (selector: string) => `(async () => {
+	const at = () => JSON.stringify(document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect());
+	for (let still = 0, before = at(); still < 20; ) {
+		await new Promise(requestAnimationFrame);
+		const now = at();
+		still = now === before ? still + 1 : 0;
+		before = now;
+	}
+	return true;
+})()`;
+
 async function shows(viewport: Viewport, name: string, beside: readonly string[]) {
 	const github = fakeGithub({ [APP]: { visibility: "PUBLIC", issues: structuredClone(ISSUES) } });
 	const page = await captainPage(viewport, ["ok"], { repos: [APP] }, beside);
@@ -154,6 +166,10 @@ async function shows(viewport: Viewport, name: string, beside: readonly string[]
 		await patient(`${still} && ${counts}.done === "1"`);
 
 		// One alone, with its story: twice listed, once back, its design signed.
+		await browser.evaluate(
+			`document.querySelector(${JSON.stringify(issue(5))}).scrollIntoView({ block: "nearest" })`,
+		);
+		await browser.evaluate(rests(issue(5)));
 		await browser.click(issue(5));
 		await browser.wait(there(`[data-captain-map-followed="${APP}#5"]`));
 		await browser.wait(there('[data-captain-map="playing"]'));

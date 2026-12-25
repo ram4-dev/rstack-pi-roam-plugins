@@ -68,6 +68,37 @@ if (path === "graphql" && state.mode === "heavy" && asked.length > 0)
 		errors: [{ message: "Resource limits for this query exceeded." }],
 	});
 
+const facts = (pull) => ({
+	files: nodes((pull.files ?? []).map((path) => ({ path }))),
+	commits: nodes([{ commit: { statusCheckRollup: { contexts: nodes(pull.checks ?? []) } } }]),
+});
+/** The merged ones, the last changed first, by the page. */
+function mergedPage(repo, name) {
+	const changed = (pull) => pull.updatedAt ?? pull.mergedAt;
+	const all = (repo.pulls ?? [])
+		.filter((pull) => pull.state === "MERGED")
+		.sort((a, b) => Date.parse(changed(b)) - Date.parse(changed(a)));
+	const from = Number(given.after ?? 0);
+	const size = Number(/pullRequests\(first:(\d+)/.exec(given.query)[1]);
+	return {
+		pageInfo: { hasNextPage: from + size < all.length, endCursor: String(from + size) },
+		nodes: all.slice(from, from + size).map((pull) => ({
+			number: pull.number,
+			title: pull.title ?? "",
+			body: pull.body ?? "",
+			mergedAt: pull.mergedAt,
+			updatedAt: changed(pull),
+			baseRefName: pull.base ?? "main",
+			closingIssuesReferences: nodes(
+				(pull.closes ?? []).map((each) => {
+					const [nameWithOwner, number] = String(each).includes("#") ? each.split("#") : [name, each];
+					return { number: Number(number), repository: { nameWithOwner } };
+				}),
+			),
+		})),
+	};
+}
+
 if (path === "graphql") {
 	const name = `${given.owner}/${given.name}`;
 	const repo = find(name);
@@ -87,17 +118,15 @@ if (path === "graphql") {
 				visibility: repo.visibility,
 				open: nodes(repo.issues.filter((each) => each.state === "OPEN").map(base)),
 				closed: nodes(repo.issues.filter((each) => each.state === "CLOSED").map(base)),
+				defaultBranchRef: { name: "main" },
+				...(given.query.includes("states:[MERGED]") ? { pullRequests: mergedPage(repo, name) } : {}),
 				...Object.fromEntries(
 					asked.map((number) => {
-						const pull = repo.issues.flatMap((each) => each.pulls ?? []).find((each) => each.number === number);
-						return [
-							`p${number}`,
-							{
-								state: pull.state,
-								files: nodes((pull.files ?? []).map((path) => ({ path }))),
-								commits: nodes([{ commit: { statusCheckRollup: { contexts: nodes(pull.checks ?? []) } } }]),
-							},
-						];
+						const pull = [...repo.issues.flatMap((each) => each.pulls ?? []), ...(repo.pulls ?? [])].find(
+							(each) => each.number === number,
+						);
+						if (pull === undefined) return [`p${number}`, null];
+						return [`p${number}`, { state: pull.state, ...facts(pull) }];
 					}),
 				),
 				...(issue === undefined

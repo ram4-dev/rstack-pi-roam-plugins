@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { boardHooks } from "./board-hooks.ts";
 import { LogbookKind } from "./contract.ts";
 import { type CaptainToolSet, CaptainToolSets } from "./contract.worker.ts";
 import { captainMakeTool } from "./make-tool.ts";
@@ -58,6 +59,7 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 					...sets.flatMap(({ tools }) => tools(named)),
 				],
 				tasks: TASKS,
+				hooks: boardHooks(held.thing),
 				// Another plugin's tools come and go with it.
 				again: againAll(
 					again,
@@ -99,7 +101,10 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 						},
 					},
 					{ key: "captain_issues", render: () => issuesPrompt(book.value) },
-					{ key: "captain_github", render: () => githubPrompt(held.ref.tracker?.value) },
+					{
+						key: "captain_github",
+						render: () => githubPrompt(held.ref.tracker?.value, held.ref.board?.value.on === true),
+					},
 					{
 						key: "captain_more",
 						render: () => (sets.length === 0 ? undefined : sets.map(({ prompt }) => prompt).join("\n")),
@@ -117,7 +122,10 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 		return {
 			tasks: TASKS,
 			again,
-			hooks: reportHooks(session, held.thing, (conversation) => agent.main.value === conversation),
+			hooks: [
+				...reportHooks(session, held.thing, (conversation) => agent.main.value === conversation),
+				...boardHooks(held.thing),
+			],
 			prompt: [{ key: "crew", render: () => crewPrompt(book.value) }],
 		};
 	});
