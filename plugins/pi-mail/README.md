@@ -6,9 +6,10 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Lee, ordena, contesta y e
 
 ## Uso
 
-- **Entrar:** **Correo** en la barra. El número son los que te esperan; `!`, que una cuenta te necesita.
+- **Entrar:** **Correo** en la barra. El número son los que necesitan tu atención; `!`, que una cuenta te necesita.
 - **Bandeja:** todas las cuentas juntas o una. Cada una lleva su letra, su color y su nombre.
-- **Te esperan, Sin leer:** arriba de la bandeja. Te espera lo último que te escribió una persona, en Para y en los últimos 30 días, si no contestaste después. Se va al contestar desde cualquier programa, al archivarlo o con **No espera respuesta** (✓), hasta que escriban de nuevo.
+- **Necesitan tu atención, Sin leer:** arriba de la bandeja. Necesita tu atención lo importante que no abriste; cada fila dice por qué. Sale al abrirlo, en Pi o en otra app, y vuelve si lo marcás como no leído. **Listo** (✓) lo saca sin abrirlo.
+- **Avisarme de este remitente:** **Siempre** o **Nunca**, debajo del asunto de cada mail. Se deshace tocándolo otra vez.
 - **Con [Inbox](../pi-inbox/README.md)** encendido, Correo se ve ahí y no tiene entrada propia. Vuelve si una cuenta te necesita o si te espera un borrador de un agente.
 - **Dirección:** cada conversación dice a cuál de tus direcciones llegó. Dentro de una cuenta se puede filtrar por ellas.
 - **Carpetas:** Bandeja, Destacados, Borradores, Enviados, Archivados, Spam y Papelera se llaman igual en todas. Debajo van las etiquetas de Gmail y las carpetas de iCloud.
@@ -67,28 +68,32 @@ En **Dominio propio, alias y nombre** poné tus otras direcciones, una por líne
 
 **Detalles**, junto al error, tiene un código para copiar y pasarle a quien te ayude: no lleva tu dirección, tu contraseña ni lo que dijo el servidor.
 
-## Qué cuenta como «te espera»
+## Qué necesita tu atención
 
-Lo que dicen el propio mail y tus enviados, sin IA ni leer el texto.
+Lo que no abriste y cumple una de estas, en este orden:
 
-| | |
+| Motivo | Cuándo |
 | --- | --- |
-| **Cuenta seguro** | Le escribiste alguna vez a esa dirección, o te contesta en un hilo tuyo |
-| **Cuenta** | Nunca le escribiste, pero parece una persona: su dirección es su nombre, usa Gmail o iCloud, o escribe desde su programa de correo |
-| **Primer contacto** | No es seguro. Su fila lo dice, no suma, y está al pie de **Te esperan** |
-| **No cuenta** | Avisos, boletines, listas donde no escribiste y lo que te llega solo en Cc |
-| **No cuenta** | Al menos dos señales de un servicio, y una es que lo manda una plataforma o que ya van tres sin respuesta. Las otras: dirección genérica (`info@`, `facturacion@`) o nombre de empresa |
+| Pediste que te avise | Elegiste **Siempre** para ese remitente |
+| Respondieron tu mail | Te contestan en un hilo donde escribiste |
+| Te escribió una persona | Le escribiste alguna vez, o parece una persona: su dirección es su nombre, usa Gmail o iCloud, o escribe desde su programa de correo |
+| Importante según Gmail | Gmail lo marca, aunque sea un aviso, un boletín o una copia |
 
-Una señal sola no descarta a nadie, y todo sigue en la bandeja. Los formularios de un sitio cuentan por la dirección que dejó la persona.
+**No entra:** un remitente que pusiste en **Nunca**, el correo no deseado, y las copias, los avisos y los boletines que Gmail no marca. Siguen en la bandeja.
+
+**Primer contacto:** nunca le escribiste y no es seguro que sea una persona. No suma, y está al pie de **Necesitan tu atención** hasta que lo abras.
+
+Al instalar o conectar una cuenta entra lo de los últimos 7 días. Después, cada mail queda hasta que lo abras, o 30 días.
 
 **En qué se puede equivocar:**
-- Un servicio que firma con nombre y apellido, desde una dirección con ese nombre, puede contar. Tocá ✓ y después **Este remitente nunca espera respuesta**.
-- Una persona que escribe desde una dirección de empresa genérica queda como primer contacto. Si manda tres mails sin respuesta, deja de aparecer ahí. Con un mail tuyo cuenta siempre.
-- Un servicio al que le escribiste una vez cuenta desde entonces.
+- **iCloud no marca lo importante.** Un aviso del banco o un turno que llega ahí no entra solo: elegí **Siempre** para ese remitente.
+- Gmail puede marcar algo que no te importa, o no marcar algo que sí. **Nunca** y **Siempre** lo corrigen.
+- Un servicio que firma con nombre y apellido, desde una dirección con ese nombre, puede pasar por persona.
+- Una persona que escribe desde una dirección genérica (`info@`), o que manda tres mails distintos sin respuesta, puede quedar como primer contacto o solo en la bandeja.
 
 ### Medirlo en tu correo
 
-Muestra cuántas conversaciones hay por motivo, sin direcciones, nombres ni asuntos. Con el Node que trae Pi, en `plugins/pi-mail`:
+Muestra cuántas conversaciones hay por motivo en los últimos 2, 7 y 30 días, sin direcciones, nombres ni asuntos. Con el Node que trae Pi, en `plugins/pi-mail`:
 
 ```sh
 npm run medir -- /ruta/a/la/carpeta/index.db

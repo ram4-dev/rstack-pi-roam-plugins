@@ -12,7 +12,7 @@ import { HOSTILE } from "./hostile.ts";
 import { mail } from "./imap-server.ts";
 import { APP_PASSWORD, CLIENT, GOOGLE_PASSWORD, inside, outside, ROOT } from "./world.ts";
 
-/** Of the first row not read. */
+/** Of the rows not read. */
 const FAINT = faintIn("[data-mail-row][data-unread]");
 const BESIDE = (process.env.BESIDE ?? "").split(",").filter((each) => each !== "");
 const fits = "document.documentElement.scrollWidth <= innerWidth";
@@ -241,7 +241,7 @@ for (const language of ["es", "en"] as const)
 			await browser.click("[data-mail-connect]");
 			await rows(6);
 			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "2"`);
-			// Who waits, and what isn't read: of the inbox.
+			// What needs attention, and what isn't read: of the inbox.
 			await browser.click("[data-mail-view=waits]");
 			await rows(3);
 			// The «bank» may not be a person: folded under them, and in no number.
@@ -250,7 +250,17 @@ for (const language of ["es", "en"] as const)
 			assert.equal(await browser.evaluate(folded), false);
 			await browser.click("[data-mail-firsts] summary");
 			await browser.wait(folded);
-			await shot("06b-te-esperan");
+			await shot("06b-atencion");
+			// Put aside from its row, without opening it; and back.
+			const bruno = await browser.box("[data-mail-row^='Consulta']");
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: bruno.x + 40, y: bruno.y + 10 });
+			await browser.click("li:has(> [data-mail-row^='Consulta']) [data-mail-row-act=done]");
+			await has("[data-mail-note=settled] [data-mail-tell=always]");
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "1"`);
+			await shot("06c-listo");
+			await browser.click("[data-mail-note=settled] [data-mail-undo]");
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "2"`);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 700 });
 			await browser.click("[data-mail-view=unread]");
 			await rows(3);
 			await browser.click("[data-mail-view=all]");
@@ -383,18 +393,17 @@ for (const language of ["es", "en"] as const)
 			for (let tries = 0; tries < 100 && (await readdir(saved)).length === 0; tries += 1)
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.deepEqual(await readdir(saved), ["contrato-2027.pdf"]);
-			// Read isn't answered: it waits until the person says otherwise.
-			assert.equal(await browser.evaluate(`${q("[data-mail-waits]")}?.innerText`), "2");
-			await browser.click("[data-mail-act=done]");
+			// Opened, it needs nothing more: nobody has to answer.
 			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "1"`);
-			await gone("[data-mail-act=done]");
-			// And whether that goes for all that they write; which is said there, and taken back.
-			await has("[data-mail-sender=asked]");
-			await shot("11b-nunca-espera");
-			await browser.click("[data-mail-quiet=on]");
-			await has("[data-mail-sender=quiet]");
-			await browser.click("[data-mail-quiet=off]");
-			await gone("[data-mail-sender]");
+			// Of whom the person wants to be told: said there, and taken back by the same button.
+			await has("[data-mail-sender='']");
+			await browser.click("[data-mail-thread^='Contrato'] [data-mail-tell=never]");
+			await has("[data-mail-sender=never] [data-mail-tell=never][aria-pressed=true]");
+			await shot("11b-remitente");
+			await browser.click("[data-mail-tell=always]");
+			await has("[data-mail-sender=always] [data-mail-tell=never][aria-pressed=false]");
+			await browser.click("[data-mail-tell=always]");
+			await has("[data-mail-sender='']");
 
 			// Archived by the key and undone; to the trash for good; a label.
 			await browser.click("[data-mail-act=archive]");

@@ -257,9 +257,9 @@
 }
 
 /*
- * The rows, one drawing for the three services. Three grounds tell them apart before anything is read: what isn't read
- * is raised and in full contrast, what is read recedes, and the open one has an edge. Who waits is told besides, by the
- * only red there is. In two lines; in one where there is room (`@container`, below).
+ * The rows, one drawing for the three services. One scale of contrast tells them apart before anything is read: what is
+ * read recedes, what isn't is raised and in full, and what needs the person is raised the most, with the only red there
+ * is in its dot. The open one has an edge. In two lines; in one where there is room (`@container`, below).
  */
 .list {
 	container: inbox / inline-size;
@@ -316,23 +316,36 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 
-/* As in Mail, a little softer in light, where the ground has its own colour. A quiet text on that ground is only a little greyer than the rest. */
-.row[data-unread] {
+/*
+ * As in Mail, a little softer in light, where the ground has its own colour. A quiet text on that ground is only a little
+ * greyer than the rest. What needs the person is the same, one step up.
+ */
+.row:is([data-unread], [data-waits]) {
 	--read: var(--full);
 	--quiet: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
+	--light: 12%;
+	--dark: 14%;
 
 	background: light-dark(
-		color-mix(in oklab, var(--mark) 14%, transparent),
-		color-mix(in oklab, var(--mark) 17%, transparent)
+		color-mix(in oklab, var(--mark) var(--light), transparent),
+		color-mix(in oklab, var(--mark) var(--dark), transparent)
 	);
 }
 
-.row[data-unread]:hover,
+.row[data-waits] {
+	--quiet: color-mix(in oklab, var(--semantic-color-text-primary) 75%, var(--semantic-color-text-secondary));
+	--light: 26%;
+	--dark: 32%;
+}
+
 .item:hover > .row[data-unread] {
-	background: light-dark(
-		color-mix(in oklab, var(--mark) 20%, transparent),
-		color-mix(in oklab, var(--mark) 24%, transparent)
-	);
+	--light: 17%;
+	--dark: 19%;
+}
+
+.item:hover > .row[data-waits] {
+	--light: 31%;
+	--dark: 38%;
 }
 
 .row[aria-current],
@@ -353,6 +366,10 @@
 	inline-size: 0.5rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--mark);
+}
+
+.row[data-waits] .dot > span {
+	background: var(--ram4-accent, var(--semantic-color-background-fill-primary-negative));
 }
 
 .icon {
@@ -377,13 +394,13 @@
 	color: var(--read);
 }
 
-.row[data-unread] :is(.name, .subject, .when) {
+.row:is([data-unread], [data-waits]) :is(.name, .subject, .when) {
 	color: var(--full);
 	font-weight: 700;
 }
 
 /* A chat has no subject: its last message is what there is to read. */
-.row[data-unread] .start:first-child {
+.row:is([data-unread], [data-waits]) .start:first-child {
 	color: var(--full);
 }
 
@@ -445,24 +462,30 @@
 	display: none;
 }
 
-.chip,
-.waits {
+.chip {
 	flex: none;
 	padding-inline: 0.4375rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font-size: 0.75rem;
 	line-height: 1.125rem;
+	background: color-mix(in oklab, var(--semantic-color-text-secondary) 17%, transparent);
 	white-space: nowrap;
 }
 
-.chip {
-	background: color-mix(in oklab, var(--semantic-color-text-secondary) 17%, transparent);
+.why,
+b.told {
+	color: var(--full);
+	font-weight: 500;
+	white-space: nowrap;
 }
 
-.waits {
-	background: var(--ram4-accent, var(--semantic-color-background-fill-primary-negative));
-	color: var(--ram4-on-accent, var(--semantic-color-text-on-primary-fill));
-	font-weight: 700;
+.why {
+	display: none;
+	font-size: 0.75rem;
+}
+
+.long {
+	display: none;
 }
 
 /* How many messages: quiet, as it isn't how many wait. */
@@ -504,7 +527,13 @@
 		display: flex;
 	}
 
-	.told {
+	.why,
+	.long {
+		display: inline;
+	}
+
+	.told,
+	.short {
 		display: none;
 	}
 

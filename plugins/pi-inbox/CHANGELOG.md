@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.3]
+
+- **Necesitan tu atención** es el nuevo nombre de «Te esperan». Esas filas son las que más resaltan, con el punto rojo y el motivo. Nada más es rojo en la lista.
+- **Un mail necesita tu atención** si es importante y no lo abriste, con Correo 0.5.3. Los chats y los pedidos de tus agentes siguen con su regla.
+- El ✓ se llama **Listo**. Después se puede elegir **Siempre** o **Nunca de este remitente**, y deshacerlo.
+
 ## [0.2.2]
 
 - **Lo no leído se ve de un vistazo,** como en Correo: fondo propio, un punto, y el nombre, el asunto y la hora en negrita. Lo leído queda sin fondo y más gris. Lo abierto tiene un borde.

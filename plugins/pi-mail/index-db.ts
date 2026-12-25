@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-import { gotAt, plain, sameAddress } from "./addresses.ts";
-import { FORM, type Marks, marksOf, tracesIn, type Verdict, verdictOf } from "./sender.ts";
+import { gotAt, plain } from "./addresses.ts";
+import { FORM, marksOf, tracesIn, type Verdict, verdictOf } from "./sender.ts";
 import { type By, judged, type Signs } from "./signs.ts";
 
 /**
@@ -17,6 +17,8 @@ import { type By, judged, type Signs } from "./signs.ts";
 const VERSION = 1;
 /** Who wrote longer ago than this no longer waits. */
 export const WAITS_MS = 30 * 86_400_000;
+/** Of what was there before this was followed, only the newest needs attention. */
+const LATE_MS = 7 * 86_400_000;
 export const LIMITS = {
 	/** The newest of the inbox, and of any other folder, brought at first. */
 	inbox: 10_000,
@@ -196,21 +198,49 @@ create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main
 	delete from trace where msg = old.id;
 end;
 `;
-/** Why a conversation waits, or doesn't. `written`: the person wrote to them before; `reply`: in a thread of theirs. */
-export type Why = "written" | "reply" | "quiet" | "unknown" | Verdict;
+/**
+ * And of 0.5.3: from when on an account's mail may need attention, from whom the person always wants to be told, and the
+ * mails they marked as not read again. What goes with an account goes with it, whichever version removes it.
+ */
+const besideNow = (where: "main" | "temp") => {
+	const trigger = (name: string, table: string) =>
+		`create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main."}${name} after delete on main.${table} begin`;
+	return `
+create table ${where}.heed (acc integer primary key, at int not null);
+create table ${where}.always (acc int not null, who text not null, at int not null, primary key (acc, who)) without rowid;
+create table ${where}.risen (msg integer primary key);
+${trigger("risen_gone", "msg")}
+	delete from risen where msg = old.id;
+end;
+${trigger("heed_gone", "acc")}
+	delete from heed where acc = old.n;
+	delete from always where acc = old.n;
+end;
+`;
+};
+/**
+ * Why a conversation needs attention, or doesn't. `written`: the person wrote to them before; `reply`: in a thread of
+ * theirs; `gmail`: Gmail marks it as important; `always`, `quiet`: the person said so of who wrote.
+ */
+export type Why = "written" | "reply" | "gmail" | "always" | "quiet" | "unknown" | Verdict;
 export type Case = {
 	readonly thread: string;
 	readonly row: Row;
 	readonly why: Why;
 	readonly who: string;
-	readonly signs?: { readonly marks: Marks; readonly traces: number; readonly times: number };
+	readonly by: By;
+	/** Whatever else is said of it. */
+	readonly important: boolean;
 };
 export type Waits = {
 	readonly all: ReadonlyMap<string, Row>;
+	readonly whys: ReadonlyMap<string, Why>;
 	/** First contacts in doubt: told apart, and in no number. */
 	readonly firsts: ReadonlyMap<string, Row>;
 };
-const COUNTS: ReadonlySet<Why> = new Set(["written", "reply", "person"]);
+const COUNTS: ReadonlySet<Why> = new Set(["always", "reply", "written", "person", "gmail"]);
+/** What the person said of a sender. */
+export type Said = "always" | "never" | "";
 const DAMAGED = new Set([11, 26]);
 
 /** For the tests: told each step, which may end there. */
@@ -257,6 +287,9 @@ export class Index {
 				.run(now - WAITS_MS);
 		});
 		this.#add(["trace", "quiet", "trace_gone"], besideToo, () => undefined);
+		this.#add(["heed", "always", "risen", "risen_gone", "heed_gone"], besideNow, () =>
+			this.#db.prepare("insert into heed (acc, at) select n, ? from acc").run(now - LATE_MS),
+		);
 	}
 	#add(names: readonly string[], shape: (where: "main" | "temp") => string, fill: () => void): void {
 		const there = () =>
@@ -267,7 +300,7 @@ export class Index {
 		try {
 			this.#db.exec("begin immediate");
 			probe.step?.("begun", this.#db);
-			this.#db.exec(shape("main").replaceAll("on main.msg", "on msg"));
+			this.#db.exec(shape("main").replaceAll(/on main\.(msg|acc)\b/g, "on $1"));
 			fill();
 			probe.step?.("made", this.#db);
 			this.#db.exec("commit");
@@ -350,10 +383,12 @@ export class Index {
 		if (found !== undefined) {
 			// Added while 0.4.1 was back.
 			this.#run("insert or ignore into since (acc, at) values (?, ?)", found.n, Date.now());
+			this.#run("insert or ignore into heed (acc, at) values (?, ?)", found.n, Date.now() - LATE_MS);
 			return found.n;
 		}
 		const made = this.#run("insert into acc (id) values (?)", id).lastInsertRowid;
 		this.#run("insert or replace into since (acc, at) values (?, ?)", made, Date.now());
+		this.#run("insert or replace into heed (acc, at) values (?, ?)", made, Date.now() - LATE_MS);
 		return made;
 	}
 	readonly #own = new Map<number, readonly string[]>();
@@ -395,6 +430,8 @@ export class Index {
 			this.#run("delete from quiet where acc = ?", acc);
 			this.#wrote.delete(acc);
 			this.#run("delete from since where acc = ?", acc);
+			this.#run("delete from heed where acc = ?", acc);
+			this.#run("delete from always where acc = ?", acc);
 			this.#run("delete from acc where n = ?", acc);
 		});
 		// What was deleted stays in the file's free pages until it is written over.
@@ -530,12 +567,14 @@ export class Index {
 		const keepSeen = waits.has("seen") || waits.has("unseen");
 		const keepFlag = waits.has("flag") || waits.has("unflag");
 		const keepLabels = waits.has("label") || waits.has("unlabel");
+		const wasSeen = this.#get<{ seen: number }>("select seen from msg where id = ?", id)?.seen === 1;
 		const { changes } = this.#run(
 			`update msg set seen = iif(?1, seen, ?2), flagged = iif(?3, flagged, ?4), deleted = ?5, labels = iif(?6, labels, ?7)
 			where id = ?8 and (deleted <> ?5 or (not ?1 and seen <> ?2) or (not ?3 and flagged <> ?4) or (not ?6 and labels <> ?7))`,
 			...[keepSeen ? 1 : 0, seen ? 1 : 0, keepFlag ? 1 : 0, flagged ? 1 : 0, deleted ? 1 : 0],
 			...[keepLabels ? 1 : 0, JSON.stringify(labels), id],
 		);
+		if (changes > 0 && wasSeen && !seen && !keepSeen) this.#rise(id);
 		if (changes > 0 && !waits.has("move")) {
 			const row = this.row(id)!;
 			const place = this.#placeOf(row.folder, labels);
@@ -661,20 +700,20 @@ export class Index {
 				...[acc, thread, at],
 			);
 	}
-	/** Whether the person wrote there after `at`, wherever it was put away; a draft isn't said yet. */
-	#answered(acc: number, thread: string, at: number): boolean {
-		const own = this.#own.get(acc) ?? [];
-		const roles = this.#roles();
-		return this.#all<Pick<Row, "folder" | "addr" | "labels"> & { by: By | null }>(
-			"select folder, addr, labels, by from msg left join sign on sign.msg = msg.id where msg.acc = ? and msg.thread = ? and deleted = 0 and msg.at >= ?",
-			...[acc, thread, at],
-		).some(({ folder, addr, labels, by }) => {
-			const role = roles.get(folder) ?? "";
-			if (role === "sent") return true;
-			if (role === "all") return labels.includes('\\\\Sent"');
-			if (["drafts", "trash", "junk"].includes(role)) return false;
-			return by === null ? own.some((each) => sameAddress(each, addr)) : by === "own";
-		});
+	/** Marked as not read again, here or elsewhere: as if it had just come. */
+	#rise(id: number): void {
+		const { acc, thread } = this.row(id)!;
+		this.#run("insert or ignore into risen (msg) values (?)", id);
+		this.calm(acc, thread, 0);
+	}
+	/** When the person last wrote there; 0: never. */
+	#wroteAt(acc: number, thread: string, sent: number): number {
+		return (
+			this.#get<{ at: number | null }>(
+				"select max(msg.at) at from msg left join sign on sign.msg = msg.id where msg.acc = ? and msg.thread = ? and deleted = 0 and (place = ? or by = 'own')",
+				...[acc, thread, sent],
+			)!.at ?? 0
+		);
 	}
 	/** Everybody the person wrote to from an account, as far as its copy of what was sent goes. */
 	readonly #wrote = new Map<number, ReadonlySet<string>>();
@@ -688,113 +727,135 @@ export class Index {
 		this.#wrote.set(acc, all);
 		return all;
 	}
-	/** Nobody ever waits of who writes from `who`; or again as anybody. */
-	quiet(acc: number, who: string, on: boolean): void {
-		if (on) this.#run("insert or ignore into quiet (acc, who, at) values (?, ?, ?)", acc, plain(who), Date.now());
-		else this.#run("delete from quiet where acc = ? and who = ?", acc, plain(who));
+	/** What the person says of who writes from `who`; `""`: as of anybody. */
+	tell(acc: number, who: string, said: Said): void {
+		this.batch(() => {
+			for (const [table, is] of [
+				["always", said === "always"],
+				["quiet", said === "never"],
+			] as const)
+				if (is)
+					this.#run(`insert or ignore into ${table} (acc, who, at) values (?, ?, ?)`, acc, plain(who), Date.now());
+				else this.#run(`delete from ${table} where acc = ? and who = ?`, acc, plain(who));
+		});
 	}
-	isQuiet(acc: number, who: string): boolean {
-		return this.#get("select 1 from quiet where acc = ? and who = ?", acc, plain(who)) !== undefined;
+	said(acc: number, who: string): Said {
+		const among = (table: string) =>
+			this.#get(`select 1 from ${table} where acc = ? and who = ?`, acc, plain(who)) !== undefined;
+		return among("quiet") ? "never" : among("always") ? "always" : "";
 	}
 	/** Whom to know a mail by: who filled in the form, or who it is from. */
 	whoOf({ id, addr }: Row): string {
 		return this.#get<{ who: string }>("select who from trace where msg = ?", id)?.who ?? plain(addr);
 	}
 	/**
-	 * Each conversation of the inbox whose last word a person may have, to the person and not only a copy, with nothing of
-	 * theirs after it; and why it waits or not, by the newest mail that says. One of a list is here only where the person
-	 * had written before. `accs`: all of the person's accounts, as they may have answered from another. `guess`: of what
-	 * wasn't asked yet, with what there is.
+	 * Each conversation of the inbox with something not read that somebody may want seen, and why it needs attention or
+	 * not, by the newest that says. What nobody would is left out: a notice, a bulletin or a copy that nothing marks.
+	 * `accs`: all of the person's accounts, as they may have written from another. `guess`: of what wasn't asked yet, with
+	 * what there is; `from`: since when, whatever was agreed.
 	 */
-	cases(acc: number, inbox: readonly number[], accs: readonly number[] = [acc], guess = false): readonly Case[] {
-		// Few of the many: first by numbers alone, and only what is left is read whole.
+	cases(
+		acc: number,
+		inbox: readonly number[],
+		accs: readonly number[] = [acc],
+		{ guess = false, from }: { readonly guess?: boolean; readonly from?: number } = {},
+	): readonly Case[] {
+		const month = Date.now() - WAITS_MS;
+		const start =
+			from ?? Math.max(month, this.#get<{ at: number }>("select at from heed where acc = ?", acc)?.at ?? 0);
 		const sent = this.folders(acc).find(({ role }) => role === "sent")?.id ?? 0;
-		const answers = new Map(
-			this.#all<{ thread: string; at: number }>(
-				"select thread, max(at) at from msg indexed by msg_place where place = ? and deleted = 0 group by thread",
-				sent,
-			).map(({ thread, at }) => [thread, at]),
-		);
 		const calm = new Map(
 			this.#all<{ thread: string; at: number }>("select thread, at from calm where acc = ?", acc).map(
 				({ thread, at }) => [thread, at],
 			),
 		);
-		const quiet = new Set(
-			this.#all<{ who: string }>("select who from quiet where acc = ?", acc).map(({ who }) => who),
-		);
-		type Signed = {
-			msg: number;
-			thread: string;
-			at: number;
-			by: By;
+		const [quiet, always] = ["quiet", "always"].map(
+			(table) =>
+				new Set(this.#all<{ who: string }>(`select who from ${table} where acc = ?`, acc).map(({ who }) => who)),
+		) as unknown as [ReadonlySet<string>, ReadonlySet<string>];
+		const wrote = accs.map((each) => this.#wroteTo(each));
+		type Unread = Pick<Row, "id" | "thread" | "at" | "labels" | "addr" | "who" | "msgid"> & {
+			by: By | null;
 			copied: number;
-			who: string | null;
+			known: string | null;
 			traces: number;
 		};
-		const signed = this.#all<Signed>(
-			"select sign.msg, thread, at, by, copied, who, traces from sign left join trace on trace.msg = sign.msg where acc = ? and at > ? and by <> 'machine' order by at desc",
-			...[acc, Date.now() - WAITS_MS],
-		);
-		const threads = new Map<string, Set<string>>();
-		const mails = new Map<string, number>();
-		for (const { thread, at, by, who } of signed)
-			if (by === "own") answers.set(thread, Math.max(at, answers.get(thread) ?? 0));
-			else if (by === "person" && who !== null) {
-				mails.set(who, (mails.get(who) ?? 0) + 1);
-				const theirs = threads.get(who);
-				if (theirs === undefined) threads.set(who, new Set([thread]));
-				else theirs.add(thread);
-			}
-		const wrote = accs.map((each) => this.#wroteTo(each));
 		const found = new Map<string, Case>();
-		for (const { msg, thread, at, by, copied, who: known, traces } of signed) {
-			const last = answers.get(thread) ?? 0;
-			if (by === "own" || copied === 1 || at <= last || at <= (calm.get(thread) ?? 0)) continue;
-			if (by === "list" && last === 0) continue;
-			const before = found.get(thread)?.why;
-			// A surer one, further back in the same conversation, still counts.
-			if (before !== undefined && COUNTS.has(before)) continue;
-			const row = this.#get<Row & { deleted: number }>("select * from msg where id = ?", msg);
-			if (row === undefined || row.deleted === 1 || !inbox.includes(row.place)) continue;
-			const who = known ?? plain(row.addr);
-			let why: Why;
-			let signs: Case["signs"];
-			if (quiet.has(who)) why = "quiet";
-			else if (last > 0) why = "reply";
-			else if (wrote.some((all) => all.has(who))) why = "written";
-			else if (known === null && !guess) why = "unknown";
-			else {
-				const marks = marksOf({ name: known === null || (traces & FORM) === 0 ? row.who : "", address: who });
-				const how = known === null ? tracesIn("", row.msgid, row.addr) : traces;
-				// Somebody who insists in a conversation isn't a service that writes again and again.
-				const times =
-					known === null
-						? this.#timesOf(acc, row.addr, marks.named)
-						: ((marks.named ? threads.get(who)?.size : mails.get(who)) ?? 1);
-				signs = { marks, traces: how, times };
-				why = verdictOf(marks, how, times);
+		for (const place of inbox)
+			for (const each of this.#all<Unread>(
+				`select msg.id, msg.thread, msg.at, labels, addr, msg.who, msgid, by, copied, trace.who known, traces
+				from msg indexed by msg_place left join sign on sign.msg = msg.id left join trace on trace.msg = msg.id
+				where place = ?1 and deleted = 0 and msg.at > ?2 and seen = 0 and (msg.at > ?3 or msg.id in (select msg from risen))
+				order by msg.at desc`,
+				...[place, Math.min(month, start), start],
+			)) {
+				const { id, thread, at, by, copied, known } = each;
+				const before = found.get(thread)?.why;
+				// A surer one, further back in the same conversation, still counts.
+				if (by === "own" || at <= (calm.get(thread) ?? 0) || (before !== undefined && COUNTS.has(before))) continue;
+				const who = known ?? plain(each.addr);
+				const important = /"\\\\Important"/i.test(each.labels);
+				const last = this.#wroteAt(acc, thread, sent);
+				// Answered after it, it was seen.
+				if (at <= last) continue;
+				const why = ((): Why | undefined => {
+					if (quiet.has(who)) return "quiet";
+					if (always.has(who)) return "always";
+					if (by !== null && copied === 0) {
+						if (last > 0) return "reply";
+						if (by !== "list" && wrote.some((all) => all.has(who))) return "written";
+						const seems = by === "person" ? this.#seems(acc, each, who, guess) : undefined;
+						if (seems === "person" || (seems !== undefined && !important)) return seems;
+					}
+					return important ? "gmail" : undefined;
+				})();
+				if (why === undefined) continue;
+				if (before !== undefined && !COUNTS.has(why) && (before === "doubt" || why !== "doubt")) continue;
+				found.set(thread, { thread, row: this.row(id)!, why, who, by: by ?? "person", important });
 			}
-			if (before !== undefined && !COUNTS.has(why) && (before === "doubt" || why !== "doubt")) continue;
-			if (!this.#answered(acc, thread, at))
-				found.set(thread, { thread, row, why, who, ...(signs === undefined ? {} : { signs }) });
-		}
+		this.#often = undefined;
 		return [...found.values()];
+	}
+	/** How many mails, and conversations, of each who writes: only counted if somebody new did. */
+	#often: ReadonlyMap<string, { readonly mails: number; readonly threads: number }> | undefined;
+	#seems(
+		acc: number,
+		{
+			who: name,
+			addr,
+			msgid,
+			known,
+			traces,
+		}: Pick<Row, "who" | "addr" | "msgid"> & { known: string | null; traces: number },
+		who: string,
+		guess: boolean,
+	): Verdict | "unknown" {
+		if (known === null && !guess) return "unknown";
+		const marks = marksOf({ name: known === null || (traces & FORM) === 0 ? name : "", address: who });
+		if (known === null) return verdictOf(marks, tracesIn("", msgid, addr), this.#timesOf(acc, addr, marks.named));
+		this.#often ??= new Map(
+			this.#all<{ who: string; mails: number; threads: number }>(
+				"select who, count(*) mails, count(distinct thread) threads from sign join trace on trace.msg = sign.msg where acc = ? and at > ? and by = 'person' group by who",
+				...[acc, Date.now() - WAITS_MS],
+			).map((each) => [each.who, each]),
+		);
+		const often = this.#often.get(who);
+		// Somebody who insists in a conversation isn't a service that writes again and again.
+		return verdictOf(marks, traces, (marks.named ? often?.threads : often?.mails) ?? 1);
 	}
 	// For `scripts/medir.ts`, which counts and names nobody.
 
 	accounts(): number[] {
 		return this.#all<{ n: number }>("select n from acc order by n").map(({ n }) => n);
 	}
-	census(acc: number): Readonly<Record<"unasked" | "machine" | "list" | "copied" | "sent", number>> {
+	/** Of the last month: mails whose headers weren't asked, and what was written to somebody. */
+	census(acc: number): { readonly unasked: number; readonly sent: number } {
 		const count = (sql: string, ...values: SQLInputValue[]) => this.#get<{ n: number }>(sql, acc, ...values)!.n;
-		const from = Date.now() - WAITS_MS;
-		const month = "select count(*) n from sign where acc = ? and at > ?";
 		return {
-			unasked: count(`${month} and by <> 'own' and msg not in (select msg from trace)`, from),
-			machine: count(`${month} and by = 'machine'`, from),
-			list: count(`${month} and by = 'list'`, from),
-			copied: count(`${month} and by = 'person' and copied = 1`, from),
+			unasked: count(
+				"select count(*) n from msg join folder on folder.id = place where msg.acc = ? and role = 'inbox' and deleted = 0 and at > ? and msg.id not in (select msg from trace)",
+				Date.now() - WAITS_MS,
+			),
 			sent: count("select count(*) n from msg join folder on folder.id = place where msg.acc = ? and role = 'sent'"),
 		};
 	}
@@ -805,7 +866,7 @@ export class Index {
 		)!.n;
 	}
 	readonly #waits = new Map<number, { readonly of: string; readonly waits: Waits }>();
-	/** Those that wait, and the first contacts in doubt. Worked out once for all who ask, until something changes. */
+	/** Those that need attention, and the first contacts in doubt. Worked out once for all who ask, until something changes. */
 	waiting(acc: number, inbox: readonly number[], accs: readonly number[] = [acc]): Waits {
 		const { n } = this.#get<{ n: number }>("select total_changes() n")!;
 		const of = `${n} ${Math.floor(Date.now() / 60_000)} ${inbox.join()} ${accs.join()}`;
@@ -814,6 +875,7 @@ export class Index {
 		const all = this.cases(acc, inbox, accs);
 		const waits = {
 			all: new Map(all.filter(({ why }) => COUNTS.has(why)).map(({ thread, row }) => [thread, row])),
+			whys: new Map(all.map(({ thread, why }) => [thread, why])),
 			firsts: new Map(all.filter(({ why }) => why === "doubt").map(({ thread, row }) => [thread, row])),
 		};
 		this.#waits.set(acc, { of, waits });
@@ -972,9 +1034,10 @@ export class Index {
 		return batch;
 	}
 	#show(id: number, act: Act, arg: string, place: number | undefined): void {
-		if (act === "seen" || act === "unseen")
+		if (act === "seen" || act === "unseen") {
 			this.#run("update msg set seen = ? where id = ?", act === "seen" ? 1 : 0, id);
-		else if (act === "flag" || act === "unflag")
+			if (act === "unseen") this.#rise(id);
+		} else if (act === "flag" || act === "unflag")
 			this.#run("update msg set flagged = ? where id = ?", act === "flag" ? 1 : 0, id);
 		else if (act === "move") {
 			if (place !== undefined) this.#run("update msg set place = ? where id = ?", place, id);

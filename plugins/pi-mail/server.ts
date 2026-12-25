@@ -156,6 +156,12 @@ export default defineFacet((host) => {
 					running().quiet(me(), account, from, on);
 					return null;
 				},
+				reasons: async () => running().reasons(me(), workspace),
+				sender: async ({ account, thread }) => running().sender(me(), account, thread),
+				tell: async ({ account, from, said }) => {
+					running().tell(me(), account, from, said);
+					return null;
+				},
 				rows: async (args) => running().rows(me(), workspace, args),
 				isWaiting: async ({ account, thread }) => running().isWaiting(me(), account, thread),
 				settle: async ({ account, thread, done }) => {

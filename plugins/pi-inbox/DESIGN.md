@@ -1,6 +1,6 @@
 # Inbox: diseño
 
-El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para todo, y un número que cuenta solo lo que te espera.
+El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para todo, y un número que cuenta solo lo que necesita su atención.
 
 | Parte | Archivo |
 | --- | --- |
@@ -25,12 +25,12 @@ Cada servicio le contesta a quien mira, como en su propia sección. No aparece n
 
 Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, no dibujo.
 
-- **Leído, no leído y abierto** se distinguen por fondo, peso y contraste. **Te espera** no toca ninguno de los tres: es una etiqueta.
-- **El rojo es solo de lo que espera.** Por eso el punto es del color informativo y no del acento, como en Correo.
+- **Una sola escala:** leído, no leído y necesita atención son tres pasos del mismo contraste, en fondo, peso y texto. Lo abierto se marca con un borde.
+- **El rojo es solo de lo que necesita atención:** su punto y los números. El de lo no leído es del color informativo, y no del acento como en Correo.
 - **El ancho decide, no el equipo** (`@container`): un renglón desde 44rem, dos si hay menos. En dos renglones, las etiquetas y la dirección van como texto junto a la cuenta.
 - **Un chat silenciado con mensajes** se ve como leído y conserva su cantidad.
 
-`test/inbox.browser.ts` mide 4,5:1 en cada texto, en los tres niveles, en claro y oscuro, con RAM4 y con el tema de Pi. Falla si leído y no leído comparten fondo, peso o contraste.
+`test/inbox.browser.ts` mide 4,5:1 en cada texto, en cada nivel, en claro y oscuro, con RAM4 y con el tema de Pi. Falla si dos niveles comparten fondo o si cada uno no resalta más que el anterior.
 
 ## Correo solo y Correo acá
 

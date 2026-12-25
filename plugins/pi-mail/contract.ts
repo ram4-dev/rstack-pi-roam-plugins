@@ -284,7 +284,30 @@ export const DeskKindV3 = DeskKindV2.evolve((e) =>
 		}),
 );
 
-// Version 4, of 0.6.0: writing and sending. A tick of its own, for people only: an agent has none of it.
+/** Why a mail needs attention (`Why`, index-db.ts): only those that count. */
+export const REASONS = ["always", "reply", "written", "person", "gmail"] as const;
+export type Reason = (typeof REASONS)[number];
+const SAID = ["always", "never", ""] as const;
+
+/** Version 4, of 0.5.3. It only adds: `waiting` and `rows` tell what needs attention, by the new rule. */
+export const DeskKindV4 = DeskKindV3.evolve((e) =>
+	e
+		.addMethod("reasons", obj({}), arr(obj({ account: AccountId, thread: str(), why: oneOf(...REASONS) })))
+		/** Whom a conversation is with, and what the person said of them: to be told always, never, or as of anybody. */
+		.addMethod("sender", obj(One), obj({ from: str(), said: oneOf(...SAID) }))
+		.addMethod("tell", obj({ account: AccountId, from: str({ min: 1, max: 320 }), said: oneOf(...SAID) }), nul())
+		.changeTick("read", {
+			gives: [
+				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+				...(["change", "show", "remove", "noted"] as const),
+				...(["waiting", "rows", "isWaiting", "settle"] as const),
+				...(["firsts", "firstRows", "standing", "quiet"] as const),
+				...(["reasons", "sender", "tell"] as const),
+			],
+		}),
+);
+
+// Version 5, of 0.6.0: writing and sending. A tick of its own, for people only: an agent has none of it.
 
 export const HOWS = ["new", "answer", "all", "forward"] as const;
 export const LETTER_STATES = ["draft", "queued", "sending", "sent", "failed", "unknown"] as const;
@@ -344,7 +367,7 @@ const Seen = {
 const Gone = obj({ kind: lit("gone") });
 const Changed = obj({ kind: lit("changed"), letter: Letter });
 
-export const DeskKind = DeskKindV3.evolve(
+export const DeskKind = DeskKindV4.evolve(
 	(e) =>
 		e
 			/** Those begun and those that went a moment ago; one nobody wrote in isn't told. */
@@ -406,7 +429,8 @@ export const DeskKind = DeskKindV3.evolve(
 					...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
 					...(["change", "show", "remove", "noted"] as const),
 					...(["waiting", "rows", "isWaiting", "settle"] as const),
-					...(["firsts", "firstRows", "standing", "quiet", "letters"] as const),
+					...(["firsts", "firstRows", "standing", "quiet"] as const),
+					...(["reasons", "sender", "tell", "letters"] as const),
 				],
 			})
 			.addTick("write", {

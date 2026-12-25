@@ -1,4 +1,4 @@
-// Which conversations wait for the person, over a mail server on this machine; and a copy made by 0.4.1, opened by this
+// Which conversations need the person's attention, over a mail server on this machine; and a copy made by 0.4.1, opened by this
 // version and by that one again: nothing is brought twice. Needs this repository's history.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -224,7 +224,7 @@ it("opens a copy of 0.4.1 as it is, asks for what is missing little by little, a
 		index.close();
 		assert.deepEqual(contents(full), had, "no room");
 
-		// Nobody is counted before it is known who they are; then only what wasn't read.
+		// Nothing is counted before it is known who they are; then only what wasn't read, of the last days.
 		const from = server.log.length;
 		const opened = new Index(at);
 		assert.deepEqual(
@@ -239,7 +239,10 @@ it("opens a copy of 0.4.1 as it is, asks for what is missing little by little, a
 		opened.close();
 		const now = await follow(server, at);
 		await now.signed();
-		const unread = Array.from({ length: 450 }, (_, n) => n).filter((n) => n >= 50 && n % 10 === 1 && n % 3 !== 0);
+		const unread = Array.from({ length: 450 }, (_, n) => n).filter(
+			// Of the last seven days: one came each hour.
+			(n) => 450 - n < 168 && n % 10 === 1 && n % 3 !== 0,
+		);
 		assert.deepEqual(now.waits(), unread.map((n) => `Asunto ${n}`).sort());
 		assert.deepEqual(brought(server, from), [], "no mail is brought again");
 		const asked = server.log.slice(from).filter((each) => /LIST-UNSUBSCRIBE/i.test(each));

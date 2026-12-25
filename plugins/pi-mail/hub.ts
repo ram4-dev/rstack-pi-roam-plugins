@@ -6,10 +6,10 @@ import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { gotAt, plain } from "./addresses.ts";
 import type { Original } from "./answer.ts";
-import type { ACTIONS, Account, Message, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
+import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
-import { Index, LIMITS, type Row as Mail, type Person, type Shape, type Waits } from "./index-db.ts";
+import { Index, LIMITS, type Row as Mail, type Person, type Said, type Shape, type Waits } from "./index-db.ts";
 import { Letters, type LettersKeep, type Post } from "./letters.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
 import { nameOf, type Someone, someoneOf } from "./people.ts";
@@ -248,7 +248,7 @@ export class Hub {
 		};
 	}
 
-	// Who waits for the person.
+	// What needs the person's attention.
 
 	#waits(open: Open): Waits {
 		// Whoever the person answers from one of their accounts, they know in all.
@@ -274,6 +274,26 @@ export class Hub {
 			.slice(0, limit)
 			.map(({ open, row }) => ({ ...this.#row(row, open), waits: false, address: row.addr }));
 	}
+	/** Why each one needs attention. */
+	reasons(owner: PersonId, from: WorkspaceId): { account: string; thread: string; why: Reason }[] {
+		return this.#mine(owner, from).flatMap((open) => {
+			const { all, whys } = this.#waits(open);
+			return [...all.keys()].map((thread) => ({
+				...{ account: open.row.id, thread },
+				why: whys.get(thread) as Reason,
+			}));
+		});
+	}
+	/** Whom a conversation is with, to know them by (`""`: only the person), and what the person said of them. */
+	sender(owner: PersonId, account: string, thread: string): { from: string; said: Said } {
+		const { acc } = this.#one(owner, account);
+		const { from } = this.standing(owner, account, thread);
+		return { from, said: from === "" ? "" : this.#index.said(acc, from) };
+	}
+	tell(owner: PersonId, account: string, from: string, said: Said): void {
+		this.#index.tell(this.#one(owner, account).acc, from, said);
+		this.#changed();
+	}
 	standing(
 		owner: PersonId,
 		account: string,
@@ -284,12 +304,11 @@ export class Hub {
 		const own = [open.row.address, ...open.row.others].map(plain);
 		const last = this.#messages(open, thread).rows.findLast((row) => !own.includes(this.#index.whoOf(row)));
 		const from = last === undefined ? "" : this.#index.whoOf(last);
-		const quiet = from !== "" && this.#index.isQuiet(open.acc, from);
+		const quiet = from !== "" && this.#index.said(open.acc, from) === "never";
 		return { waits: all.has(thread), first: firsts.has(thread), quiet, from };
 	}
 	quiet(owner: PersonId, account: string, from: string, on: boolean): void {
-		this.#index.quiet(this.#one(owner, account).acc, from, on);
-		this.#changed();
+		this.tell(owner, account, from, on ? "never" : "");
 	}
 	settle(owner: PersonId, account: string, thread: string, done: boolean): void {
 		const open = this.#one(owner, account);

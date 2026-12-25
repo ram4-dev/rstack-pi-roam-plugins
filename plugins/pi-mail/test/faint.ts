@@ -12,8 +12,7 @@ export const FAINT = (where: string): string => `(() => {
 		const [r, g, b] = rgb.map((each) => each / 255).map((each) => (each <= 0.04045 ? each / 12.92 : ((each + 0.055) / 1.055) ** 2.4));
 		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 	};
-	const row = document.querySelector(${JSON.stringify(where)});
-	return [...row.querySelectorAll("*")]
+	return [...document.querySelectorAll(${JSON.stringify(`${where} *`)})]
 		.filter((each) => !each.matches(":disabled, :disabled *") && each.checkVisibility({ visibilityProperty: true }) && [...each.childNodes].some((node) => node.nodeType === 3 && node.data.trim() !== ""))
 		.flatMap((each) => {
 			const grounds = [];

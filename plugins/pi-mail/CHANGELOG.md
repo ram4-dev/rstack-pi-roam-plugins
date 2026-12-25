@@ -7,8 +7,19 @@
 - **Una sola vez.** Si algo se corta y no se sabe si salió, lo dice y no lo repite solo.
 - Los borradores se guardan solos y siguen en cualquier equipo.
 - El borrador de un lector pasa al editor de Correo, con [Agent access](../pi-agent-access/README.md) 0.2.1.
-- **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.2: los borradores quedan guardados y reaparecen al actualizar otra vez.
+- **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.3: los borradores quedan guardados y reaparecen al actualizar otra vez.
 - **En Gmail, un alias tiene que estar en «Enviar correo como».** Si no, Google lo cambia por tu dirección principal.
+
+## [0.5.3]
+
+- **Necesitan tu atención** reemplaza a **Te esperan**. Es lo importante que todavía no abriste, aunque no pida respuesta: lo que Gmail marca como importante, lo que te escribe una persona y lo que responde a un mail tuyo. Sale al abrirlo, en Pi o en cualquier otra app. Si lo marcás como no leído, vuelve.
+- Los avisos y boletines que Gmail marca como importantes también entran.
+- Cada fila dice el motivo. **Listo** (✓) la saca sin abrirla.
+- **Avisarme de este remitente: Siempre o Nunca,** en cada mail y después de **Listo**. Se deshace tocándolo otra vez.
+- **Primer contacto** también sale al abrirlo.
+- El punto de lo no leído es azul; el rojo queda para lo que necesita tu atención.
+- Al actualizar entra lo de los últimos 7 días. Se puede volver a 0.5.1, 0.5.0 o 0.4.1.
+- `npm run medir` cuenta por motivo, en 2, 7 y 30 días.
 
 ## [0.5.2]
 

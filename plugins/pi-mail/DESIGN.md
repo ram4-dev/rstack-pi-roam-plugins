@@ -72,29 +72,34 @@ El servidor de correo tiene siempre la razón. Lo que hace la persona se ve al i
 
 Mover a la papelera es lo más que hace: no hay borrado definitivo.
 
-## Quién te espera
+## Qué necesita tu atención
 
-`signs.ts` decide de quién es un mail por sus encabezados (`List-Id`, `List-Unsubscribe`, `Auto-Submitted`, `Precedence`, `Reply-To`) y su remitente. `waiting` (`index-db.ts`) busca, en la bandeja de los últimos 30 días, lo último de una persona sin nada tuyo después: en Enviados, o desde una dirección tuya. Un borrador no es una respuesta.
+Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes no piden respuesta (#60).
 
-`sender.ts` decide si quien nunca recibió un mail tuyo parece una persona. Suma señales a favor y en contra: descarta con dos en contra, una de ellas propia de un programa; con menos, es un primer contacto. «Le escribiste» sale de Para y Cc de todos los Enviados, de todas tus cuentas.
+`cases` (`index-db.ts`) mira los mails sin leer de la bandeja, de 30 días como mucho, y dice el motivo de cada conversación. Alcanza con uno que cuente.
 
+- **Gmail:** la etiqueta `\Important`, que ya viene con cada mail. No se guarda aparte.
+- **Una persona:** `signs.ts` separa avisos y listas por sus encabezados. `sender.ts` decide si quien nunca recibió un mail tuyo parece una persona, sumando señales: descarta con dos en contra, una de ellas propia de un programa; con menos, es un primer contacto. «Le escribiste» sale de Para y Cc de todos los Enviados, de todas tus cuentas.
+- **iCloud** no tiene una marca propia. No se intenta adivinar qué aviso importa: ningún encabezado lo dice, y el texto no se lee.
+- **Abrirlo** es el `\Seen` del servidor, venga de donde venga. Volver a marcarlo como no leído lo trae otra vez aunque sea viejo o estuviera en **Listo** (`risen`).
+- **Listo** no marca el mail como leído: solo se guarda acá (`calm`).
 - **Se cuenta una vez** por cambio, para la barra y para todas las páginas.
-- **Lo leído antes** de conectar la cuenta o de actualizar no cuenta.
-- **Enviados se mira** al abrir Correo o Inbox y cuando cambia una marca en la bandeja, no más de una vez por minuto; si no, en la vuelta de cada 15.
 
 ## Cambiar la copia sin volver a bajarla
 
 0.4.1 tira la copia si su versión no es la suya. Por eso 0.5.0 no la cambia: suma tres tablas al lado (`sign`, `calm`, `since`), en una transacción, y no toca una fila de lo que había. Un `trigger` las limpia aunque quien borre sea 0.4.1. Sin lugar en el disco, van en memoria y se reintenta.
 
-**Lo que falta** de los mails que ya estaban son esos encabezados. Se piden con `BODY.PEEK`, que no los marca como leídos, de a 200 y con pausas; solo los de la bandeja del último mes. Hasta saberlo, un mail no cuenta como que te espera.
+**Lo que falta** de los mails que ya estaban son esos encabezados. Se piden con `BODY.PEEK`, que no los marca como leídos, de a 200 y con pausas; solo los de la bandeja del último mes. Hasta saberlo, un mail cuenta solo por lo que no los necesita.
 
-0.5.1 hace lo mismo con otras dos: `trace`, cómo se mandó cada mail, y `quiet`, los remitentes que nunca esperan. 0.5.0 sigue con las suyas. Mientras faltan los encabezados nuevos, solo cuenta a quien le escribiste o te contesta en un hilo.
+0.5.1 hace lo mismo con otras dos: `trace`, cómo se mandó cada mail, y `quiet`, los remitentes en **Nunca**. 0.5.0 sigue con las suyas.
 
-`test/first.test.ts` hace el mismo recorrido desde el 0.5.0 publicado. `test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
+0.5.3 suma `heed` (desde cuándo mira cada cuenta), `always` (los remitentes en **Siempre**) y `risen`. Un `trigger` las limpia aunque quien quite la cuenta sea una versión anterior.
+
+`test/first.test.ts` hace el mismo recorrido desde el 0.5.1 publicado, y vuelve a 0.5.1, 0.5.0 y 0.4.1. `test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
 
 ## Para el Inbox
 
-`source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 3, que solo suma; la 1 y la 2 se siguen aceptando. Lo que usan los agentes no cambió.
+`source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 4, que solo suma; las anteriores se siguen aceptando. Lo que usan los agentes no cambió.
 
 ## Servidor chico
 
@@ -113,14 +118,14 @@ Medido con 30.000 mails en tres cuentas contra Dovecot, en un servidor ARM con S
 | Mayor pausa de Pi | 0,12 s |
 | Abrir la bandeja / buscar | 2 ms / 12 ms |
 
-Lo de 0.5.1, con 30.000 mails inventados en tres cuentas (`npm run bench`, servidor x86_64):
+Lo de 0.5.3, con 30.000 mails inventados en tres cuentas (`npm run bench`, servidor x86_64):
 
 | | Repartidos en un año | Todos en un mes |
 | --- | --- | --- |
-| Te esperan | 93 | 1.050 |
-| El número de la barra, después de un cambio | 13 ms | 96 ms |
+| Necesitan atención | 21 | 261 |
+| El número de la barra, después de un cambio | 4 ms | 43 ms |
 | Sin cambios | menos de 0,1 ms | menos de 0,1 ms |
-| La lista, 50 filas, con quién espera | 13 ms | 98 ms |
+| La lista, 50 filas, con eso | 5 ms | 43 ms |
 | Solo sin leer | 1 ms | 1 ms |
 
 En la notebook va a tardar más: no se midió ahí.
@@ -182,7 +187,7 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 
 ### Qué se guarda
 
-En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.2 no las ve y sigue andando.
+En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.3 no las ve y sigue andando.
 
 ## Dirección de llegada
 
