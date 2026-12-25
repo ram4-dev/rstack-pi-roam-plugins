@@ -267,11 +267,12 @@ function ListRow({
 		...(draft === true ? [t("draft")] : []),
 		...(muted ? [t("muted")] : []),
 	];
+	// One this Inbox doesn't know, of a service that came after it, is left out.
 	const all: readonly Act[] = [
 		...acts.filter((act) => act === "done"),
 		...also,
 		...acts.filter((act) => act !== "done" && act !== "quiet"),
-	];
+	].filter((act) => act in ACT_ICONS);
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
