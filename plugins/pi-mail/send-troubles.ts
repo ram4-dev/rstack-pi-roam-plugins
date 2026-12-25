@@ -12,6 +12,8 @@ export const SEND_TROUBLES = [
 	"limit",
 	/** It read it and said no. */
 	"content",
+	/** Pi couldn't write down that it was sending it, so it didn't. */
+	"store",
 	/** Pi stopped before it went. */
 	"stopped",
 	/** The account it was to go from isn't here any more. */

@@ -80,7 +80,8 @@ const DRAFT = {
 	revision: int(),
 	at: int(),
 };
-export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope), reading: opt(Reading) });
+/** `answers`: the message it was written for (`SourceMessage.key`). */
+export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope), reading: opt(Reading), answers: opt(str()) });
 export type KeptDraft = Static<typeof KeptDraft>;
 export const KeptTurn = obj({ access: str(), turn: Turn });
 export type KeptTurn = Static<typeof KeptTurn>;
@@ -116,6 +117,12 @@ const DraftTableV1 = accessPlugin.table("drafts", {
 const DraftTable = evolveTable(DraftTableV1, (t) => t.add("reading", opt(json(Reading, { version: 1 }))));
 /** Readers their person cut. By itself: nothing else about a reader can keep this from being kept. */
 const CutTable = accessPlugin.table("cuts", { version: 1, columns: { id: str() }, key: ["id"] });
+/** Which message a draft answers, where it is known: beside the drafts, which stay as they were. */
+const AnswersTable = accessPlugin.table("draft-answers", {
+	version: 1,
+	columns: { draft: str(), message: str() },
+	key: ["draft"],
+});
 const TurnTable = accessPlugin.table("turns", {
 	version: 1,
 	columns: { id: str(), access: str(), at: int(), turn: json(Turn, { version: 1 }) },
@@ -144,6 +151,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const drafts = self.table(DraftTable);
 		const turns = self.table(TurnTable);
 		const cuts = self.table(CutTable);
+		const answers = self.table(AnswersTable);
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -152,11 +160,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const { id } of tx.rows(cuts, query(CutTable))) cut.add(id);
 					for await (const row of tx.rows(accesses, query(AccessTable)))
 						kept.accesses.push(sound(cut.has(row.id) ? { ...row, cut: true, next: 0 } : row));
+					const of = new Map<string, string>();
+					for await (const { draft, message } of tx.rows(answers, query(AnswersTable))) of.set(draft, message);
 					for await (const { scope, reading, ...row } of tx.rows(drafts, query(DraftTable)))
 						kept.drafts.push({
 							...row,
 							...(scope[0] === undefined ? {} : { scope: scope[0] }),
 							...(reading === undefined || reading === null ? {} : { reading }),
+							...(of.has(row.id) ? { answers: of.get(row.id)! } : {}),
 						});
 					for await (const { access, turn } of tx.rows(turns, query(TurnTable))) kept.turns.push({ access, turn });
 					// Ids go up with time: of two of one moment, the one put first.
@@ -171,12 +182,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				await self.tx(async (tx) => tx.put(cuts, { id }), ctx);
 				return null;
 			},
-			putDraft: async ({ scope, ...row }, ctx) => {
-				await self.tx(async (tx) => tx.put(drafts, { ...row, scope: scope === undefined ? [] : [scope] }), ctx);
+			putDraft: async ({ scope, answers: message, ...row }, ctx) => {
+				await self.tx(async (tx) => {
+					tx.put(drafts, { ...row, scope: scope === undefined ? [] : [scope] });
+					if (message === undefined) tx.delete(answers, { draft: row.id });
+					else tx.put(answers, { draft: row.id, message });
+				}, ctx);
 				return null;
 			},
 			dropDraft: async ({ id }, ctx) => {
-				await self.tx(async (tx) => tx.delete(drafts, { id }), ctx);
+				await self.tx(async (tx) => {
+					tx.delete(drafts, { id });
+					tx.delete(answers, { draft: id });
+				}, ctx);
 				return null;
 			},
 			putTurn: async ({ access, turn, gone }, ctx) => {
@@ -192,7 +210,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const said: string[] = [];
 					for await (const row of tx.rows(drafts, query(DraftTable))) if (row.access === id) its.push(row.id);
 					for await (const row of tx.rows(turns, query(TurnTable))) if (row.access === id) said.push(row.id);
-					for (const draft of its) tx.delete(drafts, { id: draft });
+					for (const draft of its) {
+						tx.delete(drafts, { id: draft });
+						tx.delete(answers, { draft });
+					}
 					for (const turn of said) tx.delete(turns, { id: turn });
 					tx.delete(accesses, { id });
 					tx.delete(cuts, { id });

@@ -3,14 +3,23 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
-import { Letters, type LettersPace, type Post } from "../letters.ts";
-import type { Written } from "../letters-store.ts";
+import { Letters, type LettersKeep, type LettersPace, type Post } from "../letters.ts";
+import type { Tried, Written } from "../letters-store.ts";
 import { setWorld } from "../network.ts";
 
 export const NADIE = "nadie" as PersonId;
 export const FROM = "nadie.de.prueba@icloud.com";
 export const PASS = "abcd-efgh-ijkl-mnop";
-export const QUICK: LettersPace = { undo: 40, copy: [40, 80], look: [40, 80], patience: 1_500, grace: 200 };
+export const QUICK: LettersPace = {
+	undo: 40,
+	copy: [40, 80],
+	look: [40, 80],
+	patience: 1_500,
+	grace: 200,
+	kept: [40, 80],
+	mend: 60,
+	ask: 500,
+};
 
 /** The rows in a file, whole at each change: what a real store has after a commit. */
 export function keepIn(folder: string) {
@@ -26,8 +35,11 @@ export function keepIn(folder: string) {
 		writeFileSync(`${path}.tmp`, JSON.stringify(rows));
 		renameSync(`${path}.tmp`, path);
 	};
+	const froms = new Map<string, Tried>();
 	return {
 		...{ read, write },
+		froms: async () => [...froms.values()],
+		mark: async (row: Tried) => void froms.set(`${row.account} ${row.address}`, row),
 		all: async () => read(),
 		one: async (id: string) => read().find((row) => row.id === id),
 		swap: async (was: number, row: Written) => {
@@ -58,9 +70,13 @@ export function postOf(more: Partial<Post> = {}) {
 			login: async () => ({ pass: PASS }),
 		}),
 		keeps: () => false,
-		isSent: async (_account, msgid) => sent.has(msgid),
+		main: () => FROM,
+		named: () => 1,
+		sentFrom: async (_account, msgid) => (sent.has(msgid) ? FROM : undefined),
 		keepSent: async (_account, msgid, mail) => {
-			if (!sent.has(msgid)) sent.set(msgid, [mail.toString()]);
+			if (sent.has(msgid)) return FROM;
+			sent.set(msgid, [mail.toString()]);
+			return undefined;
 		},
 		wantSent: () => undefined,
 		original: async () => ({
@@ -74,9 +90,15 @@ export function postOf(more: Partial<Post> = {}) {
 	};
 	return { post, sent };
 }
-export function lettersIn(folder: string, { post, pace = QUICK }: { post?: Post; pace?: LettersPace } = {}) {
+export function lettersIn(
+	folder: string,
+	{
+		post,
+		pace = QUICK,
+		keep = keepIn(folder),
+	}: { post?: Post; pace?: LettersPace; keep?: LettersKeep & Pick<ReturnType<typeof keepIn>, "read" | "write"> } = {},
+) {
 	mkdirSync(folder, { recursive: true });
-	const keep = keepIn(folder);
 	const letters = new Letters({ keep, post: post ?? postOf().post, folder, changed: () => undefined, pace });
 	return { letters, keep };
 }
@@ -90,7 +112,7 @@ export async function draft(letters: Letters, body = "<div>Hola</div>") {
 	};
 	const kept = await letters.keep(NADIE, { ...seen, rev, body, quoted: false });
 	if (kept.kind !== "kept") throw new Error(kept.kind);
-	return { id, seen: { ...seen, rev: kept.rev, files: [], again: false } };
+	return { id, seen: { ...seen, rev: kept.rev, files: [], again: false, sure: false } };
 }
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

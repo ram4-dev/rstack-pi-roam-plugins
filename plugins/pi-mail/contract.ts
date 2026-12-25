@@ -329,10 +329,20 @@ const Fate = {
 	/** Those it was refused for. */
 	people: arr(str()),
 };
+/**
+ * How an address of the person's stands with its account's server. `yes`: the account's own, or one it went out from;
+ * `new`: never tried from here; `taken`: the server took a mail from it and shows no copy that says how it went; `no`:
+ * it went out as another, or was refused.
+ */
+export const STANDS = ["yes", "new", "taken", "no"] as const;
 export const Letter = obj({
 	...{ id: LetterId, rev: int(), account: str(), thread: str(), how: oneOf(...HOWS) },
 	/** `address` `""`: the person hasn't chosen yet. */
 	from: Someone,
+	/** `main`: the account's own address, which its server may put in its place. */
+	...{ stands: oneOf(...STANDS), main: str() },
+	/** The address it was written to, when it isn't good to answer from; `""`. */
+	unfit: str(),
 	...{ to: arr(Someone), cc: arr(Someone), bcc: arr(Someone), subject: str() },
 	/** The least HTML (`rich.ts`). */
 	body: str(),
@@ -340,7 +350,7 @@ export const Letter = obj({
 	quote: union([nul(), obj({ head: str(), text: str() })]),
 	quoted: bool(),
 	files: arr(obj({ id: str(), name: str(), size: int() })),
-	/** Its answer was asked for at another domain than the sender's. */
+	/** Its answer was asked for at another address than the sender's. */
 	instead: union([nul(), obj({ asked: arr(Someone), sender: Someone })]),
 	...Fate,
 });
@@ -354,10 +364,13 @@ export const LetterLine = obj({
 	...{ subject: str(), start: str(), changed: int() },
 	/** Its copy is among the sent. */
 	copied: bool(),
+	/** To be told once: `swapped`, it went out from `went` and not from `from`; `found`, it had gone already, and once. */
+	note: oneOf("", "swapped", "found"),
+	...{ from: str(), went: str() },
 	...Fate,
 });
 export type LetterLine = Static<typeof LetterLine>;
-export const Sender = obj({ account: AccountId, address: str(), name: str() });
+export const Sender = obj({ account: AccountId, address: str(), name: str(), stands: oneOf(...STANDS) });
 export type Sender = Static<typeof Sender>;
 /** What the person sees when they send it: any other thing doesn't go. */
 const Seen = {
@@ -381,6 +394,8 @@ export const DeskKind = DeskKindV4.evolve(
 				"begin",
 				obj({
 					...{ account: str({ max: 60 }), message: opt(Id), how: oneOf(...HOWS) },
+					/** In place of `message`: one of a conversation, by the name its source gives it to agents. */
+					of: opt(obj({ thread: str({ max: 500 }), key: str({ min: 1, max: 500 }) })),
 					...{ text: opt(str({ max: 200_000 })), lang: oneOf("es", "en"), zone: str({ max: 60 }) },
 				}),
 				union([Letter, NoLetter]),
@@ -408,14 +423,16 @@ export const DeskKind = DeskKindV4.evolve(
 			.addMethod("detach", obj({ id: LetterId, file: str({ max: 60 }) }), nul())
 			/**
 			 * Only ever by a person's own hand. `again`: they know that it may arrive twice. `already`: it had gone, or was
-			 * about to: nothing was done.
+			 * about to: nothing was done. `unsure`: nobody knows that it goes out from there, and nothing was done until they
+			 * say so with `sure`.
 			 */
 			.addMethod(
 				"send",
-				obj({ ...Seen, files: arr(str({ max: 60 })), again: bool() }),
+				obj({ ...Seen, files: arr(str({ max: 60 })), again: bool(), sure: bool() }),
 				union([
 					obj({ kind: lit("queued"), until: int() }),
 					obj({ kind: lit("already"), state: Fate.state }),
+					obj({ kind: lit("unsure"), main: str() }),
 					Changed,
 					Gone,
 					NoLetter,
@@ -423,6 +440,8 @@ export const DeskKind = DeskKindV4.evolve(
 			)
 			/** Takes it back while it waits; `false`: it went. */
 			.addMethod("unsend", obj({ id: LetterId }), bool())
+			/** Its `note` was read. */
+			.addMethod("noticed", obj({ id: LetterId }), nul())
 			// Told with the rest: a page that may only read says nothing less of what went.
 			.changeTick("read", {
 				gives: [
@@ -437,7 +456,7 @@ export const DeskKind = DeskKindV4.evolve(
 				label: messages.message("tickWrite"),
 				gives: [
 					...(["read", "senders", "known", "begin", "letter", "keep", "discard"] as const),
-					...(["attach", "bring", "detach", "send", "unsend"] as const),
+					...(["attach", "bring", "detach", "send", "unsend", "noticed"] as const),
 				],
 			}),
 	// Said here, as an edit can't: left out, it would be agents' too.

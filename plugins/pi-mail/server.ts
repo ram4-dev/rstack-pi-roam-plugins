@@ -115,7 +115,7 @@ export default defineFacet((host) => {
 
 	thingServer(host, DeskKind, {
 		// A page of before, not loaded again: nothing it knows changed.
-		accepts: { 1: {}, 2: {}, 3: {} },
+		accepts: { 1: {}, 2: {}, 3: {}, 4: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const me = (): PersonId => personOf(caller);
@@ -247,7 +247,7 @@ export default defineFacet((host) => {
 					self.derive([pulse.beat], () =>
 						caller.kind === "person" ? (hub?.letters.lines(caller.person) ?? []) : [],
 					),
-				senders: async () => running().senders(me()),
+				senders: async () => running().letters.senders(me()),
 				known: async ({ words }) => running().known(me(), words),
 				begin: (args) => wrote(() => running().letters.begin(me(), args)),
 				letter: async ({ id }) => running().letters.letter(me(), id) ?? { kind: "gone" as const },
@@ -277,6 +277,10 @@ export default defineFacet((host) => {
 					return wrote(() => running().letters.send(by, args));
 				},
 				unsend: async ({ id }) => running().letters.unsend(me(), id),
+				noticed: async ({ id }) => {
+					await running().letters.noticed(me(), id);
+					return null;
+				},
 				googleBack: ({ attempt, address }) =>
 					tried(async () => ({
 						kind: "done" as const,
@@ -370,6 +374,8 @@ function keepOf(desk: ThingId, asServer: <T>(fn: (root: Root) => Promise<T>) => 
 		forget: (token) =>
 			asServer(async (root) => void (await (await root.get(Secrets, {})).remove({ thing: desk, token }, root))),
 		letters: {
+			froms: () => asServer(async (root) => (await root.get(LettersStore, {})).froms({}, root)),
+			mark: (row) => asServer(async (root) => void (await (await root.get(LettersStore, {})).mark(row, root))),
 			all: () => asServer(async (root) => (await root.get(LettersStore, {})).all({}, root)),
 			one: (id) =>
 				asServer(async (root) => (await (await root.get(LettersStore, {})).one({ id }, root)) ?? undefined),

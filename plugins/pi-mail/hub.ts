@@ -506,8 +506,9 @@ export class Hub {
 		}
 		return [...found.values()];
 	}
-	senders(owner: PersonId): Sender[] {
-		return this.#ofPerson(owner).flatMap((open): Sender[] =>
+	/** Those written down; how each stands is `letters.ts`'s to say. */
+	senders(owner: PersonId): Omit<Sender, "stands">[] {
+		return this.#ofPerson(owner).flatMap((open) =>
 			this.#own(open).flatMap((address) => {
 				const known = someoneOf({ name: "", address })?.address;
 				return known === undefined
@@ -549,13 +550,22 @@ export class Hub {
 				};
 			},
 			keeps: (account) => KEEPS[at(account)?.row.kind ?? "gmail"],
-			isSent: async (account, msgid) => (await at(account)?.box.isSent(msgid)) === true,
+			main: (account) => at(account)?.row.address ?? "",
+			sentFrom: async (account, msgid) => {
+				const open = at(account);
+				if (open === undefined) throw new MailError("host");
+				return open.box.sentFrom(msgid);
+			},
 			keepSent: async (account, msgid, mail, when) => {
 				const open = at(account);
 				if (open === undefined) throw new MailError("host");
-				await open.box.keepSent(msgid, mail, when);
+				return open.box.keepSent(msgid, mail, when);
 			},
 			wantSent: (account) => at(account)?.box.wantSent(),
+			named: (owner, account, { thread, key }) => {
+				const { rows } = this.#messages(this.#one(owner, account), thread);
+				return rows.find((row) => keyOf(row) === key)?.id;
+			},
 			original: async (owner, message) => {
 				const { open, row } = this.#message(owner, message);
 				const { refs, replyTo } = await open.box.origin(row);
@@ -607,7 +617,7 @@ export class Hub {
 		owner: PersonId,
 		{ kind, account, id }: MailScope,
 		{ unread, before, limit }: { unread: boolean; before?: number; limit: number },
-	): Promise<{ messages: { who: string; at: number; text: string; unread: boolean }[]; left: number }> {
+	): Promise<{ messages: { who: string; at: number; text: string; unread: boolean; key: string }[]; left: number }> {
 		const open = this.#one(owner, account);
 		const all = (
 			kind === "thread" ? this.#messages(open, id).rows : this.#index.recent(this.#places(open, id), RECENT)
@@ -624,7 +634,7 @@ export class Hub {
 						: plainOf(body.html);
 			const from = row.who === "" ? row.addr : `${row.who} <${row.addr}>`;
 			messages.push({
-				...{ who: from, at: row.at, unread: row.seen === 0 },
+				...{ who: from, at: row.at, unread: row.seen === 0, key: keyOf(row) },
 				text: kind === "thread" ? text : `${row.subject}\n\n${text}`,
 			});
 		}
@@ -853,6 +863,8 @@ export const why = (error: unknown): { kind: "trouble"; trouble: Trouble; tries:
 	trouble: troubleOf(error),
 	tries: [...triesOf(error)],
 });
+/** A message by a name that outlives this copy of the mail; `""`: it has none. */
+const keyOf = ({ msgid, gid }: Mail): string => msgid || gid;
 const named = ({ name, address }: Person): string => name || address;
 /** The person's labels: Gmail's own begin with a bar. */
 const ownLabels = ({ labels }: Mail): string[] =>

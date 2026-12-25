@@ -100,6 +100,8 @@ export function useAnswer<T>(
 
 /** It didn't go, or nobody knows: only the person can say what then. */
 export const needsPerson = ({ state }: LetterLine): boolean => state === "failed" || state === "unknown";
+/** The same, or it went out as somebody the person didn't mean to be. */
+export const asksPerson = (line: LetterLine): boolean => needsPerson(line) || line.note === "swapped";
 export const addressesOf = (account: Account): string[] => [account.address, ...account.others];
 
 /** How the head of a quote is to say when: in the person's language, by their clock. */

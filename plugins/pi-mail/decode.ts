@@ -70,7 +70,13 @@ export function fileName(name: string, type: string): string {
 		return type === "message/rfc822" ? "mail.eml" : "file";
 	const dot = last.lastIndexOf(".");
 	const end = dot > 0 && last.length - dot <= 12 ? last.slice(dot) : "";
-	return `${last.slice(0, last.length - end.length).slice(0, 120 - end.length)}${end}`;
+	// By letters and not by halves of one: half an emoji can be written nowhere.
+	let base = "";
+	for (const letter of last.slice(0, last.length - end.length)) {
+		if (base.length + letter.length > 120 - end.length) break;
+		base += letter;
+	}
+	return `${base}${end}`.toWellFormed();
 }
 
 /** A part's name as compared: a mail may write it as an address does, and in other letters. */

@@ -104,7 +104,7 @@ export const Ask = str({ min: 1, max: 10_000 });
 const Daily = obj({ time: str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }), zone: str({ min: 1, max: 60 }) });
 
 /** Version 2: a reader is no session any more. What a page or an agent of version 1 called is gone, not changed. */
-export const AccessKind = AccessKindV1.evolve((e) =>
+export const AccessKindV2 = AccessKindV1.evolve((e) =>
 	e
 		.addState(
 			"desk",
@@ -160,4 +160,28 @@ export const AccessKind = AccessKindV1.evolve((e) =>
 			],
 		})
 		.changeTick("use", { gives: ["leads", "ask"] }),
+);
+
+/** Version 3, of 0.2.1. It only adds. */
+export const AccessKind = AccessKindV2.evolve((e) =>
+	e
+		/** The message each draft was written for, by its source's name for it. One that isn't here: nobody knows. */
+		.addState("answers", arr(obj({ draft: str(), message: str() })))
+		.changeTick("own", {
+			gives: [
+				"desk",
+				"scopes",
+				"usable",
+				"start",
+				"say",
+				"stop",
+				"choose",
+				"seen",
+				"cut",
+				"remove",
+				"discard",
+				"send",
+				"answers",
+			],
+		}),
 );

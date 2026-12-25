@@ -35,7 +35,9 @@ export const Mail = obj({
 	/** The `Message-ID` it answers, and those before it. */
 	answers: str(),
 	refs: arr(str()),
-	/** Its answer goes to another domain than the sender's. */
+	/** The address it came to, when it isn't good to answer from; `""`. */
+	unfit: str(),
+	/** Its answer goes to another address than the sender's. */
 	instead: union([nul(), obj({ asked: arr(Someone), sender: Someone })]),
 	/** By `id` in the plugin's folder (`letters.ts`). */
 	files: arr(obj({ id: str(), name: str(), size: int() })),
@@ -70,6 +72,9 @@ const COLUMNS = {
 	/** It may have gone in an earlier try. */
 	doubt: bool(),
 	copied: bool(),
+	/** To be told once (contract.ts), and the address it really went out from; `""`. */
+	note: str<"" | "swapped" | "found">(),
+	went: str(),
 	trouble: str(),
 	code: str(),
 };
@@ -83,6 +88,15 @@ const Table = mailPlugin.table("letters", {
 	key: ["id"],
 });
 
+/** The person's addresses, but for each account's own, as they turned out when something was sent from them. */
+export const Tried = obj({ account: str(), address: str(), stands: str<"yes" | "taken" | "no">(), at: int() });
+export type Tried = Static<typeof Tried>;
+const FromsTable = mailPlugin.table("letter-froms", {
+	version: 1,
+	columns: { account: str(), address: str(), stands: str<"yes" | "taken" | "no">(), at: int() },
+	key: ["account", "address"],
+});
+
 export const LettersStore = mailPlugin.local("letters", {
 	version: 1,
 	params: {},
@@ -92,12 +106,15 @@ export const LettersStore = mailPlugin.local("letters", {
 		/** Puts `row` where the one of stamp `was` is; 0: where there is none. */
 		swap: method(obj({ was: int(), row: Written }), bool()),
 		drop: method(obj({ id: str(), was: int() }), bool()),
+		froms: method(obj({}), arr(Tried)),
+		mark: method(Tried),
 	},
 });
 
 export function serveLetters(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(LettersStore, (_params, self) => {
 		const table = self.table(Table);
+		const froms = self.table(FromsTable);
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -105,6 +122,16 @@ export function serveLetters(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const row of tx.rows(table, query(Table))) rows.push(row);
 					return rows;
 				}, ctx),
+			froms: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const rows: Tried[] = [];
+					for await (const row of tx.rows(froms, query(FromsTable))) rows.push(row);
+					return rows;
+				}, ctx),
+			mark: async (row, ctx) => {
+				await self.tx(async (tx) => tx.put(froms, row), ctx);
+				return null;
+			},
 			one: ({ id }, ctx) => self.tx(async (tx) => (await tx.get(table, { id })) ?? null, ctx),
 			swap: ({ was, row }, ctx) =>
 				self.tx(async (tx) => {

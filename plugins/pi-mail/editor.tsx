@@ -42,7 +42,8 @@ export function Editor({
 	/** What it starts with; another `key`, to start again. */
 	readonly html: string;
 	readonly onChange: (html: string) => void;
-	readonly focus: boolean;
+	/** Goes up each time it is to be written in; 0: not asked. */
+	readonly focus: number;
 	/** Beside its marks. */
 	readonly children?: ReactNode;
 }) {
@@ -59,12 +60,11 @@ export function Editor({
 		// Read by a parser that loads and runs nothing, and only what may be there is taken.
 		copyOf(new DOMParser().parseFromString(first.current, "text/html").body, into);
 	}, []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens.
 	useEffect(() => {
-		if (!focus) return;
+		if (focus === 0) return;
 		field.current?.focus({ preventScroll: true });
 		field.current?.scrollIntoView({ block: "center" });
-	}, []);
+	}, [focus]);
 	useEffect(() => {
 		const look = () => {
 			if (field.current?.contains(document.activeElement) !== true) return;

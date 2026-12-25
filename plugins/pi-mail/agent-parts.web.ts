@@ -13,8 +13,11 @@ export type AgentParts = {
 	/** Who reads it besides its person, and the drafts that wait in it. */
 	readonly Waiting: ComponentType<
 		Of & {
-			/** Takes a draft's words to where the person answers; `false`: they stay where they are. Nothing is sent. */
-			readonly onWrite?: (text: string) => Promise<boolean>;
+			/**
+			 * Takes a draft's words to where the person answers; `false`: they stay where they are. Nothing is sent. `key`: the
+			 * message it was written for, as the source names it (`SourceMessage.key`); none: nobody knows.
+			 */
+			readonly onWrite?: (text: string, key?: string) => Promise<boolean>;
 		}
 	>;
 	/** Everything agents have to do with the person's messages. */

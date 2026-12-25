@@ -71,7 +71,7 @@ const seenOf = ({ id, rev, account, from, to, cc, bcc, subject }: Letter) => ({
 	...{ id, rev, account, from: from.address, to, cc, bcc, subject },
 });
 const ready = (letter: Letter, rev = letter.rev) => ({
-	...{ ...seenOf(letter), rev, files: letter.files.map(({ id }) => id), again: false },
+	...{ ...seenOf(letter), rev, files: letter.files.map(({ id }) => id), again: false, sure: true },
 });
 
 it("answers from the address that received, in its conversation, with one copy among the sent", async () => {

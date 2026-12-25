@@ -194,7 +194,7 @@ export function Board({
 				<div className={styles.form}>
 					<Composer
 						begun={begun[at.id]}
-						focus
+						focus={1}
 						held={held}
 						id={at.id}
 						key={at.id}
@@ -210,6 +210,10 @@ export function Board({
 				key={at.id}
 				onClose={() => close([pane], true)}
 				onDone={setDone}
+				// Its tab is called by it also when it wasn't opened from the list: the page was loaded again, or it is another.
+				onName={(subject) =>
+					setNames((before) => (before[at.id] === subject ? before : { ...before, [at.id]: subject }))
+				}
 				place={filter.words.trim() === "" ? filter.place : ""}
 				seen={shown === pane}
 			/>

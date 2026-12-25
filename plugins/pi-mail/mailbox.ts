@@ -18,6 +18,7 @@ import {
 	type Shape,
 	type Text,
 } from "./index-db.ts";
+import { OWN_COPY } from "./mime.ts";
 import { placeOf, world } from "./network.ts";
 import { PORT } from "./providers.ts";
 import { SIGNS, type Signs, signsIn } from "./signs.ts";
@@ -771,23 +772,35 @@ export class Mailbox {
 			}),
 		);
 	}
-	/** Whether what was sent under `msgid` is among the sent. */
-	isSent(msgid: string): Promise<boolean> {
-		return this.#asked((client) => this.#sentHas(client, msgid));
+	/** Whom the copy among the sent of what went as `msgid` says it is from; `undefined`: there is none. */
+	sentFrom(msgid: string): Promise<string | undefined> {
+		return this.#asked(async (client) => (await this.#sent(client, msgid))?.from);
 	}
-	async #sentHas(client: ImapFlow, msgid: string): Promise<boolean> {
+	/** `own`: put there from here, so it says nothing of how it went. */
+	async #sent(client: ImapFlow, msgid: string): Promise<{ readonly from: string; readonly own: boolean } | undefined> {
 		const { index, acc } = this.#parts;
 		const sent = index.folders(acc).find(({ role }) => role === "sent");
-		if (sent === undefined) return false;
+		if (sent === undefined) return undefined;
 		return this.#in(client, sent.path, async () => {
 			const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
 			if (!found) throw new MailError(client.usable ? "server" : "network");
-			if (found.length > 0) this.want(sent.id);
-			return found.length > 0;
+			const uid = found.at(-1);
+			if (uid === undefined) return undefined;
+			this.want(sent.id);
+			const read = await client.fetchOne(
+				String(uid),
+				{ uid: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
+				{ uid: true },
+			);
+			if (!read) throw new MailError(client.usable ? "server" : "network");
+			return {
+				from: read.envelope?.from?.[0]?.address ?? "",
+				own: new RegExp(`^${OWN_COPY}:`, "im").test(read.headers?.toString("latin1") ?? ""),
+			};
 		});
 	}
-	/** Puts what went out among the sent, unless it is there. */
-	keepSent(msgid: string, mail: Buffer, at: number): Promise<void> {
+	/** Puts what went out among the sent, unless it is there: then, as `sentFrom` of a copy that the server kept. */
+	keepSent(msgid: string, mail: Buffer, at: number): Promise<string | undefined> {
 		return this.#asked(async (client) => {
 			const { index, acc } = this.#parts;
 			const folder = () => index.folders(acc).find(({ role }) => role === "sent");
@@ -795,11 +808,13 @@ export class Mailbox {
 				await client.mailboxCreate("Sent");
 				await this.#list(client);
 			}
-			if (await this.#sentHas(client, msgid)) return;
+			const there = await this.#sent(client, msgid);
+			if (there !== undefined) return there.own ? undefined : there.from;
 			const sent = folder();
 			if (sent === undefined) throw new MailError("server");
 			if (!(await client.append(sent.path, mail, ["\\Seen"], new Date(at)))) throw new MailError("server");
 			this.want(sent.id);
+			return undefined;
 		});
 	}
 	/** What went out from its server is there now: looked for. */

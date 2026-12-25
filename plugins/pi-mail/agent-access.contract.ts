@@ -10,6 +10,8 @@ export type SourceMessage = {
 	readonly at: number;
 	readonly text: string;
 	readonly unread: boolean;
+	/** The source's own name for it, for an answer to know which it answers; it isn't told to a model. */
+	readonly key?: string;
 };
 
 /** Every call names the person whose messages they are: a source answers nothing of anybody else's. */

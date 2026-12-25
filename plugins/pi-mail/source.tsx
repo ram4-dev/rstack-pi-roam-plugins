@@ -14,7 +14,7 @@ import { MailIcon, REASON_WORDS, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { needsPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
+import { asksPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
 const LIST = ["mine", "waiting", "firsts", "letters"] as const;
 const FIRSTS = 200;
@@ -84,7 +84,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	const [first] = accounts;
 	const answer: SourceAnswer = {
 		// One that didn't go needs its person as much as an account does.
-		state: !loaded ? "starting" : held?.data.letters.some(needsPerson) ? "stopped" : stateOf(ready, accounts),
+		state: !loaded ? "starting" : held?.data.letters.some(asksPerson) ? "stopped" : stateOf(ready, accounts),
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
 		firsts: { count: held?.data.firsts ?? 0, rows: firstRows.map(rowOf) },
 		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },

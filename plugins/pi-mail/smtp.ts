@@ -57,7 +57,9 @@ class Line {
 		this.#socket.on("close", end);
 	}
 	async answer(ms: number): Promise<Answer> {
-		const until = Date.now() + ms;
+		// Never by the clock on the wall: put back, it would wait for ever.
+		const late = AbortSignal.timeout(ms);
+		const wake = () => this.#heard.resolve();
 		for (;;) {
 			const whole = /^(?:\d{3}-[^\n]*\n)*(\d{3})(?: ([^\n]*))?\r?\n/.exec(this.#text);
 			if (whole !== null) {
@@ -70,11 +72,10 @@ class Line {
 			}
 			if (/^(?!\d{3}[ \-\r])[^\n]*\n/.test(this.#text)) throw new MailError("server");
 			if (this.#ended !== undefined) throw this.#ended;
-			const left = until - Date.now();
-			if (left <= 0) throw Object.assign(new Error("silent"), { code: "ETIMEDOUT" });
-			const timer = setTimeout(() => this.#heard.resolve(), left);
+			if (late.aborted) throw Object.assign(new Error("silent"), { code: "ETIMEDOUT" });
+			late.addEventListener("abort", wake, { once: true });
 			await this.#heard.promise;
-			clearTimeout(timer);
+			late.removeEventListener("abort", wake);
 		}
 	}
 	write(bytes: Buffer | string): void {

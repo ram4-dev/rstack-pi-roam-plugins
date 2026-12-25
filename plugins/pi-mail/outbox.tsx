@@ -32,7 +32,7 @@ export function Outbox({
 	const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
 	useEffect(() => {
 		const went = lines.filter(({ id, state }) => {
-			if (state === "queued" || state === "sending") watched.current.add(id);
+			if (state === "queued" || state === "sending" || state === "unknown") watched.current.add(id);
 			return state === "sent" && watched.current.delete(id);
 		});
 		if (went.length === 0) return;
@@ -43,12 +43,14 @@ export function Outbox({
 		);
 	}, [lines]);
 	const shown = lines.filter((line) => {
-		const { state, copied, changed, id } = line;
-		if (state === "sent") return fresh.has(id) || (!copied && Date.now() - changed > COPY_MS);
+		const { state, copied, changed, id, note } = line;
+		if (state === "sent") return note !== "" || fresh.has(id) || (!copied && Date.now() - changed > COPY_MS);
 		return state === "queued" || state === "sending" || (state !== "draft" && !open(line));
 	});
 	if (shown.length === 0) return null;
-	const wordsOf = ({ id, state, to: all, trouble, people }: LetterLine): string => {
+	const wordsOf = ({ id, state, to: all, trouble, people, note, went, from }: LetterLine): string => {
+		if (note === "swapped") return t("wentSwapped", went, from);
+		if (note === "found") return t("wentFound");
 		const whom = all.split(", ");
 		const to = whom.length < 4 ? all : `${whom.slice(0, 3).join(", ")} +${whom.length - 3}`;
 		if (state === "queued") return t("goesSoon", to);
@@ -60,9 +62,9 @@ export function Outbox({
 	return (
 		<div className={styles.outbox}>
 			{shown.map((line) => (
-				<output className={styles.sending} data-mail-out={line.state} key={line.id}>
+				<output className={styles.sending} data-mail-note-of={line.note} data-mail-out={line.state} key={line.id}>
 					<span className={styles.sendingWords}>
-						{line.state === "failed" || line.state === "unknown" ? (
+						{line.state === "failed" || line.state === "unknown" || line.note !== "" ? (
 							<b>{line.subject === "" ? t("noSubject") : line.subject}: </b>
 						) : null}
 						{wordsOf(line)}
@@ -77,6 +79,16 @@ export function Outbox({
 							{t("undo")}
 						</Button>
 					) : null}
+					{line.note === "" ? null : (
+						<Button
+							data-mail-noticed=""
+							density="compact"
+							hierarchy="secondary"
+							onClick={() => void action.run((ctx) => held.can.write!.noticed({ id: line.id }, ctx))}
+						>
+							{t("seen")}
+						</Button>
+					)}
 					{(line.state === "failed" || line.state === "unknown") && onSee !== undefined ? (
 						<Button data-mail-see="" density="compact" hierarchy="secondary" onClick={() => onSee(line)}>
 							{t("seeIt")}

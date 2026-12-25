@@ -12,7 +12,7 @@ import { messages } from "./messages.ts";
 import { MailIcon } from "./parts.tsx";
 import { mailPlugin } from "./plugin.ts";
 import { useSeenEntry } from "./seen-entry.ts";
-import { needsPerson } from "./use-mail.ts";
+import { asksPerson } from "./use-mail.ts";
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const MINE = ["mine", "waiting", "letters"] as const;
@@ -54,7 +54,7 @@ function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 	}, [ready, desk, waits, onSeen]);
 	const asks =
 		accounts.some(({ state, refused }) => state === "stopped" || refused > 0) ||
-		(ready && hold.held.data.letters.some(needsPerson));
+		(ready && hold.held.data.letters.some(asksPerson));
 	return (
 		<div
 			className={elsewhere ? `${styles.entry} ${styles.ceded}` : styles.entry}

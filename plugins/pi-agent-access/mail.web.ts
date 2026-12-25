@@ -10,8 +10,11 @@ export type Of = {
 	readonly scope: string;
 	readonly name: string;
 };
-/** `onWrite`: takes a draft's words to where the person answers; `false`: they stay where they are. Nothing is sent. */
-export type Writes = Of & { readonly onWrite?: (text: string) => Promise<boolean> };
+/**
+ * `onWrite`: takes a draft's words to where the person answers; `false`: they stay where they are. Nothing is sent. `key`:
+ * the message it was written for, as the source names it (`SourceMessage.key`); none: nobody knows.
+ */
+export type Writes = Of & { readonly onWrite?: (text: string, key?: string) => Promise<boolean> };
 export type AgentParts = {
 	readonly Hand: ComponentType<Of>;
 	readonly Waiting: ComponentType<Writes>;

@@ -3,7 +3,6 @@
 import type { Person } from "./index-db.ts";
 import type { How, Mail } from "./letters-store.ts";
 import { isSame, type Someone, someoneOf, unlike } from "./people.ts";
-import { ownerOf } from "./sender.ts";
 
 export type Original = {
 	readonly msgid: string;
@@ -22,7 +21,6 @@ export type Tongue = { readonly lang: "es" | "en"; readonly zone: string };
 
 const QUOTE = 100_000;
 const real = (people: readonly Person[]): Someone[] => people.flatMap((each) => someoneOf(each) ?? []);
-const domain = (address: string): string => ownerOf(address.split("@").at(-1) ?? "");
 
 /** `mine`: every address of the person's, which no answer goes to. */
 export function answered(
@@ -48,7 +46,8 @@ export function answered(
 	const to = first.length > 0 ? first : sender === undefined ? [] : [sender];
 	const all = how === "all" ? unlike([...to, ...others]) : to;
 	const cc = how === "all" ? unlike(real(original.cc), [...mine, ...all.map(({ address }) => address)]) : [];
-	const elsewhere = sender !== undefined && asked.some(({ address }) => domain(address) !== domain(sender.address));
+	// Any other address, also at the same domain: at a public one that is somebody else.
+	const elsewhere = sender !== undefined && asked.some(({ address }) => !isSame(address, sender.address));
 	return {
 		...{ to: all, cc, quote, quoted: true, answers: known },
 		subject: /^\s*re:/i.test(subject) ? subject : `Re: ${subject}`.trim(),

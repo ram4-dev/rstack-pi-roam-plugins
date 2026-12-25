@@ -1131,3 +1131,12 @@
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
 }
+
+/* What goes with a field, under it. */
+.aside {
+	grid-column: 2;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

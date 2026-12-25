@@ -1,6 +1,6 @@
 // A conversation: which account and address it arrived at, its messages, and what to do with it.
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, Notice } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
@@ -46,6 +46,7 @@ export function ThreadView({
 	held,
 	place,
 	seen,
+	onName,
 	onClose,
 	onDone,
 }: {
@@ -56,6 +57,8 @@ export function ThreadView({
 	readonly place: string;
 	/** Whether it is the tab the person looks at. */
 	readonly seen: boolean;
+	/** What it is about, once it is known. */
+	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
 	readonly onDone: (done: Done) => void;
 }) {
@@ -89,6 +92,7 @@ export function ThreadView({
 			held={held}
 			onClose={onClose}
 			onDone={onDone}
+			onName={onName}
 			place={place}
 			seen={seen}
 			thread={thread}
@@ -106,6 +110,7 @@ function Opened({
 	held,
 	place,
 	seen,
+	onName,
 	onClose,
 	onDone,
 }: {
@@ -116,6 +121,8 @@ function Opened({
 	readonly held: Held;
 	readonly place: string;
 	readonly seen: boolean;
+	/** What it is about, once it is known. */
+	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
 	readonly onDone: (done: Done) => void;
 }) {
@@ -127,11 +134,21 @@ function Opened({
 	const sheet = useSheet();
 	const { subject, labels, starred, unread, places, folder } = thread;
 	const parts = useRegistry(MailAgentParts);
+	const naming = useRef(onName);
+	naming.current = onName;
+	useEffect(() => naming.current?.(subject), [subject]);
 	const write = held.can.write;
 	const sayWhy = useSendTrouble();
 	const tongue = useTongue();
 	/** What was begun from here and nothing was written in yet: with words, it is in the desk's own list. */
 	const [begun, setBegun] = useState<{ readonly letter: Letter; readonly times: number }>();
+	/** Its own: what is being done with the conversation, or its being marked as read, doesn't swallow an answer. */
+	const beginning = useAction();
+	const marking = useAction();
+	const [cant, setCant] = useState<string>();
+	/** The letter whose message nobody could tell. */
+	const [guessed, setGuessed] = useState("");
+	const flushes = useRef(new Map<string, () => Promise<boolean>>());
 	const [bringing, setBringing] = useState(false);
 	const waits = held.data.letters
 		.filter(
@@ -145,27 +162,37 @@ function Opened({
 	const going = held.data.letters.some(({ id, state }) => id === begun?.letter.id && state !== "draft");
 	const letters =
 		begun === undefined || going || waits.includes(begun.letter.id) ? waits : [...waits, begun.letter.id];
-	/** `text`: words to begin with. Answers whether it began. */
-	const start = async (how: "answer" | "all" | "forward", message: Message, text?: string): Promise<boolean> => {
-		setRefused(undefined);
+	/** `text`: words to begin with; `key`: the message they answer, instead. Answers whether it began. */
+	const start = async (
+		how: "answer" | "all" | "forward",
+		message: Message,
+		text?: string,
+		key?: string,
+	): Promise<boolean> => {
+		setCant(undefined);
 		let done = false;
-		await action.run(async (ctx) => {
+		await beginning.run(async (ctx) => {
+			// What is being written here goes first: the other words are put above it, and not in its place.
+			if (text !== undefined)
+				for (const flush of [...flushes.current.values()]) if (!(await flush())) return setCant(t("clashFirst"));
 			const letter = await write!.begin(
 				{
-					...{ account: account.id, message: message.id, how, ...tongue },
+					...{ account: account.id, how, ...tongue },
+					...(key === undefined ? { message: message.id } : { of: { thread: threadId, key } }),
 					...(text === undefined ? {} : { text }),
 				},
 				ctx,
 			);
-			if ("kind" in letter) return setRefused(sayWhy(letter.trouble));
+			if ("kind" in letter) return setCant(sayWhy(letter.trouble));
 			done = true;
+			if (text !== undefined && key === undefined) setGuessed(letter.id);
 			setBegun((before) => ({ letter, times: (before?.times ?? 0) + 1 }));
 			if (how !== "forward" || letter.files.length > 0 || message.files.length === 0) return;
 			setBringing(true);
 			try {
 				for (const { part } of message.files) {
 					const said = await write!.bring({ id: letter.id, message: message.id, part }, ctx);
-					if (said.kind === "trouble") return setRefused(sayWhy(said.trouble));
+					if (said.kind === "trouble") return setCant(sayWhy(said.trouble));
 				}
 			} finally {
 				setBringing(false);
@@ -205,13 +232,18 @@ function Opened({
 	};
 	// Read by being opened, once: marked as unread from here, it stays so.
 	const opened = useRef(false);
-	const mark = useRef(act);
-	mark.current = act;
+	const mark = useRef<() => void>(undefined);
+	mark.current = () =>
+		void marking.run(async (ctx) => {
+			const one = { account: account.id, thread: threadId, place, act: "read" } as const;
+			const answer = await read.act(one, ctx);
+			if (answer.kind === "trouble") setRefused(say(answer.trouble, account.kind));
+		});
 	useEffect(() => {
 		if (!seen) opened.current = false;
 		else if (!opened.current) {
 			opened.current = true;
-			if (unread) void mark.current("read");
+			if (unread) mark.current!();
 		}
 	}, [seen, unread]);
 	const aside = place === "trash" || place === "junk";
@@ -280,6 +312,7 @@ function Opened({
 						last={at === thread.messages.length - 1}
 						message={message}
 						own={[...addressesOf(account), message.got]}
+						starting={beginning.pending}
 						{...(write === undefined
 							? {}
 							: { onAnswer: (how: "answer" | "all" | "forward") => void start(how, message) })}
@@ -294,21 +327,29 @@ function Opened({
 					<Composer
 						begun={mine?.letter}
 						bringing={mine !== undefined && bringing}
-						focus={mine !== undefined}
+						flushes={flushes.current}
+						focus={mine?.times ?? 0}
 						held={held}
 						id={id}
-						// Asked for again, it comes into view again.
-						key={`${id} ${mine?.times ?? 0}`}
+						// Asked for again it is the same one, with what is being written in it.
+						key={id}
 						onGone={() => setBegun(undefined)}
 					/>
 				);
 			})}
+			{letters.includes(guessed) ? (
+				<Notice.Root data-mail-guessed="" live semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{t("whichUnknown")}</Notice.Title>
+				</Notice.Root>
+			) : null}
+			<Said text={cant ?? beginning.error} />
 			{parts === undefined ? null : (
 				<parts.Waiting
 					{...of}
 					{...(write === undefined || last === undefined
 						? {}
-						: { onWrite: (text: string) => start("answer", last, text) })}
+						: { onWrite: (text: string, key?: string) => start("answer", last, text, key) })}
 				/>
 			)}
 			{sheet.isOpen("mail-sort") && seen ? (
@@ -354,6 +395,19 @@ function Opened({
 	);
 }
 
+/** Why it couldn't begin, brought in sight: what was pressed may be far from it. */
+function Said({ text }: { readonly text: string | undefined }) {
+	const at = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (text !== undefined) at.current?.scrollIntoView({ block: "nearest" });
+	}, [text]);
+	return (
+		<div data-mail-cant={text === undefined ? undefined : ""} ref={at}>
+			<ErrorLine text={text} />
+		</div>
+	);
+}
+
 const all = (people: Message["to"]): string => people.map(({ address }) => address).join(", ");
 
 function Item({
@@ -362,6 +416,7 @@ function Item({
 	held,
 	pictures,
 	own,
+	starting,
 	onAnswer,
 }: {
 	readonly message: Message;
@@ -370,6 +425,8 @@ function Item({
 	readonly pictures: boolean;
 	/** The person's own addresses. */
 	readonly own: readonly string[];
+	/** One is being begun. */
+	readonly starting: boolean;
 	readonly onAnswer?: (how: "answer" | "all" | "forward") => void;
 }) {
 	const { t } = useMessages(messages);
@@ -432,6 +489,7 @@ function Item({
 						aria-keyshortcuts={last ? "r" : undefined}
 						data-mail-answer="answer"
 						density="compact"
+						disabled={starting}
 						hierarchy="secondary"
 						onClick={() => onAnswer("answer")}
 					>
@@ -439,13 +497,20 @@ function Item({
 						{t("answer")}
 					</Button>
 					{others.length < 2 ? null : (
-						<Button data-mail-answer="all" density="compact" hierarchy="tertiary" onClick={() => onAnswer("all")}>
+						<Button
+							data-mail-answer="all"
+							density="compact"
+							disabled={starting}
+							hierarchy="tertiary"
+							onClick={() => onAnswer("all")}
+						>
 							{t("answerAll")}
 						</Button>
 					)}
 					<Button
 						data-mail-answer="forward"
 						density="compact"
+						disabled={starting}
 						hierarchy="tertiary"
 						onClick={() => onAnswer("forward")}
 					>

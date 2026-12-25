@@ -32,24 +32,33 @@ export function Composer({
 	id,
 	begun,
 	held,
-	focus = false,
+	focus = 0,
 	bringing = false,
+	flushes,
 	onGone,
 }: {
 	readonly id: string;
 	/** As it was begun, by this page. */
 	readonly begun?: Letter | undefined;
 	readonly held: Held;
-	readonly focus?: boolean;
+	/** Goes up each time the person asks for it. */
+	readonly focus?: number;
 	/** Files of the message it hands on are still on their way. */
 	readonly bringing?: boolean;
+	/** Where it says how to have all of it kept, for whoever is about to write in it too (`useLetter`). */
+	readonly flushes?: Map<string, () => Promise<boolean>>;
 	/** Sent, or thrown away. */
 	readonly onGone: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const say = useSendTrouble();
 	const action = useAction();
-	const { letter, words, saving, gone, turn, change: put, save, reload, now, settle } = useLetter(held, id, begun);
+	const of = useLetter(held, id, begun);
+	const { letter, words, saving, gone, turn, change: put, reload, now, settle, flush } = of;
+	useEffect(() => {
+		flushes?.set(id, flush);
+		return () => void flushes?.delete(id);
+	});
 	const write = held.can.write;
 	const [refused, setRefused] = useState<string>();
 	/** What stopped it may be mended by this. */
@@ -58,14 +67,14 @@ export function Composer({
 		put(part);
 	};
 	const [more, setMore] = useState(false);
-	const [asked, setAsked] = useState<"discard" | "again">();
+	const [asked, setAsked] = useState<"discard" | "again" | "from">();
 	const [attaching, setAttaching] = useState<string>();
 	const [settled, setSettled] = useState(false);
 	const left = useRef<Record<string, string>>({});
 	const picker = useRef<HTMLInputElement>(null);
 	const { value: senders = NOBODY } = useAnswer(
 		"senders",
-		held.data.mine.accounts.length,
+		held.data.mine.beat,
 		write === undefined ? undefined : (ctx) => write.senders({}, ctx),
 	);
 	useEffect(() => {
@@ -86,7 +95,12 @@ export function Composer({
 	const { how, files, quote, instead, trouble, people, code } = letter;
 	const { from, account, to, cc, bcc, subject, body, quoted } = words;
 	const doubt = state === "unknown";
-	const send = (again: boolean) =>
+	/** How what it is from now stands, which may not be what it was from when it was last kept. */
+	const known = senders.find((each) => each.account === account && isSame(each.address, from.address));
+	const stands = known?.stands ?? (isSame(letter.from.address, from.address) ? letter.stands : "new");
+	const kind = held.data.mine.accounts.find((each) => each.id === account)?.kind;
+	const main = held.data.mine.accounts.find((each) => each.id === account)?.address ?? letter.main;
+	const send = (again: boolean, sure = again) =>
 		void action.run(async (ctx) => {
 			setRefused(undefined);
 			// What was still being typed as an address becomes one, or stops it.
@@ -99,8 +113,7 @@ export function Composer({
 				const missing = lacks(now().words!);
 				if (missing !== undefined) return setRefused(t(missing));
 				// All of it, also what was written while it was being kept.
-				while (now().dirty) if (!(await save())) return;
-				await save();
+				if (!(await flush())) return;
 				seen = now().words!;
 				at = now().rev;
 			}
@@ -108,18 +121,21 @@ export function Composer({
 				{
 					...{ id, rev: at, account: seen.account, from: seen.from.address },
 					...{ to: [...seen.to], cc: [...seen.cc], bcc: [...seen.bcc], subject: seen.subject },
-					...{ files: files.map((each) => each.id), again },
+					...{ files: files.map((each) => each.id), again, sure },
 				},
 				ctx,
 			);
 			if (said.kind === "trouble") return setRefused(say(said.trouble));
+			if (said.kind === "unsure") return setAsked("from");
 			if (said.kind === "changed") {
 				await reload();
 				return setRefused(t("changedElsewhere"));
 			}
+			of.over();
 			onGone();
 		});
 	const discard = async (ctx: Parameters<Parameters<typeof action.run>[0]>[0]) => {
+		of.over();
 		await write.discard({ id }, ctx);
 		onGone();
 	};
@@ -162,6 +178,20 @@ export function Composer({
 				onConfirm={discard}
 				text={t(doubt ? "forgetText" : "discardText")}
 				title={t(doubt ? "maybeGone" : "discardTitle")}
+			/>
+		) : asked === "from" ? (
+			<ConfirmSheet
+				act={t("send")}
+				danger={false}
+				data={{ "data-mail-ask": "from" }}
+				onClose={() => setAsked(undefined)}
+				onConfirm={async () => send(false, true)}
+				text={`${stands === "no" ? `${t("fromNo", from.address)} ` : ""}${t(
+					kind === "gmail" ? "fromGmail" : "fromApple",
+					from.address,
+					main,
+				)}`}
+				title={t("fromTitle", from.address)}
 			/>
 		) : (
 			<ConfirmSheet
@@ -227,7 +257,7 @@ export function Composer({
 		...senders,
 		...(from.address === "" || senders.some((each) => each.account === account && isSame(each.address, from.address))
 			? []
-			: [{ account, ...from }]),
+			: [{ account, ...from, stands }]),
 	];
 	const keyOf = (each: { readonly account: string; readonly address: string }) => `${each.account} ${each.address}`;
 	const names = new Map(held.data.mine.accounts.map((each) => [each.id, each.name]));
@@ -235,7 +265,7 @@ export function Composer({
 	const titled = how === "new" || how === "forward";
 	const whom = (name: "to" | "cc" | "bcc", people: readonly Someone[]) => (
 		<PeopleField
-			focus={focus && name === "to" && people.length === 0}
+			focus={focus > 0 && name === "to" && people.length === 0}
 			held={held}
 			key={`${name} ${turn}`}
 			label={t(name)}
@@ -314,6 +344,17 @@ export function Composer({
 					}}
 					value={from.address === "" ? "" : keyOf({ account, address: from.address })}
 				/>
+				{from.address === "" ? (
+					letter.unfit === "" ? null : (
+						<p className={styles.aside} data-mail-stands="unfit">
+							{t("fromUnfit", letter.unfit)}
+						</p>
+					)
+				) : stands === "yes" ? null : (
+					<p className={styles.aside} data-mail-stands={stands}>
+						{stands === "taken" ? t("fromTaken") : t(stands === "no" ? "fromNo" : "fromNew", from.address)}
+					</p>
+				)}
 			</div>
 			{whom("to", to)}
 			{instead === null ||
@@ -369,7 +410,7 @@ export function Composer({
 					</Button>
 				</div>
 			)}
-			<Editor focus={focus && to.length > 0} html={body} key={turn} onChange={(html) => change({ body: html })}>
+			<Editor focus={to.length > 0 ? focus : 0} html={body} key={turn} onChange={(html) => change({ body: html })}>
 				<Button
 					data-mail-attach=""
 					density="compact"

@@ -85,6 +85,23 @@ export const messages = mailPlugin.messages({
 		sBig: "It is too big: attachments can add up to 14 MB.",
 		sLimit: "This account sent as many as it may for today.",
 		sContent: "The mail server read it and refused it.",
+		sStore: "Pi couldn't write it down, so it didn't go out. Try again.",
+		sState: "The message it answers isn't here any more.",
+		fromNew: (address: string) => `First time from ${address}: nobody knows yet whether it goes out from there.`,
+		fromNo: (address: string) => `Last time it didn't go out from ${address}.`,
+		fromTaken: "Apple takes mail from this address, but doesn't show how it arrives.",
+		fromUnfit: (address: string) =>
+			`This came to ${address}, but mail doesn't go out from there. Choose what to answer from: whoever gets it will see it.`,
+		fromTitle: (address: string) => `Send from ${address}?`,
+		fromGmail: (address: string, main: string) =>
+			`Gmail only lets it through if ${address} is in “Send mail as”, in its settings. If it isn't, it goes out from ${main}, and whoever gets it will see that address.`,
+		fromApple: (address: string, main: string) =>
+			`If Apple doesn't take ${address} for yours, it may refuse it, or send it from ${main}. Then whoever gets it will see that address.`,
+		wentSwapped: (went: string, from: string) =>
+			`It went out from ${went}, not from ${from}: your mail service changed it. In Gmail, add it in “Send mail as”.`,
+		wentFound: "The first one had gone out: it wasn't sent again.",
+		clashFirst: "This answer was changed somewhere else. Say which one stays, and then bring the draft.",
+		whichUnknown: "Nobody knows which message this draft was for. Check whom it goes to and what it quotes.",
 		sStopped: "Pi restarted before it went out.",
 		sAccount: "The account it was to go out from isn't here any more.",
 		sFiles: "One of its attachments isn't here any more. Take it out and attach it again.",
@@ -342,6 +359,23 @@ export const messages = mailPlugin.messages({
 		sBig: "Es demasiado grande: los adjuntos pueden sumar hasta 14 MB.",
 		sLimit: "Esta cuenta ya envió todos los que puede por hoy.",
 		sContent: "El servidor de correo lo leyó y lo rechazó.",
+		sStore: "Pi no pudo guardarlo, así que no salió. Probá de nuevo.",
+		sState: "El mensaje al que responde ya no está.",
+		fromNew: (address: string) => `Primera vez desde ${address}: todavía no se sabe si sale desde ahí.`,
+		fromNo: (address: string) => `La última vez no salió desde ${address}.`,
+		fromTaken: "Apple acepta correo desde esta dirección, pero no muestra cómo llega.",
+		fromUnfit: (address: string) =>
+			`Llegó a ${address}, pero el correo no sale desde ahí. Elegí desde dónde contestar: quien lo reciba va a ver esa dirección.`,
+		fromTitle: (address: string) => `¿Enviar desde ${address}?`,
+		fromGmail: (address: string, main: string) =>
+			`Gmail solo lo permite si ${address} está en «Enviar correo como», en su configuración. Si no está, sale desde ${main} y quien lo reciba va a ver esa dirección.`,
+		fromApple: (address: string, main: string) =>
+			`Si Apple no reconoce ${address} como tuya, puede rechazarlo o enviarlo desde ${main}. En ese caso, quien lo reciba va a ver esa dirección.`,
+		wentSwapped: (went: string, from: string) =>
+			`Salió desde ${went}, no desde ${from}: tu servicio de correo la cambió. En Gmail, agregala en «Enviar correo como».`,
+		wentFound: "El primero ya había salido: no se envió de nuevo.",
+		clashFirst: "Esta respuesta cambió en otro lado. Decí cuál queda y después traé el borrador.",
+		whichUnknown: "No se sabe a qué mensaje respondía este borrador. Fijate a quién va y qué cita.",
 		sStopped: "Pi se reinició antes de que saliera.",
 		sAccount: "La cuenta desde la que salía ya no está.",
 		sFiles: "Uno de los adjuntos ya no está. Quitalo y adjuntalo de nuevo.",

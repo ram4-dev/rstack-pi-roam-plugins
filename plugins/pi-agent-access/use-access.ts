@@ -4,7 +4,7 @@ import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useMemo, useState } from "react";
 import { AccessKind } from "./contract.ts";
 
-const DESK = ["desk"] as const;
+const DESK = ["desk", "answers"] as const;
 
 /** The access as the person holds it; undefined while it loads, or where it isn't given. */
 export function useAccess(workspace: WorkspaceId) {
@@ -12,7 +12,9 @@ export function useAccess(workspace: WorkspaceId) {
 	const thing = rows.kind === "ready" ? rows.rows.at(-1)?.thing : undefined;
 	const hold = useThing(AccessKind, workspace, thing as IdOf<typeof AccessKind> | undefined, DESK);
 	const can = hold.kind === "ready" ? hold.held.can.own : undefined;
-	return hold.kind === "ready" && can !== undefined ? { desk: hold.held.data.desk, can } : undefined;
+	return hold.kind === "ready" && can !== undefined
+		? { desk: hold.held.data.desk, answers: hold.held.data.answers, can }
+		: undefined;
 }
 export type Held = NonNullable<ReturnType<typeof useAccess>>;
 

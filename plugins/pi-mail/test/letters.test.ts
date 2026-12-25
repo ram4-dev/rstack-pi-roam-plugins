@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
+import type { Written } from "../letters-store.ts";
 import { setWorld } from "../network.ts";
 import { draft, FROM, keepIn, lettersIn, NADIE, PASS, pause, postOf, QUICK, TONGUE } from "./desk.ts";
 import { certificates } from "./imap-server.ts";
@@ -24,7 +25,7 @@ before(async () => {
 	writeFileSync(join(work, "ca.pem"), certs.ca);
 	smtp = await smtpServer({
 		...{ certs, later: true, user: FROM, pass: () => PASS, took: () => undefined },
-		may: (address) => address === FROM,
+		may: (address) => address === FROM || address === ALIAS,
 	});
 });
 after(async () => {
@@ -46,6 +47,13 @@ const stateOf = async ({ letters }: Desk, id: string, wanted: string) => {
 		await pause(10);
 	}
 	return assert.fail(`never ${wanted}: ${JSON.stringify(letters.letter(NADIE, id))}`);
+};
+const until = async (fn: () => boolean) => {
+	for (let tries = 0; tries < 400; tries += 1) {
+		if (fn()) return;
+		await pause(10);
+	}
+	assert.fail(`never: ${fn}`);
 };
 const open = async (more: Parameters<typeof lettersIn>[1] = {}) => {
 	const desk = lettersIn(folder, more);
@@ -331,7 +339,7 @@ it("tries its copy among the sent again until it is there, once", async () => {
 			...post,
 			keepSent: async (...args) => {
 				if (fails-- > 0) throw new Error("no hay línea");
-				await post.keepSent(...args);
+				return post.keepSent(...args);
 			},
 		},
 	});
@@ -362,10 +370,10 @@ it("keeps a draft whole over a restart, and one for each message answered", asyn
 	// Its files go with it, and are read again when it goes.
 	rmSync(join(folder, "files", back.files[0]!.id));
 	const files = back.files.map(({ id }) => id);
-	await next.letters.send(NADIE, { ...seen, rev: 1, files, again: false });
+	await next.letters.send(NADIE, { ...seen, rev: 1, files, again: false, sure: false });
 	assert.equal((await stateOf(next, one.id, "failed")).trouble, "files");
 	await next.letters.detach(NADIE, one.id, files[0]!);
-	await next.letters.send(NADIE, { ...seen, rev: 1, files: [], again: false });
+	await next.letters.send(NADIE, { ...seen, rev: 1, files: [], again: false, sure: false });
 	await stateOf(next, one.id, "sent");
 	assert.match(smtp.got[0]!.raw, /^In-Reply-To: <o@x\.example>\r\nReferences: <o@x\.example>/m);
 	await next.letters.stop();
@@ -381,5 +389,263 @@ it("takes no more files than the servers do, and leaves none behind", async () =
 	await desk.letters.discard(NADIE, id);
 	assert.deepEqual(readdirSync(join(folder, "files")), []);
 	assert.ok(existsSync(join(folder, "given")));
+	await desk.letters.stop();
+});
+
+/** An address of the person's that isn't the account's own, and a server that says what its copy is from. */
+const ALIAS = "hola@estudio.example";
+const withAlias = (keeps: boolean) => {
+	const { post, sent } = postOf();
+	const kept = { from: undefined as string | undefined };
+	return {
+		...{ kept, sent },
+		post: {
+			...post,
+			...{
+				may: (owner: PersonId, _account: string, address: string) =>
+					owner === NADIE && [FROM, ALIAS].includes(address),
+			},
+			...{ keeps: () => keeps, sentFrom: async () => kept.from },
+			senders: () => [
+				{ account: "a", address: FROM, name: "" },
+				{ account: "a", address: ALIAS, name: "" },
+			],
+			original: async () => ({ ...(await post.original(NADIE, 1)), got: ALIAS }),
+		},
+	};
+};
+const answerTo = async ({ letters }: Desk) => {
+	const { id, rev, account, from, to, subject, ...rest } = await letters.begin(NADIE, {
+		...{ account: "a", message: 1, how: "answer" as const },
+		...TONGUE,
+	});
+	const seen = { ...{ id, rev, account, from: from.address, to, cc: [], bcc: [], subject }, files: [], again: false };
+	return { id, rest, seen: { ...seen, sure: false } };
+};
+it("asks before the first mail from an address nobody has proved, and learns from the copy that it was kept", async () => {
+	const { post, kept } = withAlias(true);
+	const desk = await open({ post });
+	const one = await answerTo(desk);
+	assert.deepEqual([one.seen.from, one.rest.stands, one.rest.main], [ALIAS, "new", FROM]);
+	assert.deepEqual(await desk.letters.send(NADIE, one.seen), { kind: "unsure", main: FROM });
+	await pause(120);
+	assert.equal(smtp.got.length, 0);
+	kept.from = ALIAS;
+	assert.equal((await desk.letters.send(NADIE, { ...one.seen, sure: true })).kind, "queued");
+	await until(() => desk.letters.senders(NADIE)[1]!.stands === "yes");
+	assert.equal(desk.letters.lines(NADIE)[0]!.note, "");
+	// From there on it goes without asking.
+	const two = await answerTo(desk);
+	assert.equal(two.rest.stands, "yes");
+	assert.equal((await desk.letters.send(NADIE, two.seen)).kind, "queued");
+	await desk.letters.stop();
+});
+it("says that it went out as another, and never offers that address as if it worked", async () => {
+	const { post, kept } = withAlias(true);
+	const desk = await open({ post });
+	kept.from = FROM;
+	const one = await answerTo(desk);
+	await desk.letters.send(NADIE, { ...one.seen, sure: true });
+	await until(() => desk.letters.lines(NADIE)[0]!.note === "swapped");
+	const [line] = desk.letters.lines(NADIE);
+	assert.deepEqual([line!.from, line!.went, line!.state], [ALIAS, FROM, "sent"]);
+	await desk.letters.noticed(NADIE, one.id);
+	assert.equal(desk.letters.lines(NADIE)[0]!.note, "");
+	// From none, and not from the one it would show in its place.
+	const two = await answerTo(desk);
+	assert.deepEqual([two.seen.from, two.seen.account, two.rest.unfit], ["", "", ALIAS]);
+	await assert.rejects(desk.letters.send(NADIE, two.seen));
+	const chosen = { ...two.seen, account: "a", from: ALIAS };
+	const again = await desk.letters.keep(NADIE, { ...chosen, body: "", quoted: true });
+	assert.ok(again.kind === "kept");
+	assert.equal((await desk.letters.send(NADIE, { ...chosen, rev: again.rev })).kind, "unsure");
+	assert.equal(smtp.got.length, 1);
+	await desk.letters.stop();
+});
+it("learns of a refusal, and says no more than it knows where there is no copy to look at", async () => {
+	const { post } = withAlias(false);
+	const desk = await open({ post: { ...post, keepSent: async () => undefined } });
+	const one = await answerTo(desk);
+	smtp.state.says = { on: /^MAIL/, line: "550 5.7.0 From address is not one of your addresses" };
+	await desk.letters.send(NADIE, { ...one.seen, sure: true });
+	await stateOf(desk, one.id, "failed");
+	assert.equal(desk.letters.senders(NADIE)[1]!.stands, "no");
+	smtp.state.says = undefined;
+	await desk.letters.send(NADIE, { ...one.seen, sure: true });
+	await until(() => desk.letters.senders(NADIE)[1]!.stands === "taken");
+	await desk.letters.stop();
+});
+
+it("sends no second one when the first turns up while it waits, and says so", async () => {
+	const { post, sent } = postOf();
+	const desk = await open({ post, pace: { ...QUICK, undo: 150, look: [60_000] } });
+	const { id, seen } = await draft(desk.letters);
+	smtp.state.cut = "after";
+	await desk.letters.send(NADIE, seen);
+	await stateOf(desk, id, "unknown");
+	assert.equal((await desk.letters.send(NADIE, { ...seen, again: true })).kind, "queued");
+	sent.set(desk.keep.read()[0]!.msgid, []);
+	await stateOf(desk, id, "sent");
+	await pause(200);
+	assert.equal(desk.letters.lines(NADIE)[0]!.note, "found");
+	assert.equal(smtp.got.length, 1);
+	await desk.letters.stop();
+});
+it("a look already under way when it is sent again stops the second one too", async () => {
+	const { post } = postOf();
+	const asked = Promise.withResolvers<string>();
+	const looks: number[] = [];
+	const desk = await open({
+		post: { ...post, sentFrom: () => (looks.push(1) === 1 ? asked.promise : new Promise(() => undefined)) },
+		pace: { ...QUICK, look: [1, 60_000], ask: 400 },
+	});
+	const { id, seen } = await draft(desk.letters);
+	smtp.state.cut = "after";
+	await desk.letters.send(NADIE, seen);
+	await until(() => looks.length === 1);
+	await desk.letters.send(NADIE, { ...seen, again: true });
+	asked.resolve(FROM);
+	await stateOf(desk, id, "sent");
+	await pause(600);
+	assert.equal(smtp.got.length, 1);
+	await desk.letters.stop();
+});
+it("goes on when the clock is put back", async () => {
+	const desk = await open({ pace: { ...QUICK, patience: 300 } });
+	const { id, seen } = await draft(desk.letters);
+	smtp.state.silent = true;
+	await desk.letters.send(NADIE, seen);
+	await until(() => smtp.got.length === 1);
+	const real = Date.now;
+	Date.now = () => real() - 3_600_000;
+	try {
+		let turns = 0;
+		const beat = setInterval(() => {
+			turns += 1;
+		}, 10);
+		await pause(600);
+		clearInterval(beat);
+		assert.ok(turns > 20, `Pi answered ${turns} times`);
+		assert.equal(desk.letters.letter(NADIE, id)?.state, "unknown");
+	} finally {
+		Date.now = real;
+	}
+	await desk.letters.stop();
+});
+for (const [when, state, took] of [
+	["queued", "failed", 0],
+	["given", "failed", 0],
+	["accepted", "sent", 1],
+	["refused", "failed", 0],
+] as const)
+	it(`puts itself right when the store fails once it is ${when}`, async () => {
+		const { post } = postOf();
+		let broken = false;
+		const keep = keepIn(folder);
+		const failing = {
+			...keep,
+			swap: async (...args: Parameters<typeof keep.swap>) => {
+				if (broken) throw new Error("disk full");
+				return keep.swap(...args);
+			},
+			one: async (id: string) => {
+				if (broken) throw new Error("disk full");
+				return keep.one(id);
+			},
+		};
+		setWorld({
+			...{ ca: certs.ca, route: { "smtp.mail.me.com:587": { address: "127.0.0.1", port: smtp.port } } },
+			step: (step) => {
+				if (step === when) broken = true;
+			},
+		});
+		const desk = await open({ post, keep: failing });
+		const { id, seen } = await draft(desk.letters);
+		if (when === "refused") smtp.state.says = { on: /^RCPT/, line: "550 5.1.1 no" };
+		await desk.letters.send(NADIE, seen);
+		if (when === "refused") {
+			await until(() => desk.letters.letter(NADIE, id)?.state === "sending");
+			broken = true;
+		}
+		await pause(300);
+		broken = false;
+		const now = await stateOf(desk, id, state);
+		if (state === "failed" && when !== "refused") assert.equal(now.trouble, "store");
+		assert.equal(keep.read()[0]!.state, state);
+		await pause(200);
+		assert.equal(smtp.got.length, took);
+		// And it can be gone on with.
+		smtp.state.says = undefined;
+		setWorld({ ca: certs.ca, route: { "smtp.mail.me.com:587": { address: "127.0.0.1", port: smtp.port } } });
+		if (state === "failed") {
+			assert.equal((await desk.letters.send(NADIE, seen)).kind, "queued");
+			await stateOf(desk, id, "sent");
+		}
+		assert.equal(smtp.got.length, 1);
+		await desk.letters.stop();
+	});
+it("doesn't go when it was taken back and the store couldn't write it, nor when sending it couldn't be kept", async () => {
+	const keep = keepIn(folder);
+	let broken: "no" | "lost" | "down" = "no";
+	const desk = await open({
+		pace: { ...QUICK, undo: 120 },
+		keep: {
+			...keep,
+			swap: async (was, row) => {
+				if (broken === "down") throw new Error("down");
+				const done = await keep.swap(was, row);
+				// Kept, and the word of it lost.
+				if (broken === "lost") throw new Error("lost");
+				return done;
+			},
+		},
+	});
+	const { id, seen } = await draft(desk.letters);
+	await desk.letters.send(NADIE, seen);
+	broken = "down";
+	assert.equal(await desk.letters.unsend(NADIE, id), true);
+	await pause(200);
+	broken = "no";
+	await stateOf(desk, id, "draft");
+	broken = "lost";
+	await assert.rejects(desk.letters.send(NADIE, seen), (error: { trouble?: string }) => error.trouble === "store");
+	broken = "no";
+	await pause(300);
+	assert.equal(keep.read()[0]!.state, "draft");
+	assert.equal(smtp.got.length, 0);
+	await desk.letters.send(NADIE, seen);
+	await stateOf(desk, id, "sent");
+	assert.equal(smtp.got.length, 1);
+	await desk.letters.stop();
+});
+it("keeps its words, however old, while its copy isn't among the sent", async () => {
+	const { post } = postOf();
+	const away = { ...post, keepSent: async () => Promise.reject(new Error("no hay línea")) };
+	const desk = await open({ post: away });
+	const { id, seen } = await draft(desk.letters);
+	await desk.letters.send(NADIE, seen);
+	await stateOf(desk, id, "sent");
+	await desk.letters.stop();
+	const month = 40 * 24 * 3_600_000;
+	const old = (row: Written) => ({ ...row, changed: row.changed - month, at: row.at - month });
+	keepIn(folder).write(keepIn(folder).read().map(old));
+	const next = await open({ post });
+	assert.equal(next.letters.lines(NADIE)[0]!.copied, false);
+	await until(() => next.letters.lines(NADIE).length === 0 || next.letters.lines(NADIE)[0]!.copied);
+	await next.letters.stop();
+	keepIn(folder).write(keepIn(folder).read().map(old));
+	const last = await open();
+	assert.deepEqual(keepIn(folder).read(), [], "copied, it goes");
+	await last.letters.stop();
+});
+it("answers the message a draft was written for, or none", async () => {
+	const { post } = postOf();
+	const desk = await open({
+		post: { ...post, named: (_owner, _account, { key }) => (key === "<o@x.example>" ? 7 : undefined) },
+	});
+	const ask = { account: "a", how: "answer" as const, text: "Hola", ...TONGUE };
+	const letter = await desk.letters.begin(NADIE, { ...ask, of: { thread: "t", key: "<o@x.example>" } });
+	assert.equal(letter.to[0]!.address, "ana@x.example");
+	await assert.rejects(desk.letters.begin(NADIE, { ...ask, of: { thread: "t", key: "<otro@x.example>" } }));
 	await desk.letters.stop();
 });

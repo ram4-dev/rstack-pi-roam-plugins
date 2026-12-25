@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./access.module.css";
 import { ReadingLine } from "./chat.tsx";
 import type { Draft } from "./contract.ts";
+import type { Writes } from "./mail.web.ts";
 import { messages } from "./messages.ts";
 import type { Held } from "./use-access.ts";
 import { hidden, sites } from "./warnings.ts";
@@ -16,12 +17,15 @@ const SETTLE_MS = 800;
 export function DraftCard({
 	draft,
 	can,
+	answers,
 	onWrite,
 }: {
 	readonly draft: Draft;
 	readonly can: Held["can"];
 	/** To the person's own editor, where they send it or not (`Writes`, mail.web.ts). */
-	readonly onWrite?: (text: string) => Promise<boolean>;
+	readonly onWrite?: Writes["onWrite"];
+	/** The message it was written for; undefined: it isn't known. */
+	readonly answers?: string | undefined;
 }) {
 	const { t } = useMessages(messages);
 	/** What the person reads, until they ask for another: nothing takes its place by itself, under their eyes or finger. */
@@ -51,7 +55,7 @@ export function DraftCard({
 	/** Once it is there it waits no more here; if it couldn't be taken, it stays. */
 	const take = () =>
 		void action.run(async (ctx) => {
-			if (await onWrite!(text)) await can.discard({ draft: seen.id }, ctx);
+			if (await onWrite!(text, answers)) await can.discard({ draft: seen.id }, ctx);
 		});
 	const writes = onWrite !== undefined && !seen.sends && !note;
 	const field = useRef<HTMLTextAreaElement>(null);

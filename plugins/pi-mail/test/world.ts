@@ -141,7 +141,7 @@ export async function outside() {
 	const web_ = local((web.address() as { port: number }).port);
 	const heard: string[] = [];
 	const world = {
-		pace: { undo: 300, copy: [200, 400], look: [300, 600], grace: 500 },
+		pace: { undo: 300, copy: [200, 400], kept: [100, 300], look: [300, 600], grace: 500 },
 		...{ ca: certs.ca, heard: (error: unknown) => heard.push(String((error as Error)?.stack ?? error)) },
 		route: {
 			...{ "imap.gmail.com:993": local(gmail.port), "imap.mail.me.com:993": local(icloud.port) },

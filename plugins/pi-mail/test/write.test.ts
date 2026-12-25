@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { answered, type Original } from "../answer.ts";
+import { fileName } from "../decode.ts";
 import { type Written, written } from "../mime.ts";
 import { addressOf, isForeign, nameOf, peopleIn } from "../people.ts";
 import { clean, plainText, richOf, versions } from "../rich.ts";
@@ -105,6 +106,24 @@ it("writes headers nobody adds one to, all ASCII and short", () => {
 		assert.doesNotMatch(made, /^(Bcc|X):/im, JSON.stringify(part));
 	}
 });
+it("writes any name a file may have, in lines that fit", () => {
+	for (const name of [
+		`${"a".repeat(107)}\u{1f415}${"b".repeat(30)}.pdf`,
+		`${"\u{1f415}".repeat(200)}.pdf`,
+		`${"ñandú ".repeat(60)}.docx`,
+		"mitad \ud83d.pdf",
+		`${"漢".repeat(300)}`,
+	])
+		for (const each of [name, fileName(name, "")]) {
+			const files = [{ name: each, type: "application/pdf", bytes: Buffer.from("x") }];
+			const raw = written({ ...BASE, files }).toString();
+			assert.ok(raw.split("\r\n").every((line) => line.length <= 998));
+			const exact = /filename\*=UTF-8''(\S+)/.exec(raw)![1]!;
+			const kept = decodeURIComponent(exact);
+			assert.ok(kept.isWellFormed() && kept.length > 0);
+			if (/\.pdf$/.test(name)) assert.match(kept, /\.pdf$/);
+		}
+});
 it("tells of hidden copies only in the person's own copy", () => {
 	const bcc = [{ name: "", address: "oculto@z.example" }];
 	assert.doesNotMatch(written(BASE).toString(), /oculto|^Bcc/im);
@@ -173,7 +192,9 @@ it("answers whom it should", () => {
 it("says when the answer would go elsewhere", () => {
 	const to = (address: string) => answered({ ...ONE, replyTo: [{ name: "Ana", address }] }, "answer", MINE, ES);
 	assert.equal(to("ana@cliente.example").instead, null);
-	assert.equal(to("soporte@mail.cliente.example").instead, null);
+	assert.equal(to("ANA@cliente.example").instead, null);
+	// The same domain says nothing at a public one, and little at any other.
+	assert.equal(to("soporte@cliente.example").instead!.sender.address, "ana@cliente.example");
 	const away = to("ana@cliente-pagos.example");
 	assert.deepEqual(only(away.to), ["ana@cliente-pagos.example"]);
 	assert.equal(away.instead!.sender.address, "ana@cliente.example");

@@ -19,8 +19,11 @@ export type Written = {
 	readonly text: string;
 	readonly html: string;
 	readonly files?: readonly Attached[];
+	/** The copy put among the sent from here, told from one that its server keeps: that one says how it went. */
+	readonly own?: boolean;
 };
 
+export const OWN_COPY = "X-Pi-Own-Copy";
 const PLAIN = /^[\x20-\x7e]*$/;
 /** RFC 2047, in pieces that cut no letter. */
 function word(text: string): string {
@@ -74,12 +77,28 @@ function joined(kind: string, parts: readonly string[]): string {
 		"",
 	].join("\r\n");
 }
-/** A file's name as every program reads it, and as the old ones do. */
-const fileNamed = (name: string): string =>
-	`attachment; filename="${name.replace(/[^\x20-\x7e]|["\\%]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (each) => `%${each.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+/** As much of `name` as fits a line, whole letters, its ending kept. */
+function fitting(name: string): string {
+	const whole = name.toWellFormed();
+	const long = (text: string) => encodeURIComponent(text).length > 600;
+	if (!long(whole)) return whole;
+	const end = /\.[^.]{1,12}$/.exec(whole)?.[0] ?? "";
+	const letters = [...whole.slice(0, whole.length - end.length)];
+	while (letters.length > 0 && long(letters.join("") + end)) letters.pop();
+	return letters.join("") + end;
+}
+/** A file's name as every program reads it, and as the old ones do: each in a line of its own. */
+function fileNamed(name: string): string {
+	const kept = fitting(name);
+	const exact = encodeURIComponent(kept).replace(
+		/['()*]/g,
+		(each) => `%${each.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
+	return `attachment;\r\n filename="${kept.replace(/[^\x20-\x7e]|["\\%]/gu, "_")}";\r\n filename*=UTF-8''${exact}`;
+}
 
 export function written(mail: Written): Buffer {
-	const { msgid, at, from, to, cc, bcc = [], subject, answers, refs, text, html, files = [] } = mail;
+	const { msgid, at, from, to, cc, bcc = [], subject, answers, refs, text, html, files = [], own } = mail;
 	const list = (people: readonly Someone[]) => people.map(named).join(", ");
 	const heads = [
 		header("From", named(from)),
@@ -92,6 +111,7 @@ export function written(mail: Written): Buffer {
 		header("Message-ID", msgid),
 		...(answers === "" ? [] : [header("In-Reply-To", answers)]),
 		...(refs.length === 0 ? [] : [header("References", refs.join(" "))]),
+		...(own === true ? [`${OWN_COPY}: 1`] : []),
 		"MIME-Version: 1.0",
 	];
 	const lines = (words: string) => Buffer.from(words.replace(/\r?\n/g, "\r\n"));

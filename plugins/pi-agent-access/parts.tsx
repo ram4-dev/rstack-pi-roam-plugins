@@ -59,7 +59,13 @@ function Waiting({ workspace, source, scope, onWrite }: Writes) {
 				<ReaderChat access={access} key={reader.id} reader={reader} whole={false} workspace={workspace} />
 			))}
 			{drafts.map((draft) => (
-				<DraftCard can={access.can} draft={draft} key={draft.id} {...(onWrite === undefined ? {} : { onWrite })} />
+				<DraftCard
+					can={access.can}
+					draft={draft}
+					key={draft.id}
+					{...(onWrite === undefined ? {} : { onWrite })}
+					answers={access.answers.find((each) => each.draft === draft.id)?.message}
+				/>
 			))}
 		</div>
 	);

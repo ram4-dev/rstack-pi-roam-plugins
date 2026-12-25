@@ -91,6 +91,7 @@ const SEND_WORDS = {
 	limit: "sLimit",
 	content: "sContent",
 	stopped: "sStopped",
+	store: "sStore",
 	account: "sAccount",
 	files: "sFiles",
 } as const;
@@ -99,6 +100,7 @@ export function useSendTrouble(): (trouble: SendTrouble, people?: readonly strin
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	return (trouble, people = []) => {
+		if (trouble === "state") return t("sState");
 		if (trouble === "people") return t("sPeople", people.join(", "));
 		const known = TROUBLES.find((each) => each === trouble);
 		return known === undefined ? t(SEND_WORDS[trouble as keyof typeof SEND_WORDS]) : say(known);
