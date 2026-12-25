@@ -40,6 +40,8 @@ export const Look = obj({
 	once: bool(),
 	got: int(),
 	of: int(),
+	/** Besides `got`: those of which only the subject or how they begin came. */
+	start: int(),
 	/** Of `got`, those whose end it didn't get. */
 	cut: int(),
 	/** It went to look, and got nothing. */

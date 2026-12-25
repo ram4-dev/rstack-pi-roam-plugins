@@ -9,7 +9,7 @@ import type { Draft, Look, Reader, Reading, Said, Scope, Trouble, Turn } from ".
 import { nextDaily } from "./daily.ts";
 import { NoAnswer } from "./model.ts";
 import { type Asks, answer, orStop, SPENT, tokensOf } from "./reader.ts";
-import { earlier, plainName, together } from "./reading.ts";
+import { earlier, onlyStart, plainName, together } from "./reading.ts";
 import { type KeptAccess, type KeptDraft, type KeptTurn, sound } from "./store.ts";
 import { Refused, world } from "./world.ts";
 
@@ -426,7 +426,10 @@ export class Desk {
 		let now: Look[] = [];
 		/** As it was when the model was last asked: what it writes comes from that, not from what it asks for beside it. */
 		let reading: Reading = { now, ...past };
-		const looked = (asked: Which & { unread: boolean }, got: Pick<Look, "got" | "of" | "cut" | "failed">) => {
+		const looked = (
+			asked: Which & { unread: boolean },
+			got: Pick<Look, "got" | "of" | "start" | "cut" | "failed">,
+		) => {
 			const { source, scope, unread } = asked;
 			const folder = folders.get(JSON.stringify([source, scope]));
 			const its = row.scopes.find((each) => same(each, asked))!;
@@ -463,12 +466,15 @@ export class Desk {
 							this.#let(id, asked);
 							try {
 								if (room <= 0) throw new Refused(SPENT);
-								const { cut, ...got } = await orStop(this.read(id, asked, room), AbortSignal.timeout(READ_MS));
-								const read = got.messages.length;
-								looked(asked, { got: read, of: read + got.left, cut, failed: false });
+								const { cut, start, ...got } = await orStop(
+									this.read(id, asked, room),
+									AbortSignal.timeout(READ_MS),
+								);
+								const all = got.messages.length;
+								looked(asked, { got: all - start, of: all + got.left, start, cut, failed: false });
 								return got;
 							} catch (error) {
-								looked(asked, { got: 0, of: 0, cut: 0, failed: true });
+								looked(asked, { got: 0, of: 0, start: 0, cut: 0, failed: true });
 								if (error instanceof DOMException) throw new Refused("Its messages can't be reached now.");
 								throw error;
 							}
@@ -564,8 +570,8 @@ export class Desk {
 		{ source, scope, unread, limit }: Which & { unread: boolean; limit: number },
 		/** In tokens. */
 		most = Number.POSITIVE_INFINITY,
-		/** `left`: how many aren't here; `cut`: how many are without their end. */
-	): Promise<{ messages: Said[]; left: number; cut: number }> {
+		/** `left`: how many aren't here; `cut`: how many are without their end; `start`: of how many only that came. */
+	): Promise<{ messages: Said[]; left: number; cut: number; start: number }> {
 		const row = this.#let(id, { source, scope });
 		const from = this.#sources().get(source);
 		if (from === undefined) throw new Refused("Its messages can't be reached now.");
@@ -586,12 +592,12 @@ export class Desk {
 			if ((room < 0 || tokens < 0) && kept.length > 0) break;
 			kept.unshift({ ...each, text });
 		}
-		const cut = messages
-			.slice(messages.length - kept.length)
-			.filter(({ text }) => text.length > MESSAGE_CHARS).length;
+		const given = messages.slice(messages.length - kept.length);
+		const start = given.filter(({ text }) => onlyStart(text)).length;
+		const cut = given.filter(({ text }) => text.length > MESSAGE_CHARS && !onlyStart(text)).length;
 		// A source's count is its own: one that is none is none.
 		const more = Number.isSafeInteger(left) && left > 0 ? left : 0;
-		return { messages: kept, left: more + messages.length - kept.length, cut };
+		return { messages: kept, left: more + messages.length - kept.length, cut, start };
 	}
 	async propose(
 		id: string,

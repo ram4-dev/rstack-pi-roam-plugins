@@ -23,6 +23,8 @@ const ES: Words = {
 	unread: ({ got, of }, from) => `solo no leídos: ${got} de ${of}, entre los mensajes más nuevos ${from}`,
 	failed: (place) => `no pudo leer ${place}`,
 	cut: (count) => (count === 1 ? "1 incompleto" : `${count} incompletos`),
+	start: ({ start, got, source, service }) =>
+		`de ${got === 0 ? "" : start === 1 ? "otro " : "otros "}${start} solo el asunto o el comienzo: ${source === "mail" ? "Correo" : service} no pudo ${start === 1 ? "traerlo" : "traerlos"}`,
 	conversation: "una conversación",
 	once: ", hasta que la pasaste",
 	service: ({ source, service }) => `que ${source === "mail" ? "Correo" : service} entrega de`,

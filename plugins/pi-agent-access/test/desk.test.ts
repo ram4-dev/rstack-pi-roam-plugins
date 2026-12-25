@@ -641,6 +641,26 @@ it("keeps what was read before beside what is read now: asking for the unread on
 	assert.equal(await asks(says(LIES)), `For this question: nothing new. Before: ${old}; ${unread}.`);
 });
 
+it("counts apart the messages of which only the beginning came, until they come", async () => {
+	const p = await start();
+	await p.idle();
+	const lost = many(40, "Asunto\n\n[Hola… the rest can't be reached now]");
+	const asks = async () => {
+		p.script.splice(0, 9, calls(["read", { ...READ, limit: 50 }]), says(LIES));
+		await p.desk.say(RAMA, p.id, "Leé");
+		return (await lines(p))[0];
+	};
+	p.chat.state.messages.soporte = lost;
+	assert.equal(
+		await asks(),
+		`Read: 0 of the 40 newest messages ${PLACE}; of 40 only the subject or the beginning: Chat couldn't bring them.`,
+	);
+	p.chat.state.messages.soporte = many(40);
+	const all = `40 of the 40 newest messages ${PLACE}`;
+	await asks();
+	assert.equal(await asks(), `For this question: ${all}. Before: ${all}.`, "read since, it is told no more");
+});
+
 it("fixes the line of a note as it is written: what is read later doesn't dress it up", async () => {
 	const p = await start(undefined, FOR_CAPTAIN);
 	await p.idle();

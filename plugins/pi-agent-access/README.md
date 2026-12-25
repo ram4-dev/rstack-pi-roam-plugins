@@ -52,6 +52,7 @@ Cada respuesta, borrador y nota lleva antes una línea con lo que el lector ley�
 
 - «Leyó: 15 de los 50 mensajes más nuevos que Correo entrega de «Bandeja» (iCloud).»
 - «No leyó ningún mensaje para esto.»
+- «Leyó: 5 de los 500 mensajes más nuevos que Correo entrega de «Bandeja» (iCloud); de otros 35 solo el asunto o el comienzo: Correo no pudo traerlos.»
 - «En esta pregunta: solo no leídos: 1 de 1, entre los mensajes más nuevos que Correo entrega de «Bandeja» (iCloud). Antes: 15 de los 50 mensajes más nuevos que Correo entrega de «Bandeja» (iCloud).»
 
 La línea no dice si alcanza: eso lo decidís vos. **Incompleto** es un mensaje muy largo del que no recibió el final. En un borrador o una nota, la línea es la de cuando se escribió ese texto, y no cambia si después lee más. Al collie le llega la misma, antes de la nota y separada de ella.

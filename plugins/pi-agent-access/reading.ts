@@ -8,9 +8,17 @@ const KEPT = 12;
 
 const alike = (a: Look, b: Look): boolean =>
 	a.source === b.source && a.scope === b.scope && a.unread === b.unread && a.once === b.once;
+/**
+ * Whether only the subject and how it begins came of a message. Mail puts these words where the rest should be (`said`
+ * in `pi-mail/hub.ts`) and says so in no other way: changed there, change them here (`test/mail.test.ts` fails). A
+ * message that ends so on purpose passes for one that didn't come, which is the safe side.
+ */
+export const onlyStart = (text: string): boolean => text.trimEnd().endsWith("… the rest can't be reached now]");
+
 /** Whether `b` says all that `a` does: it read as many, of as many, and left as many without their end. */
 const covers = (b: Look, a: Look): boolean =>
-	alike(a, b) && (a.failed || (!b.failed && b.got >= a.got && b.of >= a.of && b.cut >= a.cut));
+	alike(a, b) &&
+	(a.failed || (!b.failed && b.got >= a.got && b.of >= a.of && b.cut >= a.cut && b.got + b.start >= a.got + a.start));
 
 /** `looks` without those another one covers. Fewer read later, or of more messages, takes nothing's place. */
 export function together(looks: readonly Look[]): Look[] {
@@ -44,6 +52,7 @@ export type Words = {
 	readonly unread: (look: Look, place: string) => string;
 	readonly failed: (place: string) => string;
 	readonly cut: (count: number) => string;
+	readonly start: (look: Look) => string;
 	readonly conversation: string;
 	readonly once: string;
 	/** What the source is called, where it has a name of its own in this language. */
@@ -63,6 +72,8 @@ const EN: Words = {
 	unread: ({ got, of }, from) => `unread only: ${got} of ${of}, among the newest messages ${from}`,
 	failed: (place) => `couldn't read ${place}`,
 	cut: (count) => `${count} incomplete`,
+	start: ({ start, got, service }) =>
+		`of ${start}${got === 0 ? "" : start === 1 ? " other" : " others"} only the subject or the beginning: ${service} couldn't bring ${start === 1 ? "it" : "them"}`,
 	conversation: "one conversation",
 	once: " when it was handed over",
 	service: ({ service }) => `that ${service} hands over from`,
@@ -73,7 +84,8 @@ function lookIn(words: Words, look: Look): string {
 	if (look.failed) return words.failed(place);
 	const from = `${words.service(look)} ${place}${look.once ? words.once : ""}`;
 	const what = look.unread ? words.unread(look, from) : words.all(look, from);
-	return look.cut === 0 ? what : `${what}, ${words.cut(look.cut)}`;
+	const read = look.cut === 0 ? what : `${what}, ${words.cut(look.cut)}`;
+	return look.start === 0 ? read : `${read}; ${words.start(look)}`;
 }
 /** The line, in one language. `undefined`: from before it was counted. */
 export function lineIn(words: Words, reading: Reading | undefined): string {

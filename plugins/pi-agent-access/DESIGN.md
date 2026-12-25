@@ -60,6 +60,7 @@ Cada texto de un lector va con lo que leyó para escribirlo. No juzga si alcanza
 - **Sale de lo que se entregó** (`desk.ts`), por carpeta y por filtro. Lo de esta pregunta va aparte de lo de antes en la conversación, y una lectura solo reemplaza a otra si leyó tantos, de tantos, como ella. De antes se muestran hasta doce lecturas; si hay más, dice cuántas.
 - **Se fija cuando se escribe:** con lo que el modelo tenía al pedirle ese texto. Lo que pide leer en el mismo paso que la nota, o después, no cuenta para ella.
 - **No se puede imitar:** en la página va fuera del texto del lector. Al collie le llega primero, y cada renglón de la nota empieza con `>`. De una conversación no se dice el asunto, que lo escribe otra persona; el nombre de una carpeta va entre comillas y sin saltos.
+- **Un mensaje que no llegó no cuenta como leído.** Si Correo no puede traerlo, pone en su lugar el comienzo y un texto fijo. Se lo reconoce por ese texto, en un solo lugar (`onlyStart`). Lo correcto a futuro es que el contrato de Correo lo diga con un dato; hasta entonces, `test/mail.test.ts` falla si el texto cambia.
 - **Cuenta lo que el servicio entrega.** Correo mira los 500 mensajes más nuevos de cada carpeta: lo más viejo no se lee ni se cuenta.
 
 ## Sumar un servicio
