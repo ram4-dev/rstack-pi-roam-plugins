@@ -1,7 +1,7 @@
 // A captain's plan beside its chat: its crew, its issues, and the files it keeps. The same rows are the logbook
 // thing's Settings part.
 
-import { Button, Field, SegmentedControl, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+import { SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
@@ -18,26 +18,37 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import styles from "./captains.module.css";
-import { type Book, type BookFile, DEFAULT_LIMIT, FILES, type LogbookKind } from "./contract.ts";
+import { type Book, DEFAULT_LIMIT, FILES, type LogbookKind } from "./contract.ts";
 import { CaptainPanelParts } from "./contract.web.ts";
 import { type Crew, CrewList, useCrew } from "./crew-list.tsx";
 import { IssueDetail, type IssueFrame } from "./issue-detail.tsx";
 import { IssueList, type ListView } from "./issue-list.tsx";
+import { Section } from "./issue-parts.tsx";
+import { MEMORY_READ, type MemoryHeld, MemoryList } from "./memory-list.tsx";
+import { FileForm, History, MemoryPage } from "./memory-page.tsx";
 import { messages } from "./messages.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { useLogbook } from "./use-logbook.ts";
 
 export const LOGBOOK_READ = ["book", "tracker"] as const;
 
-const LABELS = { mission: "missionFile", rules: "rulesFile", crew: "crewFile", notes: "notesFile" } as const;
+/** The files in the setup; the notes are the memory's pages. */
+const SHOWN_FILES = FILES.filter((file) => file !== "notes");
+const LABELS = { mission: "missionFile", rules: "rulesFile", crew: "crewFile" } as const;
 const LIMITS = [1, 2, 3, DEFAULT_LIMIT, 8, 12, 20, 50];
-const TABS = ["issues", "crew", "setup"] as const;
+const TABS = ["issues", "crew", "memory", "setup"] as const;
 type Tab = (typeof TABS)[number];
 
 /** What each captain's panel shows, while the page lives: hidden and back, or back from an issue, it is as it was. */
-const Shown = plugin(captainsPlugin.name).pageSlot<{ readonly tab: Tab; readonly view: ListView }>("panel-shown", {
+const Shown = plugin(captainsPlugin.name).pageSlot<{
+	readonly tab: Tab;
+	readonly view: ListView;
+	/** The page of the memory that is open: `null` a new one. */
+	readonly page?: string | null | undefined;
+}>("panel-shown", {
 	initial: { tab: "issues", view: { query: "", ended: false } },
 });
 
@@ -72,9 +83,10 @@ function Panel({
 	const { book } = held.data;
 	const { issue, open, frame } = opened;
 	const crew = useCrew(home, book);
-	const [{ tab, view }, setShown] = usePageSlot(Shown, home);
+	const [{ tab, view, page }, setShown] = usePageSlot(Shown, home);
 	const setTab = (next: Tab) => setShown((now) => ({ ...now, tab: next }));
 	const setView = (next: ListView) => setShown((now) => ({ ...now, view: next }));
+	const setPage = (next: string | null | undefined) => setShown((now) => ({ ...now, page: next }));
 	const list = useRef<HTMLDivElement>(null);
 	// Back from an issue: the keyboard goes on at its row.
 	const left = useRef<string | null>(null);
@@ -89,6 +101,23 @@ function Panel({
 	if (issue !== first) entered.current = true;
 	if (issue !== null)
 		return <IssueDetail entered={entered.current} frame={frame} held={held} id={issue} key={issue} open={open} />;
+	if (tab === "memory" && page !== undefined)
+		return (
+			<Memory home={home}>
+				{(memory) => (
+					<MemoryPage
+						book={book}
+						held={memory}
+						home={home}
+						id={page}
+						key={page}
+						onBack={() => setPage(undefined)}
+						onMade={setPage}
+						readOnly={readOnly}
+					/>
+				)}
+			</Memory>
+		);
 	return (
 		<div className={styles.logbook} data-captain-logbook="" ref={list}>
 			<Tabs book={book} crew={crew} onTab={setTab} tab={tab} tracker={held.data.tracker} />
@@ -103,11 +132,37 @@ function Panel({
 				/>
 			) : tab === "crew" ? (
 				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} />
+			) : tab === "memory" ? (
+				<Memory home={home}>
+					{(memory) => (
+						<MemoryList
+							book={book}
+							held={memory}
+							home={home}
+							onNew={() => setPage(null)}
+							open={setPage}
+							readOnly={readOnly}
+						/>
+					)}
+				</Memory>
 			) : (
 				<Setup held={held} home={home} readOnly={readOnly} />
 			)}
 		</div>
 	);
+}
+
+/** The pages, read only while they are looked at: they change more often than the rest is drawn. */
+function Memory({
+	home,
+	children,
+}: {
+	readonly home: WorkspaceId;
+	readonly children: (held: MemoryHeld) => ReactNode;
+}) {
+	const thing = useLogbook(home, MEMORY_READ);
+	if (thing.kind === "failed") return <ErrorLine text={thing.error} />;
+	return thing.kind === "ready" ? children(thing.held) : null;
 }
 
 /** What the panel shows, each with how much of it there is now. */
@@ -130,6 +185,7 @@ function Tabs({
 			tracker.repos.reduce((sum, repo) => sum + repo.open, 0) +
 			book.issues.filter(({ status }) => status !== "done").length,
 		crew: crew.rows?.length ?? 0,
+		memory: 0,
 		setup: 0,
 	};
 	return (
@@ -158,7 +214,7 @@ function Setup({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 	const added = useRegistry(CaptainPanelParts);
 	return (
 		<Stack align="stretch" gap="medium">
-			<Files held={held} readOnly={readOnly} />
+			<Files held={held} home={home} readOnly={readOnly} />
 			{added?.map(({ part, component: Part }) => (
 				<Part captain={home} key={part} />
 			))}
@@ -166,19 +222,19 @@ function Setup({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 	);
 }
 
-function Files({ held, readOnly }: PanelProps) {
+function Files({ held, home, readOnly }: PanelProps & { readonly home: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const { book } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
 	const sheet = useSheet();
-	const open = FILES.find((file) => sheet.isOpen(file));
+	const open = SHOWN_FILES.find((file) => sheet.isOpen(file));
 	const limits = [...new Set([...LIMITS, book.limit])].sort((a, b) => a - b);
 	return (
 		<div>
 			<RowHeading>{t("files")}</RowHeading>
 			<RowList>
-				{FILES.map((file) => (
+				{SHOWN_FILES.map((file) => (
 					<ValueRow
 						data={{ "data-captain-file": file }}
 						description={
@@ -204,56 +260,16 @@ function Files({ held, readOnly }: PanelProps) {
 			<ErrorLine text={action.error} />
 			{open === undefined ? null : (
 				<SheetFrame onClose={sheet.close} title={t(LABELS[open])}>
-					{/* The notes are the captain's memory: read here, changed by telling it. */}
-					{edit === undefined || open === "notes" ? (
+					{edit === undefined ? (
 						<Text className={styles.text}>{book[open].trim() === "" ? t("emptyFile") : book[open]}</Text>
 					) : (
-						<Editor close={sheet.close} edit={edit} file={open} text={book[open]} />
+						<FileForm close={sheet.close} edit={edit} file={open} label={t(LABELS[open])} read={held.can.read} />
 					)}
+					<Section title={t("history")}>
+						<History edit={edit} home={home} id={open} read={held.can.read} rev={book[open]} />
+					</Section>
 				</SheetFrame>
 			)}
 		</div>
-	);
-}
-
-function Editor({
-	edit,
-	file,
-	text,
-	close,
-}: {
-	readonly edit: NonNullable<PanelProps["held"]["can"]["edit"]>;
-	readonly file: BookFile;
-	readonly text: string;
-	readonly close: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const action = useAction(edit);
-	const [draft, setDraft] = useState<string>();
-	const save = async () => {
-		const saved = await action.run((ctx) => edit.setFile({ file, text: draft ?? text }, ctx));
-		if (saved.kind === "done") close();
-	};
-	return (
-		<Stack align="stretch" gap="small">
-			<Field.Root className={styles.field}>
-				<TextArea
-					aria-label={t(LABELS[file])}
-					autoFocus
-					onValueChange={(value: string) => setDraft(value)}
-					rows={14}
-					value={draft ?? text}
-				/>
-			</Field.Root>
-			<ErrorLine text={action.error} />
-			<Button
-				data-captain-save=""
-				disabled={draft === undefined || draft === text}
-				onClick={save}
-				pending={action.pending}
-			>
-				{t("save")}
-			</Button>
-		</Stack>
 	);
 }

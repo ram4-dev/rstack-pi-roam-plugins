@@ -94,6 +94,12 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* RAM4 look's accent where it is worn, only for what waits for the person. */
+.entry .count {
+	background: var(--ram4-accent, var(--semantic-color-background-fill-secondary-information));
+	color: var(--ram4-on-accent, var(--semantic-color-text-on-secondary-fill-information));
+}
+
 /* It shows in its own section: left out of the tree while it is there. */
 [data-coding-rail]:has([data-wa-rail]) [data-coding-places] li:has(> div [data-wa-icon]) {
 	display: none;
@@ -189,6 +195,7 @@
 
 .views {
 	overflow-x: auto;
+	white-space: nowrap;
 	scrollbar-width: none;
 }
 
@@ -246,7 +253,7 @@
 
 .row {
 	display: grid;
-	grid-template-areas: "name when" "last count";
+	grid-template-areas: "name when" "last count" "why why";
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 0 var(--semantic-dimension-space-gap-small);
@@ -254,6 +261,7 @@
 	min-block-size: 3.25rem;
 	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
 	border: 0;
+	border-inline-start: 3px solid transparent;
 	border-radius: var(--semantic-dimension-radius-medium);
 	background: none;
 	color: inherit;
@@ -264,6 +272,16 @@
 
 .row:hover {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row[data-waits] {
+	border-inline-start-color: var(--ram4-accent, var(--semantic-color-text-information));
+}
+
+.why {
+	grid-area: why;
+	font-size: 0.75rem;
+	line-height: 1.125rem;
 }
 
 .row[aria-current] {
@@ -339,6 +357,28 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.chatActs {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+.chatActs [aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+/* Said above the messages: they are in sight, and nobody was told. */
+.untold {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .chatName {

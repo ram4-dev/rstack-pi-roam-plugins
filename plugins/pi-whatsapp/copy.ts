@@ -4,13 +4,17 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { Chat, Found, Item, Kind, View } from "./contract.ts";
+import type { Chat, Found, Item, Kind, Row as Listed, RowsAsk, View } from "./contract.ts";
 import { KEYS_SHAPE } from "./keys.ts";
+import { dropSpare, rescued, widen } from "./shape.ts";
+import { WhatsappError } from "./trouble.ts";
 import { jidNormalizedUser } from "./vendor/whatsapp-libs.cjs";
 import { type File, type Said, shows } from "./words.ts";
 
-/** Another shape: the copy is thrown away, and the phone linked again. */
+/** The file's, since 0.1.0. What came later is beside it (`shape.ts`): 0.1.2 deletes a file with any other. */
 const VERSION = 1;
+/** Who wrote longer ago than this no longer waits. */
+export const WAITS_MS = 30 * 86_400_000;
 export const LIMITS = {
 	/** The newest messages kept; what goes is only the copy. */
 	messages: 200_000,
@@ -37,6 +41,19 @@ create table reaction (
 ) without rowid;
 `;
 
+const ROWS = "from chat c left join wait w on w.jid = c.jid";
+/**
+ * Whom somebody waits for, by rules one can say. A person: the last word is theirs, and they aren't muted. A group:
+ * it named the person, muted or not, and they said nothing there since. Never an archived one, nor one the person put
+ * aside, until something else comes.
+ */
+const WAITS = `(c.archived = 0 and iif(c.jid like '%@g.us',
+	w.named > max(w.settled, ?2) and not exists (select 1 from msg m where m.chat = c.jid and m.at >= w.named and m.mine = 1),
+	c.muted < ?1 and c.at > max(coalesce(w.settled, 0), ?2) and coalesce((select m.mine from msg m where m.chat = c.jid and m.kind <> 'deleted' order by m.at desc, m.n desc limit 1), 1) = 0))`;
+/** Where it stands in a list: a group, where the first one not read put it, or the last that named the person. */
+const STANDS = "iif(c.unread <> 0 and w.since > 0 and c.jid like '%@g.us', max(w.since, w.named), c.at)";
+const COLUMNS = `select c.*, since, naming, ${WAITS} as waits, ${STANDS} as stands ${ROWS}`;
+
 export const isGroup = (jid: string): boolean => jid.endsWith("@g.us");
 const isLid = (jid: string): boolean => jid.endsWith("@lid");
 /** Chats of people and groups: no statuses, channels or lists. */
@@ -56,40 +73,68 @@ export type Message = Said & {
 	readonly at: number;
 	readonly status: number;
 	readonly raw: Uint8Array | null;
+	/** It names the person, or answers something of theirs. */
+	readonly named?: boolean;
 };
 type Row = Record<string, string | number | null>;
 
 export class Copy {
 	readonly db: DatabaseSync;
 	readonly #files: string;
+	readonly #path: string;
 	readonly #alias = new Map<string, string>();
+	/** Whether what 0.2.0 adds is in the disk, and not only in memory. */
+	readonly whole: boolean;
 
-	constructor(folder: string, id: string) {
+	constructor(folder: string, id: string, heard: (error: unknown) => void = () => undefined) {
 		mkdirSync(folder, { recursive: true, mode: 0o700 });
 		const path = join(folder, `${id}.db`);
 		this.#files = join(folder, `${id}-files`);
 		mkdirSync(this.#files, { recursive: true, mode: 0o700 });
-		let db = new DatabaseSync(path);
-		const version = db.prepare("pragma user_version").get()!.user_version;
-		if (version !== 0 && version !== VERSION) {
-			db.close();
-			for (const end of ["", "-wal", "-shm"]) rmSync(path + end, { force: true });
-			db = new DatabaseSync(path);
+		this.#path = path;
+		const open = (): DatabaseSync => {
+			const db = new DatabaseSync(path);
+			try {
+				const version = db.prepare("pragma user_version").get()!.user_version;
+				// A later one's: its keys may still be good, so nothing of it is touched.
+				if (version !== 0 && version !== VERSION) throw new WhatsappError("outdated");
+				db.exec("pragma journal_mode = wal; pragma synchronous = normal; pragma secure_delete = on;");
+				if (version === 0) db.exec(`begin; ${SHAPE} ${KEYS_SHAPE} pragma user_version = ${VERSION}; commit;`);
+				db.prepare("select count(*) from sealed").get();
+				return db;
+			} catch (error) {
+				db.close();
+				throw error;
+			}
+		};
+		let db: DatabaseSync;
+		try {
+			db = open();
+		} catch (error) {
+			db = rescued(path, error, open);
 		}
-		db.exec("pragma journal_mode = wal; pragma synchronous = normal; pragma secure_delete = on;");
-		if (db.prepare("pragma user_version").get()!.user_version === 0)
-			db.exec(`begin; ${SHAPE} ${KEYS_SHAPE} pragma user_version = ${VERSION}; commit;`);
 		chmodSync(path, 0o600);
 		this.db = db;
+		this.whole = widen(db, path, heard);
 		for (const { lid, pn } of this.#all("select lid, pn from alias")) this.#alias.set(lid as string, pn as string);
+		try {
+			this.#mend();
+		} catch (error) {
+			heard(error);
+		}
 		this.trim();
 	}
 	static remove(folder: string, id: string): void {
 		for (const end of [".db", ".db-wal", ".db-shm", "-files"])
 			rmSync(join(folder, id + end), { recursive: true, force: true });
+		dropSpare(join(folder, `${id}.db`));
 	}
 	close(): void {
 		this.db.close();
+	}
+	/** The keys work where they are: those put aside, older each day, are of no use. */
+	settledIn(): void {
+		dropSpare(this.#path);
 	}
 	#all(sql: string, ...values: SQLInputValue[]): Row[] {
 		return this.db.prepare(sql).all(...values) as Row[];
@@ -122,7 +167,8 @@ export class Copy {
 	/** Everything but the keys. */
 	empty(): void {
 		this.together(() => {
-			for (const table of ["alias", "person", "chat", "msg", "reaction"]) this.db.exec(`delete from ${table}`);
+			for (const table of ["alias", "person", "chat", "msg", "reaction", "wait", "mark"])
+				this.db.exec(`delete from ${table}`);
 		});
 		this.#alias.clear();
 		for (const name of readdirSync(this.#files)) rmSync(join(this.#files, name), { force: true });
@@ -149,12 +195,16 @@ export class Copy {
 				...[old.name!, old.unread!, old.at!, old.archived!, old.pinned!, old.muted!, old.fades!, pn],
 			);
 			this.#run("delete from chat where jid = ?", lid);
+			const waited = this.#get("select settled from wait where jid = ?", lid);
+			if (waited !== undefined) this.settle(pn, waited.settled as number);
+			this.#run("delete from wait where jid = ?", lid);
 		}
 		for (const table of ["msg", "reaction"]) {
 			this.#run(`update or ignore ${table} set chat = ? where chat = ?`, pn, lid);
 			this.#run(`delete from ${table} where chat = ?`, lid);
 			this.#run(`update or ignore ${table} set sender = ? where sender = ?`, pn, lid);
 		}
+		if (old !== undefined) this.#mind(pn);
 		const known = this.#get("select name, notify from person where jid = ?", lid);
 		if (known !== undefined) this.person(pn, { name: known.name as string, notify: known.notify as string });
 		this.#run("delete from person where jid = ?", lid);
@@ -193,16 +243,18 @@ export class Copy {
 		this.#run("insert or ignore into chat (jid) values (?)", chat);
 		for (const [name, value] of Object.entries(part))
 			if (value !== undefined) this.#run(`update chat set ${name} = ? where jid = ?`, value, chat);
+		if (part.unread !== undefined) this.#mind(chat);
 	}
 	more(jid: string, unread: number): void {
 		this.touch(jid, {});
 		this.#run("update chat set unread = max(unread, 0) + ? where jid = ?", unread, this.is(jid));
+		this.#mind(this.is(jid));
 	}
 	unread(jid: string): number {
 		return (this.#get("select unread from chat where jid = ?", this.is(jid))?.unread as number | undefined) ?? 0;
 	}
 	/** Whether it was new here. One already here is written over only by its own words, late to be read. */
-	put({ chat, id, mine, sender, at, kind, text, file, quote, status, raw }: Message): boolean {
+	put({ chat, id, mine, sender, at, kind, text, file, quote, status, raw, named }: Message): boolean {
 		const where = this.is(chat);
 		const before = this.#get("select kind, status from msg where chat = ? and id = ?", where, id);
 		if (before !== undefined) {
@@ -217,6 +269,7 @@ export class Copy {
 			...[status, raw],
 		);
 		this.#run("update chat set at = max(at, ?) where jid = ?", at, where);
+		if (named === true) this.name(where, id, at);
 		return before === undefined;
 	}
 	status(chat: string, id: string, status: number): void {
@@ -245,6 +298,7 @@ export class Copy {
 			...[where, id],
 		);
 		this.#run("delete from reaction where chat = ? and id = ?", where, id);
+		this.#run("update wait set named = 0, naming = '' where jid = ? and naming = ?", where, id);
 		rmSync(this.path(where, id), { force: true });
 	}
 	/** Deleted by the person in their phone. */
@@ -264,6 +318,7 @@ export class Copy {
 	drop(chat: string): void {
 		this.erase(chat);
 		this.#run("delete from chat where jid = ?", this.is(chat));
+		this.#run("delete from wait where jid = ?", this.is(chat));
 	}
 	react(chat: string, id: string, sender: string, emoji: string): void {
 		const [where, who] = [this.is(chat), this.is(sender)];
@@ -273,6 +328,141 @@ export class Copy {
 				"insert or replace into reaction (chat, id, sender, emoji) values (?, ?, ?, ?)",
 				...[where, id, who, emoji.slice(0, 32)],
 			);
+	}
+
+	// Who waits for the person (`WAITS`), and since when there is something not read.
+
+	#mind(chat: string): void {
+		const row = this.#get(
+			"select unread, chat.at, coalesce(wait.since, 0) as since from chat left join wait on wait.jid = chat.jid where chat.jid = ?",
+			chat,
+		);
+		if (row === undefined) return;
+		const unread = row.unread as number;
+		// It stays where the first one put it, however many come after.
+		if (unread !== 0 && row.since !== 0) return;
+		const since = unread === 0 ? 0 : unread < 0 ? (row.at as number) : this.#since(chat, unread);
+		if (since !== row.since)
+			this.#run(
+				"insert into wait (jid, since) values (?, ?) on conflict (jid) do update set since = excluded.since",
+				...[chat, since],
+			);
+	}
+	#since(chat: string, unread: number): number {
+		return (this.#get(
+			"select min(at) as at from (select at from msg where chat = ? and mine = 0 order by at desc, n desc limit ?)",
+			...[chat, unread],
+		)?.at ?? 0) as number;
+	}
+	/** What 0.1.2 left, or left behind while it was back: it knows nothing of `wait`. */
+	#mend(): void {
+		const off = this.#all(
+			"select chat.jid, unread, chat.at, coalesce(since, 0) as since from chat left join wait on wait.jid = chat.jid where unread <> 0 or since <> 0",
+		)
+			.map(({ jid, unread, at, since }) => {
+				const now = unread === 0 ? 0 : (unread as number) < 0 ? at! : this.#since(jid as string, unread as number);
+				return { jid: jid!, now, since };
+			})
+			.filter(({ now, since }) => now !== since);
+		if (off.length === 0) return;
+		this.together(() => {
+			for (const { jid, now } of off)
+				this.#run(
+					"insert into wait (jid, since) values (?, ?) on conflict (jid) do update set since = excluded.since",
+					...[jid, now],
+				);
+		});
+	}
+	/** `id` named the person. */
+	name(chat: string, id: string, at: number): void {
+		this.#run(
+			"insert into wait (jid, named, naming) values (?, ?, ?) on conflict (jid) do update set named = excluded.named, naming = excluded.naming where excluded.named >= named",
+			...[this.is(chat), at, id],
+		);
+	}
+	/** Nothing up to `at` waits any more; `0`: as if nobody had said so. */
+	settle(chat: string, at: number): void {
+		this.#run(
+			"insert into wait (jid, settled) values (?, ?) on conflict (jid) do update set settled = iif(excluded.settled = 0, 0, max(settled, excluded.settled))",
+			...[this.is(chat), at],
+		);
+	}
+	/**
+	 * After the phone hands over its past: what came already read waits for nobody, and each chat told how much of it isn't
+	 * read before its messages came.
+	 */
+	handedOver(chats: Iterable<string>): void {
+		for (const chat of new Set([...chats].map((each) => this.is(each)))) {
+			this.#run(
+				"insert into wait (jid, settled) select jid, at from chat where jid = ? and unread = 0 on conflict (jid) do update set settled = max(settled, excluded.settled)",
+				chat,
+			);
+			this.#mind(chat);
+		}
+	}
+	at(chat: string, id?: string): number {
+		return ((id === undefined
+			? this.#get("select at from chat where jid = ?", this.is(chat))
+			: this.#get("select at from msg where chat = ? and id = ?", this.is(chat), id)
+		)?.at ?? 0) as number;
+	}
+	/** Of groups, what isn't read and nobody looked at for a mention: from before 0.2.0, or while 0.1.2 was back. */
+	unlooked(): { chat: string; raws: { id: string; at: number; raw: Uint8Array }[] }[] {
+		const from = (this.#get("select value from mark where name = 'looked'")?.value ?? 0) as number;
+		return this.#all("select jid, unread from chat where unread > 0 and jid like '%@g.us'")
+			.map(({ jid, unread }) => ({
+				chat: jid as string,
+				raws: this.#all(
+					"select id, at, raw from (select n, id, at, raw from msg where chat = ? and mine = 0 order by at desc, n desc limit ?) where n > ? and raw is not null",
+					...[jid!, Math.min(unread as number, 200), from],
+				) as unknown as { id: string; at: number; raw: Uint8Array }[],
+			}))
+			.filter(({ raws }) => raws.length > 0);
+	}
+	looked(): void {
+		this.#run("insert or replace into mark (name, value) select 'looked', coalesce(max(n), 0) from msg");
+	}
+	waiting(): number {
+		return this.#get(`select count(*) as n ${ROWS} where ${WAITS}`, ...this.#now())!.n as number;
+	}
+	/** The clock, twice: for who is muted, and for who waits for too long. */
+	#now(): [number, number] {
+		return [Date.now(), Date.now() - WAITS_MS];
+	}
+	rows({ view, words, people, limit, pins }: RowsAsk): { rows: Listed[]; more: boolean; found: Found[] } {
+		const sought = fold(words.trim());
+		const where = {
+			...{ all: "archived = 0", unread: "archived = 0 and unread <> 0", waits: "waits" },
+			...{ groups: "archived = 0 and c.jid like '%@g.us'", archived: "archived = 1" },
+		}[view];
+		const who = people.map((phone) => `${phone.replace(/\D/g, "")}@s.whatsapp.net`);
+		const some = who.length === 0 ? "" : `and c.jid in (${who.map(() => "?").join(",")})`;
+		const all = this.#all(
+			`select * from (${COLUMNS} where c.at > 0 ${some}) c
+			where ${sought === "" ? where : "1"} order by ${pins ? "pinned > 0 desc, at desc" : "stands desc"} ${sought === "" ? "limit ?" : ""}`,
+			...[...this.#now(), ...who, ...(sought === "" ? [limit + 1] : [])],
+		);
+		const rows = sought === "" ? all : all.filter(({ jid }) => fold(this.nameOf(jid as string)).includes(sought));
+		return {
+			rows: rows.slice(0, limit).map((row) => this.#row(row)),
+			more: rows.length > limit,
+			found: sought.length < 2 || who.length > 0 ? [] : this.#find(sought, limit),
+		};
+	}
+
+	row(chat: string): Listed | undefined {
+		const row = this.#get(`${COLUMNS} where c.jid = ?`, ...this.#now(), this.is(chat));
+		return row === undefined ? undefined : this.#row(row);
+	}
+	#row(row: Row): Listed {
+		const waits = row.waits === 1;
+		// In a group that named the person, the words that did.
+		const chat = this.#chat(row, waits && row.naming ? (row.naming as string) : undefined);
+		return {
+			...chat,
+			...{ phone: phoneOf(chat.id), archived: row.archived === 1, writes: row.closed !== 1, waits },
+			...{ since: (row.since ?? 0) as number, stands: row.stands as number },
+		};
 	}
 
 	// Reading.
@@ -316,12 +506,13 @@ export class Copy {
 			),
 		}));
 	}
-	#chat(row: Row): Chat {
+	#chat(row: Row, said?: string): Chat {
 		const jid = row.jid as string;
-		const last = this.#get(
-			"select sender, mine, kind, text from msg where chat = ? order by at desc, n desc limit 1",
-			jid,
-		);
+		const last =
+			(said === undefined
+				? undefined
+				: this.#get("select sender, mine, kind, text from msg where chat = ? and id = ?", jid, said)) ??
+			this.#get("select sender, mine, kind, text from msg where chat = ? order by at desc, n desc limit 1", jid);
 		const group = isGroup(jid);
 		return {
 			...{ id: jid, name: this.nameOf(jid), group, at: row.at as number },

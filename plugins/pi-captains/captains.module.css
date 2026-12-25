@@ -66,6 +66,54 @@
 	list-style: none;
 }
 
+/* A collie's face is what tells it apart: larger than an icon, its row as tall as it needs. Its flock's names still start
+ * under its own. */
+[data-captains] {
+	--face: 2.25rem;
+}
+
+[data-captains] [data-captain] > div:has(> :first-child [data-captain-icon]) {
+	grid-template-columns: var(--face) minmax(0, 1fr) fit-content(40%);
+	min-block-size: calc(var(--face) + 0.75rem);
+}
+
+[data-captains] [data-captain] > div > :first-child:has([data-captain-icon]),
+[data-captains] [data-captain] > div > :first-child > :has(> [data-captain-icon]) {
+	inline-size: var(--face);
+	block-size: var(--face);
+}
+
+/* Pi shows a fold's arrow in the place of its icon, always on a phone: here it stands on the face's corner. */
+[data-captains] [data-captain] > div > button:first-child > :has(> [data-captain-icon]) {
+	display: inline-flex;
+}
+
+[data-captains] [data-captain] > div > button:first-child > :not(:has(> [data-captain-icon])) {
+	position: absolute;
+	inset-block-end: -3px;
+	inset-inline-end: -3px;
+	inline-size: 1rem;
+	block-size: 1rem;
+	border-radius: 50%;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+[data-captains] [data-captain] svg[data-captain-icon] {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+}
+
+[data-captains] .crew {
+	--rail-step: calc(var(--face) + var(--semantic-dimension-space-control-gap-large));
+}
+
+.bar [data-captain-change-icon] {
+	--face: 2rem;
+
+	margin-inline: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+}
+
 /* A captain shows in its own section: its place is left out of the tree while that section lists it. */
 [data-coding-rail]:has([data-captains="ready"]) [data-coding-places] li:has(> div > button [data-captain-icon]) {
 	display: none;
@@ -327,8 +375,16 @@
 	background: inherit;
 }
 
+.tabs > * {
+	inline-size: 100%;
+}
+
+/* Four of them, with their counts, in a panel's width. */
 .tabs button {
-	gap: 6px;
+	flex: 1 1 auto;
+	gap: 4px;
+	padding-inline: 4px;
+	font-size: 0.875rem;
 }
 
 .count {
@@ -720,6 +776,106 @@ button.groupHead {
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow-wrap: anywhere;
+}
+
+.memory {
+	display: grid;
+	gap: 12px;
+	padding-block: 4px 8px;
+}
+
+/* The memory's own pieces have straight corners, whatever the theme's. */
+.pageRow,
+.pageMark,
+.memory .callout,
+[data-captain-page] .callout,
+.diff {
+	border-radius: 0;
+}
+
+.pageRow {
+	align-items: center;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.pageMark {
+	padding-inline: 5px;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.pageFact {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.pageFact > span {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.version {
+	display: grid;
+	/* A long line wraps in its place. */
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	justify-items: start;
+	padding-block-end: 8px;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.versionHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 8px;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: 8px 0 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.versionHead > strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.versionHead:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.diff {
+	inline-size: 100%;
+	box-sizing: border-box;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-family: var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.diff > * {
+	display: block;
+	padding: 1px 6px 1px 2ch;
+	text-decoration: none;
+	text-indent: -1ch;
+}
+
+.diff > [data-kind="in"] {
+	background: color-mix(in oklab, var(--semantic-color-text-positive) 14%, transparent);
+}
+
+.diff > [data-kind="out"] {
+	background: color-mix(in oklab, var(--semantic-color-text-negative) 14%, transparent);
+}
+
+.diff > [data-skips] {
+	border-block-start: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
 }
 
 .text {

@@ -107,6 +107,8 @@ export default defineFacet((host) => {
 	});
 
 	thingServer(host, DeskKind, {
+		// A page of before, not loaded again: nothing it knows changed, and without this line it would wait for ever.
+		accepts: { 1: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const runtime = self.registry(ServerRuntime);
@@ -135,6 +137,28 @@ export default defineFacet((host) => {
 							...{ ready: hub !== undefined, beat },
 							...(caller.kind === "person" ? (hub?.status(caller.person) ?? none) : none),
 						};
+					}),
+				waiting: () =>
+					self.derive([pulse.beat], () => (caller.kind === "person" ? (hub?.waiting(caller.person) ?? 0) : 0)),
+				rows: async (asked) => running().line(me()).copy.rows(asked),
+				about: async ({ chat }) => {
+					const row = running().line(me()).copy.row(chat);
+					return row === undefined ? { kind: "gone" as const } : { kind: "chat" as const, row };
+				},
+				archive: ({ chat, on }) =>
+					tried(async () => {
+						await running().line(me()).archive(chat, on);
+						return DONE;
+					}),
+				mute: ({ chat, until }) =>
+					tried(async () => {
+						await running().line(me()).mute(chat, until);
+						return DONE;
+					}),
+				settle: ({ chat, done }) =>
+					tried(async () => {
+						running().line(me()).settle(chat, done);
+						return DONE;
 					}),
 				list: async ({ view, words, limit }) => running().line(me()).copy.list(view, words, limit),
 				chat: async ({ chat, limit, reach }) => {

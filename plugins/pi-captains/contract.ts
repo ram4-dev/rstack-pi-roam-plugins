@@ -31,6 +31,18 @@ import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from
 import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
+import {
+	DropPage,
+	EditPage,
+	Page,
+	PageName,
+	PageSaved,
+	PagesRead,
+	PageVersion,
+	PutPage,
+	READ_MAX,
+	WikiIndex,
+} from "./wiki-contract.ts";
 
 /** The captain's own view: its chat beside its plan and crew. */
 export const CaptainView = captainsPlugin.view("captain");
@@ -343,10 +355,85 @@ const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 );
 
 /** Version 7: the way each issue of GitHub came, for the map. */
-export const LogbookKind = LogbookKindV6.evolve((e) =>
+const LogbookKindV7 = LogbookKindV6.evolve((e) =>
 	e
 		.addMethod("history", obj({ force: opt(bool()) }), arr(RepoHistory))
 		.changeTick("read", { gives: ["book", "captain", "icon", "tracker", "refresh", "showIssue", "history"] }),
+);
+
+/**
+ * Version 8: the notes are pages, one per topic, with an index and a history. `book.notes` stays, all pages as one text,
+ * and `write` and `setFile` still take it: for whoever is on an older version, and to go back to one.
+ */
+export const LogbookKind = LogbookKindV7.evolve((e) =>
+	e
+		.addState("wiki", WikiIndex)
+		/** Whole pages by name, and the files `mission`, `rules` and `crew`. */
+		.addMethod("readPages", obj({ pages: arr(PageName, { min: 1, max: READ_MAX }) }), PagesRead)
+		/** `seen`: the version of the file the collie had before it; `replaced`: a person's change it had not, now gone. */
+		.method(
+			"write",
+			obj({ file: oneOf("rules", "crew", "notes"), text: Text, seen: opt(int({ min: 0 })) }),
+			obj({ replaced: union([Page, nul()]) }),
+		)
+		.addMethod("putPage", PutPage, PageSaved)
+		/** Also of `rules` and `crew`, and by a person of `mission`. */
+		.addMethod("editPage", EditPage, PageSaved)
+		.addMethod("dropPage", DropPage, PageSaved)
+		/** Every version kept of a page or file, the one there is now first. */
+		.addMethod("pageHistory", obj({ key: str({ min: 1, max: 100 }) }), arr(PageVersion))
+		/** A person's: an earlier version becomes a new one. */
+		.addMethod("restorePage", obj({ key: str({ min: 1, max: 100 }), rev: int({ min: 0 }) }), nul())
+		.changeTick("read", {
+			gives: [
+				"book",
+				"captain",
+				"icon",
+				"tracker",
+				"refresh",
+				"showIssue",
+				"history",
+				"wiki",
+				"readPages",
+				"pageHistory",
+			],
+		})
+		.changeTick("edit", {
+			gives: [
+				"read",
+				"setFile",
+				"setLimit",
+				"setIcon",
+				"icons",
+				"linkRepo",
+				"unlinkRepo",
+				"publish",
+				"putPage",
+				"editPage",
+				"dropPage",
+				"restorePage",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				"read",
+				"write",
+				"issue",
+				"start",
+				"listCrew",
+				"tell",
+				"readCrew",
+				"stopCrew",
+				"letGo",
+				"report",
+				"launch",
+				"track",
+				"assign",
+				"putPage",
+				"editPage",
+				"dropPage",
+			],
+		}),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

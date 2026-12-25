@@ -51,6 +51,9 @@ import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } f
 import { captainsPlugin } from "./plugin.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
+import { EMPTY_WIKI } from "./wiki.ts";
+import { Wiki } from "./wiki-contract.ts";
+import { wikiMembers } from "./wiki-members.ts";
 
 /** A captain's logbook, stored per thing: it outlives the session's worker, a restart and a compaction. */
 const Books = captainsPlugin.thingValue(LogbookKind, "book", {
@@ -78,6 +81,9 @@ const Looks = captainsPlugin.thingValue(LogbookKind, "look", {
 	empty: { icon: null },
 });
 
+/** The captain's pages, apart from its book too: an older version of the plugin leaves them be and reads the notes. */
+const Wikis = captainsPlugin.thingValue(LogbookKind, "wiki", { version: 1, schema: Wiki, empty: EMPTY_WIKI });
+
 /** What the logbook keeps of a report; the captain gets more of it, and reads all of it in the session. */
 const KEPT_REPORT = 1_500;
 const SENT_REPORT = 24_000;
@@ -85,10 +91,13 @@ const SENT_REPORT = 24_000;
 type Root = Ctx<PiRoamPrincipal>;
 
 const sameArgs = <T>(args: T): T => args;
+/** Holders built before `write` told what it replaced. */
+const BEFORE_PAGES = { write: { args: sameArgs, result: () => null } };
 const onlySession = ({ session }: Started) => ({ session });
 /** Holders built before crew sessions had a role and a machine. */
 const BEFORE_PLACES = {
 	methods: {
+		...BEFORE_PAGES,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
@@ -100,6 +109,7 @@ const BEFORE_PLACES = {
 /** Holders built before a balancer and the architect. */
 const BEFORE_BALANCER = {
 	methods: {
+		...BEFORE_PAGES,
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
@@ -113,9 +123,17 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies],
+		values: [Books, Looks, Links, Copies, Wikis],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
-		accepts: { 1: BEFORE_PLACES, 2: BEFORE_PLACES, 3: BEFORE_PLACES, 4: BEFORE_PLACES, 5: BEFORE_BALANCER },
+		accepts: {
+			1: BEFORE_PLACES,
+			2: BEFORE_PLACES,
+			3: BEFORE_PLACES,
+			4: BEFORE_PLACES,
+			5: BEFORE_BALANCER,
+			6: { methods: BEFORE_PAGES },
+			7: { methods: BEFORE_PAGES },
+		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
 			if (icon !== undefined) await Looks.start(thing, { icon }, ctx);
@@ -146,6 +164,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 		implement: ({ thing, caller, self }) => {
 			const value = Books.at(self, thing);
 			const look = Looks.at(self, thing);
+			const kept = Wikis.at(self, thing);
+			const pages = wikiMembers({ thing, caller, book: value, kept });
 			const runtime = self.registry(ServerRuntime);
 			const connections = self.registry(MachineConnections);
 			const placer = self.registry(CrewPlacers);
@@ -252,6 +272,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await asServer((root) => checkThisDevice(home, caller, root), ctx);
 					},
 				}),
+				...pages.members,
+				wiki: () => self.derive([kept.value, value.value], () => pages.wiki()),
 				book: () => value.value,
 				captain: () => self.derive([value.value], ([book]) => book.captain),
 				icon: () => self.derive([look.value], ([{ icon }]) => icon),
@@ -261,22 +283,15 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					if (icon === undefined) throw invalid("args", `collies: no icon "${name}"`);
 					return look.update(() => ({ icon }), ctx);
 				},
-				setFile: ({ file, text }, ctx) =>
-					value.update((book) => {
-						book[file] = text;
-						return book;
-					}, ctx),
+				setFile: ({ file, text }, ctx) => pages.setWhole(file, text, undefined, ctx).then(() => null),
 				setLimit: ({ limit }, ctx) =>
 					value.update((book) => {
 						book.limit = limit;
 						return book;
 					}, ctx),
-				write: async ({ file, text }, ctx) => {
+				write: async ({ file, text, seen }, ctx) => {
 					lead();
-					return value.update((book) => {
-						book[file] = text;
-						return book;
-					}, ctx);
+					return pages.setWhole(file, text, seen, ctx);
 				},
 				issue: (issue, ctx) => localIssue(issue, ctx),
 				start: async ({ name, brief, model, issue, call, ...asked }, ctx) => {

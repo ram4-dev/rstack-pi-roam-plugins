@@ -123,7 +123,7 @@ export type Item = Static<typeof Item>;
 export const ASKS = ["summary", "reply", "pending", "question"] as const;
 const InChat = { chat: ChatId };
 
-export const DeskKind = whatsappPlugin.thing("desk", {
+export const DeskKindV1 = whatsappPlugin.thing("desk", {
 	version: 1,
 	state: {
 		/** The person's line; `beat` goes up when there is something to read again. */
@@ -159,7 +159,7 @@ export const DeskKind = whatsappPlugin.thing("desk", {
 			obj({ ...InChat, text: str({ min: 1, max: 20_000 }), quote: opt(MessageId) }),
 			union([obj({ kind: lit("done"), id: str() }), Failed]),
 		),
-		/** The person has it in front: read here and in the phone. */
+		/** The person says they read it: told in the phone too, and to who wrote. Showing a chat isn't saying it. */
 		seen: method(obj(InChat)),
 		/** An address to show or save a file, good for an hour. */
 		file: method(obj({ ...InChat, message: MessageId }), union([obj({ kind: lit("url"), url: str() }), Failed])),
@@ -206,3 +206,64 @@ export const DeskKind = whatsappPlugin.thing("desk", {
 	seed: { name: "WhatsApp", input: {} },
 	input: obj({}),
 });
+
+// Version 2, of 0.2.0. It only adds: whoever has the first one goes on as before.
+
+export const ROW_VIEWS = ["all", "waits", "unread", "groups", "archived"] as const;
+export type RowView = (typeof ROW_VIEWS)[number];
+export const RowsAsk = obj({
+	view: oneOf(...ROW_VIEWS),
+	words: str({ max: 200 }),
+	/** Only the chats with these phones; none: with anybody. */
+	people: arr(str({ min: 1, max: 40 })),
+	limit: int({ min: 1, max: 1_000 }),
+	/** The pinned first, and each by its last message, as in the phone; else by `stands`, to go among other things. */
+	pins: bool(),
+});
+export type RowsAsk = Static<typeof RowsAsk>;
+export const Row = obj({
+	...{
+		id: str(),
+		name: str(),
+		group: bool(),
+		at: int(),
+		who: str(),
+		mine: bool(),
+		kind: oneOf(...KINDS),
+		text: str(),
+	},
+	...{ unread: int(), pinned: bool(), muted: bool() },
+	phone: str(),
+	archived: bool(),
+	writes: bool(),
+	/** Somebody waits for the person here (`WAITS`, copy.ts). In a group, `text` is then what named them. */
+	waits: bool(),
+	/** When the first one not read came; 0: all is read. */
+	since: int(),
+	/** Where it goes in a list by time: a busy group goes up once, and again if it names the person. */
+	stands: int(),
+});
+export type Row = Static<typeof Row>;
+const Did = union([obj({ kind: lit("done") }), Failed]);
+
+export const DeskKind = DeskKindV1.evolve((e) =>
+	e
+		/** How many chats wait for the person. */
+		.addState("waiting", int())
+		.addMethod("rows", RowsAsk, obj({ rows: arr(Row), more: bool(), found: arr(Found) }))
+		/** One of them, as `rows` gives it. */
+		.addMethod("about", obj(InChat), union([obj({ kind: lit("chat"), row: Row }), obj({ kind: lit("gone") })]))
+		/** In the phone too; each is so here only once WhatsApp has it. */
+		.addMethod("archive", obj({ ...InChat, on: bool() }), Did)
+		/** `until`: in milliseconds; -1: for ever; 0: not any more. */
+		.addMethod("mute", obj({ ...InChat, until: int({ min: -1 }) }), Did)
+		/** Nobody waits there, until something else comes; `done: false` takes it back. */
+		.addMethod("settle", obj({ ...InChat, done: bool() }), Did)
+		.changeTick("read", {
+			gives: [
+				...(["mine", "list", "chat", "older", "send", "seen", "file"] as const),
+				...(["ask", "choose", "again", "unlink"] as const),
+				...(["waiting", "rows", "about", "archive", "mute", "settle"] as const),
+			],
+		}),
+);

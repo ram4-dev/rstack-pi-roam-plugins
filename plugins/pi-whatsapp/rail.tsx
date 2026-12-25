@@ -1,10 +1,11 @@
-// The bar's one entry: it opens the section and says how much is unread, or that it needs its person.
+// The bar's one entry: it opens the section and says how many chats wait for the person, or that it needs its person.
 
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
 import { DeskKind } from "./contract.ts";
+import { useElsewhere } from "./elsewhere.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
 import { useDesk } from "./use-desk.ts";
@@ -14,11 +15,12 @@ import styles from "./whatsapp.module.css";
 export const WhatsappIcon = () => <ChatBubbleIcon data-wa-icon="" />;
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
-const MINE = ["mine"] as const;
+const MINE = ["mine", "waiting"] as const;
 
 function RailSection({ root, model }: Props) {
 	const desk = useDesk(root);
-	return desk === undefined ? null : <Entry desk={desk} model={model} root={root} />;
+	const elsewhere = useElsewhere();
+	return desk === undefined || elsewhere ? null : <Entry desk={desk} model={model} root={root} />;
 }
 
 function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
@@ -35,7 +37,7 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		[root, desk],
 	);
 	const current = model.state.useSelected(row);
-	const unread = line?.unread ?? 0;
+	const waits = hold.kind === "ready" ? hold.held.data.waiting : 0;
 	const asks = line?.state === "stopped";
 	return (
 		<div className={styles.entry} data-current={current ? "" : undefined} data-wa-rail="">
@@ -61,14 +63,9 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 							!
 						</span>
 					) : null}
-					{unread === 0 ? null : (
-						<span
-							aria-label={t("unreadCount", unread)}
-							className={styles.count}
-							data-wa-unread={unread}
-							role="img"
-						>
-							{unread > 99 ? "99+" : unread}
+					{waits === 0 ? null : (
+						<span aria-label={t("waitCount", waits)} className={styles.count} data-wa-waits={waits} role="img">
+							{waits > 99 ? "99+" : waits}
 						</span>
 					)}
 				</span>

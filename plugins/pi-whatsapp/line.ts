@@ -25,7 +25,7 @@ import {
 	type WAMessage,
 	type WASocket,
 } from "./vendor/whatsapp-libs.cjs";
-import { saidIn } from "./words.ts";
+import { namesIn, saidIn } from "./words.ts";
 
 /** What tests put in place of WhatsApp: only code already inside the server's process can. */
 export type World = {
@@ -53,7 +53,7 @@ const statusOf = (status: number | null | undefined): number =>
 const BATCH = 300;
 const FILLING_MS = 3 * 60_000;
 const SEND_MS = 45_000;
-export const VERSION = "0.1.2";
+export const VERSION = "0.2.0";
 /** WhatsApp Web shows each code for three minutes, or until WhatsApp asks for another. */
 export const CODE_MS = 3 * 60_000;
 /** WhatsApp ended an unlinked connection at 210 s (seen on 2026-12-24): a code isn't waited for much longer. */
@@ -101,7 +101,7 @@ export class Line {
 	readonly #bringing = new Map<string, Promise<void>>();
 
 	constructor(parts: { folder: string; id: string; key: Buffer; changed: () => void }) {
-		this.copy = new Copy(parts.folder, parts.id);
+		this.copy = new Copy(parts.folder, parts.id, (error) => world().heard?.(error));
 		this.#keys = new Keys(this.copy.db, parts.key);
 		this.#changed = parts.changed;
 	}
@@ -123,6 +123,10 @@ export class Line {
 			...{ name: this.#me.name, phone: phoneOf(this.#me.id), unread: this.copy.total() },
 			filling: this.#filling !== undefined,
 		};
+	}
+	/** How many chats wait for the person. */
+	get waiting(): number {
+		return this.copy.waiting();
 	}
 	/** After Pi started: what a phone let in goes back, and a code still being typed goes on. */
 	async resume(): Promise<void> {
@@ -185,7 +189,11 @@ export class Line {
 		if (!linked) {
 			this.copy.empty();
 			this.#me = { id: "", name: "" };
-		} else this.#me = { id: this.copy.is(auth.creds.me!.id), name: auth.creds.me!.name ?? "" };
+		} else {
+			this.copy.same(auth.creds.me!.id, auth.creds.me!.lid);
+			this.#me = { id: this.copy.is(auth.creds.me!.id), name: auth.creds.me!.name ?? "" };
+			void this.#look();
+		}
 		this.#stage = "connecting";
 		this.#end = "";
 		if (this.#pending !== undefined && !linked) {
@@ -288,6 +296,7 @@ export class Line {
 					this.#me = { id: this.copy.is(me.id), name: me.name ?? me.notify ?? this.#me.name };
 				}
 				this.#stage = "on";
+				this.copy.settledIn();
 				this.#forget();
 				this.#is("on");
 				void this.#groups(socket);
@@ -314,6 +323,12 @@ export class Line {
 					await breathe();
 					if (!mine()) return;
 				}
+				if (history.syncType === proto.HistorySync.HistorySyncType.ON_DEMAND) return;
+				const chats = [
+					...history.chats.map(({ id }) => id),
+					...history.messages.map(({ key }) => key.remoteJid),
+				].filter((each) => typeof each === "string");
+				this.copy.together(() => this.copy.handedOver(chats));
 			}),
 		);
 		ev.on("messaging-history.status", ({ status }) =>
@@ -368,7 +383,10 @@ export class Line {
 				for (const { key, reaction } of reactions) {
 					const by = reaction.key;
 					if (!key.remoteJid || !key.id) continue;
-					this.copy.react(by?.remoteJid ?? key.remoteJid, key.id, this.#sender(by ?? {}), reaction.text ?? "");
+					const chat = by?.remoteJid ?? key.remoteJid;
+					this.copy.react(chat, key.id, this.#sender(by ?? {}), reaction.text ?? "");
+					// A thumbs up is an answer too.
+					if (by?.fromMe && reaction.text) this.copy.settle(chat, this.copy.at(chat, key.id));
 				}
 			}),
 		);
@@ -457,6 +475,25 @@ export class Line {
 		}
 	}
 
+	/** The mentions that nobody looked for when they came: before 0.2.0. */
+	async #look(): Promise<void> {
+		try {
+			for (const { chat, raws } of this.copy.unlooked()) {
+				await breathe();
+				if (this.#closed) return;
+				for (const { id, at, raw } of raws)
+					if (this.#names(proto.WebMessageInfo.decode(raw).message)) this.copy.name(chat, id, at);
+			}
+			this.copy.looked();
+			this.#changed();
+		} catch (error) {
+			world().heard?.(error);
+		}
+	}
+	#names(message: proto.IMessage | null | undefined): boolean {
+		return namesIn(message).some((each) => this.copy.is(each) === this.#me.id);
+	}
+
 	// What comes, written down.
 
 	#sender({
@@ -511,6 +548,7 @@ export class Line {
 			...{ ...said, chat: key.remoteJid, id: key.id, mine: key.fromMe === true, sender },
 			...{ at: toNumber(messageTimestamp) * 1_000, status: key.fromMe ? statusOf(status) : 0 },
 			raw: proto.WebMessageInfo.encode(proto.WebMessageInfo.fromObject(message)).finish(),
+			named: isGroup(key.remoteJid) && !key.fromMe && this.#names(content),
 		});
 	}
 	#update(key: WAMessage["key"], update: Partial<WAMessage>): void {
@@ -603,6 +641,8 @@ export class Line {
 		if (about === undefined) throw new WhatsappError("gone");
 		const raw = quote === undefined ? undefined : this.copy.raw(chat, quote);
 		if (quote !== undefined && raw === undefined) throw new WhatsappError("gone");
+		// Answered, it was read: told only now, and only once the answer went.
+		const unread = this.#unreadOf(chat);
 		const quoted = raw === undefined ? undefined : (proto.WebMessageInfo.decode(raw) as WAMessage);
 		try {
 			const sent = await within(
@@ -622,6 +662,7 @@ export class Line {
 				this.copy.touch(chat, { unread: 0 });
 			});
 			this.#changed();
+			void this.#tell(chat, unread);
 			return sent.key.id;
 		} catch (error) {
 			world().heard?.(error);
@@ -629,33 +670,77 @@ export class Line {
 			throw new WhatsappError("unsure");
 		}
 	}
-	/** Told to WhatsApp as any of its apps does: the person's privacy there says whether the other one sees it. */
+	/**
+	 * The person says they read it, and nobody else says it for them. Told to WhatsApp as any of its apps does: their
+	 * privacy there says whether the other one sees it.
+	 */
 	async read(chat: string): Promise<void> {
-		const unread = this.copy.unread(chat);
-		if (unread === 0 || this.#state !== "on") return;
-		const socket = this.#open();
+		if (this.copy.unread(chat) === 0 || this.#state !== "on") return;
+		const unread = this.#unreadOf(chat);
 		this.copy.touch(chat, { unread: 0 });
 		this.#changed();
-		const keysOf = (ids: string[]) =>
-			ids
-				.map((id) => this.copy.raw(chat, id))
-				.filter((raw) => raw !== undefined)
-				.map((raw) => proto.WebMessageInfo.decode(raw));
+		await this.#tell(chat, unread);
+	}
+	/** What isn't read of a chat, to say later that it is; `undefined`: the person marked it by hand. */
+	#unreadOf(chat: string): WAMessage["key"][] | undefined {
+		const unread = this.copy.unread(chat);
+		if (unread < 0) return undefined;
+		return this.copy
+			.newest(chat, Math.min(unread, 100), true)
+			.map((id) => this.copy.raw(chat, id))
+			.filter((raw) => raw !== undefined)
+			.map((raw) => proto.WebMessageInfo.decode(raw).key!) as WAMessage["key"][];
+	}
+	async #tell(chat: string, unread: WAMessage["key"][] | undefined): Promise<void> {
 		try {
-			if (unread > 0) {
-				const keys = keysOf(this.copy.newest(chat, Math.min(unread, 100), true)).map(({ key }) => key!);
-				if (keys.length > 0) await socket.readMessages(keys);
-			} else {
-				const [last] = keysOf(this.copy.newest(chat, 1));
-				if (last === undefined) return;
-				await socket.chatModify(
-					{ markRead: true, lastMessages: [{ key: last.key!, messageTimestamp: last.messageTimestamp! }] },
-					this.copy.is(chat),
-				);
-			}
+			const socket = this.#open();
+			if (unread === undefined) {
+				const last = this.#last(chat);
+				if (last !== undefined)
+					await socket.chatModify({ markRead: true, lastMessages: [last] }, this.copy.is(chat));
+			} else if (unread.length > 0) await socket.readMessages(unread);
 		} catch (error) {
 			world().heard?.(error);
 		}
+	}
+	#last(chat: string): Pick<WAMessage, "key" | "messageTimestamp"> | undefined {
+		const [id] = this.copy.newest(chat, 1);
+		const raw = id === undefined ? undefined : this.copy.raw(chat, id);
+		if (raw === undefined) return undefined;
+		const { key, messageTimestamp } = proto.WebMessageInfo.decode(raw);
+		return { key: key as WAMessage["key"], messageTimestamp: messageTimestamp! };
+	}
+	/** Here only once WhatsApp has it: the phone and this never say different things. */
+	async #modify(chat: string, change: Parameters<WASocket["chatModify"]>[0], here: () => void): Promise<void> {
+		const socket = this.#open();
+		if (this.copy.about(chat) === undefined) throw new WhatsappError("gone");
+		try {
+			await within(SEND_MS, socket.chatModify(change, this.copy.is(chat)));
+		} catch (error) {
+			world().heard?.(error);
+			throw new WhatsappError("network");
+		}
+		here();
+		this.#changed();
+	}
+	async archive(chat: string, on: boolean): Promise<void> {
+		const last = this.#last(chat);
+		if (last === undefined) throw new WhatsappError("nothing");
+		await this.#modify(chat, { archive: on, lastMessages: [last] }, () =>
+			this.copy.touch(chat, { archived: on ? 1 : 0 }),
+		);
+	}
+	/** `until`: in milliseconds; -1: for ever; 0: not any more. */
+	async mute(chat: string, until: number): Promise<void> {
+		await this.#modify(chat, { mute: until === 0 ? null : until }, () =>
+			this.copy.touch(chat, { muted: mutedUntil(until) }),
+		);
+	}
+	/** Only here: WhatsApp has nothing like it. */
+	settle(chat: string, done: boolean): void {
+		if (this.copy.about(chat) === undefined) throw new WhatsappError("gone");
+		this.copy.settle(chat, done ? this.copy.at(chat) : 0);
+		this.#changed();
 	}
 	async older(chat: string): Promise<void> {
 		const socket = this.#open();
@@ -732,6 +817,11 @@ export class Line {
 		this.#wake();
 		await this.#leave();
 		await Promise.allSettled(this.#bringing.values());
+		try {
+			this.copy.looked();
+		} catch (error) {
+			world().heard?.(error);
+		}
 		this.copy.close();
 	}
 }
