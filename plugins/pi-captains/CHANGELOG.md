@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.1]
+
+- Collies' faces are larger again: 30% in the sidebar, and a little above the chat.
+
 ## [0.11.0]
 
 - A collie's notes are pages now, one per topic. Its mission, its rules, its open issues and an index of the pages come with every request; it reads the text of a page when it needs it. The index is made from the pages, so it names every one and none that isn't there.
