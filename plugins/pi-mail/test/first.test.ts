@@ -1,5 +1,5 @@
-// An inbox as real ones are: services that say it in no header, and among them who does wait. Everybody is invented. And
-// a copy made by 0.5.0, opened by this version, and by that one and 0.4.1 again.
+// An inbox as real ones are: services that say it in no header, and among them what needs attention. Everybody is
+// invented. And a copy made by 0.5.1, opened by this version, and by that one, 0.5.0 and 0.4.1 again.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -12,7 +12,7 @@ import { Index, probe } from "../index-db.ts";
 import { Mailbox } from "../mailbox.ts";
 import { setWorld } from "../network.ts";
 import { certificates, type ImapServer, imapServer, mail } from "./imap-server.ts";
-import { BEFORE, fromOld, oldPlugin } from "./old.ts";
+import { BEFORE, fromOld, LAST, oldPlugin } from "./old.ts";
 
 const certs = certificates("imap.prueba.example");
 const ME = "nadie.de.prueba@prueba.example";
@@ -147,11 +147,11 @@ it("tells who waits, who may, and who doesn't", async () => {
 		);
 
 		// Nobody ever waits of these; and they may again.
-		f.index.quiet(f.acc, "Administracion@Proveedor.example", true);
+		f.index.tell(f.acc, "Administracion@Proveedor.example", "never");
 		assert.equal(f.whys()["Falta un dato"], "quiet");
 		server.arrive(mail("Administración <administracion@proveedor.example>", "Y otro", "x", { To: ME }));
 		await f.until("another", () => f.whys()["Y otro"] === "quiet");
-		f.index.quiet(f.acc, "administracion@proveedor.example", false);
+		f.index.tell(f.acc, "administracion@proveedor.example", "");
 		assert.deepEqual([f.whys()["Falta un dato"], f.whys()["Y otro"]], ["written", "written"]);
 
 		// Answered once, whoever it is counts from then on: also what was let go.
@@ -168,6 +168,117 @@ it("tells who waits, who may, and who doesn't", async () => {
 		assert.equal(f.index.waiting(f.acc, f.inbox()).firsts.size, 1);
 	} finally {
 		await f.stop();
+		await server.close();
+	}
+});
+
+/** By the subject, why each needs attention; what doesn't isn't there. */
+const needs = (f: Awaited<ReturnType<typeof follow>>) => {
+	const { all, whys } = f.index.waiting(f.acc, f.inbox());
+	return Object.fromEntries([...all].map(([thread, { subject }]) => [subject, whys.get(thread)]));
+};
+it("what matters needs attention until it is opened, here or anywhere", async () => {
+	const server = await imapServer({ certs, gmail: true });
+	server.arrive(mail("Ana <ana@x.example>", "De antes"), "INBOX", ["\\Seen"]);
+	const at = folder();
+	const f = await follow(server, at);
+	const box = server.boxes.find(({ name }) => name === "INBOX")!;
+	const put = (from: string, subject: string, head: Record<string, string> = {}, hours = 1) =>
+		server.arrive(mail(from, subject, "Hola", { To: ME, ...head }, ago(hours)));
+	const mark = (made: ReturnType<typeof put>) => {
+		made.labels.add("\\Important");
+		server.touch(made, "INBOX");
+		return made;
+	};
+	try {
+		const bulk = { "List-Unsubscribe": "<https://x.example>", "List-Id": "<x.example>" };
+		const notice = { "Auto-Submitted": "auto-generated" };
+		const bank = mark(put("Banco Ejemplo <avisos@banco.example>", "Vence tu tarjeta", { ...bulk, ...notice }));
+		mark(put("Clínica <no-reply@clinica.example>", "Turno confirmado", notice));
+		mark(put("Boletín <hola@boletin.example>", "Novedades", bulk));
+		mark(put("Ana Ríos <ana.rios@x.example>", "En copia, marcada", { To: "otra@x.example", Cc: ME }));
+		put("Bruno Sosa <bruno.sosa@x.example>", "En copia", { To: "otra@x.example", Cc: ME });
+		put("Tienda <hola@tienda.example>", "Oferta", bulk);
+		put("Banco Ejemplo <no-reply@otrobanco.example>", "Resumen", notice);
+		const person = put("Eva Luna <eva.luna@x.example>", "Una consulta");
+		const WANTED = {
+			"Vence tu tarjeta": "gmail",
+			"Turno confirmado": "gmail",
+			Novedades: "gmail",
+			"En copia, marcada": "gmail",
+			"Una consulta": "person",
+		};
+		await f.until("the five", () => Object.keys(needs(f)).length === 5);
+		assert.deepEqual(needs(f), WANTED);
+
+		// Read in another program: it goes; marked as not read there, it comes back.
+		const flag = async (made: typeof bank, seen: boolean) => {
+			made.flags[seen ? "add" : "delete"]("\\Seen");
+			server.touch(made, "INBOX");
+			f.index.setFolder(f.inbox()[0]!, { modseq: "" });
+			f.box.want(f.inbox()[0]!);
+			await f.until(`${seen}`, () => "Vence tu tarjeta" in needs(f) === !seen);
+		};
+		await flag(bank, true);
+		await flag(bank, false);
+		// Read here, before the server is told. Marked again: back, also what was put aside.
+		const row = (subject: string) => f.index.list(f.inbox(), 50).find((each) => each.subject === subject)!;
+		const eva = row("Una consulta");
+		f.index.do([eva], "seen", "", 0);
+		assert.equal("Una consulta" in needs(f), false);
+		f.index.do([row("Una consulta")], "unseen", "", 0);
+		assert.equal(needs(f)["Una consulta"], "person");
+		f.index.calm(f.acc, eva.thread, eva.at);
+		assert.equal("Una consulta" in needs(f), false);
+		f.index.do([row("Una consulta")], "unseen", "", 0);
+		assert.equal(needs(f)["Una consulta"], "person");
+		// Something else in the conversation is looked at by itself.
+		f.index.do([eva], "seen", "", 0);
+		put("Eva Luna <eva.luna@x.example>", "Re: Una consulta", { References: root(person.raw) }, 0.1);
+		await f.until("again", () => needs(f)["Re: Una consulta"] === "person");
+
+		// What the person said wins over the rest; and it is taken back.
+		f.index.tell(f.acc, "avisos@banco.example", "never");
+		f.index.tell(f.acc, "hola@tienda.example", "always");
+		assert.equal("Vence tu tarjeta" in needs(f), false);
+		assert.equal(needs(f).Oferta, "always");
+		f.index.tell(f.acc, "avisos@banco.example", "");
+		f.index.tell(f.acc, "hola@tienda.example", "never");
+		assert.deepEqual([needs(f)["Vence tu tarjeta"], needs(f).Oferta], ["gmail", undefined]);
+		assert.equal(f.index.said(f.acc, "hola@tienda.example"), "never");
+		assert.equal(box.mails.length, 10);
+	} finally {
+		await f.stop();
+		await server.close();
+	}
+});
+
+it("of what was there before, only the last seven days; each then lasts thirty", async () => {
+	const server = await imapServer({ certs });
+	for (const days of [1, 6, 8, 20, 40])
+		server.arrive(mail(`Eva Luna <eva.luna@x${days}.example>`, `De ${days}`, "x", { To: ME }, ago(24 * days)));
+	const at = folder();
+	const f = await follow(server, at);
+	try {
+		await f.asked();
+		assert.deepEqual(Object.keys(needs(f)).sort(), ["De 1", "De 6"]);
+		// Older, but the person marked it.
+		const old = f.index.list(f.inbox(), 50).find(({ subject }) => subject === "De 20")!;
+		f.index.do([old], "seen", "", 0);
+		f.index.do([f.index.row(old.id)!], "unseen", "", 0);
+		assert.deepEqual(Object.keys(needs(f)).sort(), ["De 1", "De 20", "De 6"]);
+	} finally {
+		await f.stop();
+	}
+	// Followed for a while: what came then is still there, up to thirty days.
+	const db = new DatabaseSync(join(at, "index.db"));
+	db.exec(`update heed set at = ${Date.now() - 60 * 86_400_000}`);
+	db.close();
+	const later = await follow(server, at);
+	try {
+		assert.deepEqual(Object.keys(needs(later)).sort(), ["De 1", "De 20", "De 6", "De 8"]);
+	} finally {
+		await later.stop();
 		await server.close();
 	}
 });
@@ -209,7 +320,7 @@ function contents(at: string) {
 	const db = new DatabaseSync(join(at, "index.db"), { readOnly: true });
 	try {
 		return Object.fromEntries(
-			["acc", "msg", "act", "body", "file", "sign", "calm", "since"].map((table) => [
+			["acc", "msg", "act", "body", "file", "sign", "calm", "since", "trace", "quiet"].map((table) => [
 				table,
 				db.prepare(`select * from ${table}`).all(),
 			]),
@@ -219,7 +330,7 @@ function contents(at: string) {
 	}
 }
 
-it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 0.4.1", async () => {
+it("opens a copy of 0.5.1 as it is, and goes back to it, to 0.5.0 and to 0.4.1", async () => {
 	const kinds = async (version?: string): Promise<Kinds> => {
 		const { work, folder: plugin } = oldPlugin(version);
 		made.push(work);
@@ -228,13 +339,18 @@ it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 
 			...(await fromOld<{ Mailbox: typeof Mailbox }>(plugin, "mailbox.ts")),
 		};
 	};
-	const [before, older] = [await kinds(BEFORE), await kinds()];
+	const [last, before, older] = [await kinds(LAST), await kinds(BEFORE), await kinds()];
 	const server = await imapServer({ certs });
 	const whys = real(server);
 	const at = folder();
 	try {
-		const first = await follow(server, at, before);
+		const first = await follow(server, at, last);
 		await first.asked();
+		(first.index as unknown as { quiet: (...all: unknown[]) => void }).quiet(
+			first.acc,
+			"info@tallerpaz.example",
+			true,
+		);
 		await first.stop();
 		const had = contents(at);
 		const script = fileURLToPath(new URL("open-copy.ts", import.meta.url));
@@ -242,17 +358,18 @@ it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 
 			const twin = folder();
 			cpSync(at, twin, { recursive: true });
 			assert.equal(spawnSync(process.execPath, [...process.execArgv, script, twin, step]).signal, "SIGKILL");
-			for (const { Index: Copy } of [before, older, { Index }]) {
+			for (const { Index: Copy } of [last, before, older, { Index }]) {
 				new Copy(twin).close();
 				assert.deepEqual(contents(twin), had, step);
 			}
 		}
 
-		// Until it is asked, only what needs no header counts.
+		// All that is needed was asked: it counts at once, and what the person had said is kept.
 		const opened = new Index(at);
 		const [inbox] = opened.folders(1).filter(({ role }) => role === "inbox");
 		const { all, firsts } = opened.waiting(1, [inbox!.id]);
-		assert.deepEqual([all.size, firsts.size], [3, 0], "written before, and in a thread of theirs");
+		assert.deepEqual([all.size, firsts.size, opened.said(1, "info@tallerpaz.example")], [7, 1, "never"]);
+		opened.tell(1, "info@tallerpaz.example", "");
 		opened.close();
 
 		// The script says the same with what there is, in a copy of its own, and names nobody.
@@ -266,8 +383,10 @@ it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 
 		const bytes = readFileSync(database);
 		const guessed = medir(database);
 		assert.equal(guessed.status, 0, guessed.stderr);
-		assert.match(guessed.stdout, /escrito antes +2 +2/);
-		assert.match(guessed.stdout, /Estimado: a \d+ mails/);
+		assert.match(guessed.stdout, /NECESITAN ATENCIÓN +7 +7 +7\n/);
+		assert.match(guessed.stdout, /le escribió antes +2 +2 +2\n/);
+		assert.match(guessed.stdout, /PRIMER CONTACTO +2 +2 +2\n/);
+		assert.doesNotMatch(guessed.stdout, /Estimado/);
 		assert.doesNotMatch(guessed.stdout, /@|example|Acme|factura \d|Clara/i);
 		assert.deepEqual(readFileSync(database), bytes);
 
@@ -286,21 +405,24 @@ it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 
 				.filter((each) => /FEEDBACK-ID/i.test(each))
 				.every((each) => /PEEK/.test(each)),
 		);
-		now.index.quiet(now.acc, "facturacion@acme.example", true);
+		now.index.tell(now.acc, "facturacion@acme.example", "never");
+		now.index.tell(now.acc, "alertas@monitor.example", "always");
 		await now.stop();
-		assert.deepEqual(contents(at).sign, had.sign);
-		const known = medir(database);
-		assert.match(known.stdout, /CUENTAN EN ROJO +7 +7/);
-		assert.match(known.stdout, /DUDA: primer contacto +2 +2/);
-		assert.match(known.stdout, /sacado por la persona +9 +1/);
-		assert.doesNotMatch(known.stdout, /Estimado/);
+		assert.deepEqual([contents(at).sign, contents(at).trace], [had.sign, had.trace]);
+		assert.match(
+			medir(database).stdout,
+			/siempre de este remitente +4 +4 +4\n[\s\S]*nunca de este remitente +9 +9 +9\n/,
+		);
 
 		for (const [name, old] of [
+			["0.5.1", last],
 			["0.5.0", before],
 			["0.4.1", older],
 		] as const) {
 			const back = await follow(server, at, old);
-			server.arrive(mail("Eva Luna <eva.luna@obra.example>", `Con ${name}`, "x", { To: ME }));
+			server.arrive(
+				mail(`Eva Luna <eva.luna@obra${name.replaceAll(".", "")}.example>`, `Con ${name}`, "x", { To: ME }),
+			);
 			await back.until("it", () =>
 				back.index.list(back.inbox(), 1_000).some(({ subject }) => subject === `Con ${name}`),
 			);
@@ -308,8 +430,13 @@ it("opens a copy of 0.5.0, asks for what is missing, and goes back to it and to 
 		}
 		const again = await follow(server, at);
 		await again.asked();
+		assert.equal(again.whys()["Con 0.5.1"], "person");
 		assert.deepEqual([again.whys()["Con 0.5.0"], again.whys()["Con 0.4.1"]], ["person", "person"]);
-		assert.equal(again.whys()["Tu factura 1"], "quiet", "what the person said is still there");
+		assert.deepEqual(
+			[again.whys()["Tu factura 1"], again.whys()["Alerta 1"]],
+			["quiet", "always"],
+			"it is still there",
+		);
 		await again.stop();
 	} finally {
 		await server.close();

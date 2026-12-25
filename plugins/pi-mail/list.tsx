@@ -4,6 +4,7 @@
 import { Button, IconButton, Notice, Search, SegmentedControl, Skeleton } from "@earendil-works/elanor-react";
 import {
 	ArchiveIcon,
+	CheckIcon,
 	DeleteIcon,
 	DraftIcon,
 	ErrorLine,
@@ -17,11 +18,11 @@ import {
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AddButtons } from "./accounts.tsx";
 import { Choice } from "./choice.tsx";
-import { type Account, ROLES, type Role, type Row, VIEWS, type View } from "./contract.ts";
+import { type Account, type Reason, ROLES, type Role, type Row, VIEWS, type View } from "./contract.ts";
 import { AttachFileIcon, LabelIcon, ReportIcon, SendIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import { AccountMark, Hint, useTrouble } from "./parts.tsx";
+import { AccountMark, Hint, REASON_WORDS, useTrouble } from "./parts.tsx";
 import type { Kind } from "./provider-kinds.ts";
 import type { Done } from "./thread.tsx";
 import { addressesOf, type Held, useAnswer } from "./use-mail.ts";
@@ -40,6 +41,7 @@ export const PAGE = 50;
 export const FIRST: Filter = { account: "", place: "inbox", got: "", words: "", limit: PAGE, view: "all" };
 const EVERY = "every";
 const NO_FIRSTS: readonly Row[] = [];
+const NO_REASONS: readonly { account: string; thread: string; why: Reason }[] = [];
 const VIEW_NAMES = { all: "viewAll", waits: "viewWaits", unread: "viewUnread" } as const;
 const ICONS: Readonly<Record<Role, ComponentType>> = {
 	inbox: InboxIcon,
@@ -104,6 +106,12 @@ export function List({
 		beat,
 		read === undefined || accounts.length === 0 ? undefined : (ctx) => read.firstRows({ account, limit: 1_000 }, ctx),
 	);
+	const { value: reasons = NO_REASONS } = useAnswer(
+		"reasons",
+		beat,
+		read === undefined || accounts.length === 0 ? undefined : (ctx) => read.reasons({}, ctx),
+	);
+	const whyOf = new Map(reasons.map(({ account, thread, why }) => [`${account} ${thread}`, why]));
 	const isFirst = new Set(firsts.map((row) => `${row.account} ${row.thread}`));
 	const [searched, setSearched] = useState<{ words: string; all: boolean }>();
 	const narrow = (part: Partial<Filter>) => onFilter({ ...filter, limit: PAGE, ...part });
@@ -122,6 +130,12 @@ export function List({
 			});
 		});
 	};
+	/** Nothing of it needs attention, until something else comes. */
+	const settle = ({ account, thread }: Row) =>
+		void action.run(async (ctx) => {
+			await read!.settle({ account, thread, done: true }, ctx);
+			onDone({ says: "settled", of: { account, thread } });
+		});
 	if (!ready)
 		return (
 			<div className={styles.main} data-mail-list="starting">
@@ -144,6 +158,9 @@ export function List({
 			key={`${row.account} ${row.thread}`}
 			{...(place === "inbox" || searching ? { onArchive: () => away(row, "archive") } : {})}
 			{...(place === "trash" ? {} : { onDelete: () => away(row, "trash") })}
+			{...(place === "inbox" && whyOf.has(`${row.account} ${row.thread}`)
+				? { why: whyOf.get(`${row.account} ${row.thread}`)!, onSettle: () => settle(row) }
+				: {})}
 			busy={action.pending}
 			first={place === "inbox" && isFirst.has(`${row.account} ${row.thread}`)}
 			onOpen={() => onOpen(row)}
@@ -264,7 +281,16 @@ export function List({
 				>
 					{VIEWS.map((each) => (
 						<SegmentedControl.Item data-mail-view={each} key={each} value={each}>
-							{t(VIEW_NAMES[each])}
+							{each === "waits" ? (
+								<>
+									<span className={styles.long}>{t("viewWaits")}</span>
+									<span aria-label={t("viewWaits")} className={styles.short} role="img">
+										{t("viewWaitsShort")}
+									</span>
+								</>
+							) : (
+								t(VIEW_NAMES[each])
+							)}
 						</SegmentedControl.Item>
 					))}
 				</SegmentedControl.Root>
@@ -381,6 +407,8 @@ function ListRow({
 	row,
 	account,
 	first,
+	why,
+	onSettle,
 	busy,
 	onOpen,
 	onArchive,
@@ -390,6 +418,9 @@ function ListRow({
 	readonly account: Account | undefined;
 	/** Somebody new, who may be a person. */
 	readonly first: boolean;
+	/** Why it needs attention, if it does. */
+	readonly why?: Reason;
+	readonly onSettle?: () => void;
 	readonly busy: boolean;
 	readonly onOpen: () => void;
 	readonly onArchive?: () => void;
@@ -417,6 +448,7 @@ function ListRow({
 				className={styles.row}
 				data-mail-row={subject}
 				data-unread={unread ? "" : undefined}
+				data-waits={why === undefined ? undefined : ""}
 				onClick={onOpen}
 				type="button"
 			>
@@ -432,6 +464,11 @@ function ListRow({
 					{t("at", at)}
 				</span>
 				<span className={styles.what}>
+					{why === undefined ? null : (
+						<span className={styles.why} data-mail-why={why}>
+							{t(REASON_WORDS[why])}
+						</span>
+					)}
 					{first ? (
 						<span className={styles.label} data-mail-first="">
 							{t("firstContact")}
@@ -452,6 +489,7 @@ function ListRow({
 				</span>
 			</button>
 			<div className={styles.rowActs}>
+				{act(t("doDone"), "done", <CheckIcon />, onSettle)}
 				{act(t("doArchive"), "archive", <ArchiveIcon />, onArchive)}
 				{act(t("doDelete"), "trash", <DeleteIcon />, onDelete)}
 			</div>

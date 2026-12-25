@@ -1,6 +1,6 @@
 # Inbox
 
-Una sola lista con lo que te espera: tu correo, tus chats de WhatsApp y lo que te piden tus agentes. Cada persona ve solo lo suyo.
+Una sola lista con lo que necesita tu atención: tu correo, tus chats de WhatsApp y lo que te piden tus agentes. Cada persona ve solo lo suyo.
 
 **Viene apagado.** Para usarlo, encendé **Inbox** en Plugins.
 
@@ -15,10 +15,10 @@ Una sola lista con lo que te espera: tu correo, tus chats de WhatsApp y lo que t
 - **Un mail** se abre como en Correo: queda leído, con sus imágenes y sus enlaces. Correo todavía no envía: contestá desde tu app de siempre.
 - **Contestar un chat:** ahí mismo. Al pie dice por dónde sale, desde qué cuenta y para quién. A un agente se le contesta con el formulario de Pi.
 - **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Necesitan tu atención**.
-- **Al acercarte a una fila:** no espera respuesta, leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos.
+- **Al acercarte a una fila:** listo, leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos. Después de **Listo** en un mail podés elegir **Siempre** o **Nunca de este remitente**.
 - **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
 
-Qué cuenta como «te espera» está en [Correo](../pi-mail/README.md#qué-cuenta-como-te-espera) y en [WhatsApp](../pi-whatsapp/README.md#uso). Lo que pide un agente espera siempre.
+**Qué necesita tu atención:** un mail importante, [hasta que lo abrís](../pi-mail/README.md#qué-necesita-tu-atención); un [chat](../pi-whatsapp/README.md#uso) o un pedido de un agente, hasta que contestás.
 
 ## Lo que piden los agentes no se pierde
 
@@ -46,7 +46,7 @@ El último filtro, en tus preferencias. Ningún mensaje, ni lo que buscás. Los 
 pi-roam plugin install ./pi-inbox
 ```
 
-Necesita Correo 0.5.0 (0.5.2 para ver etiquetas, adjuntos y destacados) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
+Necesita Correo 0.5.0 (0.5.3 para que un mail salga al abrirlo) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
 
 ## Desarrollo
 

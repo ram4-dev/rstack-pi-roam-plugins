@@ -26,7 +26,7 @@ export const PAGE = 50;
 export type Act = SourceAct | LaterAct;
 const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
-	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon },
+	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon, always: CheckIcon },
 };
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
 const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
@@ -253,6 +253,7 @@ function ListRow({
 }) {
 	const { t } = useMessages(messages);
 	const { who, subject = "", start, at, unread, waits, why = "direct", first, muted, draft, acts, also = [] } = row;
+	const reason = row.reason ?? t(WHY[why]);
 	const { count = 0, starred, files, labels = [], got = "" } = row;
 	const isUnread = unread !== 0 && !muted;
 	/** Drawn from the first time somebody comes near: three buttons a row are most of what a list costs. */
@@ -272,7 +273,7 @@ function ListRow({
 		...acts.filter((act) => act === "done"),
 		...also,
 		...acts.filter((act) => act !== "done" && act !== "quiet"),
-	].filter((act) => act in ACT_ICONS);
+	].filter((act) => act in ACT_ICONS && act !== "always");
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
@@ -301,7 +302,7 @@ function ListRow({
 					{count > 1 ? <span className={styles.size}>{count}</span> : null}
 				</span>
 				<span className={styles.via} title={[service, account, got].filter(Boolean).join(" · ")}>
-					{waits ? <b className={styles.told}>{t(WHY[why])} · </b> : null}
+					{waits ? <b className={styles.told}>{reason} · </b> : null}
 					{via}
 					<span className={styles.told}>
 						{[...told, got, ...labels].filter(Boolean).map((each) => ` · ${each}`)}
@@ -313,7 +314,7 @@ function ListRow({
 					<span className={styles.start}>{start}</span>
 				</span>
 				<span className={styles.marks}>
-					{waits ? <span className={styles.why}>{t(WHY[why])}</span> : null}
+					{waits ? <span className={styles.why}>{reason}</span> : null}
 					<span className={styles.chips}>
 						{told.map((each) => (
 							<span className={styles.chip} data-inbox-first={first === true ? "" : undefined} key={each}>

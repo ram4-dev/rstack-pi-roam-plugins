@@ -51,6 +51,7 @@ const DID = {
 	mute: "didMute",
 	unmute: "didUnmute",
 	quiet: "didQuiet",
+	always: "didAlways",
 	read: "didRead",
 	unread: "didUnread",
 } as const;
@@ -128,8 +129,8 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		readonly says: string;
 		readonly act: Act | "closed";
 		readonly undo?: () => Promise<void>;
-		/** Put aside: whether all that its sender writes goes with it. */
-		readonly quiet?: () => void;
+		/** Put aside: what the person wants of all that its sender writes. */
+		readonly more?: readonly { readonly act: "always" | "quiet"; readonly run: () => void }[];
 	}>();
 	useEffect(() => {
 		if (did === undefined) return;
@@ -172,7 +173,13 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			(undo) =>
 				setDid({
 					...{ act: what, says: t(DID[what]), undo },
-					...(what === "done" && row.acts.includes("quiet") ? { quiet: () => act(row, "quiet") } : {}),
+					...(what === "done"
+						? {
+								more: (["always", "quiet"] as const)
+									.filter((each) => (each === "quiet" ? row.acts : (row.also ?? [])).includes(each as never))
+									.map((each) => ({ act: each, run: () => act(row, each) })),
+							}
+						: {}),
 				}),
 			failed(what),
 		);
@@ -213,11 +220,11 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		did === undefined ? null : (
 			<output className={styles.note} data-inbox-note={did.act}>
 				<span>{did.says}</span>
-				{did.quiet === undefined ? null : (
-					<Button data-inbox-quiet="" density="compact" hierarchy="tertiary" onClick={did.quiet}>
-						{t("neverWaits")}
+				{(did.more ?? []).map(({ act, run }) => (
+					<Button data-inbox-tell={act} density="compact" hierarchy="tertiary" key={act} onClick={run}>
+						{t(act)}
 					</Button>
-				)}
+				))}
 				{did.undo === undefined ? null : (
 					<Button
 						data-inbox-undo=""

@@ -4,7 +4,6 @@ import { Button, IconButton } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
-	CheckIcon,
 	DeleteIcon,
 	ErrorLine,
 	InboxIcon,
@@ -24,6 +23,7 @@ import { messages } from "./messages.ts";
 import { AccountMark, Hint, useTrouble } from "./parts.tsx";
 import { threadOf } from "./route.ts";
 import { SOURCE, scopeOf } from "./scope.ts";
+import { SenderChoice } from "./sender-choice.tsx";
 import { type Held, useAnswer } from "./use-mail.ts";
 
 /** The keys the board listens to (`KEYS`, board.tsx), by what they do. */
@@ -31,8 +31,10 @@ const SHORT: Readonly<Record<string, string>> = { archive: "e", trash: "#", unre
 type Act = (typeof ACTIONS)[number];
 /** What was done, and what takes it back. */
 export type Done = {
-	readonly says: "archived" | "deleted" | "moved" | "tooLate";
+	readonly says: "archived" | "deleted" | "moved" | "tooLate" | "settled";
 	readonly undo?: { readonly account: string; readonly thread: string; readonly batch: string };
+	/** Only put aside here (`settled`): the conversation, to take it back or say more of who wrote. */
+	readonly of?: { readonly account: string; readonly thread: string };
 };
 
 export function ThreadView({
@@ -144,21 +146,6 @@ function Opened({
 			});
 		});
 	};
-	const { value: standing } = useAnswer(`${account.id} ${threadId}`, held.data.mine.beat, (ctx) =>
-		read.standing({ account: account.id, thread: threadId }, ctx),
-	);
-	/** Put aside just now: whether that goes for all that its sender writes. */
-	const [settled, setAside] = useState(false);
-	const settle = () =>
-		void action.run(async (ctx) => {
-			await read.settle({ account: account.id, thread: threadId, done: true }, ctx);
-			setAside(true);
-		});
-	const quiet = (on: boolean) =>
-		void action.run(async (ctx) => {
-			await read.quiet({ account: account.id, from: standing!.from, on }, ctx);
-			setAside(false);
-		});
 	/** Takes it from here: the tab closes, and for a moment it can be undone. */
 	const away = async (what: "archive" | "trash" | "inbox" | "move", says: Done["says"], arg?: number) => {
 		const batch = await act(what, arg);
@@ -195,9 +182,6 @@ function Opened({
 	return (
 		<div className={styles.thread} data-mail-thread={subject}>
 			<div className={styles.tools}>
-				{standing?.waits === true || standing?.first === true
-					? button(t("doDone"), "done", <CheckIcon />, settle)
-					: null}
 				{aside || !places.includes("inbox")
 					? button(t("doInbox"), "inbox", <InboxIcon />, () => void away("inbox", "moved"))
 					: button(t("doArchive"), "archive", <ArchiveIcon />, () => void away("archive", "archived"))}
@@ -224,21 +208,6 @@ function Opened({
 				{parts === undefined ? null : <parts.Hand {...of} />}
 			</div>
 			<ErrorLine text={refused ?? action.error} />
-			{standing === undefined || standing.from === "" || (!standing.quiet && !settled) ? null : (
-				<div className={styles.actions} data-mail-sender={standing.quiet ? "quiet" : "asked"}>
-					<span className={styles.muted}>
-						{standing.quiet ? t("neverWaitsNow", standing.from) : t("noLongerWaits")}
-					</span>
-					<Button
-						data-mail-quiet={standing.quiet ? "off" : "on"}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => quiet(!standing.quiet)}
-					>
-						{t(standing.quiet ? "waitsAgain" : "neverWaits")}
-					</Button>
-				</div>
-			)}
 			<header className={styles.head}>
 				<h3 className={styles.title}>{subject === "" ? t("noSubject") : subject}</h3>
 				<div className={styles.arrived}>
@@ -251,6 +220,7 @@ function Opened({
 						</span>
 					))}
 				</div>
+				<SenderChoice account={account.id} held={held} thread={threadId} />
 			</header>
 			<ol className={styles.messages}>
 				{thread.messages.map((message, at) => (

@@ -1,6 +1,6 @@
 # Inbox: diseño
 
-El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para todo, y un número que cuenta solo lo que te espera.
+El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para todo, y un número que cuenta solo lo que necesita su atención.
 
 | Parte | Archivo |
 | --- | --- |

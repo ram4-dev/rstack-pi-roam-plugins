@@ -265,7 +265,7 @@ export const DeskKindV2 = DeskKindV1.evolve((e) =>
 );
 
 /** Version 3, of 0.5.1. It only adds, too. */
-export const DeskKind = DeskKindV2.evolve((e) =>
+export const DeskKindV3 = DeskKindV2.evolve((e) =>
 	e
 		/** How many first contacts there are in doubt: in no number of who waits. */
 		.addState("firsts", int())
@@ -279,6 +279,29 @@ export const DeskKind = DeskKindV2.evolve((e) =>
 				...(["change", "show", "remove", "noted"] as const),
 				...(["waiting", "rows", "isWaiting", "settle"] as const),
 				...(["firsts", "firstRows", "standing", "quiet"] as const),
+			],
+		}),
+);
+
+/** Why a mail needs attention (`Why`, index-db.ts): only those that count. */
+export const REASONS = ["always", "reply", "written", "person", "gmail"] as const;
+export type Reason = (typeof REASONS)[number];
+const SAID = ["always", "never", ""] as const;
+
+/** Version 4, of 0.5.3. It only adds: `waiting` and `rows` tell what needs attention, by the new rule. */
+export const DeskKind = DeskKindV3.evolve((e) =>
+	e
+		.addMethod("reasons", obj({}), arr(obj({ account: AccountId, thread: str(), why: oneOf(...REASONS) })))
+		/** Whom a conversation is with, and what the person said of them: to be told always, never, or as of anybody. */
+		.addMethod("sender", obj(One), obj({ from: str(), said: oneOf(...SAID) }))
+		.addMethod("tell", obj({ account: AccountId, from: str({ min: 1, max: 320 }), said: oneOf(...SAID) }), nul())
+		.changeTick("read", {
+			gives: [
+				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+				...(["change", "show", "remove", "noted"] as const),
+				...(["waiting", "rows", "isWaiting", "settle"] as const),
+				...(["firsts", "firstRows", "standing", "quiet"] as const),
+				...(["reasons", "sender", "tell"] as const),
 			],
 		}),
 );

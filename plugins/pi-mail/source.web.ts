@@ -4,10 +4,10 @@
 import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ComponentType } from "react";
 
-/** `quiet`: of who writes there, nothing ever waits; offered once one is `done`. */
+/** `quiet`: never to be told of who writes there; and `always`, below. Offered once one is `done`. */
 export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet";
 /** What came later: an Inbox of before doesn't know them, and must not find them among `acts`. */
-export type LaterAct = "read" | "unread";
+export type LaterAct = "read" | "unread" | "always";
 /** From where an answer goes out: a mail's account, a phone. */
 export type SourceAccount = { readonly name: string; readonly address: string };
 export type SourceRow = {
@@ -27,6 +27,8 @@ export type SourceRow = {
 	/** Somebody waits for the person, by a rule the service can explain. */
 	readonly waits: boolean;
 	readonly why?: "direct" | "mention" | "agent";
+	/** The same in a few words of the service's own, said in place of `why`. */
+	readonly reason?: string;
 	readonly muted: boolean;
 	/** Somebody new, and it isn't sure that they are a person: it is said, and doesn't count. */
 	readonly first?: boolean;

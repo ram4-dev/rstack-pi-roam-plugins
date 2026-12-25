@@ -5,11 +5,11 @@ import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type IdOf } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
-import { type Account, DeskKind, type WaitRow } from "./contract.ts";
+import { type Account, DeskKind, type Reason, type WaitRow } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import { MailIcon, useTrouble } from "./parts.tsx";
+import { MailIcon, REASON_WORDS, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
@@ -17,6 +17,7 @@ import { useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
 const LIST = ["mine", "waiting", "firsts"] as const;
 const FIRSTS = 200;
+const NO_REASONS: readonly { account: string; thread: string; why: Reason }[] = [];
 const NO_ROWS: readonly WaitRow[] = [];
 const ONE = ["mine"] as const;
 
@@ -53,21 +54,29 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			: (ctx) => read.firstRows({ account: "", limit: FIRSTS }, ctx),
 	);
 	const firsts = new Set(firstRows.map(({ account, thread }) => threadId(account, thread)));
+	const { value: reasons = NO_REASONS } = useAnswer(
+		"reasons",
+		beat,
+		read === undefined || accounts.length === 0 || ask.limit === 0 ? undefined : (ctx) => read.reasons({}, ctx),
+	);
+	const whyOf = new Map(reasons.map(({ account, thread, why }) => [threadId(account, thread), why]));
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const rowOf = (row: WaitRow): SourceRow => {
 		const { account: id, thread, who, address, subject, start, at, unread, waits, got } = row;
 		const { count, starred, files, labels } = row;
 		const account = byId.get(id);
 		const first = firsts.has(threadId(id, thread));
+		const why = whyOf.get(threadId(id, thread));
 		return {
 			...{ id: threadId(id, thread), who, person: address, group: false, at, unread: unread ? 1 : 0, waits },
 			...{ subject: subject === "" ? t("noSubject") : subject, start, muted: false },
 			...(waits ? { why: "direct" as const } : {}),
+			...(waits && why !== undefined ? { reason: t(REASON_WORDS[why]) } : {}),
 			...(first ? { first } : {}),
 			...{ count, starred, files, labels, got },
 			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
 			acts: [...(waits || first ? (["done", "quiet"] as const) : []), "archive", "trash"],
-			also: [unread ? "read" : "unread"],
+			also: [unread ? "read" : "unread", ...(waits || first ? (["always"] as const) : [])],
 		};
 	};
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
@@ -85,11 +94,12 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 				await asPerson((ctx) => read.settle({ ...one, done: true }, ctx));
 				return async () => void (await asPerson((ctx) => read.settle({ ...one, done: false }, ctx)));
 			}
-			if (what === "quiet") {
-				const { from } = await asPerson((ctx) => read.standing(one, ctx));
-				await asPerson((ctx) => read.quiet({ account: one.account, from, on: true }, ctx));
-				return async () =>
-					void (await asPerson((ctx) => read.quiet({ account: one.account, from, on: false }, ctx)));
+			if (what === "quiet" || what === "always") {
+				const { from, said } = await asPerson((ctx) => read.sender(one, ctx));
+				const tell = (now: typeof said) =>
+					asPerson((ctx) => read.tell({ account: one.account, from, said: now }, ctx));
+				await tell(what === "always" ? "always" : "never");
+				return async () => void (await tell(said));
 			}
 			if (what === "read" || what === "unread") {
 				const mark = async (act: "read" | "unread") => {
