@@ -2,7 +2,7 @@
 // ended is told.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { Request, withTicks } from "@earendil-works/pi-roam/v1";
+import { Request, ShareList, until as untilOf, withTicks } from "@earendil-works/pi-roam/v1";
 import { agentOf, bash, eventually, pause, script, T, told, type World, world } from "./world.ts";
 
 let w: World;
@@ -224,15 +224,78 @@ it("takes it from everyone at once, and from who comes after before it runs anyt
 	await eventually("back without it", async () => !(await w.may(away)));
 });
 
-it("stays so when Pi starts again, and gives it back to all as Pi is", async () => {
+it("stays so when Pi starts again, and undone leaves exactly what there was before", async () => {
 	await w.restart();
-	const view = await w.view();
-	assert.deepEqual([view.newOnes, view.agents.filter(({ may }) => may).length], ["chosen", 0]);
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	const during = await w.view();
+	assert.equal(during.everyone.at > 0, true);
+	assert.deepEqual([during.newOnes, during.agents.filter(({ may }) => may).length], ["chosen", 0]);
+	await w.access((access, ctx) => access.restore({}, ctx));
 	const after = await w.view();
-	assert.deepEqual([after.newOnes, after.agents.filter(({ may }) => !may).length], ["all", 0]);
+	assert.deepEqual([after.newOnes, after.everyone.at], ["all", 0]);
+	const had = (name: string) => after.agents.find((agent) => agent.name === name)!;
+	// Cut one by one before, and those a cut one could have opened.
+	for (const name of ["Three", "Four", "Boss", "Maker", "Heir"]) assert.equal(had(name).may, false, name);
+	for (const name of ["One", "Two", "Before", "Free", "Away", "New 3", "Chief"])
+		assert.equal(had(name).may, true, name);
+	assert.deepEqual([had("Chief").admin, had("Boss").admin, had("Boss").wasAdmin], [true, false, true]);
 	assert.equal(await w.may(await w.session("Fresh")), true);
+	await w.access((access, ctx) => access.giveAll({}, ctx));
+	assert.deepEqual(
+		(await w.view()).agents.filter(({ may }) => !may),
+		[],
+	);
 	assert.deepEqual(w.server().errors, []);
+});
+
+it("gives no more than there was: kept out some other way, a role of its own, a loan, the archive, a choice meanwhile", async () => {
+	const [out, own, lent, away, picked, born] = [
+		await w.session("Out"),
+		await w.session("Own"),
+		await w.session("Lent"),
+		await w.session("Gone"),
+		await w.session("Picked"),
+		"Born",
+	];
+	const thing = w.device as never;
+	const set = (session: typeof out, role: "none" | "editor") =>
+		w.share(w.owner, w.pi, (share, ctx) => share.setRole({ party: { kind: "agent", session }, role, thing }, ctx));
+	await set(out, "none");
+	await set(own, "editor");
+	await w.cut(lent);
+	await w.access((access, ctx) => access.lend({ session: lent }, ctx));
+	const until = (await w.row(lent)).until;
+	await w.cut(picked);
+	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
+	const first = (await w.view()).everyone.at;
+	// A second time, what there was before the first is still what counts.
+	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
+	await w.access((access, ctx) => access.give({ session: picked, admin: false }, ctx));
+	await assert.rejects(w.access((access, ctx) => access.setNew({ newOnes: "all" }, ctx)));
+	await assert.rejects(w.access((access, ctx) => access.giveAll({}, ctx)));
+	const fresh = await w.session(born);
+	await eventually("born without it", async () => !(await w.may(fresh)));
+	await w.archive(away, true);
+	assert.equal((await w.view()).everyone.at, first);
+	await w.access((access, ctx) => access.restore({}, ctx));
+	assert.deepEqual(await Promise.all([out, own, lent, picked, fresh].map((session) => w.may(session))), [
+		false,
+		true,
+		true,
+		true,
+		true,
+	]);
+	const row = await w.row(lent);
+	assert.deepEqual([row.chosen, row.until], ["lent", until]);
+	const role = await w.share(w.owner, w.pi, async (_share, ctx) => {
+		const { list } = await ctx.get(ShareList, { workspace: w.pi, thing });
+		const { rows } = await untilOf(list, () => true, ctx);
+		return rows.find(({ party }) => party.kind === "agent" && party.session === own)?.set;
+	});
+	assert.equal(role, "editor");
+	await w.archive(away, false);
+	await eventually("back with it", () => w.may(away));
+	await pause(500);
+	assert.equal(await w.may(out), false);
 });
 
 it("only an owner holds it", async () => {

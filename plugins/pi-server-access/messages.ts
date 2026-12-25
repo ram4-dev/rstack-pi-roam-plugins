@@ -7,6 +7,8 @@ const when = (at: number) =>
 		...(isToday(at) ? {} : { day: "numeric", month: "short" }),
 		...{ hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
 	});
+/** `las 14:05`; on another day, `el 25 dic, 14:05`. */
+const sinceWhen = (at: number) => `${isToday(at) ? (new Date(at).getHours() === 1 ? "la" : "las") : "el"} ${when(at)}`;
 const list = (names: readonly string[], more: (count: number) => string) =>
 	names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} ${more(names.length - 3)}`;
 
@@ -52,7 +54,7 @@ export const messages = accessPlugin.messages({
 		notCutAdmin: "NOT taken back: it is Admin of all of Pi, and that role passes over this.",
 		notCut: (why: string) => `NOT taken back: ${why}`,
 		notStopped: (why: string) => `Without access, but not everything could be stopped: ${why}`,
-		hiddenThere: "It can't use it now: this machine is disabled where it lives.",
+		hiddenThere: "Pi doesn't give it: it was not taken here, or this machine is disabled in its place.",
 		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
 		command: (name: string) => `Command: ${name}`,
 		program: (name: string) => `Program left running: ${name}`,
@@ -91,9 +93,24 @@ export const messages = accessPlugin.messages({
 		lendText: "In an hour it is taken back by itself and what it has running there is ended.",
 		adminBack: "Also give its Admin role back",
 		adminBackHint: "It had it until you took it here. With it, taking the machine back is not enough.",
-		giveAll: "Give it back to everyone",
-		giveAllTitle: "Give the machine back to everyone?",
-		giveAllText: "Every session may use it again, and new ones too, as Pi is without this plugin.",
+		everyoneCut: (at: number) => `Taken from everyone since ${when(at)}`,
+		everyoneBut: (at: number, count: number) => `Taken from everyone since ${when(at)}, but ${count} may use it now`,
+		everyoneNew: "Sessions opened from now on are born without it too, until you give it back.",
+		everyoneSome: "Or choose below whom to give it to.",
+		restore: "Give it back to everyone",
+		restoreTitle: "Leave it as it was before?",
+		restoreText: (at: number) => `Each session has again what it had before ${when(at)}, and nobody gets more.`,
+		restoreStay: (names: readonly string[]) =>
+			`Still without it, as before: ${list(names, (count) => `and ${count} more`)}.`,
+		restoreAdmins: (names: readonly string[]) =>
+			`Administer all of Pi again: ${list(names, (count) => `and ${count} more`)}.`,
+		restoreNewAll: "Those opened meanwhile, and new ones, may use it.",
+		restoreNewChosen: "Those opened meanwhile, and new ones, are without it until you choose them, as before.",
+		restoreLent: "An Admin role that was lent for a while doesn't come back.",
+		giveAll: "Give it to all of these",
+		giveAllTitle: "Give the machine to all of these?",
+		giveAllText:
+			"Also to those you took it from one by one. New sessions may use it too, as Pi is without this plugin.",
 		endTitle: (name: string) => `End “${name}”?`,
 		endText: "It is closed at once. What it hadn't saved is lost.",
 		showAll: (count: number) => `Show all ${count}`,
@@ -142,7 +159,7 @@ export const messages = accessPlugin.messages({
 		notCutAdmin: "NO quedó cortada: administra todo Pi, y ese rol pasa por encima de esto.",
 		notCut: (why: string) => `NO quedó cortada: ${why}`,
 		notStopped: (why: string) => `Sin permiso, pero no pude detener todo: ${why}`,
-		hiddenThere: "Ahora no puede usarlo: este equipo está deshabilitado en su lugar.",
+		hiddenThere: "Pi no se lo da: no se cortó desde acá, o este equipo está deshabilitado en su lugar.",
 		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
 		command: (name: string) => `Comando: ${name}`,
 		program: (name: string) => `Programa suelto: ${name}`,
@@ -182,9 +199,27 @@ export const messages = accessPlugin.messages({
 		lendText: "En una hora se corta solo y se cierra lo que tenga en marcha ahí.",
 		adminBack: "Devolverle también el rol de administrar todo Pi",
 		adminBackHint: "Lo tenía hasta que se lo sacaste acá. Con ese rol, cortarle el permiso no alcanza.",
-		giveAll: "Devolver a todos",
-		giveAllTitle: "¿Devolverle el permiso a todos?",
-		giveAllText: "Todas las sesiones van a poder usarlo de nuevo, también las nuevas, como es Pi sin este plugin.",
+		everyoneCut: (at: number) => `Cortado para todos desde ${sinceWhen(at)}`,
+		everyoneBut: (at: number, count: number) =>
+			`Cortado para todos desde ${sinceWhen(at)}, menos ${count} que ahora ${count === 1 ? "puede" : "pueden"} usarlo`,
+		everyoneNew: "Las sesiones que se abran también nacen sin permiso, hasta que lo devuelvas.",
+		everyoneSome: "O elegí abajo a cuáles devolverlo.",
+		restore: "Devolver a todos",
+		restoreTitle: "¿Dejarlo como estaba antes?",
+		restoreText: (at: number) =>
+			`Cada sesión vuelve a tener lo que tenía antes de ${sinceWhen(at)}, y ninguna recibe de más.`,
+		restoreStay: (names: readonly string[]) =>
+			`Siguen sin permiso, como antes: ${list(names, (count) => `y ${count} más`)}.`,
+		restoreAdmins: (names: readonly string[]) =>
+			`Vuelven a administrar todo Pi: ${list(names, (count) => `y ${count} más`)}.`,
+		restoreNewAll: "Las que se abrieron mientras tanto, y las nuevas, pueden usarlo.",
+		restoreNewChosen:
+			"Las que se abrieron mientras tanto, y las nuevas, siguen sin permiso hasta que las elijas, como antes.",
+		restoreLent: "Un rol de administrar prestado por un rato no vuelve.",
+		giveAll: "Devolver a todas estas",
+		giveAllTitle: "¿Devolverles el permiso a todas estas?",
+		giveAllText:
+			"También a las que cortaste una por una. Las sesiones nuevas van a poder usarlo, como es Pi sin este plugin.",
 		endTitle: (name: string) => `¿Cerrar «${name}»?`,
 		endText: "Se cierra ahora. Lo que no haya guardado se pierde.",
 		showAll: (count: number) => `Ver las ${count}`,
@@ -205,6 +240,7 @@ const EN: Words = {
 	cutAgain: (name) => `“${name}” had got it back some other way: taken again`,
 	adminGone: (name) => `“${name}” no longer administers all of Pi`,
 	adminBack: (name) => `“${name}” administers all of Pi again`,
+	restored: () => "Given back to everyone, as it was before",
 	newAll: () => "New sessions may use it",
 	newChosen: () => "New sessions are born without access",
 	ended: (name) => `Ended: ${name}`,
@@ -220,6 +256,7 @@ const ES: Words = {
 	cutAgain: (name) => `«${name}» lo había recuperado por otro lado: cortado de nuevo`,
 	adminGone: (name) => `«${name}» ya no administra todo Pi`,
 	adminBack: (name) => `«${name}» vuelve a administrar todo Pi`,
+	restored: () => "Devuelto a todos, como estaba antes",
 	newAll: () => "Las sesiones nuevas pueden usarlo",
 	newChosen: () => "Las sesiones nuevas nacen sin permiso",
 	ended: (name) => `Cerrado: ${name}`,

@@ -87,6 +87,22 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.everyone {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-text-negative);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.everyone > output {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
 .all {
 	display: grid;
 }

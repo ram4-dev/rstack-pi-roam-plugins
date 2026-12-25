@@ -112,11 +112,12 @@ async function start(viewport: typeof DESKTOP, language: "es" | "en", colorSchem
 			await browser.evaluate(`${q(selector)}.click()`);
 		},
 		/** The question's own button, not its way out. */
-		confirm: async (kind: "cut" | "cutAll" | "lend") => {
+		confirm: async (kind: "cut" | "cutAll" | "lend" | "restore") => {
 			await has(`[data-server-access-question=${kind}]`);
 			const words = {
 				cut: /^(Cortar|Take it back)$/,
 				cutAll: /^(Cortar todo ahora|Take it from everyone now)$/,
+				restore: /^(Devolver a todos|Give it back to everyone)$/,
 				lend: /^(Por una hora|For one hour)$/,
 			}[kind];
 			await browser.evaluate(`(() => {
@@ -184,7 +185,11 @@ for (const [name, viewport, language, scheme, look] of [
 			await w.shot(`${name}-3-everyone`, "[data-server-access-question=cutAll]");
 			await w.confirm("cutAll");
 			await w.has("[data-server-access-nobody]");
-			await w.has("[data-server-access-new=chosen]");
+			await w.has("[data-server-access-everyone]");
+			assert.match(
+				await w.words(),
+				es ? /Cortado para todos desde las? \d\d:\d\d\n/ : /Taken from everyone since \d\d:\d\d\n/,
+			);
 			await w.has("[data-server-access-loose] [data-server-access-live=program]");
 			await w.shot(`${name}-4-after`);
 
@@ -192,6 +197,14 @@ for (const [name, viewport, language, scheme, look] of [
 			await w.confirm("lend");
 			await w.has(`[data-server-access-may] [data-server-access-agent="${one}"]`);
 			assert.match(await w.words(), es ? /le quedan 60 min/ : /60 min left/);
+			assert.match(await w.words(), es ? /menos 1 que ahora puede usarlo/ : /but 1 may use it now/);
+			await w.press("[data-server-access-restore]");
+			await w.has("[data-server-access-question=restore]");
+			await w.shot(`${name}-6-restore`, "[data-server-access-question=restore]");
+			await w.confirm("restore");
+			await w.browser.wait(`${q("[data-server-access-everyone]")} === null`);
+			await w.has(`[data-server-access-agent="${boss}"] [data-server-access-admin]`);
+			await w.has("[data-server-access-new=all]");
 			await w.browser.evaluate(`${q("[data-server-access-log]")}.scrollIntoView({ block: "end" })`);
 			await w.shot(`${name}-5-log`, "[data-server-access-log]");
 			if ((process.env.PLUGINS ?? "") === "") assert.deepEqual(w.browser.errors, []);

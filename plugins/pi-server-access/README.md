@@ -4,7 +4,7 @@ Qué agentes pueden usar el equipo donde corre tu Pi, y cómo cortarlos.
 
 En Pi, toda sesión nace con ese permiso, aunque trabaje en otra máquina. Con él, un agente puede correr comandos en ese equipo, leer lo que Pi guarda, instalar plugins y entrar como vos.
 
-**Viene apagado.** Para usarlo, encendé **Server access** en Plugins. Al encenderlo no cambia nada: primero mirás.
+**Viene apagado.** Para usarlo, encendé **Server access** en Plugins. Al encenderlo no le quita el permiso a nadie: todas siguen como hoy, y cortás cuando quieras.
 
 ![La pantalla en una computadora](docs/oscuro.webp)
 
@@ -14,13 +14,14 @@ En Pi, toda sesión nace con ese permiso, aunque trabaje en otra máquina. Con �
 
 - **Pueden usarlo:** las sesiones con permiso ahora, según Pi. Dice desde cuándo y si están trabajando.
 - **Cortar:** antes de hacerlo te muestra qué deja de andar.
-- **Cortar todo ahora:** a todas, y a las que se abran después.
+- **Cortar todo ahora:** a todas, y a las que se abran después, hasta que lo devuelvas. Mientras dura, arriba dice **Cortado para todos desde las 14:05**.
+- **Devolver a todos:** deja lo que había antes de cortar todo. La que ya estaba sin permiso sigue sin permiso. También podés devolverlo solo a algunas.
 - **Por una hora:** se corta solo, también si Pi se reinició. Si estaba apagado, al arrancar.
-- **Devolver:** a una, o a todas.
+- **Devolver:** a una, o a todas las que cortaste una por una.
 - **Sesiones nuevas:** nacen con permiso **Todas**, como hace Pi, o **Ninguna**: lo tienen solo las que vos elijas.
 - **Qué se hizo acá:** quién cortó o devolvió, y cuándo.
 
-<img alt="Cortar todo ahora, en el celular" src="docs/celular.webp" width="300">
+<img alt="Cortado para todos, en el celular" src="docs/celular.webp" width="300">
 
 ## Qué hace Cortar
 
@@ -51,7 +52,7 @@ Si desconfiás de un agente, además reiniciá el equipo entero y revisá tus pl
 - Una sesión que podría haber abierto uno sin permiso nace sin permiso. También las que abre un [collie](../pi-captains/README.md) que no lo tiene.
 - Si otro agente se lo devuelve por fuera, se corta de nuevo y queda anotado.
 
-**Uno que administra todo Pi pasa por encima del corte.** La pantalla lo avisa y, al cortar, ofrece sacarle ese rol. Al devolver podés reponerlo. Un collie sin ese rol sigue dirigiendo su rebaño.
+**Uno que administra todo Pi pasa por encima del corte.** La pantalla lo avisa y, al cortar, ofrece sacarle ese rol. Al devolver podés reponerlo, y **Devolver a todos** lo repone; uno prestado por un rato no vuelve. Un collie sin ese rol sigue dirigiendo su rebaño.
 
 **Lo que no impide:** que un agente sin permiso le pida algo por mensaje a otro que sí lo tiene. Y uno con permiso puede apagar este plugin, como puede todo lo demás.
 
@@ -66,7 +67,7 @@ Los respaldos, el correo, los chats y las automatizaciones siguen: los hace Pi.
 ## Si lo apagás o falla
 
 - **Vos nunca perdés el acceso:** solo se cambia el de los agentes.
-- **Lo cortado sigue cortado.** Pi no tiene otra pantalla para devolverlo: antes de apagarlo o quitarlo, tocá **Devolver a todos**.
+- **Lo cortado sigue cortado.** Pi no tiene otra pantalla para devolverlo: antes de apagarlo o quitarlo, tocá **Devolver a todos** y, si quedan otras sin permiso, **Devolver a todas estas**.
 - **Las sesiones nuevas nacen con permiso,** y los préstamos no vencen hasta que vuelva. Al encenderlo se corta lo que corresponde.
 
 ## Qué se guarda

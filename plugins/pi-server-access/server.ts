@@ -130,6 +130,7 @@ export default defineFacet((host) => {
 				cutAll: ({ lower }, ctx) => act((who, root) => guard().cutAll(lower, who, root))(ctx),
 				give: ({ session, admin }, ctx) =>
 					act((who, root) => guard().give(session, { admin, until: 0 }, who, root))(ctx),
+				restore: (_args, ctx) => act((who, root) => guard().restore(who, root))(ctx),
 				giveAll: (_args, ctx) => act((who, root) => guard().giveAll(who, root))(ctx),
 				lend: ({ session }, ctx) =>
 					act((who, root) => guard().give(session, { admin: false, until: loanEnd() }, who, root))(ctx),

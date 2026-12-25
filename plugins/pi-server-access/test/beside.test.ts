@@ -72,8 +72,9 @@ it("a collie that administered Pi loses that and the machine, and still leads it
 	// Collies lets it open one on this machine too: that one can't run a command there.
 	const here = await start(w.device);
 	await eventually("born without it", async () => !(await w.may(here)));
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	await w.access((access, ctx) => access.restore({}, ctx));
 	assert.equal(await w.may(sheep), true);
+	assert.equal((await w.row(collie.session)).admin, true);
 });
 
 it("what a collie without it opens has none either, though new ones do", async () => {

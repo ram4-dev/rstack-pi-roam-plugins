@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import styles from "./access.module.css";
-import { Access, type AgentRow, type DeskKind, type Live, type Preview } from "./contract.ts";
+import { Access, type AgentRow, type DeskKind, type Live, type Preview, type View } from "./contract.ts";
 import { messages, type T } from "./messages.ts";
 import { stateOf } from "./state.ts";
 
@@ -28,6 +28,7 @@ type Asked =
 	| { readonly kind: "cut"; readonly agent: AgentRow; readonly preview: Preview }
 	| { readonly kind: "cutAll"; readonly preview: Preview }
 	| { readonly kind: "give" | "lend"; readonly agent: AgentRow }
+	| { readonly kind: "restore"; readonly everyone: View["everyone"] }
 	| { readonly kind: "giveAll" }
 	| { readonly kind: "end"; readonly live: Live };
 
@@ -86,7 +87,7 @@ function Who({ held }: { readonly held: Held }) {
 	const [asked, ask] = useState<Asked>();
 	const [all, setAll] = useState(false);
 	if (view === undefined) return null;
-	const { agents, loose, log, newOnes, plugins } = view;
+	const { agents, everyone, loose, log, newOnes, plugins } = view;
 	const may = agents.filter((agent) => agent.may);
 	const cut = agents
 		.filter((agent) => !agent.may)
@@ -120,18 +121,37 @@ function Who({ held }: { readonly held: Held }) {
 	return (
 		<Page t={t}>
 			<p className={styles.words}>{t("intro")}</p>
-			<div className={styles.all}>
-				<Button
-					data-server-access-cut-all=""
-					disabled={may.length === 0 && newOnes === "chosen"}
-					hierarchy="primary"
-					semantic="negative"
-					onClick={() => askCut(undefined)}
-					pending={action.pending}
-				>
-					{t("cutAll")}
-				</Button>
-			</div>
+			{everyone.at === 0 ? null : (
+				<section className={styles.everyone} data-server-access-everyone="">
+					<output>
+						{may.length === 0 ? t("everyoneCut", everyone.at) : t("everyoneBut", everyone.at, may.length)}
+					</output>
+					<span>{t("everyoneNew")}</span>
+					<div className={styles.all}>
+						<Button
+							data-server-access-restore=""
+							hierarchy="secondary"
+							onClick={() => ask({ kind: "restore", everyone })}
+						>
+							{t("restore")}
+						</Button>
+					</div>
+					{cut.length === 0 ? null : <span className={styles.faint}>{t("everyoneSome")}</span>}
+				</section>
+			)}
+			{everyone.at > 0 && may.length === 0 ? null : (
+				<div className={styles.all}>
+					<Button
+						data-server-access-cut-all=""
+						hierarchy="primary"
+						onClick={() => askCut(undefined)}
+						pending={action.pending}
+						semantic="negative"
+					>
+						{t("cutAll")}
+					</Button>
+				</div>
+			)}
 			<ErrorLine text={action.error ?? (view.trouble === "" ? undefined : view.trouble)} />
 
 			<section>
@@ -161,22 +181,24 @@ function Who({ held }: { readonly held: Held }) {
 				</section>
 			)}
 
-			<section>
-				<RowHeading>{t("newHeading")}</RowHeading>
-				<RowList>
-					<PickRow
-						data={{ "data-server-access-new": newOnes }}
-						description={t(newOnes === "all" ? "newAllHint" : "newChosenHint")}
-						label={t("newLabel")}
-						onPick={(value) => void action.run((ctx) => held.setNew({ newOnes: value }, ctx))}
-						options={[
-							{ value: "all", label: t("newAll") },
-							{ value: "chosen", label: t("newChosen") },
-						]}
-						value={newOnes}
-					/>
-				</RowList>
-			</section>
+			{everyone.at > 0 ? null : (
+				<section>
+					<RowHeading>{t("newHeading")}</RowHeading>
+					<RowList>
+						<PickRow
+							data={{ "data-server-access-new": newOnes }}
+							description={t(newOnes === "all" ? "newAllHint" : "newChosenHint")}
+							label={t("newLabel")}
+							onPick={(value) => void action.run((ctx) => held.setNew({ newOnes: value }, ctx))}
+							options={[
+								{ value: "all", label: t("newAll") },
+								{ value: "chosen", label: t("newChosen") },
+							]}
+							value={newOnes}
+						/>
+					</RowList>
+				</section>
+			)}
 
 			{cut.length === 0 ? null : (
 				<section>
@@ -190,9 +212,15 @@ function Who({ held }: { readonly held: Held }) {
 								{t("showAll", cut.length)}
 							</Button>
 						)}
-						<Button data-server-access-give-all="" hierarchy="secondary" onClick={() => ask({ kind: "giveAll" })}>
-							{t("giveAll")}
-						</Button>
+						{everyone.at > 0 ? null : (
+							<Button
+								data-server-access-give-all=""
+								hierarchy="secondary"
+								onClick={() => ask({ kind: "giveAll" })}
+							>
+								{t("giveAll")}
+							</Button>
+						)}
 					</div>
 				</section>
 			)}
@@ -430,6 +458,27 @@ function Question({
 						</RowList>
 					) : null}
 				</ConfirmSheet>
+			);
+		}
+		case "restore": {
+			const { at, admins, stay, newOnes, raised } = asked.everyone;
+			return (
+				<ConfirmSheet
+					{...common}
+					act={t("restore")}
+					danger={false}
+					onConfirm={(ctx) => held.restore({}, ctx)}
+					text={
+						<span className={styles.stops}>
+							<span>{t("restoreText", at)}</span>
+							{stay.length === 0 ? null : <span>{t("restoreStay", stay)}</span>}
+							{admins.length === 0 ? null : <span>{t("restoreAdmins", admins)}</span>}
+							<span>{t(newOnes === "all" ? "restoreNewAll" : "restoreNewChosen")}</span>
+							{raised ? <span>{t("restoreLent")}</span> : null}
+						</span>
+					}
+					title={t("restoreTitle")}
+				/>
 			);
 		}
 		case "giveAll":

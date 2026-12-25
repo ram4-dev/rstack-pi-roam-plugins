@@ -7,6 +7,7 @@
 import {
 	type Ctx,
 	idOf,
+	invalid,
 	isChordError,
 	type PersonId,
 	PI_WORKSPACE,
@@ -29,7 +30,7 @@ import { AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-
 import { type AgentRow, type Live, LOAN_MS, type LogRow, type Preview, type View } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
 import { canLook, Processes, type Running, type Seen } from "./processes.ts";
-import { type Choice, type Kept, Store } from "./store.ts";
+import { type Before, type Choice, type Kept, Store } from "./store.ts";
 import { MachineTerminals } from "./terminals.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -37,6 +38,8 @@ type Note = Pick<LogRow, "act" | "who" | "name">;
 export type By = { readonly person: PersonId; readonly name: string };
 type Row = { session: SessionId; name: string; parent: WorkspaceId; working: boolean };
 type Terminal = Live & { readonly kept: string; readonly session: string };
+/** How one is Admin of all of Pi: by a role, with these plugin roles; or for a while. */
+type Has = { readonly role: boolean; readonly lent: boolean; readonly extras: readonly string[] };
 type Device = { readonly pi: WorkspaceId; readonly device: ThingId };
 
 /** Every session of this Pi that isn't archived. */
@@ -51,8 +54,17 @@ const COLLIE_PLACE = "ram4.captains.captain";
 /** How long Pi waits for a worker, or a machine, that doesn't answer. */
 const PATIENCE_MS = 10_000;
 
+const NOBODY: View["everyone"] = { at: 0, newOnes: "all", admins: [], stay: [], raised: false };
 export const EMPTY: View = {
-	...{ ready: false, newOnes: "all", agents: [], loose: [], seesPrograms: canLook, seesTerminals: true },
+	...{
+		ready: false,
+		newOnes: "all",
+		everyone: NOBODY,
+		agents: [],
+		loose: [],
+		seesPrograms: canLook,
+		seesTerminals: true,
+	},
 	...{ plugins: [], log: [], trouble: "" },
 };
 
@@ -144,18 +156,19 @@ export class Guard {
 	}
 
 	/** The sessions whose agents are Admin of all of Pi: by a role, or for a while (an elevation). */
-	async #admins({ pi, device }: Device, root: Root): Promise<ReadonlyMap<string, { role: boolean; lent: boolean }>> {
+	async #admins({ pi, device }: Device, root: Root): Promise<ReadonlyMap<string, Has>> {
 		return this.#asOwner(async (own) => {
-			const admins = new Map<string, { role: boolean; lent: boolean }>();
+			const admins = new Map<string, Has>();
 			for (const thing of [pi as string as ThingId, device]) {
 				const { list } = await own.get(ShareList, { workspace: pi, thing });
-				for (const { party, set, elevation } of (await until(list, () => true, own)).rows) {
+				for (const { party, set, elevation, extrasHere } of (await until(list, () => true, own)).rows) {
 					if (party.kind !== "agent") continue;
 					const under = elevation?.decides === true ? elevation.under : set;
-					const now = admins.get(party.session) ?? { role: false, lent: false };
+					const now = admins.get(party.session) ?? { role: false, lent: false, extras: [] };
 					admins.set(party.session, {
 						role: now.role || under === "admin",
 						lent: now.lent || elevation !== null,
+						extras: thing === device ? now.extras : extrasHere,
 					});
 				}
 			}
@@ -164,19 +177,60 @@ export class Guard {
 		}, root);
 	}
 
-	/** Writes the one row that says whether `session`'s agents may use the machine. */
-	#setRole(session: SessionId, { pi, device }: Device, may: boolean, root: Root): Promise<unknown> {
+	/** The sessions whose agents have a role of their own on the machine, and which. */
+	#ownRows({ pi, device }: Device, root: Root): Promise<ReadonlyMap<string, string>> {
+		return this.#asOwner(async (own) => {
+			const { list } = await own.get(ShareList, { workspace: pi, thing: device });
+			const { rows } = await until(list, () => true, own);
+			return new Map(
+				rows.flatMap(({ party, rowHere, from, set, elevation }) =>
+					party.kind === "agent" && rowHere
+						? [[party.session, elevation?.decides === true ? elevation.under : from === null ? set : ""] as const]
+						: [],
+				),
+			);
+		}, root);
+	}
+
+	/**
+	 * `session`'s own role on the machine. Pi's lists leave out a row that keeps one out (`none`): it is what is left when
+	 * the machine isn't hidden in its place and Pi still doesn't give it.
+	 */
+	async #rowOf(session: SessionId, own: ReadonlyMap<string, string>, at: Device, root: Root): Promise<string> {
+		const row = own.get(session);
+		if (row !== undefined) return row;
+		if (await this.#may(session, at.device, root)) return "";
+		return this.#asOwner(async (person) => {
+			const { list } = await person.get(ThingsList, { workspace: session, kind: ThisDevice.name, from: "" });
+			const { rows } = await until(list, () => true, person);
+			return rows.some(({ thing, hidden }) => thing === at.device && hidden) ? "" : "none";
+		}, root);
+	}
+
+	/** Writes `session`'s own role on the machine: `none` takes it, `""` leaves what Pi gives every session. */
+	#setRow(session: SessionId, { pi, device }: Device, row: string, root: Root): Promise<unknown> {
 		return this.#asOwner(async (own) => {
 			const share = withTicks(await own.get(Workspace, { workspace: pi }), "share");
 			if (share === undefined) throw new Error("Pi's owner has no Share there");
 			const party = { kind: "agent", session } as const;
-			return may
+			return row === ""
 				? share.unsetRole({ party, thing: device }, own)
-				: share.setRole({ party, role: "none", thing: device }, own);
+				: share.setRole({ party, role: row as "none", thing: device }, own);
 		}, root);
 	}
 
-	#lower(session: SessionId, { pi }: Device, has: { role: boolean; lent: boolean }, root: Root): Promise<unknown> {
+	/** Makes `session` Admin of all of Pi again, with the plugin roles (`extras`) it had there. */
+	#raise(session: SessionId, { pi }: Device, extras: readonly string[], root: Root): Promise<unknown> {
+		return this.#asOwner(async (own) => {
+			const share = withTicks(await own.get(Workspace, { workspace: pi }), "share")!;
+			const party = { kind: "agent", session } as const;
+			await share.setRole({ party, role: "admin" }, own);
+			for (const extra of extras) await share.setRoleExtra({ party, extra, on: true }, own);
+			return null;
+		}, root);
+	}
+
+	#lower(session: SessionId, { pi }: Device, has: Has, root: Root): Promise<unknown> {
 		return this.#asOwner(async (own) => {
 			const share = withTicks(await own.get(Workspace, { workspace: pi }), "share")!;
 			const party = { kind: "agent", session } as const;
@@ -299,7 +353,11 @@ export class Guard {
 	): Promise<() => Promise<void>> {
 		if (rows.length === 0) return async () => undefined;
 		const at = await this.#device(root);
-		const [admins, store] = [await this.#admins(at, root), await root.get(Store, {})];
+		const [admins, own, store] = [
+			await this.#admins(at, root),
+			await this.#ownRows(at, root),
+			await root.get(Store, {}),
+		];
 		const before = new Map(kept.choices.map((choice) => [choice.session, choice]));
 		const now = Date.now();
 		const notes: Note[] = [];
@@ -308,10 +366,11 @@ export class Guard {
 		for (const { session, name } of rows) {
 			const old = before.get(session);
 			const has = admins.get(session);
+			const row = old?.chosen === "cut" ? old.row : await this.#rowOf(session, own, at, root).catch(() => "none");
 			let trouble = "";
 			let wasAdmin = old?.wasAdmin === true;
 			try {
-				await this.#setRole(session, at, false, root);
+				await this.#setRow(session, at, "none", root);
 				if (has !== undefined && lower) {
 					await this.#lower(session, at, has, root);
 					wasAdmin ||= has.role;
@@ -322,7 +381,7 @@ export class Guard {
 				trouble = words(error);
 			}
 			const since = old?.chosen === "cut" ? old.since : now;
-			choices.push({ session, chosen: "cut", since, until: 0, wasAdmin, trouble, unfinished: true });
+			choices.push({ session, chosen: "cut", since, until: 0, wasAdmin, row, trouble, unfinished: true });
 			if (act !== null && trouble === "") notes.push({ act, who: note, name });
 		}
 		// Kept before anything is stopped: a Pi that stops here still knows what to finish.
@@ -358,8 +417,10 @@ export class Guard {
 	async cutAll(lower: boolean, by: By, root: Root): Promise<void> {
 		const end = await this.#inTurn(async () => {
 			const store = await root.get(Store, {});
-			// First of all, so that one opened meanwhile is born without it.
-			await store.setNew({ newOnes: "chosen" }, root);
+			const now = await store.all({}, root);
+			// Taken again while it lasts, what there was before the first time is still what there was.
+			if (now.everyoneAt === 0)
+				await store.everyone({ at: Date.now(), before: await this.#before(now.choices, root) }, root);
 			const kept = await store.all({}, root);
 			const rows = await this.sessions(root);
 			// One in the archive comes back as it was left: without it too.
@@ -377,6 +438,98 @@ export class Guard {
 			return this.#take(rows, { lower, note: by.name, act: null }, kept, root);
 		});
 		await end();
+	}
+
+	/** What each session has now, chosen here or not. */
+	async #before(choices: readonly Choice[], root: Root): Promise<Before[]> {
+		const at = await this.#device(root);
+		const [rows, admins, own] = [
+			await this.sessions(root),
+			await this.#admins(at, root),
+			await this.#ownRows(at, root),
+		];
+		const chosen = new Map(choices.map((choice) => [choice.session, choice]));
+		const names = new Map(rows.map(({ session, name }) => [session, name]));
+		return Promise.all(
+			[...new Set([...names.keys(), ...chosen.keys()])].map(async (session): Promise<Before> => {
+				const choice = chosen.get(session);
+				const has = admins.get(session);
+				return {
+					...{ session, name: names.get(session) ?? "", chosen: choice?.chosen ?? "free" },
+					...{ since: choice?.since ?? 0, until: choice?.until ?? 0, wasAdmin: choice?.wasAdmin === true },
+					row:
+						choice?.chosen === "cut" || !names.has(session)
+							? (choice?.row ?? "")
+							: await this.#rowOf(session, own, at, root),
+					...{ admin: has?.role === true, extras: has?.extras.join("\n") ?? "", raised: has?.lent === true },
+				};
+			}),
+		);
+	}
+
+	/**
+	 * Undoes `cutAll`: each session has what it had, and one that a person gave it meanwhile keeps it. One opened
+	 * meanwhile is born again, as new ones were before.
+	 */
+	restore(by: By, root: Root): Promise<void> {
+		return this.#inTurn(async () => {
+			const store = await root.get(Store, {});
+			const kept = await store.all({}, root);
+			if (kept.everyoneAt === 0) return;
+			const at = await this.#device(root);
+			const rows = await this.sessions(root);
+			const there = new Set(rows.map(({ session }) => session));
+			const admins = await this.#admins(at, root);
+			const before = new Map(kept.before.map((each) => [each.session, each]));
+			const now = Date.now();
+			const notes: Note[] = [{ act: "restored", who: by.name, name: "" }];
+			const stay: Choice[] = [];
+			const meanwhile: Choice[] = [];
+			const back: { choice: Choice; had: Before }[] = [];
+			for (const choice of kept.choices) {
+				const had = before.get(choice.session);
+				if (choice.chosen !== "cut") stay.push(choice);
+				else if (had === undefined) meanwhile.push(choice);
+				else if (had.chosen === "cut") stay.push({ ...choice, since: had.since, wasAdmin: had.wasAdmin });
+				// Its hour went by meanwhile.
+				else if (had.chosen === "lent" && had.until <= now) stay.push(choice);
+				else back.push({ choice, had });
+			}
+			for (const choice of meanwhile) {
+				const row = rows.find(({ session }) => session === choice.session);
+				const cuts = stay.filter(({ chosen }) => chosen === "cut");
+				if (kept.newBefore === "chosen" || row === undefined || (await this.#isHeir(row, cuts, rows, root)))
+					stay.push(choice);
+				else await this.#setRow(choice.session, at, choice.row, root);
+			}
+			for (const { choice, had } of back) {
+				const { session } = choice;
+				const { chosen, since, until: end } = had;
+				if (there.has(session)) await this.#setRow(session, at, had.row, root);
+				// The archive keeps its role as it was: it is given back when it returns (`sweep`).
+				else if (had.row !== "none")
+					stay.push({
+						...{ ...choice, chosen: chosen === "lent" ? "lent" : "given", until: end },
+						...{ since: since || madeAt(session), wasAdmin: had.wasAdmin, trouble: "", unfinished: false },
+					});
+				if (there.has(session) && chosen !== "free")
+					stay.push({
+						...choice,
+						chosen,
+						since,
+						until: end,
+						wasAdmin: had.wasAdmin,
+						trouble: "",
+						unfinished: false,
+					});
+			}
+			for (const { session, admin, extras, name } of kept.before) {
+				if (!admin || !there.has(session) || admins.get(session)?.role === true) continue;
+				await this.#raise(session, at, extras === "" ? [] : extras.split("\n"), root);
+				notes.push({ act: "adminBack", who: by.name, name });
+			}
+			await store.over({ choices: stay, notes }, root);
+		});
 	}
 
 	give(
@@ -399,19 +552,16 @@ export class Guard {
 					choices: [
 						{
 							...{ session, chosen: end > 0 ? "lent" : "given", since: Date.now(), until: end },
-							...{ wasAdmin: old?.wasAdmin === true && !back, trouble: "", unfinished: false },
+							...{ wasAdmin: old?.wasAdmin === true && !back, row: "", trouble: "", unfinished: false },
 						},
 					],
 					notes: back ? [...notes, { act: "adminBack", who: by.name, name }] : notes,
 				},
 				root,
 			);
-			await this.#setRole(session, at, true, root);
-			if (back)
-				await this.#asOwner(async (own) => {
-					const share = withTicks(await own.get(Workspace, { workspace: at.pi }), "share")!;
-					return share.setRole({ party: { kind: "agent", session }, role: "admin" }, own);
-				}, root);
+			// Given on purpose: also to one that had been kept out some other way.
+			await this.#setRow(session, at, old === undefined || old.row === "none" ? "" : old.row, root);
+			if (back) await this.#raise(session, at, [], root);
 		});
 	}
 
@@ -419,16 +569,18 @@ export class Guard {
 		return this.#inTurn(async () => {
 			const at = await this.#device(root);
 			const store = await root.get(Store, {});
-			const { choices } = await store.all({}, root);
+			const { choices, everyoneAt } = await store.all({}, root);
+			if (everyoneAt > 0) throw invalid("args", "server access: it is taken from everyone: undo that first");
 			await store.setNew({ newOnes: "all" }, root);
-			for (const { session, chosen } of choices)
-				if (chosen === "cut")
-					await this.#setRole(session, at, true, root).catch((error) => {
-						// One that is gone has nothing to be given.
-						if (!isChordError(error, "invalid") && !isChordError(error, "gone")) throw error;
-					});
+			const away = new Set((await this.#archived(choices, root)).map(({ session }) => session));
+			const owed: Choice[] = [];
+			for (const choice of choices) {
+				if (choice.chosen !== "cut") continue;
+				if (away.has(choice.session)) owed.push({ ...choice, chosen: "given", trouble: "", unfinished: false });
+				else await this.#setRow(choice.session, at, choice.row, root);
+			}
 			await store.forget({ sessions: choices.map(({ session }) => session) }, root);
-			await store.write({ choices: [], notes: [{ act: "newAll", who: by.name, name: "" }] }, root);
+			await store.write({ choices: owed, notes: [{ act: "newAll", who: by.name, name: "" }] }, root);
 		});
 	}
 
@@ -436,6 +588,7 @@ export class Guard {
 		return this.#inTurn(async () => {
 			const store = await root.get(Store, {});
 			const kept = await store.all({}, root);
+			if (kept.everyoneAt > 0) throw invalid("args", "server access: it is taken from everyone: undo that first");
 			if (kept.newOnes === newOnes) return;
 			const now = Date.now();
 			const known = new Set(kept.choices.map(({ session }) => session));
@@ -446,7 +599,7 @@ export class Guard {
 				{
 					choices: there.map(({ session }) => ({
 						...{ session, chosen: "given", since: madeAt(session) || now, until: 0 },
-						...{ wasAdmin: false, trouble: "", unfinished: false },
+						...{ wasAdmin: false, row: "", trouble: "", unfinished: false },
 					})),
 					notes: [{ act: newOnes === "all" ? "newAll" : "newChosen", who: by.name, name: "" }],
 				},
@@ -494,6 +647,7 @@ export class Guard {
 			const born: Row[] = [];
 			const heirs: Row[] = [];
 			const again: Row[] = [];
+			const owed: Choice[] = [];
 			for (const row of rows) {
 				const choice = chosen.get(row.session);
 				if (choice === undefined) {
@@ -501,12 +655,20 @@ export class Guard {
 					else if (cuts.length > 0 && (await this.#isHeir(row, cuts, rows, root))) heirs.push(row);
 				} else if (this.#halting.has(row.session)) continue;
 				else if (choice.chosen === "lent" && choice.until <= now) over.push(row);
-				else if (choice.chosen === "cut") {
+				// Given while it was in the archive, which kept the role that takes it.
+				else if (choice.chosen !== "cut") {
+					if (!(await this.#may(row.session, at.device, root))) owed.push(choice);
+				} else {
 					const may = await this.#may(row.session, at.device, root);
 					// Of one that administers Pi the page tells its person, and nothing more is done to it.
 					const told = choice.trouble === "admin" || choice.trouble === "still";
 					if (told ? !may : may || choice.unfinished) again.push(row);
 				}
+			}
+			if (owed.length > 0) {
+				const own = await this.#ownRows(at, root);
+				for (const { session, row } of owed)
+					if ((await this.#rowOf(session, own, at, root)) === "none") await this.#setRow(session, at, row, root);
 			}
 			const finishing = again.filter(({ session }) => chosen.get(session)?.unfinished === true);
 			const back = again.filter((row) => !finishing.includes(row));
@@ -648,6 +810,23 @@ export class Guard {
 		return {
 			...{ ready: true, newOnes: kept.newOnes, log: kept.log, trouble: "" },
 			agents,
+			everyone:
+				kept.everyoneAt === 0
+					? NOBODY
+					: {
+							...{ at: kept.everyoneAt, newOnes: kept.newBefore },
+							admins: kept.before.flatMap(({ session, admin, name }) =>
+								admin && known.has(session) && !admins.get(session)?.role ? [name] : [],
+							),
+							stay: kept.before.flatMap(({ session, chosen: how, until: end, name }) =>
+								known.has(session) &&
+								chosen.get(session)?.chosen === "cut" &&
+								(how === "cut" || (how === "lent" && end <= Date.now()))
+									? [name]
+									: [],
+							),
+							raised: kept.before.some(({ session, raised }) => raised && !admins.has(session)),
+						},
 			loose: [
 				...lost.map(({ kept: _kept, session: _session, ...live }) => live),
 				...[...orphans, ...seen.nobodys].map(({ pid: _pid, start: _start, session: _session, ...live }) => live),

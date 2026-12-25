@@ -76,6 +76,7 @@ export const ACTS = [
 	"cutAgain",
 	"adminGone",
 	"adminBack",
+	"restored",
 	"newAll",
 	"newChosen",
 	"ended",
@@ -95,6 +96,18 @@ export const View = obj({
 	ready: bool(),
 	/** Whether new sessions may use the machine. */
 	newOnes: oneOf("all", "chosen"),
+	/** While it is taken from everyone; `at` 0: it is not. The rest is what giving it back would do. */
+	everyone: obj({
+		at: int(),
+		/** Whether new sessions may use it again then. */
+		newOnes: oneOf("all", "chosen"),
+		/** Those that administer Pi again then. */
+		admins: arr(str()),
+		/** Those that were without it before, and stay so. */
+		stay: arr(str()),
+		/** One had the Admin role lent for a while, which doesn't come back. */
+		raised: bool(),
+	}),
 	agents: arr(AgentRow),
 	/** Programs nobody answers for, which an agent may have left. */
 	loose: arr(Live),
@@ -138,7 +151,9 @@ export const Access = accessPlugin.remote("access", {
 		cutAll: method(obj({ lower: bool() })),
 		/** `admin`: also the Admin role that was taken from it here. */
 		give: method(obj({ session: SessionId, admin: bool() })),
-		/** Everyone's again, and whoever comes after: as Pi is without this plugin. */
+		/** Undoes `cutAll`: everyone has what they had before it, and nobody else has more. */
+		restore: method(obj({})),
+		/** To all it was taken from here, and to whoever comes after: as Pi is without this plugin. */
 		giveAll: method(obj({})),
 		lend: method(obj({ session: SessionId })),
 		setNew: method(obj({ newOnes: oneOf("all", "chosen") })),
