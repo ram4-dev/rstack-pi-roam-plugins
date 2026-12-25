@@ -900,7 +900,7 @@
 }
 
 .chip ~ .chipInput {
-	min-inline-size: 2.5rem;
+	min-inline-size: 1rem;
 }
 
 .chipInput::placeholder,
@@ -1028,6 +1028,7 @@
 /* A finger's size. */
 @media (width < 48rem) {
 	.answers > button,
+	.goes > button,
 	.marks > button {
 		min-block-size: 2.75rem;
 		min-inline-size: 2.75rem;

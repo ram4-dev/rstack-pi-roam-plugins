@@ -9,6 +9,8 @@ import { ROOT } from "./world.ts";
 export const OLD = "967d526";
 /** 0.5.0: it knows who waits, by another rule. */
 export const BEFORE = "3884270";
+/** 0.5.1: it only reads. */
+export const READS = "d13e2fd";
 export function oldPlugin(version = OLD): { readonly work: string; readonly folder: string } {
 	const work = mkdtempSync(join(tmpdir(), "mail-old-"));
 	const folder = join(work, "pi-mail");

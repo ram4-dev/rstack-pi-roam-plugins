@@ -398,8 +398,10 @@ export class Letters {
 			if (!isSeen(row, seen)) return undefined;
 			this.#check(row);
 			answer = "queued";
-			const { mail, msgid } = row;
+			const { mail, msgid, account } = row;
 			return {
+				// Known now, if their sent mail was still coming when it was written.
+				mail: { ...mail, fromName: this.#post.signedAs(account, mail.fromAddress) || mail.fromName },
 				...{ state: "queued", at, run: "", trouble: "", code: "", people: [] },
 				msgid: msgid || `<${randomUUID()}@${domainOf(mail.fromAddress)}>`,
 			};

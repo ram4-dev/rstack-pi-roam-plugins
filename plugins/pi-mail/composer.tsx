@@ -49,9 +49,14 @@ export function Composer({
 	const { t } = useMessages(messages);
 	const say = useSendTrouble();
 	const action = useAction();
-	const { letter, words, saving, gone, turn, change, save, reload, now, settle } = useLetter(held, id, begun);
+	const { letter, words, saving, gone, turn, change: put, save, reload, now, settle } = useLetter(held, id, begun);
 	const write = held.can.write;
 	const [refused, setRefused] = useState<string>();
+	/** What stopped it may be mended by this. */
+	const change: typeof put = (part) => {
+		setRefused(undefined);
+		put(part);
+	};
 	const [more, setMore] = useState(false);
 	const [asked, setAsked] = useState<"discard" | "again">();
 	const [attaching, setAttaching] = useState<string>();

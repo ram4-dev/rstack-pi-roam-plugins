@@ -315,7 +315,7 @@ for (const [language, size, scheme, where] of [
 			await add("nadie en especial,");
 			await has("[data-mail-wrong]");
 			await browser.evaluate(`${q("[data-mail-people=to]")}.select()`);
-			await add("Bruno <bruno@taller.example>, pagos@b\u0430nco.example,");
+			await browser.call("Input.insertText", { text: "Bruno <bruno@taller.example>, pagos@b\u0430nco.example," });
 			assert.match(
 				((await people()) as string[]).join(" "),
 				/^bruno@taller\.example pagos@xn--[a-z0-9-]+\.example$/,

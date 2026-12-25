@@ -148,6 +148,15 @@ export function List({
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const searching = words.trim() !== "";
 	const rows = page?.rows ?? [];
+	/** Those begun here: the mail server doesn't have them. */
+	const own =
+		place !== "drafts" || searching
+			? []
+			: held.data.letters.filter(
+					(line) =>
+						(line.state === "draft" || needsPerson(line)) &&
+						(account === "" || line.account === account || line.account === ""),
+				);
 	const drawn = (row: Row) => (
 		<ListRow
 			account={byId.get(row.account)}
@@ -272,43 +281,35 @@ export function List({
 					value={words}
 				/>
 			</div>
-			{place !== "drafts" || searching ? null : (
+			{own.length === 0 ? null : (
 				<ul className={styles.list}>
-					{held.data.letters
-						.filter(
-							(line) =>
-								(line.state === "draft" || needsPerson(line)) &&
-								(account === "" || line.account === account || line.account === ""),
-						)
-						.map((line) => (
-							<li className={styles.item} key={line.id}>
-								<button
-									className={styles.row}
-									data-mail-draft={line.subject}
-									onClick={() => onLetter(line)}
-									type="button"
-								>
-									<span className={styles.who}>
-										<span className={styles.whoName}>{line.to}</span>
-									</span>
-									{byId.get(line.account) === undefined ? null : (
-										<AccountMark account={byId.get(line.account)!} />
-									)}
-									<span className={styles.when}>{t("at", line.changed)}</span>
-									<span className={styles.what}>
-										{needsPerson(line) ? (
-											<span className={styles.label}>
-												{t(line.state === "failed" ? "didntGo" : "maybeGone")}
-											</span>
-										) : null}
-										<span className={styles.subject}>
-											{line.subject === "" ? t("noSubject") : line.subject}
+					{own.map((line) => (
+						<li className={styles.item} key={line.id}>
+							<button
+								className={styles.row}
+								data-mail-draft={line.subject}
+								onClick={() => onLetter(line)}
+								type="button"
+							>
+								<span className={styles.who}>
+									<span className={styles.whoName}>{line.to}</span>
+								</span>
+								{byId.get(line.account) === undefined ? null : (
+									<AccountMark account={byId.get(line.account)!} />
+								)}
+								<span className={styles.when}>{t("at", line.changed)}</span>
+								<span className={styles.what}>
+									{needsPerson(line) ? (
+										<span className={styles.label}>
+											{t(line.state === "failed" ? "didntGo" : "maybeGone")}
 										</span>
-										<span className={styles.start}>{line.start}</span>
-									</span>
-								</button>
-							</li>
-						))}
+									) : null}
+									<span className={styles.subject}>{line.subject === "" ? t("noSubject") : line.subject}</span>
+									<span className={styles.start}>{line.start}</span>
+								</span>
+							</button>
+						</li>
+					))}
 				</ul>
 			)}
 			{views ? (
@@ -359,7 +360,7 @@ export function List({
 			<ErrorLine text={error ?? refused ?? action.error} />
 			{page === undefined && error === undefined ? <Waiting /> : null}
 			<ul className={styles.list}>{rows.map(drawn)}</ul>
-			{page !== undefined && rows.length === 0 ? (
+			{page !== undefined && rows.length + own.length === 0 ? (
 				<p className={styles.muted} data-mail-empty="">
 					{t(searching ? "nothingFound" : view === "waits" ? "nobodyWaits" : "empty")}
 				</p>

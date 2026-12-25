@@ -11,7 +11,7 @@ import { type PagePerson, person, testServer } from "@earendil-works/pi-roam/v1/
 import { DeskKind, type Letter } from "../contract.ts";
 import { HOSTILE } from "./hostile.ts";
 import { mail } from "./imap-server.ts";
-import { BEFORE, fromOld, oldPlugin } from "./old.ts";
+import { fromOld, oldPlugin, READS } from "./old.ts";
 import { APP_PASSWORD, GOOGLE_PASSWORD, inside, outside, ROOT } from "./world.ts";
 
 const TONGUE = { lang: "es", zone: "UTC" } as const;
@@ -90,6 +90,10 @@ it("answers from the address that received, in its conversation, with one copy a
 		);
 		assert.equal((await p.add("icloud", ["hola@estudio.example"])).kind, "done");
 		const message = await p.message("Contrato");
+		await p.w().write(async (write, ctx) => {
+			while ((await write.senders({}, ctx)).some(({ name }) => name === ""))
+				await new Promise((resolve) => setTimeout(resolve, 25));
+		});
 		const letter = await p.begin({ message: message.id, how: "all" });
 		assert.deepEqual(letter.from, { name: "Yo Mismo", address: "ventas@estudio.example" });
 		assert.deepEqual(
@@ -327,8 +331,8 @@ it("says that the answer goes elsewhere, and hands on a message with its file", 
 		await p.end();
 	}
 });
-it("from 0.5.0 and back: its accounts stay, and a draft waits for the new one", { timeout: 120_000 }, async () => {
-	const { work, folder } = oldPlugin(BEFORE);
+it("from 0.5.1 and back: its accounts stay, and a draft waits for the new one", { timeout: 120_000 }, async () => {
+	const { work, folder } = oldPlugin(READS);
 	const { DeskKind: OldKind } = await fromOld<{ DeskKind: typeof DeskKind }>(folder, "contract.ts");
 	const out = await outside();
 	let server = await testServer({ plugins: [folder] }, context);
@@ -364,7 +368,7 @@ it("from 0.5.0 and back: its accounts stay, and a draft waits for the new one", 
 			write.begin({ account: "", how: "new", text: "A medias", ...TONGUE }, ctx),
 		);
 		assert.ok(!("kind" in letter));
-		await put(`git -C "${ROOT}" archive ${BEFORE} | tar x -C "${folder}"`);
+		await put(`git -C "${ROOT}" archive ${READS} | tar x -C "${folder}"`);
 		server = await server.restart(context);
 		old = await inside(server, OldKind);
 		await on(old);
