@@ -251,6 +251,8 @@ for (const [language, size] of [
 					...{ ...to, References: root, "In-Reply-To": root, "Reply-To": "ana@otra.example" },
 				}),
 			);
+			// This server announces nothing by itself: it is asked, as when the page is looked at again.
+			await w.read((read, ctx) => read.refresh({}, ctx));
 			await browser.wait(`document.querySelectorAll("[data-mail-message]").length === 2`);
 			await browser.evaluate(`${q("[data-access-draft]")}.scrollIntoView({ block: "center" })`);
 			await tap("[data-access-write]");
