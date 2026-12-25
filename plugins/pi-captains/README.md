@@ -12,6 +12,7 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
+- En **Rebaño**, cada sesión es una oveja que muestra qué hace, con su estado en palabras al lado ([cuál es cuál](#las-ovejas-del-rebaño)).
 - El collie abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
 - El **avatar** se elige al crearlo, tocando el que está arriba del nombre: uno de 14 collies con el color de fondo que quieras, un emoji, o un ícono de [Lucide](https://lucide.dev). Emojis e íconos se buscan en español e inglés. Después se cambia tocando el que está arriba de su chat, o con **Cambiar avatar** en su menú (⋯) de la barra lateral. Uno sin avatar propio recibe siempre el mismo collie.
 - Una sesión que muevas al lugar del collie pasa a ser parte del rebaño.
@@ -19,6 +20,24 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el collie, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
 
 ![Crear un collie: el avatar grande, con los 14 collies y sus colores, en claro y en oscuro](docs/avatar.webp)
+
+## Las ovejas del rebaño
+
+Si vale más de una, gana la primera:
+
+| Oveja | Cuándo |
+| --- | --- |
+| Con campana | Te espera: hay una pregunta o un permiso de Pi que podés contestar, o quedó quieta con su issue en `agent:question` (o «Bloqueado», si es local) |
+| Negra | Su última ejecución falló |
+| Con casco, lentes, auriculares o linterna | Trabaja como `worker`, `verifier`, `validation` o `architect` |
+| Clásica | Trabaja, y se abrió sin rol |
+| Esquilada | Quieta, con todos sus issues terminados: lista para archivar |
+| Dormida | La detuvieron, o está quieta y nunca informó |
+| Pastando | Quieta: ya informó y espera trabajo |
+
+![La pestaña Rebaño con diez sesiones, en el tema claro de Pi y en el oscuro de RAM4 look](docs/rebano.webp)
+
+El estado de un issue de GitHub es el de la última lectura: se vuelve a leer mientras mirás la pestaña **Issues** y cuando el collie los consulta. Cada issue recuerda una sola sesión, la última que se le asignó.
 
 ## El mapa
 
@@ -119,4 +138,4 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 
 ## Desarrollo
 
-`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Necesita Node 26.15.1 o posterior.
+`npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Las ovejas son `sheep/*.webp`: dibujos de 84 px ampliados 4 veces sin suavizar, en WebP sin pérdida; cuál va la decide `sheep.ts`. Necesita Node 26.15.1 o posterior.

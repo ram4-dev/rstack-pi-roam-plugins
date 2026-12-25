@@ -453,17 +453,27 @@ button.groupHead {
 	block-size: 20px;
 }
 
-/* A session with nothing to tell has an empty mark: a faint dot keeps the names in line with something. */
-.rowMark:has(> [data-session-mark="idle"])::before {
-	inline-size: 5px;
-	block-size: 5px;
-	border-radius: 50%;
-	background: var(--semantic-color-border-secondary);
-	content: "";
+/* A session of the flock: straight corners as its drawing's, and an edge that is red while it waits for the reader. */
+.crewRow {
+	padding-inline-start: 6px;
+	border-inline-start: 2px solid transparent;
+	border-radius: 0;
 }
 
-.rowMark > [data-session-mark="idle"] {
-	display: none;
+.crewState {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+[data-captain-sheep="negra"] .crewState {
+	color: var(--semantic-color-text-negative);
+}
+
+.crewRow[data-captain-sheep="campana"] {
+	border-inline-start-color: var(--ram4-accent, var(--semantic-color-text-negative));
+}
+
+[data-captain-sheep="campana"] .crewState {
+	color: var(--ram4-accent, var(--semantic-color-text-negative));
 }
 
 .rowBody {
