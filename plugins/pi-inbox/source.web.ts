@@ -61,6 +61,8 @@ export type Source = {
 	readonly id: string;
 	readonly name: MessageData;
 	readonly Icon: ComponentType;
+	/** `false`: one can't answer from here yet. */
+	readonly answers?: false;
 	/**
 	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
 	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.

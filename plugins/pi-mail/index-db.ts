@@ -6,10 +6,16 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-import { gotAt } from "./addresses.ts";
+import { gotAt, sameAddress } from "./addresses.ts";
+import { type By, judged, type Signs } from "./signs.ts";
 
-/** Another shape: the copy is thrown away and made again. */
+/**
+ * The file's, since 0.1.0: any other, and it is thrown away and made again, by 0.4.1 too. What came later is beside it
+ * (`BESIDE`), so one can go back, and forth again, with nothing brought twice.
+ */
 const VERSION = 1;
+/** Who wrote longer ago than this no longer waits. */
+export const WAITS_MS = 30 * 86_400_000;
 export const LIMITS = {
 	/** The newest of the inbox, and of any other folder, brought at first. */
 	inbox: 10_000,
@@ -71,6 +77,8 @@ export type Seen = {
 	readonly shape: Shape;
 	/** The addresses it names as where it went, the surest first. */
 	readonly heard: readonly string[];
+	/** Whether a person wrote it (`signs.ts`); left out: it wasn't asked. */
+	readonly signs?: Signs;
 };
 export type Flags = { readonly seen: boolean; readonly flagged: boolean; readonly deleted: boolean };
 export type Row = {
@@ -159,11 +167,38 @@ create index file_used on file (used);
 pragma user_version = ${VERSION};
 `;
 
+/**
+ * Of the newest of the inbox, who each mail is by and whether it was only copied to the person; `sort` `""`: it isn't at
+ * the server any more, and nobody will say. `calm`: up to when nothing of a conversation waits. `since`: from when on an
+ * account is followed: what was read before waits for nobody.
+ */
+const beside = (where: "main" | "temp") => `
+create table ${where}.sign (
+	msg integer primary key, acc int not null, thread text not null, at int not null, sort text not null,
+	reply text not null, by text not null, copied int not null
+);
+create index ${where}.sign_who on sign (acc, at desc) where by <> 'machine';
+create table ${where}.calm (acc int not null, thread text not null, at int not null, primary key (acc, thread)) without rowid;
+create table ${where}.since (acc integer primary key, at int not null);
+create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main."}sign_gone after delete on main.msg begin
+	delete from sign where msg = old.id;
+end;
+`;
+const DAMAGED = new Set([11, 26]);
+
+/** For the tests: told each step, which may end there. */
+export const probe: { step?: ((at: string, db: DatabaseSync) => void) | undefined } = {};
+
 export class Index {
 	readonly #folder: string;
 	#db: DatabaseSync;
 	readonly #made = new Map<string, StatementSync>();
 	#depth = 0;
+	/** Whether what came after 0.4.1 is in the disk, and not only in memory. */
+	#whole = true;
+	get whole(): boolean {
+		return this.#whole;
+	}
 
 	constructor(folder: string) {
 		mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -173,10 +208,48 @@ export class Index {
 			this.#db = this.#open();
 			if (this.#db.prepare("pragma quick_check(1)").get()?.quick_check !== "ok")
 				throw new Error("mail: damaged index");
-		} catch {
-			// Another version's, or damaged by a power cut: only a copy.
+		} catch (error) {
+			// Another version's, or damaged by a power cut: only a copy. A disk that is full or fails for a moment isn't that.
+			const code = (error as { errcode?: number }).errcode;
+			if (code !== undefined && !DAMAGED.has(code & 0xff)) throw error;
 			this.#wipe();
 			this.#db = this.#open();
+		}
+		this.#widen();
+	}
+	/** All of it or nothing, touching nothing that was there. With no room it is made in memory, and tried again. */
+	#widen(): void {
+		const there = () =>
+			this.#db
+				.prepare(
+					"select count(*) n from main.sqlite_master where name in ('sign', 'sign_who', 'calm', 'since', 'sign_gone')",
+				)
+				.get()!.n === 5;
+		if (there()) return;
+		const now = Date.now();
+		const fill = () => {
+			this.#db.prepare("insert into since (acc, at) select n, ? from acc").run(now);
+			this.#db
+				.prepare(
+					`insert into calm (acc, thread, at) select msg.acc, thread, max(at) from msg join folder on folder.id = place
+					where role = 'inbox' and deleted = 0 and at > ? group by msg.acc, thread having min(seen) = 1`,
+				)
+				.run(now - WAITS_MS);
+		};
+		try {
+			this.#db.exec("begin immediate");
+			probe.step?.("begun", this.#db);
+			this.#db.exec(beside("main").replaceAll("on main.msg", "on msg"));
+			fill();
+			probe.step?.("made", this.#db);
+			this.#db.exec("commit");
+			probe.step?.("done", this.#db);
+		} catch {
+			if (this.#db.isTransaction) this.#db.exec("rollback");
+			if (there()) return;
+			this.#whole = false;
+			this.#db.exec(beside("temp"));
+			fill();
 		}
 	}
 	#open(): DatabaseSync {
@@ -246,7 +319,14 @@ export class Index {
 
 	account(id: string): number {
 		const found = this.#get<{ n: number }>("select n from acc where id = ?", id);
-		return found?.n ?? this.#run("insert into acc (id) values (?)", id).lastInsertRowid;
+		if (found !== undefined) {
+			// Added while 0.4.1 was back.
+			this.#run("insert or ignore into since (acc, at) values (?, ?)", found.n, Date.now());
+			return found.n;
+		}
+		const made = this.#run("insert into acc (id) values (?)", id).lastInsertRowid;
+		this.#run("insert or replace into since (acc, at) values (?, ?)", made, Date.now());
+		return made;
 	}
 	readonly #own = new Map<number, readonly string[]>();
 	/** The person's addresses in this account: which one each mail came to is told by them. */
@@ -260,6 +340,11 @@ export class Index {
 				const now = gotAt(JSON.parse(heard) as string[], addresses);
 				if (now !== got) this.#run("update msg set got = ? where id = ?", now, id);
 			}
+			for (const { id, addr, dest, sort, reply } of this.#all<Row & Signs>(
+				"select msg.id, addr, dest, sort, reply from sign join msg on msg.id = sign.msg where sign.acc = ? and sort <> ''",
+				acc,
+			))
+				this.#sign(id, { sort, reply }, addr, JSON.parse(dest) as [Person[], Person[]], addresses);
 		});
 	}
 	/** Every trace of an account but those still kept in `accounts`. */
@@ -272,6 +357,8 @@ export class Index {
 			for (const { id } of this.folders(acc)) this.#empty(id);
 			this.#run("delete from folder where acc = ?", acc);
 			this.#run("delete from act where acc = ?", acc);
+			this.#run("delete from calm where acc = ?", acc);
+			this.#run("delete from since where acc = ?", acc);
 			this.#run("delete from acc where n = ?", acc);
 		});
 		// What was deleted stays in the file's free pages until it is written over.
@@ -350,7 +437,7 @@ export class Index {
 	add(acc: number, folder: number, messages: readonly Seen[], kept: boolean): void {
 		this.batch(() => {
 			for (const each of messages) {
-				const { uid, msgid, gid, at, flags, from, to, cc, subject, labels, shape, heard } = each;
+				const { uid, msgid, gid, at, flags, from, to, cc, subject, labels, shape, heard, signs } = each;
 				const files = shape.parts.filter(({ inside }) => inside !== true).length;
 				const known = this.#get<Row>("select * from msg where folder = ? and uid = ?", folder, uid);
 				if (known !== undefined) {
@@ -379,6 +466,11 @@ export class Index {
 					"insert into words (rowid, who, addr, subject, start) values (?, ?, ?, ?, '')",
 					...[lastInsertRowid, from.name, from.address, subject],
 				);
+				if (this.#roles().get(folder) !== "inbox" || at < Date.now() - WAITS_MS) continue;
+				if (signs !== undefined)
+					this.#sign(lastInsertRowid, signs, from.address, [to, cc], this.#own.get(acc) ?? []);
+				// Read before the account was here: whoever wrote it was seen to somewhere else.
+				if (flags.seen && at < this.#since(acc)) this.calm(acc, this.row(lastInsertRowid)!.thread, at);
 			}
 		});
 	}
@@ -468,6 +560,119 @@ export class Index {
 		);
 	}
 
+	// Who waits for the person.
+
+	#sign(
+		id: number,
+		signs: Signs,
+		from: string,
+		dest: readonly [readonly Person[], readonly Person[]],
+		own: readonly string[],
+	) {
+		const { by, copied } = judged(signs, from, dest, own);
+		this.#run(
+			`insert into sign (msg, acc, thread, at, sort, reply, by, copied)
+			select id, acc, thread, at, ?2, ?3, ?4, ?5 from msg where id = ?1
+			on conflict (msg) do update set by = excluded.by, copied = excluded.copied
+			where by <> excluded.by or copied <> excluded.copied`,
+			...[id, signs.sort, signs.reply, by, copied ? 1 : 0],
+		);
+	}
+	#since(acc: number): number {
+		return this.#get<{ at: number }>("select at from since where acc = ?", acc)?.at ?? 0;
+	}
+	/** Of the inbox, the newest that nobody asked about: from before 0.5.0, or brought in some other way. */
+	unsigned(folder: number, limit: number): { readonly id: number; readonly uid: number; readonly addr: string }[] {
+		return this.#all(
+			"select id, uid, addr from msg where place = ?1 and folder = ?1 and deleted = 0 and at > ?2 and id not in (select msg from sign) order by at desc limit ?3",
+			...[folder, Date.now() - WAITS_MS, limit],
+		);
+	}
+	/** What was asked: `undefined`, it isn't there any more. */
+	signed(acc: number, all: ReadonlyMap<number, Signs | undefined>): void {
+		this.batch(() => {
+			for (const [id, signs] of all) {
+				const row = this.row(id);
+				if (row === undefined) continue;
+				if (signs === undefined)
+					this.#run(
+						"insert or ignore into sign (msg, acc, thread, at, sort, reply, by, copied) select id, acc, thread, at, '', '', 'machine', 0 from msg where id = ?",
+						id,
+					);
+				else {
+					const dest = JSON.parse(row.dest) as [Person[], Person[]];
+					this.#sign(id, signs, row.addr, dest, this.#own.get(acc) ?? []);
+				}
+			}
+		});
+	}
+	/** Nothing of it up to `at` waits any more; `0`: as if nobody had said so. */
+	calm(acc: number, thread: string, at: number): void {
+		if (at === 0) this.#run("delete from calm where acc = ? and thread = ?", acc, thread);
+		else
+			this.#run(
+				"insert into calm (acc, thread, at) values (?, ?, ?) on conflict (acc, thread) do update set at = max(at, excluded.at)",
+				...[acc, thread, at],
+			);
+	}
+	/** Whether the person wrote there after `at`, wherever it was put away; a draft isn't said yet. */
+	#answered(acc: number, thread: string, at: number): boolean {
+		const own = this.#own.get(acc) ?? [];
+		const roles = this.#roles();
+		return this.#all<Pick<Row, "folder" | "addr" | "labels"> & { by: By | null }>(
+			"select folder, addr, labels, by from msg left join sign on sign.msg = msg.id where msg.acc = ? and msg.thread = ? and deleted = 0 and msg.at >= ?",
+			...[acc, thread, at],
+		).some(({ folder, addr, labels, by }) => {
+			const role = roles.get(folder) ?? "";
+			if (role === "sent") return true;
+			if (role === "all") return labels.includes('\\\\Sent"');
+			if (["drafts", "trash", "junk"].includes(role)) return false;
+			return by === null ? own.some((each) => sameAddress(each, addr)) : by === "own";
+		});
+	}
+	readonly #waits = new Map<number, { readonly of: string; readonly all: ReadonlyMap<string, Row> }>();
+	/**
+	 * The conversations that wait for the person, each by the mail that does: the newest that a person wrote to them, in
+	 * the inbox, with nothing of theirs after it. One of a list waits only where the person had written before. Worked
+	 * out once for all who ask, until something changes.
+	 */
+	waiting(acc: number, inbox: readonly number[]): ReadonlyMap<string, Row> {
+		const { n } = this.#get<{ n: number }>("select total_changes() n")!;
+		const of = `${n} ${Math.floor(Date.now() / 60_000)} ${inbox.join()}`;
+		const kept = this.#waits.get(acc);
+		if (kept?.of === of) return kept.all;
+		// Few of the many: first by numbers alone, and only what is left is read whole.
+		const sent = this.folders(acc).find(({ role }) => role === "sent")?.id ?? 0;
+		const answers = new Map(
+			this.#all<{ thread: string; at: number }>(
+				"select thread, max(at) at from msg indexed by msg_place where place = ? and deleted = 0 group by thread",
+				sent,
+			).map(({ thread, at }) => [thread, at]),
+		);
+		const calm = new Map(
+			this.#all<{ thread: string; at: number }>("select thread, at from calm where acc = ?", acc).map(
+				({ thread, at }) => [thread, at],
+			),
+		);
+		const signed = this.#all<{ msg: number; thread: string; at: number; by: By; copied: number }>(
+			"select msg, thread, at, by, copied from sign where acc = ? and at > ? and by <> 'machine' order by at desc",
+			...[acc, Date.now() - WAITS_MS],
+		);
+		for (const { thread, at, by } of signed)
+			if (by === "own") answers.set(thread, Math.max(at, answers.get(thread) ?? 0));
+		const all = new Map<string, Row>();
+		for (const { msg, thread, at, by, copied } of signed) {
+			const last = answers.get(thread) ?? 0;
+			if (by === "own" || copied === 1 || at <= last || at <= (calm.get(thread) ?? 0) || all.has(thread)) continue;
+			if (by === "list" && last === 0) continue;
+			const row = this.#get<Row & { deleted: number }>("select * from msg where id = ?", msg);
+			if (row === undefined || row.deleted === 1 || !inbox.includes(row.place)) continue;
+			if (!this.#answered(acc, thread, at)) all.set(thread, row);
+		}
+		this.#waits.set(acc, { of, all });
+		return all;
+	}
+
 	// What the lists show.
 
 	unread(places: readonly number[]): number {
@@ -497,6 +702,17 @@ export class Index {
 			...places,
 			limit,
 		).reverse();
+	}
+	/** The same, of what isn't read. */
+	unreadRows(places: readonly number[], limit: number): Row[] {
+		return this.#merge(
+			places.map((place) =>
+				this.#db
+					.prepare("select * from msg where place = ? and seen = 0 and deleted = 0 order by at desc")
+					.iterate(place),
+			),
+			limit,
+		);
 	}
 	starred(accounts: readonly number[], hidden: readonly number[], limit: number): Row[] {
 		return this.#merge(

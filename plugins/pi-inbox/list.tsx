@@ -119,6 +119,14 @@ export function List({
 			{asked.map(({ id, title, desk }) => {
 				const state = answers[id]?.state;
 				if (state === undefined || state === "on" || state === "starting") return null;
+				// Nothing linked is no trouble: it is said quietly.
+				if (state === "off")
+					return (
+						<p className={styles.apart} data-inbox-off={id} key={id}>
+							{t("off", title)}{" "}
+							{desk === undefined ? null : <Home desk={desk} title={title} workspace={workspace} />}
+						</p>
+					);
 				return (
 					<Notice.Root data-inbox-trouble={id} key={id} live={false} semantic="warning">
 						<Notice.Icon />

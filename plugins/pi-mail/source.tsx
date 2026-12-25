@@ -1,0 +1,133 @@
+// What `source.web.ts` promises, over the desk. A conversation is the same `ThreadView` as in Mail: opened, it is read,
+// and its pictures and links go as there.
+
+import { Button } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, type IdOf } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, useAction, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useRef, useState } from "react";
+import { type Account, DeskKind, type WaitRow } from "./contract.ts";
+import { useInstead } from "./elsewhere.ts";
+import styles from "./mail.module.css";
+import { messages } from "./messages.ts";
+import { MailIcon, useTrouble } from "./parts.tsx";
+import { threadId, threadOf } from "./route.ts";
+import type { Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
+import { type Done, ThreadView } from "./thread.tsx";
+import { useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
+
+const LIST = ["mine", "waiting"] as const;
+const ONE = ["mine"] as const;
+
+/** One that is on is enough to go on; one that needs its person is told, whatever the others do. */
+function stateOf(ready: boolean, accounts: readonly Account[]): SourceAnswer["state"] {
+	if (!ready) return "starting";
+	if (accounts.length === 0) return "off";
+	if (accounts.some(({ state, refused }) => state === "stopped" || refused > 0)) return "stopped";
+	return accounts.some(({ state }) => state === "waiting") ? "late" : "on";
+}
+
+const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => {
+	useInstead(instead);
+	const { t } = useMessages(messages);
+	const say = useTrouble();
+	const host = useHost();
+	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const read = held?.can.read;
+	const { ready, beat, accounts } = held?.data.mine ?? { ready: false, beat: 0, accounts: [] };
+	const waits = held?.data.waiting ?? 0;
+	useLookAgain(ask.limit === 0 ? undefined : read?.refresh);
+	const asked = { ...ask, people: [...ask.people], account: "" };
+	const { value: page } = useAnswer(
+		JSON.stringify({ ...asked, limit: 0 }),
+		beat + ask.limit,
+		read === undefined || accounts.length === 0 || ask.limit === 0 ? undefined : (ctx) => read.rows(asked, ctx),
+	);
+	const byId = new Map(accounts.map((each) => [each.id, each]));
+	const rowOf = (row: WaitRow): SourceRow => {
+		const { account: id, thread, who, address, subject, start, at, unread, waits, got } = row;
+		const account = byId.get(id);
+		return {
+			...{ id: threadId(id, thread), who, person: address, group: false, at, unread: unread ? 1 : 0, waits },
+			...{ subject: subject === "" ? t("noSubject") : subject, start, muted: false },
+			...(waits ? { why: "direct" as const } : {}),
+			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
+			acts: [...(waits ? (["done"] as const) : []), "archive", "trash"],
+		};
+	};
+	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
+	const [first] = accounts;
+	const answer: SourceAnswer = {
+		state: loaded ? stateOf(ready, accounts) : "starting",
+		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
+		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },
+		act: async (id: string, what: SourceAct) => {
+			const one = threadOf(id);
+			if (read === undefined || one === undefined) return async () => undefined;
+			const asPerson = <T,>(fn: Parameters<typeof host.root<T>>[0]) => host.root(fn, BACKGROUND_CONTEXT);
+			if (what === "done") {
+				await asPerson((ctx) => read.settle({ ...one, done: true }, ctx));
+				return async () => void (await asPerson((ctx) => read.settle({ ...one, done: false }, ctx)));
+			}
+			if (what !== "archive" && what !== "trash") return async () => undefined;
+			const place = ask.words.trim() === "" ? "inbox" : "";
+			const done = await asPerson((ctx) => read.act({ ...one, place, act: what }, ctx));
+			if (done.kind === "trouble") throw new Error(say(done.trouble, byId.get(one.account)?.kind));
+			return async () => {
+				if (done.undo === "" || !(await asPerson((ctx) => read.undo({ ...one, batch: done.undo }, ctx))))
+					throw new Error(t("tooLateToUndo"));
+			};
+		},
+	};
+	const latest = useRef({ answer, onAnswer });
+	latest.current = { answer, onAnswer };
+	const told = JSON.stringify(answer);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `told`: what it says changed.
+	useEffect(() => latest.current.onAnswer(latest.current.answer), [told]);
+	return null;
+};
+
+const View: Source["View"] = ({ workspace, id }) => {
+	const { t } = useMessages(messages);
+	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, ONE);
+	const action = useAction();
+	/** Archived or thrown away from here: its place says so, and takes it back while it can. */
+	const [done, setDone] = useState<Done>();
+	const [closed, setClosed] = useState(false);
+	if (hold.kind !== "ready") return null;
+	const { held } = hold;
+	const undo = (of: NonNullable<Done["undo"]>) =>
+		void action.run(async (ctx) => {
+			if (!(await held.can.read!.undo(of, ctx))) return setDone({ says: "tooLate" });
+			setDone(undefined);
+			setClosed(false);
+		});
+	return (
+		<div className={styles.pane} data-mail-elsewhere="">
+			{closed ? (
+				<div className={styles.actions} data-mail-note={done?.says}>
+					<p className={styles.muted}>{t(done?.says ?? "gone")}</p>
+					{done?.undo === undefined ? null : (
+						<Button data-mail-undo="" density="compact" hierarchy="tertiary" onClick={() => undo(done.undo!)}>
+							{t("undo")}
+						</Button>
+					)}
+					<ErrorLine text={action.error} />
+				</div>
+			) : (
+				<ThreadView
+					held={held}
+					id={id}
+					onClose={() => setClosed(true)}
+					onDone={setDone}
+					place="inbox"
+					seen
+					workspace={workspace}
+				/>
+			)}
+		</div>
+	);
+};
+export const SOURCE: Source = {
+	...{ id: "mail", name: messages.message("mail"), Icon: MailIcon, answers: false, Feed, View },
+};

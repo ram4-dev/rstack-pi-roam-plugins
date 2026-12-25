@@ -4,6 +4,7 @@ import { Button, IconButton } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
+	CheckIcon,
 	DeleteIcon,
 	ErrorLine,
 	InboxIcon,
@@ -143,6 +144,9 @@ function Opened({
 			});
 		});
 	};
+	const { value: waits } = useAnswer(`${account.id} ${threadId}`, held.data.mine.beat, (ctx) =>
+		read.isWaiting({ account: account.id, thread: threadId }, ctx),
+	);
 	/** Takes it from here: the tab closes, and for a moment it can be undone. */
 	const away = async (what: "archive" | "trash" | "inbox" | "move", says: Done["says"], arg?: number) => {
 		const batch = await act(what, arg);
@@ -179,6 +183,17 @@ function Opened({
 	return (
 		<div className={styles.thread} data-mail-thread={subject}>
 			<div className={styles.tools}>
+				{waits === true
+					? button(
+							t("doDone"),
+							"done",
+							<CheckIcon />,
+							() =>
+								void action.run(async (ctx) => {
+									await read.settle({ account: account.id, thread: threadId, done: true }, ctx);
+								}),
+						)
+					: null}
 				{aside || !places.includes("inbox")
 					? button(t("doInbox"), "inbox", <InboxIcon />, () => void away("inbox", "moved"))
 					: button(t("doArchive"), "archive", <ArchiveIcon />, () => void away("archive", "archived"))}

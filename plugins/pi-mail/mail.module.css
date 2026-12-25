@@ -94,6 +94,11 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* The Inbox shows the mail: only a draft of an agent that waits, or an account that needs its person, brings it back. */
+.ceded:not(:has([data-mail-signs] > *)) {
+	display: none;
+}
+
 /* They show in their own section: left out of the tree while it is there. */
 [data-coding-rail]:has([data-mail-rail]) [data-coding-places] li:has(> div [data-mail-icon]) {
 	display: none;

@@ -17,7 +17,7 @@ import {
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AddButtons } from "./accounts.tsx";
 import { Choice } from "./choice.tsx";
-import { type Account, ROLES, type Role, type Row } from "./contract.ts";
+import { type Account, ROLES, type Role, type Row, VIEWS, type View } from "./contract.ts";
 import { AttachFileIcon, LabelIcon, ReportIcon, SendIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
@@ -33,10 +33,13 @@ export type Filter = {
 	readonly got: string;
 	readonly words: string;
 	readonly limit: number;
+	/** Of the inbox. */
+	readonly view: View;
 };
 export const PAGE = 50;
-export const FIRST: Filter = { account: "", place: "inbox", got: "", words: "", limit: PAGE };
+export const FIRST: Filter = { account: "", place: "inbox", got: "", words: "", limit: PAGE, view: "all" };
 const EVERY = "every";
+const VIEW_NAMES = { all: "viewAll", waits: "viewWaits", unread: "viewUnread" } as const;
 const ICONS: Readonly<Record<Role, ComponentType>> = {
 	inbox: InboxIcon,
 	starred: StarIcon,
@@ -80,11 +83,19 @@ export function List({
 	const chosen = accounts.find(({ id }) => id === filter.account);
 	const { place, got, words, limit } = filter;
 	const account = chosen?.id ?? "";
+	/** By who waits, or what isn't read: of the inbox as it is. */
+	const views = place === "inbox" && words.trim() === "" && (chosen === undefined || got === "");
+	const view = views ? filter.view : "all";
 	const asked = { account, place, got: chosen === undefined ? "" : got, words, limit };
 	const { value: page, error } = useAnswer(
-		JSON.stringify({ ...asked, limit: 0 }),
+		JSON.stringify({ ...asked, view, limit: 0 }),
 		beat + limit,
-		read === undefined || accounts.length === 0 ? undefined : (ctx) => read.list(asked, ctx),
+		read === undefined || accounts.length === 0
+			? undefined
+			: async (ctx) => {
+					if (view === "all") return read.list(asked, ctx);
+					return { ...(await read.rows({ account, view, words: "", people: [], limit }, ctx)), older: false };
+				},
 	);
 	const [searched, setSearched] = useState<{ words: string; all: boolean }>();
 	const narrow = (part: Partial<Filter>) => onFilter({ ...filter, limit: PAGE, ...part });
@@ -225,6 +236,19 @@ export function List({
 					value={words}
 				/>
 			</div>
+			{views ? (
+				<SegmentedControl.Root
+					aria-label={t("show")}
+					onValueChange={([value]) => value !== undefined && narrow({ view: value as View })}
+					value={[view]}
+				>
+					{VIEWS.map((each) => (
+						<SegmentedControl.Item data-mail-view={each} key={each} value={each}>
+							{t(VIEW_NAMES[each])}
+						</SegmentedControl.Item>
+					))}
+				</SegmentedControl.Root>
+			) : null}
 			{troubled.map(({ id, name, kind, trouble, state }) => (
 				<Notice.Root data-mail-trouble={trouble} key={id} live={false} semantic="warning">
 					<Notice.Icon />
@@ -274,7 +298,7 @@ export function List({
 			</ul>
 			{page !== undefined && rows.length === 0 ? (
 				<p className={styles.muted} data-mail-empty="">
-					{t(searching ? "nothingFound" : "empty")}
+					{t(searching ? "nothingFound" : view === "waits" ? "nobodyWaits" : "empty")}
 				</p>
 			) : null}
 			<div className={styles.actions}>
