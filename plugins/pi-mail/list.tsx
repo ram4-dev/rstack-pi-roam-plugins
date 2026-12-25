@@ -259,7 +259,7 @@ export function List({
 			</div>
 			<div className={styles.bar}>
 				{held.can.write === undefined ? null : (
-					<Button data-mail-write="" disabled={writing} onClick={onWrite}>
+					<Button data-mail-write="" disabled={writing} hierarchy="secondary" onClick={onWrite}>
 						<EditIcon />
 						{t("write")}
 					</Button>

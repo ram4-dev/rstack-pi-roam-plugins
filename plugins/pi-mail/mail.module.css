@@ -877,6 +877,23 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* What can be answered to a message: apart from its words and files, and from the next one. */
+.answers {
+	margin-block: var(--semantic-dimension-space-gap-medium);
+}
+
+/* While what is above it finds its height, they move: a finger on its way would miss them, and nothing would be said. */
+.message:has([data-mail-body="waiting"], [data-mail-moving]) .answers {
+	visibility: hidden;
+}
+
+/* Their words begin where all the rest does: only their ground stands out. */
+.answers,
+.marks,
+.flush {
+	margin-inline-start: -0.5rem;
+}
+
 /* A mail being written. */
 
 .composer {
@@ -884,7 +901,8 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-	padding: var(--semantic-dimension-space-padding-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-large);
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 	scroll-margin-block: var(--semantic-dimension-space-padding-large);
@@ -1119,7 +1137,7 @@
 	z-index: 1;
 	inset-block-end: 0;
 	display: flex;
-	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-small);
 	background: var(--semantic-color-background-canvas, Canvas);
 }
 

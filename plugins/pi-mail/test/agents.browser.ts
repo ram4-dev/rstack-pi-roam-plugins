@@ -243,8 +243,23 @@ for (const [language, size] of [
 			await browser.click("[data-mail-row^=Contrato]");
 			await has("[data-access-write]");
 			await browser.wait(`${q("[data-access-write]")}.disabled === false`);
+			// Ana wrote again since: the draft goes to what the reader read, and what was being written stays.
+			const [read] = out.icloud.box("INBOX")!.mails;
+			const root = /Message-ID: (<[^>]+>)/.exec(read!.raw)![1]!;
+			out.icloud.arrive(
+				mail("Ana Ríos <ana@cliente.example>", "Re: Contrato de soporte: falta tu visto", "¿Y? Es urgente.", {
+					...{ ...to, References: root, "In-Reply-To": root, "Reply-To": "ana@otra.example" },
+				}),
+			);
+			await browser.wait(`document.querySelectorAll("[data-mail-message]").length === 2`);
+			await browser.evaluate(`${q("[data-access-draft]")}.scrollIntoView({ block: "center" })`);
 			await tap("[data-access-write]");
 			await has("[data-mail-composer=answer] [data-mail-writing]");
+			assert.equal(await browser.evaluate(`${q("[data-mail-guessed]")} === null`), true);
+			assert.match(
+				(await browser.evaluate(`${q("[data-mail-quote]")}.textContent`)) as string,
+				/si las 20 horas se acumulan/,
+			);
 			await gone("[data-mail-thread] [data-access-draft]");
 			assert.equal(
 				((await browser.evaluate(`${q("[data-mail-writing]")}.innerText`)) as string).replace(/\n+/g, "\n").trim(),

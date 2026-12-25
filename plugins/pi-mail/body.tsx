@@ -58,6 +58,8 @@ export function Body({
 	const isTrouble = first?.kind === "trouble";
 	useEffect(() => setFailed(isTrouble), [isTrouble]);
 	const [height, setHeight] = useState(120);
+	/** Its frame said once how tall it is: until then what is under it is about to move. */
+	const [measured, setMeasured] = useState(false);
 	const [link, setLink] = useState<{ readonly url: string; readonly says: string }>();
 	const frame = useRef<HTMLIFrameElement>(null);
 	const loads = useRef(0);
@@ -70,8 +72,10 @@ export function Body({
 		const heard = ({ source, data }: MessageEvent) => {
 			if (source === null || source !== frame.current?.contentWindow || typeof data !== "object" || data === null)
 				return;
-			if (data.kind === "height" && Number.isFinite(data.height))
+			if (data.kind === "height" && Number.isFinite(data.height)) {
 				setHeight(Math.min(Math.max(data.height, 40), 20_000));
+				setMeasured(true);
+			}
 			if (data.kind !== "link" || typeof data.url !== "string" || !isWeb(data.url)) return;
 			const says = String(data.says);
 			if (deceives(says, data.url)) setLink({ url: data.url, says });
@@ -105,6 +109,7 @@ export function Body({
 				<iframe
 					className={styles.frame}
 					data-mail-frame={message}
+					data-mail-moving={measured ? undefined : ""}
 					key={url}
 					onLoad={() => {
 						loads.current += 1;

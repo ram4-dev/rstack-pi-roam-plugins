@@ -8,7 +8,7 @@
 - Los borradores se guardan solos y siguen en cualquier equipo.
 - El borrador de un lector pasa al editor de Correo, con [Agent access](../pi-agent-access/README.md) 0.2.1.
 - **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.3: los borradores quedan guardados y reaparecen al actualizar otra vez.
-- **En Gmail, un alias tiene que estar en «Enviar correo como».** Si no, Google lo cambia por tu dirección principal.
+- **Desde un alias o tu dominio, la primera vez pregunta.** Gmail cambia por la principal los que no están en «Enviar correo como». Si pasa, te avisa y no lo vuelve a elegir.
 
 ## [0.5.3]
 

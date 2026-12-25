@@ -35,6 +35,8 @@ export async function smtpServer({ certs, later, user, pass, tokens = new Set(),
 		/** Says something more with its `220`, before the lock. */
 		inject: "",
 		sessions: 0,
+		/** Puts this address in place of whom a mail is from, as Gmail does with one it doesn't know. */
+		instead: "",
 	};
 	const talk = (first: Socket) => {
 		let socket = first;
@@ -53,7 +55,11 @@ export async function smtpServer({ certs, later, user, pass, tokens = new Set(),
 		const take = (raw: string) => {
 			const { says } = state;
 			if (says?.on.test("DATA.") === true) return say(says.line);
-			const mail = { from, to, raw: raw.replace(/^\.\./gm, ".") };
+			const plain = raw.replace(/^\.\./gm, ".");
+			const mail = {
+				...{ from, to },
+				raw: state.instead === "" ? plain : plain.replace(/^From: .*(\r\n[ \t].*)*/m, `From: ${state.instead}`),
+			};
 			got.push(mail);
 			took(mail);
 			if (state.cut === "after") return cut();

@@ -404,7 +404,7 @@ export function Composer({
 				</div>
 			) : null}
 			{copies && (titled || more) ? null : (
-				<div>
+				<div className={styles.flush}>
 					<Button data-mail-more-people="" density="compact" hierarchy="tertiary" onClick={() => setMore(true)}>
 						{t(titled ? "copies" : "moreFields")}
 					</Button>

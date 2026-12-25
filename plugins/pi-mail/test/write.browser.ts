@@ -64,9 +64,7 @@ for (const [language, size, scheme, where] of [
 				ago(1),
 			),
 		);
-		gmail.arrive(
-			mail("Carla <carla@amigos.example>", "Jueves", "¿Venís?", { To: "nadie.de.prueba@gmail.com" }, ago(3)),
-		);
+		gmail.arrive(mail("Carla <carla@amigos.example>", "Jueves", "¿Venís?", { To: "yo@personal.example" }, ago(3)));
 		const page = await openPage(
 			{
 				plugins: [ROOT, ...(where === "inbox" ? [INBOX] : []), ...BESIDE],
@@ -85,7 +83,7 @@ for (const [language, size, scheme, where] of [
 			);
 			for (const [kind, name, others, password] of [
 				["icloud", "Estudio", ["hola@estudio.example"], APP_PASSWORD],
-				["gmail", "Personal", [], GOOGLE_PASSWORD],
+				["gmail", "Personal", ["yo@personal.example"], GOOGLE_PASSWORD],
 			] as const)
 				await w.connect((connect, ctx) =>
 					connect.password(
@@ -111,6 +109,11 @@ for (const [language, size, scheme, where] of [
 				await has(selector);
 				await browser.evaluate(`${q(selector)}.scrollIntoView({ block: "center" })`);
 				await browser.click(selector);
+			};
+			const agree = async (ask: string) => {
+				await has(`[data-mail-ask=${ask}]`);
+				await new Promise((resolve) => setTimeout(resolve, 400));
+				await browser.evaluate(`[...document.querySelectorAll("[data-mail-ask=${ask}] button")].at(-1).click()`);
 			};
 			const write = async (text: string) => {
 				await press("[data-mail-writing]");
@@ -147,9 +150,16 @@ for (const [language, size, scheme, where] of [
 			await has(entry);
 			await browser.evaluate(`${q(entry)}.click()`);
 
-			// An answer, in the conversation.
+			// An answer, in the conversation: pressed as soon as it can be, it isn't lost to what opening does.
+			await browser.evaluate(`(() => {
+				const hit = () => {
+					const button = ${q("[data-mail-answer=answer]")};
+					if (button === null) return requestAnimationFrame(hit);
+					button.click();
+				};
+				hit();
+			})()`);
 			await go("Contrato");
-			await press("[data-mail-answer=answer]");
 			await has("[data-mail-composer=answer]");
 			assert.equal(await browser.evaluate(`${q("[data-mail-from]")}.dataset.mailFrom`), "hola@estudio.example");
 			assert.deepEqual(await people(), ["ana@cliente.example"]);
@@ -192,6 +202,10 @@ for (const [language, size, scheme, where] of [
 			// The page is loaded again: it is there as it was left.
 			await browser.reload();
 			await has("[data-mail-writing]");
+			if (where === "mail" && !phone)
+				await browser.wait(
+					`[...document.querySelectorAll("[data-pane-tab]")].some((each) => each.innerText.includes("Contrato de soporte"))`,
+				);
 			await says("[data-mail-writing]", /sí, se acumulan. Pegado/);
 			await kept();
 			// Written in from another device meanwhile: neither is lost without asking.
@@ -208,12 +222,30 @@ for (const [language, size, scheme, where] of [
 			await has("[data-mail-clash]");
 			assert.equal(await browser.evaluate(`${q("[data-mail-send]")}.disabled`), true);
 			await shot("2-cambio-en-otro-lado", "[data-mail-clash]");
+			// Neither asked for again nor left and come back to does it lose a word.
+			await press("[data-mail-answer=answer]");
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			await says("[data-mail-writing]", /Va lo de acá. Y sigue./);
+			await list();
+			if (!phone && where === "inbox") await go("Confirmá");
+			await go("Contrato");
+			await has("[data-mail-clash]");
+			await says("[data-mail-writing]", /Va lo de acá. Y sigue./);
+			await browser.reload();
+			await has("[data-mail-clash]");
+			await says("[data-mail-writing]", /Va lo de acá. Y sigue./);
 			await press("[data-mail-clash-mine]");
 			await kept();
 			await says("[data-mail-writing]", /sí, se acumulan/);
 
 			// Sent with a hand that shakes; taken back; sent again.
+			await browser.wait(`${q("[data-mail-send]")}?.disabled === false`);
+			await has("[data-mail-stands=new]");
 			await press("[data-mail-send]");
+			await has("[data-mail-ask=from]");
+			assert.equal(got(), 0);
+			await shot("2b-primera-vez-desde");
+			await agree("from");
 			await browser.evaluate(`${q("[data-mail-send]")}?.click()`);
 			await has("[data-mail-out=queued]");
 			await gone("[data-mail-composer]");
@@ -225,8 +257,14 @@ for (const [language, size, scheme, where] of [
 			assert.equal(got(), 0);
 			await browser.wait(`${q("[data-mail-send]")}?.disabled === false`);
 			await press("[data-mail-send]");
+			await agree("from");
 			await has("[data-mail-out=sent]");
 			await shot("4-enviado");
+			if (where === "mail" && !phone)
+				assert.match(
+					(await browser.evaluate(`${q("[data-pane-tab]:has([aria-selected=true])")}.innerText`)) as string,
+					/Contrato de soporte/,
+				);
 			await gone("[data-mail-composer]");
 			assert.equal(got(), 1);
 			assert.deepEqual(
@@ -263,7 +301,7 @@ for (const [language, size, scheme, where] of [
 			assert.equal(got(), twice, "nothing goes by itself");
 			await press("[data-mail-discard]");
 			await has("[data-mail-ask=discard]");
-			await browser.evaluate(`[...document.querySelectorAll("[data-mail-ask=discard] button")].at(-1).click()`);
+			await agree("discard");
 			await gone("[data-mail-composer]");
 
 			// An answer that would go to somebody else.
@@ -303,6 +341,35 @@ for (const [language, size, scheme, where] of [
 			assert.match(smtp.icloud.got.at(-1)!.raw, /filename="contrato\.pdf"/);
 			if (where === "inbox") return;
 
+			// From an address that Gmail doesn't know: asked first, told after, and not taken for good again.
+			smtp.gmail.state.instead = "nadie.de.prueba@gmail.com";
+			await list();
+			await go("Jueves");
+			await press("[data-mail-answer=answer]");
+			await has("[data-mail-stands=new]");
+			assert.equal(await browser.evaluate(`${q("[data-mail-from]")}.dataset.mailFrom`), "yo@personal.example");
+			await write("Voy.");
+			await kept();
+			await shot("9b-alias", "[data-mail-composer]");
+			await clear("[data-mail-composer]");
+			await press("[data-mail-send]");
+			await agree("from");
+			await has("[data-mail-note-of=swapped]");
+			await says("[data-mail-note-of=swapped]", /nadie\.de\.prueba@gmail\.com.*yo@personal\.example/s);
+			await shot("9c-salio-desde-otra");
+			await clear("[data-mail-note-of=swapped]");
+			await browser.click("[data-mail-noticed]");
+			await gone("[data-mail-out]");
+			if ((await browser.evaluate(`${q(`${first} [aria-expanded]`)}.ariaExpanded`)) === "false")
+				await press(`${first} [aria-expanded]`);
+			await press(`${first} [data-mail-answer=answer]`);
+			await has("[data-mail-stands=unfit]");
+			assert.equal(await browser.evaluate(`${q("[data-mail-from]")}.dataset.mailFrom`), "");
+			await shot("9d-elegir-desde", "[data-mail-composer]");
+			await press("[data-mail-discard]");
+			await gone("[data-mail-composer]");
+			smtp.gmail.state.instead = "";
+
 			// A new one, from the list.
 			await list();
 			await browser.click("[data-mail-write]");
@@ -339,7 +406,7 @@ for (const [language, size, scheme, where] of [
 			await has("[data-mail-attached^=presupuesto]");
 			await press("[data-mail-send]");
 			await browser.wait(`${q("[data-mail-composer]")}?.innerText.includes("Elegí desde") === true`);
-			assert.equal(got(), before + 1);
+			assert.equal(got(), before + 2);
 			await browser.click("[data-mail-sender]");
 			await browser.click("[data-mail-option^='nadie.de.prueba@gmail.com']");
 			await browser.wait(`${q("[data-mail-from]")}.dataset.mailFrom === "nadie.de.prueba@gmail.com"`);
@@ -355,10 +422,10 @@ for (const [language, size, scheme, where] of [
 			await browser.wait(`${q("[data-mail-composer=new]")}?.checkVisibility() === true`);
 			await browser.wait(`${q("[data-mail-send]")}?.disabled === false`);
 			await press("[data-mail-send]");
-			for (let tries = 0; tries < 200 && smtp.gmail.got.length === 0; tries += 1)
+			for (let tries = 0; tries < 200 && smtp.gmail.got.length < 2; tries += 1)
 				await new Promise((resolve) => setTimeout(resolve, 50));
-			assert.equal(smtp.gmail.got.length, 1);
-			const { from, to, raw } = smtp.gmail.got[0]!;
+			assert.equal(smtp.gmail.got.length, 2);
+			const { from, to, raw } = smtp.gmail.got[1]!;
 			assert.deepEqual(
 				[from, [...to].sort()],
 				["nadie.de.prueba@gmail.com", ["bruno@taller.example", "oculta@cliente.example"]],

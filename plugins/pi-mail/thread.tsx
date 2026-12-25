@@ -490,7 +490,7 @@ function Item({
 						data-mail-answer="answer"
 						density="compact"
 						disabled={starting}
-						hierarchy="secondary"
+						hierarchy="tertiary"
 						onClick={() => onAnswer("answer")}
 					>
 						<ReplyIcon />
