@@ -138,11 +138,12 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 | `draft` | Se escribe | Sigue ahí |
 | `queued` | Tocó Enviar; hay 10 segundos para deshacer | No sale. Al volver dice «no salió» |
 | `sending` | Hablando con el servidor, sin entregarle el mensaje | No salió, seguro |
-| `handed` | Se guarda **antes** de entregar el primer byte del mensaje | No se sabe |
+| `handed` | Se guarda **antes** de entregar el primer byte del mensaje, acá y en un archivo aparte | No se sabe |
 | `sent` | El servidor contestó que lo aceptó | Salió |
 | `failed` | El servidor dijo que no, o no se llegó a entregar | Se puede reintentar |
 | `unknown` | Se entregó y no hubo respuesta | Se pregunta a Enviados por su `Message-ID`. Si está, salió. Si no está, sigue sin saberse: solo la persona puede reenviarlo, y se le avisa que puede llegar dos veces |
 
+- **El archivo aparte** (`given.ts`, en la carpeta de datos de Pi) se escribe en el disco antes de entregar, y otra vez cuando el servidor acepta. Hace falta porque el almacén de Pi puede perder sus últimos cambios si se corta la luz, y porque una copia de seguridad lo devuelve más viejo: en los dos casos un mail ya enviado volvería a parecer un borrador. Al arrancar, el archivo manda.
 - **Al arrancar no se envía nada.** Ni lo que estaba en cola. Vale también para una copia de Pi restaurada en otra máquina: si siguiera sola, mandaría de nuevo lo que ya mandó la original.
 - **Doble toque, dos pestañas, dos equipos:** el pedido lleva el número de revisión que la persona veía. El primero pasa a `queued`; el otro recibe «ya estaba». Si el texto cambió en otro lado, no sale: se muestra lo nuevo.
 - **Todos o ninguno:** si el servidor rechaza a un destinatario, no se entrega el mensaje a nadie. Así reintentar no le llega dos veces a los demás.
@@ -165,19 +166,23 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 
 ### Qué se escribe
 
+- **El nombre** con el que sale es el que la persona usó la última vez desde esa dirección o esa cuenta, leído de sus Enviados.
 - Texto con negrita, cursiva y listas. Se guarda como un HTML mínimo que el servidor vuelve a limpiar, y se manda en dos versiones, con y sin formato. Lo pegado entra como texto.
 - **La cita es texto.** Se saca del original en el servidor (`plain-text.ts`): sin imágenes, estilos ni nada que cargue o se ejecute, ni acá ni en quien lo recibe.
 - Los encabezados los arma `mime.ts`, que codifica todo lo que no sea ASCII y no deja pasar un salto de línea. El cuerpo va siempre en base64.
 
 ### Por dónde sale
 
-- **Gmail:** `smtp.gmail.com:465`. Sirve la misma contraseña de aplicación, y también el permiso de la app propia: `mail.google.com` cubre [IMAP y SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). Gmail guarda solo la copia en Enviados.
+- **Gmail:** `smtp.gmail.com:465`. Sirve la misma contraseña de aplicación, y también el permiso de la app propia: `mail.google.com` cubre [IMAP y SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). [Gmail guarda solo la copia en Enviados](https://support.google.com/mail/answer/78892).
 - **iCloud:** `smtp.mail.me.com:587`, con cifrado obligatorio (`STARTTLS`) y [la dirección completa como usuario](https://support.apple.com/en-us/102525). La misma contraseña específica. Apple no dice si guarda la copia: se la busca por su `Message-ID` y, si no está, la pone el plugin. Antes de cada intento se vuelve a buscar.
 - **No hay que volver a conectar ninguna cuenta.**
+- **Un mensaje nuevo desde «Todas»** no sale hasta elegir la cuenta.
+- **Un alias de Gmail** que no esté en «Enviar correo como» no se rechaza: Google pone la dirección principal en su lugar. Desde acá no se puede saber antes.
+- **Los adjuntos** suman 14 MB como mucho: en base64 pesan un tercio más, e [iCloud corta en 20 MB por mensaje](https://support.apple.com/en-us/102198).
 
 ### Qué se guarda
 
-En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.1 no las ve y sigue andando.
+En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.1 no las ve y sigue andando.
 
 ## Dirección de llegada
 

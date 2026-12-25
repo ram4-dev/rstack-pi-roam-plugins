@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0]
+
+- **Correo contesta y envía:** responder, responder a todos, reenviar y escribir uno nuevo, con Cc, Cco, adjuntos, negrita, cursiva y listas. Sale desde la dirección que recibió. También desde Inbox.
+- **Solo sale si tocás Enviar.** Hay 10 segundos para deshacer. Ningún agente ni otro plugin puede pedirlo.
+- **Una sola vez.** Si algo se corta y no se sabe si salió, lo dice y no lo repite solo.
+- Los borradores se guardan solos y siguen en cualquier equipo.
+- El borrador de un lector pasa al editor de Correo, con [Agent access](../pi-agent-access/README.md) 0.2.1.
+- **No hay que volver a conectar las cuentas.** Se puede volver a 0.5.1: los borradores quedan guardados y reaparecen al actualizar otra vez.
+- **En Gmail, un alias tiene que estar en «Enviar correo como».** Si no, Google lo cambia por tu dirección principal.
+
 ## [0.5.1]
 
 - **Te esperan es más estricto.** Cuenta quien ya recibió un mail tuyo, quien te contesta y quien parece una persona. Un servicio que no dice en ningún lado que lo es ya no suma por eso solo.

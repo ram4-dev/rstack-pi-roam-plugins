@@ -166,6 +166,12 @@ for (const [language, size] of [
 				true,
 				"no button that sends nothing",
 			);
+			assert.equal(await browser.evaluate(`${q("[data-access-write]")} !== null`), true);
+			await list();
+			await has("[data-mail-list] [data-access-count='1']");
+			await shot("3-bandeja");
+			await browser.click("[data-mail-agents]");
+			await has("[data-access-overview] [data-access-draft]");
 			// Also where the browser gives no clipboard, as over plain http.
 			for (const without of [false, true]) {
 				if (without) await browser.evaluate(`Object.defineProperty(navigator, "clipboard", { value: undefined })`);
@@ -176,12 +182,6 @@ for (const [language, size] of [
 				await browser.wait(`/^(Copiado|Copied)$/.test(${q("[data-access-copy]")}.innerText.trim())`);
 			}
 			assert.equal(await browser.evaluate("window.copied"), ANSWER);
-
-			await list();
-			await has("[data-mail-list] [data-access-count='1']");
-			await shot("3-bandeja");
-			await browser.click("[data-mail-agents]");
-			await has("[data-access-overview] [data-access-draft]");
 			await browser.click("[data-access-let-in]");
 			await has("[data-access-sheet=folders] [data-access-scope]");
 			await new Promise((resolve) => setTimeout(resolve, 700));
@@ -236,6 +236,23 @@ for (const [language, size] of [
 			await has("[data-access-trouble=costly]");
 			await browser.evaluate(`${q("[data-access-reader]")}.scrollIntoView({ block: "end" })`);
 			await shot("7-tope");
+
+			// Its draft, in the person's own editor: seen, changed if they want, and not sent by itself.
+			await browser.click(phone ? "[data-mail-back]" : "[data-mail-board] [data-pane-tab] [role=tab]");
+			await browser.wait(`${q("[data-mail-list]")}?.checkVisibility() === true`);
+			await browser.click("[data-mail-row^=Contrato]");
+			await has("[data-access-write]");
+			await browser.wait(`${q("[data-access-write]")}.disabled === false`);
+			await tap("[data-access-write]");
+			await has("[data-mail-composer=answer] [data-mail-writing]");
+			await gone("[data-mail-thread] [data-access-draft]");
+			assert.equal(
+				((await browser.evaluate(`${q("[data-mail-writing]")}.innerText`)) as string).replace(/\n+/g, "\n").trim(),
+				ANSWER.replace(/\n+/g, "\n").trim(),
+			);
+			assert.equal(await browser.evaluate(`${q("[data-mail-person]")}.dataset.mailPerson`), "ana@cliente.example");
+			await shot("8-en-el-editor");
+			assert.equal(out.smtp.icloud.state.sessions, 0);
 		} finally {
 			await page.close(context);
 			await out.close();

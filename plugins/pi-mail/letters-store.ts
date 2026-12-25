@@ -50,8 +50,9 @@ const COLUMNS = {
 	owner: PersonId,
 	/** What it goes out from; `""`: not chosen yet. */
 	account: str(),
-	/** The conversation it was written in; `""`: none. */
+	/** The conversation it was written in, and whose account's that is; `""`: none. */
 	thread: str(),
+	home: str(),
 	/** The `Message-ID` of what it answers: written once for each. */
 	of: str(),
 	state: str<State>(),

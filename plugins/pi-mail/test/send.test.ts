@@ -142,6 +142,42 @@ it("answers from the address that received, in its conversation, with one copy a
 		await p.end();
 	}
 });
+it("takes nobody else at the person's domain for them", async () => {
+	const p = await start();
+	const { icloud } = p.out;
+	try {
+		const to = "Socia <socia@estudio.example>, Ana <ana@cliente.example>";
+		// Written from an address the person never noted down.
+		icloud.arrive(mail("Yo <ventas@estudio.example>", "Enviado", "x", { To: to }), "Sent", ["\\Seen"]);
+		icloud.arrive(mail("Ana <ana@cliente.example>", "Recibido", "x", { To: `hola@estudio.example, ${to}` }));
+		await p.add("icloud", ["hola@estudio.example"]);
+		const got = await p.begin({ message: (await p.message("Recibido")).id, how: "all" });
+		assert.equal(got.from.address, "hola@estudio.example");
+		assert.deepEqual(
+			got.to.map(({ address }) => address),
+			["ana@cliente.example", "socia@estudio.example"],
+		);
+		const sent = await p.w().read(async (read, ctx) => {
+			for (;;) {
+				const [row] = (await read.list({ ...LIST, place: "sent" }, ctx)).rows;
+				if (row === undefined) await new Promise((resolve) => setTimeout(resolve, 25));
+				else {
+					const thread = await read.thread({ account: row.account, thread: row.thread }, ctx);
+					assert.ok("messages" in thread);
+					return thread.messages[0]!.id;
+				}
+			}
+		});
+		const own = await p.begin({ message: sent, how: "answer" });
+		assert.deepEqual(
+			own.to.map(({ address }) => address),
+			["socia@estudio.example", "ana@cliente.example"],
+		);
+		assert.notEqual(own.from.address, "socia@estudio.example");
+	} finally {
+		await p.end();
+	}
+});
 it("goes out from Gmail, which keeps its own copy", async () => {
 	const p = await start();
 	const { gmail, smtp } = p.out;

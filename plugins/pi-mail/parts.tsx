@@ -5,7 +5,8 @@ import type { Account } from "./contract.ts";
 import { EnvelopeIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
-import type { Trouble } from "./trouble.ts";
+import type { SendTrouble } from "./send-troubles.ts";
+import { TROUBLES, type Trouble } from "./trouble.ts";
 
 export const MailIcon = () => <EnvelopeIcon data-mail-icon="" />;
 
@@ -73,4 +74,24 @@ export function useTrouble(): (trouble: Trouble, kind?: Account["kind"]) => stri
 					: "tPasswordGmail"
 				: WORDS[trouble],
 		);
+}
+
+const SEND_WORDS = {
+	from: "sFrom",
+	big: "sBig",
+	limit: "sLimit",
+	content: "sContent",
+	stopped: "sStopped",
+	account: "sAccount",
+	files: "sFiles",
+} as const;
+/** Why a mail didn't go. */
+export function useSendTrouble(): (trouble: SendTrouble, people?: readonly string[]) => string {
+	const { t } = useMessages(messages);
+	const say = useTrouble();
+	return (trouble, people = []) => {
+		if (trouble === "people") return t("sPeople", people.join(", "));
+		const known = TROUBLES.find((each) => each === trouble);
+		return known === undefined ? t(SEND_WORDS[trouble as keyof typeof SEND_WORDS]) : say(known);
+	};
 }

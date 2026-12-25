@@ -5,11 +5,19 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type ThingViewProps, useHost, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import {
+	type ThingViewProps,
+	useHost,
+	useMessages,
+	useThing,
+	useThings,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
-import { type Account, DeskKind } from "./contract.ts";
+import { type Account, DeskKind, type LetterLine } from "./contract.ts";
+import { messages } from "./messages.ts";
 
-export type Held = ThingViewProps<typeof DeskKind, readonly ["mine"]>["held"];
+export type Held = ThingViewProps<typeof DeskKind, readonly ["mine", "letters"]>["held"];
 type Desk = Parameters<typeof useThing<typeof DeskKind, readonly []>>[2];
 
 /** The desk as `workspace` sees it: what every link to the section names. */
@@ -90,4 +98,12 @@ export function useAnswer<T>(
 	return answer.key === key ? { value: answer.value, error: answer.error } : { value: undefined, error: undefined };
 }
 
+/** It didn't go, or nobody knows: only the person can say what then. */
+export const needsPerson = ({ state }: LetterLine): boolean => state === "failed" || state === "unknown";
 export const addressesOf = (account: Account): string[] => [account.address, ...account.others];
+
+/** How the head of a quote is to say when: in the person's language, by their clock. */
+export function useTongue(): { readonly lang: "es" | "en"; readonly zone: string } {
+	const { t } = useMessages(messages);
+	return { lang: t("lang") === "es" ? "es" : "en", zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+}

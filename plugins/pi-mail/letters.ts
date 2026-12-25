@@ -42,6 +42,7 @@ export type LettersKeep = {
 /** What it needs of the accounts (`hub.ts`). */
 export type Post = {
 	readonly senders: (owner: PersonId) => Sender[];
+	/** Every address the person wrote down as theirs. */
 	readonly mine: (owner: PersonId) => string[];
 	/** Whether the account is `owner`'s and may write from there. */
 	readonly may: (owner: PersonId, account: string, address: string) => boolean;
@@ -52,6 +53,7 @@ export type Post = {
 	readonly isSent: (account: string, msgid: string) => Promise<boolean>;
 	readonly keepSent: (account: string, msgid: string, mail: Buffer, at: number) => Promise<void>;
 	readonly wantSent: (account: string) => void;
+	/** `got`: the person's own address in it, that it came to or was sent from. */
 	readonly original: (
 		owner: PersonId,
 		message: number,
@@ -98,7 +100,8 @@ export class Letters {
 	readonly #going = new Map<string, Promise<void>>();
 	readonly #cut = new AbortController();
 	#stopping = false;
-	#files: Promise<unknown> = Promise.resolve();
+	/** How each stood is known: before that, nothing is written nor sent. */
+	#ready = false;
 
 	constructor(parts: { keep: LettersKeep; post: Post; folder: string; changed: () => void; pace?: LettersPace }) {
 		this.#keep = parts.keep;
@@ -107,12 +110,22 @@ export class Letters {
 		this.#given = new Given(join(parts.folder, "given"));
 		this.#changed = parts.changed;
 		this.#pace = { ...PACE, ...(world().pace as LettersPace), ...parts.pace };
-		mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
 	}
-	/** Says of each how it stands after whatever happened, and sends none. */
+	/** Says of each how it stands after whatever happened, and sends none. Reading goes on if it can't: only this waits. */
 	async start(): Promise<void> {
+		try {
+			await this.#begin();
+			this.#ready = true;
+		} catch (error) {
+			world().heard?.(error);
+			this.#rows.clear();
+		}
+		this.#changed();
+	}
+	async #begin(): Promise<void> {
+		mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
 		for (const row of await this.#keep.all()) this.#rows.set(row.id, row);
-		const given = this.#given.all();
+		const given = this.#given.open();
 		const now = Date.now();
 		for (const { id } of [...this.#rows.values()]) {
 			const fate = given.get(id);
@@ -127,7 +140,10 @@ export class Letters {
 			});
 			if (row === undefined) continue;
 			const old = now - row.changed;
-			if ((row.state === "draft" && row.rev === 0 && old > DAY) || (row.state === "sent" && old > 30 * DAY))
+			if (
+				(row.state === "draft" && row.rev === 0 && row.mail.files.length === 0 && old > DAY) ||
+				(row.state === "sent" && old > 30 * DAY)
+			)
 				await this.#drop(row);
 			else this.#follow(row, 0);
 		}
@@ -189,12 +205,15 @@ export class Letters {
 		const recent = Date.now() - DAY;
 		return [...this.#rows.values()]
 			.filter(
-				({ owner: of, state, rev, changed }) =>
-					of === owner && (state !== "draft" || rev > 0) && (state !== "sent" || changed > recent),
+				({ owner: of, state, rev, changed, mail }) =>
+					of === owner &&
+					(state !== "draft" || rev > 0 || mail.files.length > 0) &&
+					(state !== "sent" || changed > recent),
 			)
 			.sort((a, b) => b.changed - a.changed)
 			.map((row) => ({
-				...{ id: row.id, rev: row.rev, files: row.mail.files.length, account: row.account, thread: row.thread },
+				...{ id: row.id, rev: row.rev, files: row.mail.files.length, account: row.account },
+				...{ thread: row.thread, home: row.home },
 				to: [...row.mail.to, ...row.mail.cc, ...row.mail.bcc].map(({ address }) => address).join(", "),
 				subject: row.mail.subject,
 				start: line(plainText(row.mail.body), 160),
@@ -209,11 +228,12 @@ export class Letters {
 		owner: PersonId,
 		asked: { account: string; message?: number | undefined; how: How; text?: string | undefined } & Tongue,
 	): Promise<Letter> {
+		if (!this.#ready) throw new SendError("server");
 		const { message, how, text = "" } = asked;
 		const words = text.trim() === "" ? "" : clean(richOf(text.trim()));
 		const now = Date.now();
 		const row: Written = {
-			...{ id: randomUUID(), owner, account: "", thread: "", of: "", state: "draft", rev: 0, stamp: 1 },
+			...{ id: randomUUID(), owner, account: "", thread: "", home: "", of: "", state: "draft", rev: 0, stamp: 1 },
 			...{ made: now, changed: now, at: 0, msgid: "", run: "", doubt: false, copied: false },
 			...{ trouble: "", code: "", people: [], mail: { ...EMPTY, how } },
 		};
@@ -228,6 +248,7 @@ export class Letters {
 					? { account, address: got, name: this.#post.signedAs(account, got) }
 					: senders.find((each) => each.account === account));
 			row.thread = thread;
+			row.home = account;
 			row.of = msgid;
 			// Another tab, another day: one draft for each message and way of answering it.
 			const before = [...this.#rows.values()].find(
@@ -247,7 +268,7 @@ export class Letters {
 				);
 				if (kept !== undefined) return letterOf(kept);
 			}
-			Object.assign(row.mail, answered(original, how, this.#post.mine(owner), asked));
+			Object.assign(row.mail, answered(original, how, [...this.#post.mine(owner), got], asked));
 		} else if (from === undefined && new Set(senders.map(({ account }) => account)).size === 1) [from] = senders;
 		row.account = from?.account ?? "";
 		if (words !== "") row.rev = 1;
@@ -367,7 +388,7 @@ export class Letters {
 		| { kind: "gone" }
 	> {
 		if (this.#mine(owner, seen.id) === undefined) return { kind: "gone" };
-		if (this.#stopping) throw new SendError("stopped");
+		if (this.#stopping || !this.#ready) throw new SendError("stopped");
 		let answer: "queued" | "already" | "changed" = "already";
 		const at = Date.now() + this.#pace.undo;
 		const row = await this.#change(seen.id, (row) => {

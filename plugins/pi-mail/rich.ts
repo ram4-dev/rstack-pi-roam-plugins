@@ -54,8 +54,9 @@ export const isEmpty = (html: string): boolean => plainText(html).trim() === "";
 
 const link = (html: string): string =>
 	html.replace(/https?:\/\/[^\s<>"]*[^\s<>"'.,;:!?()[\]{}*_&]/g, (url) => `<a href="${url}">${url}</a>`);
-const PAPER = 'style="font: 15px/1.5 -apple-system, Segoe UI, Roboto, sans-serif"';
-const QUOTE = 'style="margin: 0; padding-left: 12px; border-left: 2px solid #c8c8d0; color: #555"';
+const FONT = "font: 15px/1.5 -apple-system, Segoe UI, Roboto, sans-serif";
+const PAPER = `style="${FONT}"`;
+const QUOTE = `style="${FONT}; margin: 0; padding-left: 12px; border-left: 2px solid #c8c8d0; color: #555"`;
 
 type Quoted = { readonly head: string; readonly text: string };
 /** The two versions of a mail: what was written and, under it, what it answers, which is only ever words. */

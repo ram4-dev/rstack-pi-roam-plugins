@@ -295,7 +295,7 @@ const Whom = arr(obj({ name: str({ max: 200 }), address: str({ max: 320 }) }));
 /** Those of one mail together, to all of `To`, `Cc` and `Bcc`. */
 export const MOST_PEOPLE = 100;
 /** What its files weigh together: with it, both providers take the mail. */
-export const MOST_BYTES = 18 * 1024 * 1024;
+export const MOST_BYTES = 14 * 1024 * 1024;
 const Fate = {
 	state: oneOf(...LETTER_STATES),
 	/** Queued: when it goes, and until when it can be taken back. Sent: when it went. */
@@ -323,7 +323,9 @@ export const Letter = obj({
 });
 export type Letter = Static<typeof Letter>;
 export const LetterLine = obj({
-	...{ id: LetterId, rev: int(), files: int(), account: str(), thread: str() },
+	...{ id: LetterId, rev: int(), files: int(), account: str() },
+	/** The conversation it was written in, and the account that has it; `""`: none. */
+	...{ thread: str(), home: str() },
 	/** Whom to, in one line. */
 	to: str(),
 	...{ subject: str(), start: str(), changed: int() },
@@ -398,10 +400,19 @@ export const DeskKind = DeskKindV3.evolve(
 			)
 			/** Takes it back while it waits; `false`: it went. */
 			.addMethod("unsend", obj({ id: LetterId }), bool())
+			// Told with the rest: a page that may only read says nothing less of what went.
+			.changeTick("read", {
+				gives: [
+					...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+					...(["change", "show", "remove", "noted"] as const),
+					...(["waiting", "rows", "isWaiting", "settle"] as const),
+					...(["firsts", "firstRows", "standing", "quiet", "letters"] as const),
+				],
+			})
 			.addTick("write", {
 				label: messages.message("tickWrite"),
 				gives: [
-					...(["read", "letters", "senders", "known", "begin", "letter", "keep", "discard"] as const),
+					...(["read", "senders", "known", "begin", "letter", "keep", "discard"] as const),
 					...(["attach", "bring", "detach", "send", "unsend"] as const),
 				],
 			}),

@@ -11,7 +11,12 @@ export type AgentParts = {
 	/** The button that hands it to an agent. */
 	readonly Hand: ComponentType<Of>;
 	/** Who reads it besides its person, and the drafts that wait in it. */
-	readonly Waiting: ComponentType<Of>;
+	readonly Waiting: ComponentType<
+		Of & {
+			/** Takes a draft's words to where the person answers; `false`: they stay where they are. Nothing is sent. */
+			readonly onWrite?: (text: string) => Promise<boolean>;
+		}
+	>;
 	/** Everything agents have to do with the person's messages. */
 	readonly Overview: ComponentType<{
 		readonly workspace: WorkspaceId;

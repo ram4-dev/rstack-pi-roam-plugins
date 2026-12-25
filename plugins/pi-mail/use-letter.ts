@@ -1,0 +1,153 @@
+// One letter under the person's hands: what they write is kept by itself, one save at a time, and nothing written
+// elsewhere is written over without asking.
+
+import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
+import { useHost } from "@earendil-works/pi-roam/v1/web";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Letter } from "./contract.ts";
+import type { Held } from "./use-mail.ts";
+
+/** What of it the person changes. */
+export type Words = Pick<Letter, "account" | "from" | "to" | "cc" | "bcc" | "subject" | "body" | "quoted">;
+export type Saving = "saved" | "saving" | "failed" | "clash";
+const WAIT_MS = 700;
+const AGAIN_MS = 3_000;
+
+const wordsOf = ({ account, from, to, cc, bcc, subject, body, quoted }: Letter): Words => ({
+	...{ account, from, to, cc, bcc, subject, body, quoted },
+});
+
+export function useLetter(held: Held, id: string, begun: Letter | undefined) {
+	const host = useHost();
+	const write = held.can.write;
+	const [letter, setLetter] = useState(begun);
+	const [words, setWords] = useState(begun === undefined ? undefined : wordsOf(begun));
+	const [saving, setSaving] = useState<Saving>("saved");
+	const [gone, setGone] = useState(false);
+	/** Another one took its place: what shows it begins again. */
+	const [turn, setTurn] = useState(0);
+	/** Apart from what is drawn: a save reads what there is when it runs. */
+	const now = useRef({ words, rev: begun?.rev ?? 0, dirty: false, other: undefined as Letter | undefined });
+	const running = useRef<Promise<boolean>>(undefined);
+	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const latest = useRef(write);
+	latest.current = write;
+
+	const show = useCallback((one: Letter) => {
+		now.current = { words: wordsOf(one), rev: one.rev, dirty: false, other: undefined };
+		setLetter(one);
+		setWords(now.current.words);
+		setSaving("saved");
+		setTurn((times) => times + 1);
+	}, []);
+	const save = useCallback(async (): Promise<boolean> => {
+		clearTimeout(timer.current);
+		while (running.current !== undefined) await running.current;
+		const { words: kept, rev, dirty, other } = now.current;
+		if (other !== undefined) return false;
+		if (!dirty || kept === undefined || latest.current === undefined) return !dirty;
+		now.current.dirty = false;
+		setSaving("saving");
+		const { from, to, cc, bcc, ...rest } = kept;
+		const job = host
+			.root(
+				(ctx) =>
+					latest.current!.keep(
+						{ id, rev, ...rest, from: from.address, to: [...to], cc: [...cc], bcc: [...bcc] },
+						ctx,
+					),
+				BACKGROUND_CONTEXT,
+			)
+			.then(
+				(said) => {
+					if (said.kind === "gone") {
+						setGone(true);
+						return false;
+					}
+					if (said.kind === "changed") {
+						now.current = { ...now.current, dirty: true, other: said.letter };
+						setSaving("clash");
+						return false;
+					}
+					now.current.rev = said.rev;
+					setSaving(now.current.dirty ? "saving" : "saved");
+					return true;
+				},
+				() => {
+					now.current.dirty = true;
+					setSaving("failed");
+					timer.current = setTimeout(() => void save(), AGAIN_MS);
+					return false;
+				},
+			);
+		running.current = job;
+		const done = await job;
+		running.current = undefined;
+		return done;
+	}, [host, id]);
+	const change = useCallback(
+		(part: Partial<Words>) => {
+			if (now.current.words === undefined) return;
+			now.current.words = { ...now.current.words, ...part };
+			now.current.dirty = true;
+			setWords(now.current.words);
+			if (now.current.other !== undefined) return;
+			setSaving("saving");
+			clearTimeout(timer.current);
+			timer.current = setTimeout(() => void save(), WAIT_MS);
+		},
+		[save],
+	);
+
+	/** How it is there now; what this page is keeping meanwhile is no news. */
+	const reload = useCallback(async (): Promise<Letter | undefined> => {
+		const said = await host.root((ctx) => latest.current!.letter({ id }, ctx), BACKGROUND_CONTEXT);
+		await running.current;
+		if ("kind" in said) {
+			setGone(true);
+			return undefined;
+		}
+		const { words: kept, rev, dirty, other } = now.current;
+		if (kept === undefined) show(said);
+		else {
+			setLetter(said);
+			if (said.rev > rev && other === undefined) {
+				if (dirty) {
+					now.current.other = said;
+					setSaving("clash");
+				} else show(said);
+			}
+		}
+		return said;
+	}, [host, id, show]);
+	const line = held.data.letters.find((each) => each.id === id);
+	const seen = line === undefined ? "" : `${line.rev} ${line.files} ${line.state} ${line.trouble ?? ""}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `seen`: it changed there, by this page or by another.
+	useEffect(() => {
+		reload().catch(() => undefined);
+	}, [reload, seen]);
+	// Left, hidden or closed: what was written goes to be kept at once.
+	useEffect(() => {
+		const leave = () => document.visibilityState === "hidden" && void save();
+		document.addEventListener("visibilitychange", leave);
+		window.addEventListener("pagehide", leave);
+		return () => {
+			document.removeEventListener("visibilitychange", leave);
+			window.removeEventListener("pagehide", leave);
+			void save();
+		};
+	}, [save]);
+	return {
+		...{ letter, words, saving, gone, turn, change, save, reload },
+		/** As it is when it is asked, not when it was drawn. */
+		now: () => now.current,
+		/** Which of the two stays, once it was written in elsewhere. */
+		settle: (mine: boolean) => {
+			const { other } = now.current;
+			if (other === undefined) return;
+			if (!mine) return show(other);
+			now.current = { ...now.current, rev: other.rev, dirty: true, other: undefined };
+			void save();
+		},
+	};
+}

@@ -11,10 +11,11 @@ export class Given {
 	readonly #folder: string;
 	constructor(folder: string) {
 		this.#folder = folder;
-		mkdirSync(folder, { recursive: true, mode: 0o700 });
 	}
-	all(): Map<string, { readonly fate: Fate; readonly at: number }> {
+	/** Makes its folder, and answers all there is. */
+	open(): Map<string, { readonly fate: Fate; readonly at: number }> {
 		const found = new Map<string, { fate: Fate; at: number }>();
+		mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
 		for (const name of readdirSync(this.#folder)) {
 			const id = /^([\w-]+)\.json$/.exec(name)?.[1];
 			if (id === undefined) continue;

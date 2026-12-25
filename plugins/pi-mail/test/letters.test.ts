@@ -308,12 +308,12 @@ it("of two that run at once, as when it is updated, only one sends", async () =>
 	const { id, seen } = await draft(desk.letters);
 	await desk.letters.send(NADIE, seen);
 	// It takes over with one waiting: it doesn't go, and says so.
-	const next = await open();
+	const next = await open({ pace: { ...QUICK, grace: 5_000 } });
 	assert.equal(next.letters.letter(NADIE, id)?.trouble, "stopped");
 	await pause(400);
 	assert.equal(smtp.got.length, 0);
 	// And with one already given, whose answer the first one hears.
-	smtp.state.slow = 200;
+	smtp.state.slow = 1_000;
 	await next.letters.send(NADIE, seen);
 	for (let tries = 0; tries < 200 && smtp.got.length === 0; tries += 1) await pause(5);
 	const last = await open();
@@ -374,7 +374,7 @@ it("takes no more files than the servers do, and leaves none behind", async () =
 	const desk = await open();
 	const { id } = await draft(desk.letters);
 	const put = (size: number) => (path: string) => Promise.resolve(writeFileSync(path, Buffer.alloc(size)));
-	await desk.letters.attach(NADIE, id, "a.bin", put(17 * 1024 * 1024));
+	await desk.letters.attach(NADIE, id, "a.bin", put(13 * 1024 * 1024));
 	await assert.rejects(desk.letters.attach(NADIE, id, "b.bin", put(2 * 1024 * 1024)));
 	assert.throws(() => desk.letters.fits(NADIE, id, 2 * 1024 * 1024));
 	assert.equal(readdirSync(join(folder, "files")).length, 1);

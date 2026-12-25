@@ -189,7 +189,8 @@ function sorted(answer: Answer, otherwise: SendTrouble): SendTrouble {
 	if (answer.code === 552 || answer.status === "5.3.4" || answer.status === "5.2.3") return "big";
 	if (/^[45]\.4\.5$/.test(answer.status) || /(daily|sending|message) (user )?(sending )?(limit|quota)/i.test(words))
 		return "limit";
-	if (answer.code === 421 || answer.code === 454 || answer.code === 451) return "unavailable";
+	// «Not now», whatever it was about.
+	if (answer.code < 500) return "unavailable";
 	return otherwise;
 }
 const sayNo = (answer: Answer, otherwise: SendTrouble, people?: readonly string[]) => {
@@ -240,7 +241,7 @@ export async function hand(asked: Handing): Promise<void> {
 			last = said;
 		}
 		// All or none: sent again to all, those who had it would have it twice.
-		if (last !== undefined) throw sayNo(last, last.code < 500 ? "unavailable" : "people", no);
+		if (last !== undefined) throw sayNo(last, "people", no);
 		const ready = await line.ask("DATA", 120_000);
 		if (ready.code !== 354) throw sayNo(ready, "from");
 		if (!(await giving())) throw new SendError("stopped");

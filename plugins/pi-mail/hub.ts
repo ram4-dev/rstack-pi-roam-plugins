@@ -501,7 +501,7 @@ export class Hub {
 		const at = (id: string) => this.#open.get(id);
 		return {
 			senders: (owner) => this.senders(owner),
-			mine: (owner) => this.#ofPerson(owner).flatMap((open) => [...this.#own(open), ...this.#index.gotOf(open.acc)]),
+			mine: (owner) => this.#ofPerson(owner).flatMap((open) => this.#own(open)),
 			may: (owner, account, address) => {
 				const open = at(account);
 				if (open === undefined || open.row.owner !== owner) return false;
@@ -542,8 +542,15 @@ export class Hub {
 				const { refs, replyTo } = await open.box.origin(row);
 				const { html, plain } = await this.#body(owner, message);
 				const [to, cc] = JSON.parse(row.dest) as [Person[], Person[]];
+				// What the person sent says whom it was from, and not that whoever got it is them.
+				const sent = this.#places(open, "sent");
+				const own =
+					sent.includes(row.place) ||
+					sent.includes(row.folder) ||
+					(JSON.parse(row.labels) as string[]).includes("\\Sent");
+				const got = own ? row.addr.toLowerCase() : row.got;
 				return {
-					...{ account: open.row.id, thread: row.thread, got: row.got, msgid: row.msgid, refs, replyTo, to, cc },
+					...{ account: open.row.id, thread: row.thread, got, msgid: row.msgid, refs, replyTo, to, cc },
 					...{ from: { name: row.who, address: row.addr }, subject: row.subject, at: row.at },
 					text: html === "" ? tidy(plain) : plainOf(html),
 				} satisfies Original & { account: string; thread: string; got: string };

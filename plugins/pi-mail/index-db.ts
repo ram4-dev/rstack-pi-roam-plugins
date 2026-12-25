@@ -850,11 +850,12 @@ export class Index {
 			).flatMap(({ dest }) => (JSON.parse(dest) as Person[][]).flat()),
 		);
 	}
-	/** The addresses mail of this account came to. */
+	/** The addresses mail of this account came to; not those the person wrote to. */
 	gotOf(acc: number): string[] {
-		return this.#all<{ got: string }>("select distinct got from msg where acc = ? and got <> ''", acc).map(
-			({ got }) => got,
-		);
+		return this.#all<{ got: string }>(
+			"select distinct got from msg where acc = ?1 and got <> '' and place not in (select id from folder where acc = ?1 and role = 'sent')",
+			acc,
+		).map(({ got }) => got);
 	}
 	/** The newest row of each conversation in `places`, newest first; reads no more than it shows. `got`: by address. */
 	list(places: readonly number[], limit: number, got = ""): Row[] {

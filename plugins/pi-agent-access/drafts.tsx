@@ -13,7 +13,16 @@ import { hidden, sites } from "./warnings.ts";
 /** For so long what just came under a finger doesn't answer to it: it was on its way to something else. */
 const SETTLE_MS = 800;
 
-export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can: Held["can"] }) {
+export function DraftCard({
+	draft,
+	can,
+	onWrite,
+}: {
+	readonly draft: Draft;
+	readonly can: Held["can"];
+	/** To the person's own editor, where they send it or not (`Writes`, mail.web.ts). */
+	readonly onWrite?: (text: string) => Promise<boolean>;
+}) {
 	const { t } = useMessages(messages);
 	/** What the person reads, until they ask for another: nothing takes its place by itself, under their eyes or finger. */
 	const [seen, setSeen] = useState(draft);
@@ -21,6 +30,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 	const [copied, setCopied] = useState(false);
 	const [settled, setSettled] = useState(false);
 	const action = useAction();
+	const note = draft.kind === "note";
 	const newer = draft.revision !== seen.revision || draft.to !== seen.to || draft.sends !== seen.sends;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: each draft that comes to show waits again.
 	useEffect(() => {
@@ -38,10 +48,15 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 		void action.run(async (ctx) => {
 			await can.send({ draft: seen.id, revision: seen.revision, to: seen.to, text }, ctx);
 		});
+	/** Once it is there it waits no more here; if it couldn't be taken, it stays. */
+	const take = () =>
+		void action.run(async (ctx) => {
+			if (await onWrite!(text)) await can.discard({ draft: seen.id }, ctx);
+		});
+	const writes = onWrite !== undefined && !seen.sends && !note;
 	const field = useRef<HTMLTextAreaElement>(null);
 	const copy = async () => setCopied(await copiedFrom(text, field.current));
 	const links = sites(text);
-	const note = draft.kind === "note";
 	return (
 		<section
 			aria-label={note ? t("noteBy", draft.captain) : t("draftBy", draft.captain)}
@@ -78,7 +93,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 			) : null}
 			<div className={styles.foot}>
 				<span className={styles.goes} data-access-goes="">
-					{!seen.sends ? t("noSend") : note ? null : seen.to}
+					{writes ? t("goesToEditor") : !seen.sends ? t("noSend") : note ? null : seen.to}
 				</span>
 				<Button
 					data-access-discard=""
@@ -87,7 +102,16 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 				>
 					{t("discard")}
 				</Button>
-				{seen.sends ? (
+				{writes ? (
+					<Button
+						data-access-write=""
+						disabled={newer || !settled || text.trim() === ""}
+						onClick={take}
+						pending={action.pending}
+					>
+						{t("toEditor")}
+					</Button>
+				) : seen.sends ? (
 					<Button
 						data-access-send=""
 						disabled={newer || !settled || text.trim() === ""}

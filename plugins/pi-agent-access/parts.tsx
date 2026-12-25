@@ -7,7 +7,7 @@ import { AddIcon, SmartToyIcon, useMessages, useSheet } from "@earendil-works/pi
 import styles from "./access.module.css";
 import { ReaderChat } from "./chat.tsx";
 import { DraftCard } from "./drafts.tsx";
-import type { AgentParts, Of } from "./mail.web.ts";
+import type { AgentParts, Of, Writes } from "./mail.web.ts";
 import { messages } from "./messages.ts";
 import { OpenSheet } from "./open-sheet.tsx";
 import { useAccess } from "./use-access.ts";
@@ -45,7 +45,7 @@ function Hand({ workspace, ...of }: Of) {
 	);
 }
 
-function Waiting({ workspace, source, scope }: Of) {
+function Waiting({ workspace, source, scope, onWrite }: Writes) {
 	const access = useAccess(workspace);
 	if (access === undefined) return null;
 	const here = (each: { readonly source: string; readonly scope: string } | undefined) =>
@@ -59,7 +59,7 @@ function Waiting({ workspace, source, scope }: Of) {
 				<ReaderChat access={access} key={reader.id} reader={reader} whole={false} workspace={workspace} />
 			))}
 			{drafts.map((draft) => (
-				<DraftCard can={access.can} draft={draft} key={draft.id} />
+				<DraftCard can={access.can} draft={draft} key={draft.id} {...(onWrite === undefined ? {} : { onWrite })} />
 			))}
 		</div>
 	);

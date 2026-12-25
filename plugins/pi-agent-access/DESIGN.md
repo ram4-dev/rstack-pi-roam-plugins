@@ -72,7 +72,7 @@ En el servidor, contribuir a ram4.agent-access.sources desde una copia de contra
 | scopes | Las carpetas, etiquetas o canales de esa persona. Sus nombres los puede ver un collie: que no sean texto de terceros |
 | describe | Uno de esos, o una conversación; nada si no es suya |
 | read | Sus mensajes, todos o los no leídos |
-| send (opcional) | A dónde y como quién sale, y enviarlo una vez. Sin esto, el borrador se copia |
+| send (opcional) | A dónde y como quién sale, y enviarlo una vez. Sin esto, el borrador se copia, o pasa al editor del servicio si su página ofrece `onWrite` (`mail.web.ts`), como Correo: así el envío queda en manos de la persona y de un solo código |
 
 Todo pedido lleva a la persona dueña y el servicio lo filtra por ella. Este plugin no ve ninguna clave de correo.
 
