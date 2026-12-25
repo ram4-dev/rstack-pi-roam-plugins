@@ -32,14 +32,15 @@ export function DraftCard({
 	const [seen, setSeen] = useState(draft);
 	const [text, setText] = useState(draft.text);
 	const [copied, setCopied] = useState(false);
-	const [settled, setSettled] = useState(false);
+	/** The one that has been in sight for long enough. By which it is, and not by a yes or no that the next would find. */
+	const [ready, setReady] = useState<Draft>();
+	const settled = ready === seen;
 	const action = useAction();
 	const note = draft.kind === "note";
 	const newer = draft.revision !== seen.revision || draft.to !== seen.to || draft.sends !== seen.sends;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: each draft that comes to show waits again.
+	// Each draft that comes to show waits again.
 	useEffect(() => {
-		setSettled(false);
-		const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+		const timer = setTimeout(() => setReady(seen), SETTLE_MS);
 		return () => clearTimeout(timer);
 	}, [seen]);
 	const show = () => {
