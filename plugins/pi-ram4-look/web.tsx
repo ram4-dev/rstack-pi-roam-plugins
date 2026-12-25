@@ -11,6 +11,7 @@ import "./components.module.css";
 import "./motion.module.css";
 import { messages } from "./messages.ts";
 import { MiniMark } from "./mini-mark.tsx";
+import { NearComposer } from "./near-composer.tsx";
 import { PaletteHold } from "./palette-hold.tsx";
 import { ChangePalette, PalettePage, PalettePicker } from "./palette-picker.tsx";
 import { Palette } from "./palettes.ts";
@@ -30,6 +31,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PaletteHold);
 	pageHold(self, PaletteCommand);
 	pageHold(self, Arrivals);
+	pageHold(self, NearComposer);
 	pageHold(self, StartScene);
 });
 

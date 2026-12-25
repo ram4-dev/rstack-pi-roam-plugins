@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.3]
+
+- Writing and reading a long chat is light again: one rule made the browser work out the style of the whole session at every new row and every key. Share still shows with the pointer on the composer.
+
 ## [0.5.2]
 
 - The mini has nothing behind it: in the dark theme a light edge follows its shape, where there was a light panel.
