@@ -3,7 +3,7 @@
 ## [0.2.2]
 
 - **Lo no leído se ve de un vistazo,** como en Correo: fondo propio, un punto, y el nombre, el asunto y la hora en negrita. Lo leído queda sin fondo y más gris. Lo abierto tiene un borde.
-- **Te espera** es una etiqueta roja, aparte de leído o no leído. Nada más es rojo en la lista.
+- **Necesitan tu atención** es el nuevo nombre de «Te esperan». Esas filas son las que más resaltan, con el punto rojo y el motivo. Nada más es rojo en la lista.
 - **La lista usa todo el ancho,** en un renglón por conversación, hasta que abrís algo. La flecha junto a **Inbox** vuelve a ella y conserva las pestañas. En el celular, dos renglones.
 - **Vuelve lo que Correo ya mostraba** en cada fila: adjuntos, destacado, etiquetas, cuántos mails tiene y a qué dirección llegó. Necesita Correo 0.5.2.
 - **Marcar como leído o no leído** desde la fila, y las teclas de Correo: `e`, `#`, `u` y `s`.

@@ -11,7 +11,7 @@ import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { MailIcon, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
-import type { Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
+import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
 import { useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
@@ -66,12 +66,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			...(first ? { first } : {}),
 			...{ count, starred, files, labels, got },
 			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
-			acts: [
-				...(waits || first ? (["done", "quiet"] as const) : []),
-				unread ? "read" : "unread",
-				"archive",
-				"trash",
-			],
+			acts: [...(waits || first ? (["done", "quiet"] as const) : []), "archive", "trash"],
+			also: [unread ? "read" : "unread"],
 		};
 	};
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
@@ -81,7 +77,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
 		firsts: { count: held?.data.firsts ?? 0, rows: firstRows.map(rowOf) },
 		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },
-		act: async (id: string, what: SourceAct) => {
+		act: async (id: string, what: SourceAct | LaterAct) => {
 			const one = threadOf(id);
 			if (read === undefined || one === undefined) return async () => undefined;
 			const asPerson = <T,>(fn: Parameters<typeof host.root<T>>[0]) => host.root(fn, BACKGROUND_CONTEXT);

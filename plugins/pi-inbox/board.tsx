@@ -33,14 +33,14 @@ import { type Service, useAnswers, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
 import styles from "./inbox.module.css";
 import { Last } from "./last.ts";
-import { type Filter, List, PAGE } from "./list.tsx";
+import { type Act, type Filter, List, PAGE } from "./list.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { AGENTS } from "./services.ts";
-import type { SourceAccount, SourceAct, SourceAsk } from "./source.web.ts";
+import type { SourceAccount, SourceAsk } from "./source.web.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
 const Tabs = plugin(inboxPlugin.name).pageSlot<Stored>("tabs", { initial: { tree: paneTree([]) } as Stored });
@@ -126,7 +126,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	}, [answers]);
 	const [did, setDid] = useState<{
 		readonly says: string;
-		readonly act: SourceAct | "closed";
+		readonly act: Act | "closed";
 		readonly undo?: () => Promise<void>;
 		/** Put aside: whether all that its sender writes goes with it. */
 		readonly quiet?: () => void;
@@ -165,9 +165,9 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
-	const failed = (act: SourceAct | "closed") => (error: unknown) =>
+	const failed = (act: Act | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
-	const act = (row: Row, what: SourceAct) =>
+	const act = (row: Row, what: Act) =>
 		void answers[row.source]?.act(row.id, what).then(
 			(undo) =>
 				setDid({

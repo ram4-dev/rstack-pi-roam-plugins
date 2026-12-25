@@ -5,7 +5,9 @@ import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-r
 import type { ComponentType } from "react";
 
 /** `quiet`: of who writes there, nothing ever waits; offered once one is `done`. */
-export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet" | "read" | "unread";
+export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet";
+/** What came later: an Inbox of before doesn't know them, and must not find them among `acts`. */
+export type LaterAct = "read" | "unread";
 /** From where an answer goes out: a mail's account, a phone. */
 export type SourceAccount = { readonly name: string; readonly address: string };
 export type SourceRow = {
@@ -37,6 +39,7 @@ export type SourceRow = {
 	/** An agent left a draft here. */
 	readonly draft?: boolean;
 	readonly acts: readonly SourceAct[];
+	readonly also?: readonly LaterAct[];
 	/** Found by a message's words: which one, for `View`. */
 	readonly reach?: string;
 	/** Its own, where the service has several (`SourceAnswer.account`). */
@@ -60,8 +63,8 @@ export type SourceAnswer = {
 	/** Those with `first`, for a place apart: some of them, newest first, and how many there are. */
 	readonly firsts?: { readonly count: number; readonly rows: readonly SourceRow[] };
 	readonly account: SourceAccount;
-	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` say. */
-	act(id: string, act: SourceAct): Promise<() => Promise<void>>;
+	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` and `also` say. */
+	act(id: string, act: SourceAct | LaterAct): Promise<() => Promise<void>>;
 };
 export type Source = {
 	readonly id: string;
