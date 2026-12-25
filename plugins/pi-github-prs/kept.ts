@@ -2,7 +2,7 @@
 // tab, full screen, back from the list) shows at once and refreshes behind; and their names on this device.
 import { arr, int, obj, type Static, str } from "@earendil-works/pi-roam/v1";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
-import type { Ref, Snapshot } from "./contract.ts";
+import type { Recent, Ref, Snapshot } from "./contract.ts";
 import { type PrRef, prName } from "./pr-route.ts";
 
 const web = plugin("ram4.github-prs");
@@ -16,6 +16,12 @@ export function keepSnapshot(pr: Ref, snapshot: Snapshot) {
 	snapshots.delete(keyOf(pr));
 	snapshots.set(keyOf(pr), snapshot);
 	for (const old of [...snapshots.keys()].slice(0, -SNAPSHOTS)) snapshots.delete(old);
+}
+
+let recent: Recent["prs"] | undefined;
+export const keptRecent = () => recent;
+export function keepRecent(prs: Recent["prs"]) {
+	recent = prs;
 }
 
 const SEEN = 8;

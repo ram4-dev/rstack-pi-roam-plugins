@@ -142,7 +142,7 @@ export type Recent = Static<typeof RecentSchema>;
 
 /** Held only by a signed-in owner; writes require a separate explicit method call. */
 export const PrRemote = githubPrsPlugin.remote("pr", {
-	version: 4,
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -150,6 +150,9 @@ export const PrRemote = githubPrsPlugin.remote("pr", {
 	methods: {
 		recent: method(obj({}), RecentSchema),
 		load: method(RefSchema, SnapshotSchema),
+		/** What the last `recent` and `load` answered, with no word to GitHub; `null`: none since the server started. */
+		lastRecent: method(obj({}), union([RecentSchema, nul()])),
+		lastLoad: method(RefSchema, union([SnapshotSchema, nul()])),
 		publish: method(PublishSchema, str()),
 		readiness: method(RefSchema, ReadinessSchema),
 		/** Takes a draft out of draft: GitHub then asks its reviewers. */

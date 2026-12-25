@@ -11,7 +11,7 @@ import {
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AskSession } from "./AskSession.tsx";
 import { CallError, type Texts, useCall, useT, wordsOf } from "./calls.ts";
 import type { Draft, MergeArgs, Merged, Readiness, Ref, Snapshot, Submitted } from "./contract.ts";
@@ -33,6 +33,8 @@ export type Note = Anchor & { body: string; sha: string };
 type Props = {
 	pr: Ref;
 	load: (signal: AbortSignal) => Promise<Snapshot>;
+	/** What the server read last of it, if anything: shown while `load` goes on. */
+	last: () => Promise<Snapshot | null>;
 	/** To the agent beside it; none where the panel is beside no conversation. */
 	send: ((input: Note) => Promise<void>) | undefined;
 	publish: (input: Note) => Promise<string>;
@@ -546,7 +548,7 @@ export function PrPanel(props: Props) {
 	return <PrView key={JSON.stringify([owner, repo, prNumber])} {...props} />;
 }
 
-function PrView({ pr, load, send, publish, review, reviewProblem, readiness, markReady, merge, onPr }: Props) {
+function PrView({ pr, load, last, send, publish, review, reviewProblem, readiness, markReady, merge, onPr }: Props) {
 	const t = useT();
 	const text = useMessageText();
 	const heading = useId();
@@ -580,6 +582,13 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mar
 	const [moving, setMoving] = useState<Draft | null>(null);
 	const latestLoad = useRef(load);
 	const inFlight = useRef(false);
+	// Asked with the pull request, not after it: Overview takes this first answer when it shows.
+	const early = useRef<Promise<Readiness>>(undefined);
+	const standing = useCallback(() => {
+		const first = early.current;
+		early.current = undefined;
+		return first ?? readiness();
+	}, [readiness]);
 
 	useEffect(() => {
 		latestLoad.current = load;
@@ -587,12 +596,14 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mar
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Refresh deliberately restarts this request; load can change identity on render.
 	useEffect(() => {
 		let ignore = false;
+		let loaded = false;
 		const stop = new AbortController();
 		loadNow.current = stop;
 		const timer = setTimeout(() => setSlow(true), SLOW_MS);
 		async function read() {
 			try {
 				const result = await latestLoad.current(stop.signal);
+				loaded = true;
 				if (!ignore) setSnapshot(result);
 			} catch (reason) {
 				if (ignore) return;
@@ -607,6 +618,17 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mar
 			}
 		}
 		void read();
+		if (refresh === 0 && keptSnapshot(pr) === undefined) {
+			early.current = readiness();
+			early.current.catch(() => {});
+			last().then(
+				(before) => {
+					if (!ignore && !loaded && before !== null) setSnapshot(before);
+				},
+				// `load` says what is wrong.
+				() => {},
+			);
+		}
 		return () => {
 			ignore = true;
 			clearTimeout(timer);
@@ -974,7 +996,7 @@ function PrView({ pr, load, send, publish, review, reviewProblem, readiness, mar
 								pr={pr}
 								sha={snapshot.sha}
 								disabled={loading || !!loadError}
-								readiness={readiness}
+								readiness={standing}
 								markReady={markReady}
 								merge={merge}
 								onReload={reload}
