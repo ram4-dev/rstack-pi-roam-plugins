@@ -16,6 +16,8 @@ import {
 	opt,
 	PersonId,
 	participant,
+	queries,
+	Server,
 	SessionId,
 	type Static,
 	str,
@@ -23,6 +25,7 @@ import {
 	union,
 	viewer,
 	WorkspaceId,
+	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
@@ -139,15 +142,30 @@ export const CrewRow = obj({
 	machine: union([str(), nul()]),
 });
 
+const CrewPost = obj({ session: SessionId, role: CrewRole });
 /** The role every crew session was started in, by session, of every captain of this Pi: for server code alone. */
 export const CrewPosts = captainsPlugin.local("posts", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
-		all: method(obj({}), arr(obj({ session: SessionId, role: CrewRole }))),
-		put: method(obj({ session: SessionId, role: CrewRole })),
+		all: method(obj({}), arr(CrewPost)),
+		/** The same, live. */
+		live: queries(CrewPost, { all: obj({}) }),
+		put: method(CrewPost),
 		drop: method(obj({ session: SessionId })),
 	},
+});
+
+/**
+ * The role each session at captain's place `workspace` was started in, live, for the panel of whoever sees that place.
+ * An object of its own, so the logbook's contract, which sessions at work hold, stays as it is.
+ */
+export const CrewRoles = captainsPlugin.remote("crew-roles", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { roles: whileFollowed(arr(CrewPost)) },
 });
 
 const PLACE = {
