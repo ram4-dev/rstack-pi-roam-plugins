@@ -71,6 +71,7 @@ export class Desk {
 	readonly #request: (row: KeptAccess, ...asked: Parameters<Asks>) => ReturnType<Asks>;
 	readonly #now: () => number;
 	readonly #accesses = new Map<string, KeptAccess>();
+	readonly #newest = new Map<string, Map<string, { key: string; at: number }>>();
 	readonly #drafts = new Map<string, KeptDraft>();
 	readonly #turns = new Map<string, Turn[]>();
 	/** The drafts on their way out: one touched twice goes once. */
@@ -137,6 +138,12 @@ export class Desk {
 				.sort((a, b) => b.at - a.at)
 				.map((row) => this.#shown(row)),
 		};
+	}
+	/** The message each of them was written for, where it is known. */
+	answers(owner: PersonId): { draft: string; message: string }[] {
+		return [...this.#drafts.values()].flatMap(({ id, owner: of, answers }) =>
+			of === owner && answers !== undefined ? [{ draft: id, message: answers }] : [],
+		);
 	}
 	#shown({ id, access, kind, text, revision, at, scope, owner, reading }: KeptDraft): Draft {
 		const { captainName } = this.#accesses.get(access)!;
@@ -270,6 +277,7 @@ export class Desk {
 		for (const draft of [...this.#drafts.values()]) if (draft.access === id) this.#drafts.delete(draft.id);
 		this.#accesses.delete(id);
 		this.#turns.delete(id);
+		this.#newest.delete(id);
 		// One of 0.1 whose session is still to be archived: only that stays, seen by nobody, until it is.
 		if (row.session !== "" && !row.retired)
 			await this.#put({ ...row, name: "", scopes: [], ask: "", captainName: "" });
@@ -426,6 +434,10 @@ export class Desk {
 		let now: Look[] = [];
 		/** As it was when the model was last asked: what it writes comes from that, not from what it asks for beside it. */
 		let reading: Reading = { now, ...past };
+		/** The newest message it got of each place, now and as of then: what an answer it writes is to. */
+		const newest = this.#newest.get(id) ?? new Map<string, { key: string; at: number }>();
+		this.#newest.set(id, newest);
+		let known = new Map(newest);
 		const looked = (
 			asked: Which & { unread: boolean },
 			got: Pick<Look, "got" | "of" | "start" | "cut" | "failed">,
@@ -449,6 +461,7 @@ export class Desk {
 					turns: said.slice(0, asked + 1),
 					ask: (...asked) => {
 						reading = { now, ...past };
+						known = new Map(newest);
 						return this.#request(this.#reading(id), ...asked);
 					},
 					now: this.#now(),
@@ -466,12 +479,14 @@ export class Desk {
 							this.#let(id, asked);
 							try {
 								if (room <= 0) throw new Refused(SPENT);
-								const { cut, start, ...got } = await orStop(
+								const { cut, start, last, ...got } = await orStop(
 									this.read(id, asked, room),
 									AbortSignal.timeout(READ_MS),
 								);
 								const all = got.messages.length;
 								looked(asked, { got: all - start, of: all + got.left, start, cut, failed: false });
+								const place = JSON.stringify([asked.source, asked.scope]);
+								if (last !== undefined && last.at >= (newest.get(place)?.at ?? 0)) newest.set(place, last);
 								return got;
 							} catch (error) {
 								looked(asked, { got: 0, of: 0, start: 0, cut: 0, failed: true });
@@ -479,7 +494,14 @@ export class Desk {
 								throw error;
 							}
 						},
-						draft: (which, text) => this.propose(id, which, text, reading),
+						draft: (which, text) =>
+							this.propose(
+								id,
+								which,
+								text,
+								reading,
+								known.get(JSON.stringify([which.source, which.scope]))?.key,
+							),
 						note: row.captain === "" ? undefined : (text) => this.note(id, text, reading),
 					},
 				},
@@ -571,7 +593,14 @@ export class Desk {
 		/** In tokens. */
 		most = Number.POSITIVE_INFINITY,
 		/** `left`: how many aren't here; `cut`: how many are without their end; `start`: of how many only that came. */
-	): Promise<{ messages: Said[]; left: number; cut: number; start: number }> {
+	): Promise<{
+		messages: Said[];
+		left: number;
+		cut: number;
+		start: number;
+		/** The newest that came whole, by its source's name for it: the desk's, never the model's. */
+		last: { key: string; at: number } | undefined;
+	}> {
 		const row = this.#let(id, { source, scope });
 		const from = this.#sources().get(source);
 		if (from === undefined) throw new Refused("Its messages can't be reached now.");
@@ -590,23 +619,27 @@ export class Desk {
 			room -= text.length;
 			tokens -= tokensOf(text);
 			if ((room < 0 || tokens < 0) && kept.length > 0) break;
-			kept.unshift({ ...each, text });
+			kept.unshift({ who: each.who, at: each.at, unread: each.unread, text });
 		}
 		const given = messages.slice(messages.length - kept.length);
 		const start = given.filter(({ text }) => onlyStart(text)).length;
 		const cut = given.filter(({ text }) => text.length > MESSAGE_CHARS && !onlyStart(text)).length;
+		const whole = given.findLast(({ text }) => !onlyStart(text));
+		const last = whole?.key ? { key: whole.key, at: whole.at } : undefined;
 		// A source's count is its own: one that is none is none.
 		const more = Number.isSafeInteger(left) && left > 0 ? left : 0;
-		return { messages: kept, left: more + messages.length - kept.length, cut, start };
+		return { messages: kept, left: more + messages.length - kept.length, cut, start, last };
 	}
 	async propose(
 		id: string,
 		which: Which,
 		text: string,
 		reading?: Reading,
+		/** The message it is to. */
+		answers?: string,
 	): Promise<{ draft: string; revision: number }> {
 		const row = this.#let(id, which);
-		return this.#write(row, "answer", text, row.scopes.find((each) => same(each, which))!, reading);
+		return this.#write(row, "answer", text, row.scopes.find((each) => same(each, which))!, reading, answers);
 	}
 	async note(id: string, text: string, reading?: Reading): Promise<{ draft: string; revision: number }> {
 		const row = this.#reading(id);
@@ -614,7 +647,14 @@ export class Desk {
 		return this.#write(row, "note", text, undefined, reading);
 	}
 	/** One waits for each reader and place: written again, it takes the other's place with a higher revision. */
-	async #write(row: KeptAccess, kind: KeptDraft["kind"], text: string, scope?: Scope, reading?: Reading) {
+	async #write(
+		row: KeptAccess,
+		kind: KeptDraft["kind"],
+		text: string,
+		scope?: Scope,
+		reading?: Reading,
+		answers?: string,
+	) {
 		const before = [...this.#drafts.values()].find(
 			(each) =>
 				each.access === row.id &&
@@ -627,6 +667,7 @@ export class Desk {
 			...{ revision: (before?.revision ?? 0) + 1, at: this.#now() },
 			...(scope === undefined ? {} : { scope }),
 			...(reading === undefined ? {} : { reading }),
+			...(answers === undefined ? {} : { answers }),
 		};
 		this.#drafts.set(draft.id, draft);
 		await this.#keep.putDraft(draft);

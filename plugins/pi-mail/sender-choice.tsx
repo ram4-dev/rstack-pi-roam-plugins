@@ -17,11 +17,13 @@ export function SenderChoice({
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const read = held.can.read;
-	const { value: sender } = useAnswer(
+	const { value: sender, error } = useAnswer(
 		`${account} ${thread}`,
 		held.data.mine.beat,
 		read === undefined ? undefined : (ctx) => read.sender({ account, thread }, ctx),
 	);
+	// On its way, and it takes a line.
+	if (sender === undefined && error === undefined && read !== undefined) return <span data-mail-moving="" />;
 	if (sender === undefined || sender.from === "") return null;
 	const { from, said } = sender;
 	return (

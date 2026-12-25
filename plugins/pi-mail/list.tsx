@@ -7,6 +7,7 @@ import {
 	CheckIcon,
 	DeleteIcon,
 	DraftIcon,
+	EditIcon,
 	ErrorLine,
 	FolderIcon,
 	InboxIcon,
@@ -18,14 +19,23 @@ import {
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AddButtons } from "./accounts.tsx";
 import { Choice } from "./choice.tsx";
-import { type Account, type Reason, ROLES, type Role, type Row, VIEWS, type View } from "./contract.ts";
+import {
+	type Account,
+	type LetterLine,
+	type Reason,
+	ROLES,
+	type Role,
+	type Row,
+	VIEWS,
+	type View,
+} from "./contract.ts";
 import { AttachFileIcon, LabelIcon, ReportIcon, SendIcon, StarIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { AccountMark, Hint, REASON_WORDS, useTrouble } from "./parts.tsx";
 import type { Kind } from "./provider-kinds.ts";
 import type { Done } from "./thread.tsx";
-import { addressesOf, type Held, useAnswer } from "./use-mail.ts";
+import { addressesOf, type Held, needsPerson, useAnswer } from "./use-mail.ts";
 
 /** `account` `""`: every one; `place`: a role, or `folder:<id>`; `got` `""`: whichever the address. */
 export type Filter = {
@@ -63,6 +73,9 @@ export function List({
 	onAccounts,
 	agents,
 	onAgents,
+	onWrite,
+	onLetter,
+	writing,
 }: {
 	readonly held: Held;
 	readonly filter: Filter;
@@ -76,6 +89,12 @@ export function List({
 	/** How many drafts of agents wait; undefined without the plugin that has them. */
 	readonly agents: ReactNode | undefined;
 	readonly onAgents: () => void;
+	/** A new one. */
+	readonly onWrite: () => void;
+	/** On with one begun. */
+	readonly onLetter: (line: LetterLine) => void;
+	/** One is being begun. */
+	readonly writing: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
@@ -152,6 +171,15 @@ export function List({
 	const byId = new Map(accounts.map((each) => [each.id, each]));
 	const searching = words.trim() !== "";
 	const rows = page?.rows ?? [];
+	/** Those begun here: the mail server doesn't have them. */
+	const own =
+		place !== "drafts" || searching
+			? []
+			: held.data.letters.filter(
+					(line) =>
+						(line.state === "draft" || needsPerson(line)) &&
+						(account === "" || line.account === account || line.account === ""),
+				);
 	const drawn = (row: Row) => (
 		<ListRow
 			account={byId.get(row.account)}
@@ -230,6 +258,12 @@ export function List({
 				</IconButton>
 			</div>
 			<div className={styles.bar}>
+				{held.can.write === undefined ? null : (
+					<Button data-mail-write="" disabled={writing} hierarchy="secondary" onClick={onWrite}>
+						<EditIcon />
+						{t("write")}
+					</Button>
+				)}
 				<Choice
 					data-mail-place=""
 					groups={[
@@ -273,6 +307,37 @@ export function List({
 					value={words}
 				/>
 			</div>
+			{own.length === 0 ? null : (
+				<ul className={styles.list}>
+					{own.map((line) => (
+						<li className={styles.item} key={line.id}>
+							<button
+								className={styles.row}
+								data-mail-draft={line.subject}
+								onClick={() => onLetter(line)}
+								type="button"
+							>
+								<span className={styles.who}>
+									<span className={styles.whoName}>{line.to}</span>
+								</span>
+								{byId.get(line.account) === undefined ? null : (
+									<AccountMark account={byId.get(line.account)!} />
+								)}
+								<span className={styles.when}>{t("at", line.changed)}</span>
+								<span className={styles.what}>
+									{needsPerson(line) ? (
+										<span className={styles.label}>
+											{t(line.state === "failed" ? "didntGo" : "maybeGone")}
+										</span>
+									) : null}
+									<span className={styles.subject}>{line.subject === "" ? t("noSubject") : line.subject}</span>
+									<span className={styles.start}>{line.start}</span>
+								</span>
+							</button>
+						</li>
+					))}
+				</ul>
+			)}
 			{views ? (
 				<SegmentedControl.Root
 					aria-label={t("show")}
@@ -330,7 +395,7 @@ export function List({
 			<ErrorLine text={error ?? refused ?? action.error} />
 			{page === undefined && error === undefined ? <Waiting /> : null}
 			<ul className={styles.list}>{rows.map(drawn)}</ul>
-			{page !== undefined && rows.length === 0 ? (
+			{page !== undefined && rows.length + own.length === 0 ? (
 				<p className={styles.muted} data-mail-empty="">
 					{t(searching ? "nothingFound" : view === "waits" ? "nobodyWaits" : "empty")}
 				</p>

@@ -160,6 +160,8 @@ export default defineFacet((host) => {
 	});
 
 	thingServer(host, AccessKind, {
+		// A page of before, not loaded again: nothing it knows changed.
+		accepts: { 2: {} },
 		implement: ({ caller, workspace, self }) => {
 			const pulse = self.get(Pulse, {});
 			const person = (): PersonId => {
@@ -190,6 +192,10 @@ export default defineFacet((host) => {
 							? running.desk.view(caller.person)
 							: { readers: [], drafts: [] }),
 					})),
+				answers: () =>
+					self.derive([pulse.beat], () =>
+						caller.kind === "person" ? (running?.desk.answers(caller.person) ?? []) : [],
+					),
 				leads: () =>
 					self.derive([pulse.beat], () =>
 						caller.kind === "agent" && running !== undefined ? running.desk.leads(caller.session) : [],

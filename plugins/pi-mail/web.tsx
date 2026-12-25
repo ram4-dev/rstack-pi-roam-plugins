@@ -25,7 +25,7 @@ export default defineFacet((host, self) => {
 				area: "main",
 				component: Board,
 				route: mailRoute,
-				read: ["mine"],
+				read: ["mine", "letters"],
 			},
 		],
 	});

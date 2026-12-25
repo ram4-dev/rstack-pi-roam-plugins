@@ -108,6 +108,53 @@
 	--rail-step: calc(var(--face) + var(--semantic-dimension-space-control-gap-large));
 }
 
+/* A crew session's sheep stands under its collie's face, at that column's end: the names start where they did. A little
+ * smaller than in the panel, the least at which a helmet, glasses and a bell are told apart, on a row hardly taller. */
+[data-captains] .crew {
+	--sheep: 36px;
+}
+
+[data-captains] [data-captain-crew] {
+	position: relative;
+}
+
+[data-captains] [data-captain-crew] > div:has(> :first-child > [data-flock-sheep]) {
+	grid-template-columns: var(--sheep) minmax(0, 1fr) fit-content(40%);
+	min-block-size: max(var(--sheep) + 2px, var(--semantic-dimension-size-medium));
+	padding-inline-start: calc(var(--rail-row-start) + var(--face) - var(--sheep));
+}
+
+[data-captains] [data-captain-crew] > div > :first-child:has(> [data-flock-sheep]),
+[data-captains] .crew [data-flock-sheep] {
+	inline-size: var(--sheep);
+	block-size: var(--sheep);
+}
+
+/* In the head of its row's menu on a phone it stands in an icon's column. */
+span[data-flock-sheep] {
+	inline-size: 32px;
+	block-size: 32px;
+}
+
+/* On a phone the end has all it needs, its time beside the menu and other plugins' buttons: never over the name. */
+@media (width < 48rem) {
+	[data-captains] [data-captain-crew] > div:has(> :first-child > [data-flock-sheep]) {
+		grid-template-columns: var(--sheep) minmax(0, 1fr) max-content;
+	}
+}
+
+/* What waits for the reader has the panel's red edge. */
+[data-captains] .crew > [data-captain-sheep="campana"]::before {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	inset-block: 0;
+	inset-inline-start: 0;
+	inline-size: 2px;
+	background: var(--ram4-accent, var(--semantic-color-text-negative));
+	pointer-events: none;
+}
+
 .bar [data-captain-change-icon] {
 	--face: 2.25rem;
 

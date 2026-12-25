@@ -725,10 +725,14 @@
 	min-block-size: 2.5rem;
 }
 
-.note {
+.notes {
 	position: sticky;
-	z-index: 1;
+	z-index: 2;
 	inset-block-end: 0;
+}
+
+.note,
+.sending {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -871,4 +875,304 @@
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-warning);
 	border-radius: var(--semantic-dimension-radius-small);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* What can be answered to a message: apart from its words and files, and from the next one. */
+.answers {
+	margin-block: var(--semantic-dimension-space-gap-medium);
+}
+
+/* While what is above it finds its height, they move: a finger on its way would miss them, and nothing would be said. */
+.message:has([data-mail-body="waiting"], [data-mail-moving]) .answers,
+.thread:has(> .head:is([data-mail-moving], :has([data-mail-moving]))) .answers {
+	visibility: hidden;
+}
+
+/* Their words begin where all the rest does: only their ground stands out. */
+.answers,
+.marks,
+.flush {
+	margin-inline-start: -0.5rem;
+}
+
+/* A mail being written. */
+
+.composer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	scroll-margin-block: var(--semantic-dimension-space-padding-large);
+}
+
+.composerHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.composerHead > output {
+	flex: 1;
+}
+
+.whom {
+	display: grid;
+	grid-template-columns: 4rem minmax(0, 1fr);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-gap-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.fieldName {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.chip {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding-inline-start: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.chip > button,
+.offers button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.chip > button {
+	min-block-size: 2rem;
+	min-inline-size: 2rem;
+	margin-inline-start: auto;
+}
+
+.chip > button:hover,
+.offers button:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.chip > button:focus-visible,
+.offers button:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: -2px;
+}
+
+.chipAddress {
+	color: var(--semantic-color-text-secondary);
+}
+
+.chipInput {
+	flex: 1;
+	min-block-size: 2rem;
+	min-inline-size: 9rem;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: none;
+	color: inherit;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.chip ~ .chipInput {
+	min-inline-size: 1rem;
+}
+
+.chipInput::placeholder,
+.writing[data-empty]::before {
+	color: var(--semantic-color-text-secondary);
+	opacity: 1;
+}
+
+.whom:has(.chipInput:focus-visible) {
+	border-block-end-color: var(--semantic-color-focus-halo);
+}
+
+.offers,
+.wrong {
+	grid-column: 2;
+	margin: 0;
+}
+
+.offers {
+	padding: 0;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	list-style: none;
+}
+
+.offers button {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: 2.75rem;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+.wrong {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.writing {
+	min-block-size: 9rem;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	outline: none;
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.writing:focus-visible {
+	box-shadow: inset 0 -1px 0 var(--semantic-color-focus-halo);
+}
+
+.writing[data-empty]::before {
+	float: inline-start;
+	block-size: 0;
+	content: attr(data-hint);
+	pointer-events: none;
+}
+
+.writing :is(ul, ol) {
+	margin: 0;
+	padding-inline-start: 1.5rem;
+}
+
+.writing ul {
+	list-style: disc;
+}
+
+.marks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.mark[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.attached {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.attached > svg {
+	flex: none;
+	block-size: 1rem;
+	inline-size: 1rem;
+}
+
+.cited {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.cited > summary {
+	min-block-size: 2rem;
+	cursor: pointer;
+}
+
+.quote {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: 2px solid var(--semantic-color-border-secondary);
+	max-block-size: 20rem;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+/* A finger's size. */
+@media (width < 48rem) {
+	/* All of them in one line. */
+	.answers {
+		gap: 0;
+	}
+
+	.answers > button,
+	.goes > button,
+	.marks > button {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
+}
+
+/* What sends it stays in reach however long it gets. */
+.goes {
+	position: sticky;
+	z-index: 1;
+	inset-block-end: 0;
+	display: flex;
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-canvas, Canvas);
+}
+
+/*
+ * While something is written, what is told at the foot has a room of its own, there from the start: as it comes and goes
+ * nothing moves, and nothing else comes under a finger that is on its way to what sends.
+ */
+:is(.pane, .phone, .board):has([data-mail-composer]) > .notes {
+	--room: 3.5rem;
+
+	flex: none;
+	block-size: var(--room);
+	overflow-y: auto;
+	background: var(--semantic-color-background-canvas, Canvas);
+}
+
+:is(.pane, .phone):has(> .notes):has([data-mail-composer]) .goes {
+	inset-block-end: 3.5rem;
+}
+
+.sendingWords {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+/* What goes with a field, under it. */
+.aside {
+	grid-column: 2;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
 }

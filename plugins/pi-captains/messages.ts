@@ -301,6 +301,9 @@ export const messages = captainsPlugin.messages({
 		limit: "Flock size",
 		limitHint:
 			"How many sessions it may have at once. With the Balancer set up it doesn't count: CPU and memory decide.",
+		board: "Close issues on merge",
+		boardHint:
+			"When a pull request is merged, its issue is closed and the collie hears which session it may release. It asks where it isn't sure, and archives nothing. GitHub is looked at every 3 minutes.",
 		save: "Save",
 		changeIcon: "Change avatar",
 		searchIcons: "Search icons",
@@ -574,6 +577,9 @@ export const messages = captainsPlugin.messages({
 		limit: "Tamaño del rebaño",
 		limitHint:
 			"Cuántas sesiones puede tener a la vez. Con el Balanceador configurado no cuenta: deciden la CPU y la memoria.",
+		board: "Cerrar issues al mergear",
+		boardHint:
+			"Cuando se mergea una PR, se cierra su issue y el collie se entera de qué sesión puede liberar. Si no es seguro, pregunta. No archiva nada. Mira GitHub cada 3 minutos.",
 		save: "Guardar",
 		changeIcon: "Cambiar avatar",
 		searchIcons: "Buscar íconos",

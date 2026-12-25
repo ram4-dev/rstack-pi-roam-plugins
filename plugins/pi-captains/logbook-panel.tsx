@@ -10,6 +10,7 @@ import {
 	RowHeading,
 	RowList,
 	SheetFrame,
+	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
@@ -34,6 +35,7 @@ import { captainsPlugin } from "./plugin.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 export const LOGBOOK_READ = ["book", "tracker"] as const;
+const BOARD_READ = ["board"] as const;
 
 /** The files in the setup; the notes are the memory's pages. */
 const SHOWN_FILES = FILES.filter((file) => file !== "notes");
@@ -222,6 +224,31 @@ function Setup({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 	);
 }
 
+/** Whether issues close as their pull requests are merged; read here alone, where it shows. */
+function BoardRow({ home, readOnly }: { readonly home: WorkspaceId; readonly readOnly: boolean }) {
+	const { t } = useMessages(messages);
+	const thing = useLogbook(home, BOARD_READ);
+	const held = thing.kind === "ready" ? thing.held : undefined;
+	const action = useAction(held);
+	if (held === undefined) return null;
+	const { on } = held.data.board;
+	const edit = readOnly ? undefined : held.can.edit;
+	return (
+		<>
+			<SwitchRow
+				checked={on}
+				data={{ "data-captain-board": on ? "on" : "off" }}
+				description={t("boardHint")}
+				label={t("board")}
+				{...(edit === undefined
+					? {}
+					: { onChange: (next: boolean) => action.run((ctx) => edit.setBoard({ on: next }, ctx)) })}
+			/>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+
 function Files({ held, home, readOnly }: PanelProps & { readonly home: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const { book } = held.data;
@@ -256,6 +283,7 @@ function Files({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 						? {}
 						: { onPick: (limit: string) => action.run((ctx) => edit.setLimit({ limit: Number(limit) }, ctx)) })}
 				/>
+				<BoardRow home={home} readOnly={readOnly} />
 			</RowList>
 			<ErrorLine text={action.error} />
 			{open === undefined ? null : (

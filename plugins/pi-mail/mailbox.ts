@@ -18,6 +18,7 @@ import {
 	type Shape,
 	type Text,
 } from "./index-db.ts";
+import { OWN_COPY } from "./mime.ts";
 import { placeOf, world } from "./network.ts";
 import { PORT } from "./providers.ts";
 import { SIGNS, type Signs, signsIn } from "./signs.ts";
@@ -600,6 +601,25 @@ export class Mailbox {
 			this.#say({ refused: this.#status.refused + 1 });
 		}
 	}
+	/**
+	 * The messages of the open folder that are called `msgid`, by their own header: a server may answer a search with
+	 * others, and what one of those says is of no use here.
+	 */
+	async #called(client: ImapFlow, msgid: string): Promise<FetchMessageObject[]> {
+		const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
+		if (!found) throw new MailError(client.usable ? "server" : "network");
+		const called: FetchMessageObject[] = [];
+		for (let at = found.length; at > 0; at -= BATCH)
+			for await (const each of client.fetch(
+				rangeOf(found.slice(Math.max(at - BATCH, 0), at)),
+				{ uid: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
+				{ uid: true },
+			))
+				if (idOf(each.envelope?.messageId) === msgid) called.push(each);
+		// Cut halfway, it says of none that it isn't there.
+		if (!client.usable) throw new MailError("network");
+		return called;
+	}
 	/** The act on the message it was meant for: numbers may have been given anew. `undefined`: it isn't there. */
 	async #find(client: ImapFlow, act: Pending, validity: string): Promise<Pending | undefined> {
 		if (validity === act.validity) {
@@ -609,11 +629,10 @@ export class Mailbox {
 			if (act.msgid === "" || idOf(there.envelope?.messageId) === act.msgid) return act;
 		}
 		if (act.msgid === "") return undefined;
-		const found = await client.search({ header: { "message-id": act.msgid } }, { uid: true });
-		if (!found) throw new MailError(client.usable ? "server" : "network");
+		const found = await this.#called(client, act.msgid);
 		// None, or several alike: better nothing than the wrong one.
 		if (found.length !== 1) return undefined;
-		const part = { uid: found[0]!, validity };
+		const part = { uid: found[0]!.uid, validity };
 		this.#parts.index.tried(act.id, part);
 		return { ...act, ...part };
 	}
@@ -658,9 +677,7 @@ export class Mailbox {
 	async #isIn(client: ImapFlow, { arg, msgid, folder }: Pending): Promise<boolean> {
 		await client.mailboxOpen(arg);
 		try {
-			const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
-			if (!found) throw new MailError(client.usable ? "server" : "network");
-			return found.length > 0;
+			return (await this.#called(client, msgid)).length > 0;
 		} finally {
 			if (client.usable) await client.mailboxOpen(this.#parts.index.folder(folder)!.path);
 		}
@@ -745,6 +762,73 @@ export class Mailbox {
 				return { html, plain, pictures };
 			}),
 		);
+	}
+	/** What an answer to it needs, and the copy here doesn't have. */
+	origin(row: Row): Promise<{ readonly refs: string[]; readonly replyTo: Person[] }> {
+		return this.#asked((client) =>
+			this.#in(client, this.#parts.index.folder(row.folder)!.path, async () => {
+				const read = await client.fetchOne(
+					String(row.uid),
+					{ uid: true, envelope: true, headers: ["references", "in-reply-to"] },
+					{ uid: true },
+				);
+				// Another one by that number, or none: an answer to it could go to anybody.
+				if (read === false || read === undefined || idOf(read.envelope?.messageId) !== row.msgid)
+					throw new MailError(client.usable ? "server" : "network");
+				const head = unfolded(read.headers);
+				const ids = (name: string) =>
+					new RegExp(`^${name}:(.*)$`, "im").exec(head)?.[1]?.match(/<[^<>\s]{1,400}>/g) ?? [];
+				const refs = ids("references");
+				return {
+					refs: (refs.length > 0 ? refs : ids("in-reply-to").slice(0, 1)).filter((id) =>
+						/^[\x21-\x7e]+$/.test(id),
+					),
+					replyTo: (read.envelope?.replyTo ?? []).slice(0, 100).map(person),
+				};
+			}),
+		);
+	}
+	/** Whom the copy among the sent of what went as `msgid` says it is from; `undefined`: there is none. */
+	sentFrom(msgid: string): Promise<string | undefined> {
+		return this.#asked(async (client) => (await this.#sent(client, msgid))?.from);
+	}
+	/** `own`: put there from here, so it says nothing of how it went. */
+	async #sent(client: ImapFlow, msgid: string): Promise<{ readonly from: string; readonly own: boolean } | undefined> {
+		const { index, acc } = this.#parts;
+		const sent = index.folders(acc).find(({ role }) => role === "sent");
+		if (sent === undefined) return undefined;
+		return this.#in(client, sent.path, async () => {
+			const copies = (await this.#called(client, msgid)).map(({ envelope, headers }) => ({
+				from: envelope?.from?.[0]?.address ?? "",
+				own: new RegExp(`^${OWN_COPY}:`, "im").test(headers?.toString("latin1") ?? ""),
+			}));
+			if (copies.length === 0) return undefined;
+			this.want(sent.id);
+			return copies.find(({ own }) => !own) ?? copies[0];
+		});
+	}
+	/** Puts what went out among the sent, unless it is there: then, as `sentFrom` of a copy that the server kept. */
+	keepSent(msgid: string, mail: Buffer, at: number): Promise<string | undefined> {
+		return this.#asked(async (client) => {
+			const { index, acc } = this.#parts;
+			const folder = () => index.folders(acc).find(({ role }) => role === "sent");
+			if (folder() === undefined) {
+				await client.mailboxCreate("Sent");
+				await this.#list(client);
+			}
+			const there = await this.#sent(client, msgid);
+			if (there !== undefined) return there.own ? undefined : there.from;
+			const sent = folder();
+			if (sent === undefined) throw new MailError("server");
+			if (!(await client.append(sent.path, mail, ["\\Seen"], new Date(at)))) throw new MailError("server");
+			this.want(sent.id);
+			return undefined;
+		});
+	}
+	/** What went out from its server is there now: looked for. */
+	wantSent(): void {
+		for (const { id, role } of this.#parts.index.folders(this.#parts.acc))
+			if (role === "sent" || role === "all") this.want(id);
 	}
 	/** Brings a file whole to `path`; answers its size. */
 	file(row: Row, { part, size }: Part, path: string): Promise<number> {

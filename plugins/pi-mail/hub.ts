@@ -4,16 +4,19 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { plain } from "./addresses.ts";
-import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Thread, WaitRow } from "./contract.ts";
+import { gotAt, plain } from "./addresses.ts";
+import type { Original } from "./answer.ts";
+import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
 import { Index, LIMITS, type Row as Mail, type Person, type Said, type Shape, type Waits } from "./index-db.ts";
+import { Letters, type LettersKeep, type Post } from "./letters.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
+import { nameOf, type Someone, someoneOf } from "./people.ts";
 import { picturesOf } from "./pictures.ts";
 import { plainOf, tidy } from "./plain-text.ts";
 import type { Kind } from "./provider-kinds.ts";
-import { HOSTS, usersOf } from "./providers.ts";
+import { HOSTS, KEEPS, usersOf, WAYS } from "./providers.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
 import { type MailScope, scopeOf } from "./scope.ts";
 import type { Kept } from "./store.ts";
@@ -34,8 +37,9 @@ export type Keep = {
 	readonly secret: (token: string) => Promise<Secret>;
 	readonly hide: (secret: Secret) => Promise<string>;
 	readonly forget: (token: string) => Promise<void>;
+	readonly letters: LettersKeep;
 };
-type Open = { row: Kept; readonly acc: number; readonly box: Mailbox };
+type Open = { row: Kept; readonly acc: number; readonly box: Mailbox; readonly login: () => Promise<Login> };
 type Asked = {
 	readonly owner: PersonId;
 	readonly place: WorkspaceId;
@@ -68,6 +72,8 @@ const MADE = { archive: "Archive", trash: "Trash" } as const;
 
 export class Hub {
 	readonly #index: Index;
+	/** What the person writes and sends. */
+	readonly letters: Letters;
 	readonly #keep: Keep;
 	readonly #root: WorkspaceId;
 	readonly #changed: () => void;
@@ -80,21 +86,27 @@ export class Hub {
 	#turn: Promise<unknown> = Promise.resolve();
 	#closing = false;
 
-	constructor(parts: { cacheDir: string; keep: Keep; root: WorkspaceId; changed: () => void }) {
+	constructor(parts: { cacheDir: string; dataDir: string; keep: Keep; root: WorkspaceId; changed: () => void }) {
 		this.#index = new Index(join(parts.cacheDir, "ram4.mail"));
 		this.#keep = parts.keep;
 		this.#root = parts.root;
 		this.#changed = parts.changed;
+		this.letters = new Letters({
+			...{ keep: parts.keep.letters, post: this.#post(), changed: parts.changed },
+			folder: join(parts.dataDir, "ram4.mail"),
+		});
 	}
 	async start(): Promise<void> {
 		const rows = await this.#keep.accounts();
 		this.#index.forgetAllBut(rows.map(({ id }) => id));
 		this.#index.sweepFiles();
 		for (const row of rows) this.#begin(row);
+		await this.letters.start();
 		this.#changed();
 	}
 	async stop(): Promise<void> {
 		this.#closing = true;
+		await this.letters.stop();
 		await Promise.all([...this.#open.values()].map(({ box }) => box.stop()));
 		this.#index.close();
 	}
@@ -102,17 +114,18 @@ export class Hub {
 		const acc = this.#index.account(row.id);
 		let kept: { readonly login: Login; readonly until: number } | undefined;
 		this.#index.own(acc, [row.address, ...row.others]);
+		const enter = async (): Promise<Login> => {
+			if (kept !== undefined && kept.until > Date.now()) return kept.login;
+			const secret = await this.#keep.secret(row.token);
+			const login = await loginOf(secret);
+			// A password is asked of the vault each time; a token Google gave lasts its hour.
+			if ("expires" in login) kept = { login, until: login.expires - 10 * 60_000 };
+			return login;
+		};
 		const box = new Mailbox({
 			...{ index: this.#index, acc, host: HOSTS[row.kind], changed: this.#changed },
 			users: row.user === "" ? usersOf(row.kind, row.address) : [row.user],
-			login: async () => {
-				if (kept !== undefined && kept.until > Date.now()) return kept.login;
-				const secret = await this.#keep.secret(row.token);
-				const login = await loginOf(secret);
-				// A password is asked of the vault each time; a token Google gave lasts its hour.
-				if ("expires" in login) kept = { login, until: login.expires - 10 * 60_000 };
-				return login;
-			},
+			login: enter,
 			entered: (user) => {
 				if (user !== row.user) void this.#keep.change(row.id, { user }).catch(() => undefined);
 			},
@@ -122,7 +135,7 @@ export class Hub {
 				return mine;
 			},
 		});
-		this.#open.set(row.id, { row, acc, box });
+		this.#open.set(row.id, { row, acc, box, login: enter });
 		box.start();
 	}
 
@@ -467,6 +480,114 @@ export class Hub {
 		return kept === undefined || name === undefined ? undefined : { ...kept, name };
 	}
 
+	// Writing and sending: what `letters.ts` needs of the accounts.
+
+	#own({ row }: Open): string[] {
+		return [row.address, ...row.others];
+	}
+	#ofPerson(owner: PersonId): Open[] {
+		return [...this.#open.values()].filter(({ row }) => row.owner === owner);
+	}
+	#named(open: Open, address: string): string {
+		return nameOf(this.#index.signedAs(open.acc, address), address);
+	}
+	/** Whom the person wrote to, those they wrote to last first; an address is never found by a stranger's word. */
+	known(owner: PersonId, words: string): Someone[] {
+		const sought = words.trim().toLowerCase();
+		if (sought === "") return [];
+		const found = new Map<string, Someone>();
+		for (const each of this.#index.writtenTo(this.#ofPerson(owner).map(({ acc }) => acc))) {
+			const one = someoneOf(each);
+			if (one === undefined) continue;
+			const key = one.address.toLowerCase();
+			if (found.has(key) || !`${one.name} ${key}`.toLowerCase().includes(sought)) continue;
+			found.set(key, one);
+			if (found.size === 6) break;
+		}
+		return [...found.values()];
+	}
+	/** Those written down; how each stands is `letters.ts`'s to say. */
+	senders(owner: PersonId): Omit<Sender, "stands">[] {
+		return this.#ofPerson(owner).flatMap((open) =>
+			this.#own(open).flatMap((address) => {
+				const known = someoneOf({ name: "", address })?.address;
+				return known === undefined
+					? []
+					: [{ account: open.row.id, address: known, name: this.#named(open, known) }];
+			}),
+		);
+	}
+	#post(): Post {
+		const at = (id: string) => this.#open.get(id);
+		return {
+			senders: (owner) => this.senders(owner),
+			mine: (owner) => this.#ofPerson(owner).flatMap((open) => this.#own(open)),
+			may: (owner, account, address) => {
+				const open = at(account);
+				if (open === undefined || open.row.owner !== owner) return false;
+				const own = this.#own(open);
+				if (own.some((each) => each.toLowerCase() === address.toLowerCase())) return true;
+				// At the person's own domain, one that mail came to.
+				return (
+					someoneOf({ name: "", address })?.address === address &&
+					gotAt([address], own) === address.toLowerCase() &&
+					this.#index.gotOf(open.acc).includes(address.toLowerCase())
+				);
+			},
+			signedAs: (account, address) => {
+				const open = at(account);
+				return open === undefined ? "" : this.#named(open, address);
+			},
+			way: async (account) => {
+				const open = at(account);
+				if (open === undefined) return undefined;
+				const { kind, address, user } = open.row;
+				return {
+					way: WAYS[kind],
+					// Here Apple asks for the whole address; the name that worked for reading, if it doesn't.
+					users: [...new Set([address, ...(user === "" ? [] : [user])])],
+					login: open.login,
+				};
+			},
+			keeps: (account) => KEEPS[at(account)?.row.kind ?? "gmail"],
+			main: (account) => at(account)?.row.address ?? "",
+			sentFrom: async (account, msgid) => {
+				const open = at(account);
+				if (open === undefined) throw new MailError("host");
+				return open.box.sentFrom(msgid);
+			},
+			keepSent: async (account, msgid, mail, when) => {
+				const open = at(account);
+				if (open === undefined) throw new MailError("host");
+				return open.box.keepSent(msgid, mail, when);
+			},
+			wantSent: (account) => at(account)?.box.wantSent(),
+			named: (owner, account, { thread, key }) => {
+				const { rows } = this.#messages(this.#one(owner, account), thread);
+				return rows.find((row) => keyOf(row) === key)?.id;
+			},
+			original: async (owner, message) => {
+				const { open, row } = this.#message(owner, message);
+				const { refs, replyTo } = await open.box.origin(row);
+				const { html, plain } = await this.#body(owner, message);
+				const [to, cc] = JSON.parse(row.dest) as [Person[], Person[]];
+				// What the person sent says whom it was from, and not that whoever got it is them.
+				const sent = this.#places(open, "sent");
+				const own =
+					sent.includes(row.place) ||
+					sent.includes(row.folder) ||
+					(JSON.parse(row.labels) as string[]).includes("\\Sent");
+				const got = own ? row.addr.toLowerCase() : row.got;
+				return {
+					...{ account: open.row.id, thread: row.thread, got, msgid: row.msgid, refs, replyTo, to, cc },
+					...{ from: { name: row.who, address: row.addr }, subject: row.subject, at: row.at },
+					text: html === "" ? tidy(plain) : plainOf(html),
+				} satisfies Original & { account: string; thread: string; got: string };
+			},
+			file: (owner, message, part) => this.file(owner, message, part),
+		};
+	}
+
 	// For agents a person let in (`agents.ts`): only ever one person's, and only read.
 
 	/** Every folder and label of a person's, to open as a whole; not what was thrown away. */
@@ -496,7 +617,7 @@ export class Hub {
 		owner: PersonId,
 		{ kind, account, id }: MailScope,
 		{ unread, before, limit }: { unread: boolean; before?: number; limit: number },
-	): Promise<{ messages: { who: string; at: number; text: string; unread: boolean }[]; left: number }> {
+	): Promise<{ messages: { who: string; at: number; text: string; unread: boolean; key: string }[]; left: number }> {
 		const open = this.#one(owner, account);
 		const all = (
 			kind === "thread" ? this.#messages(open, id).rows : this.#index.recent(this.#places(open, id), RECENT)
@@ -513,7 +634,7 @@ export class Hub {
 						: plainOf(body.html);
 			const from = row.who === "" ? row.addr : `${row.who} <${row.addr}>`;
 			messages.push({
-				...{ who: from, at: row.at, unread: row.seen === 0 },
+				...{ who: from, at: row.at, unread: row.seen === 0, key: keyOf(row) },
 				text: kind === "thread" ? text : `${row.subject}\n\n${text}`,
 			});
 		}
@@ -646,6 +767,7 @@ export class Hub {
 		this.#open.delete(id);
 		await box.stop();
 		this.#index.forget(acc);
+		await this.letters.left(id);
 		const secret = await this.#keep.secret(row.token).catch(() => undefined);
 		// The account goes last: a cut before leaves one that says it needs its password, and can be removed again.
 		await this.#keep.forget(row.token);
@@ -742,6 +864,8 @@ export const why = (error: unknown): { kind: "trouble"; trouble: Trouble; tries:
 	trouble: troubleOf(error),
 	tries: [...triesOf(error)],
 });
+/** A message by a name that outlives this copy of the mail; `""`: it has none. */
+const keyOf = ({ msgid, gid }: Mail): string => msgid || gid;
 const named = ({ name, address }: Person): string => name || address;
 /** The person's labels: Gmail's own begin with a bar. */
 const ownLabels = ({ labels }: Mail): string[] =>

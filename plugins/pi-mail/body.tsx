@@ -4,7 +4,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { ConfirmSheet, ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deceives } from "./deceives.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
@@ -12,6 +12,12 @@ import { useTrouble } from "./parts.tsx";
 import { type Held, useAnswer } from "./use-mail.ts";
 
 const isWeb = (url: string) => /^(https?|mailto):/i.test(url);
+/** How long what is under a mail waits for its pictures; later, they don't come in by themselves where they'd move it. */
+const PICTURES_MS = 3_000;
+/** A mail whose height is never twice the same: from there on, it is what it is. */
+const MOST_TOLD = 40;
+/** A frame that came and says nothing: a page of an error, in place of the mail. */
+const SILENT_MS = 1_000;
 const openAway = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
 /** Plain text with its addresses to press. Each says where it goes: it is its own words. */
@@ -53,8 +59,19 @@ export function Body({
 	const missing = first?.kind === "html" ? first.blocked : 0;
 	const bringing = missing > 0 && (pictures || wanted);
 	const whole = useAnswer(`${message} whole`, beat, read === undefined || !bringing ? undefined : ask(true));
-	const isWhole = whole.value?.kind === "html";
+	const here = whole.value?.kind === "html";
+	/** The pictures take the place of the words alone: at once, unless it would move what is under a finger. */
+	const [taken, setTaken] = useState(false);
+	const isWhole = here && (taken || wanted);
 	const shown = isWhole ? whole.value : first;
+	/** On their way, or here and not put in yet. */
+	const coming = bringing && !isWhole && whole.error === undefined && whole.value?.kind !== "trouble";
+	const [late, setLate] = useState(false);
+	useEffect(() => {
+		if (!coming) return;
+		const timer = setTimeout(() => setLate(true), PICTURES_MS);
+		return () => clearTimeout(timer);
+	}, [coming]);
 	const isTrouble = first?.kind === "trouble";
 	useEffect(() => setFailed(isTrouble), [isTrouble]);
 	const [height, setHeight] = useState(120);
@@ -62,6 +79,18 @@ export function Body({
 	const frame = useRef<HTMLIFrameElement>(null);
 	const loads = useRef(0);
 	const url = shown?.kind === "html" ? shown.url : undefined;
+	/** The frame that is as tall as what it says, whole: until then what is under it is about to move. */
+	const [settled, setSettled] = useState<string>();
+	const still = settled === url && (!coming || late);
+	const tall = useRef({ url, height, told: 0 });
+	if (tall.current.url !== url) tall.current = { url, height, told: 0 };
+	useLayoutEffect(() => {
+		if (!here || taken) return;
+		// What was not shown yet, or is out of sight, moves under nobody's finger.
+		const under = frame.current?.closest("li")?.querySelector("[data-mail-answers]");
+		const { top = 0, bottom = 0 } = still ? (under?.getBoundingClientRect() ?? {}) : {};
+		if (bottom <= 0 || top >= window.innerHeight) setTaken(true);
+	}, [here, taken, still]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new address has loaded no time.
 	useEffect(() => {
 		loads.current = 0;
@@ -70,8 +99,15 @@ export function Body({
 		const heard = ({ source, data }: MessageEvent) => {
 			if (source === null || source !== frame.current?.contentWindow || typeof data !== "object" || data === null)
 				return;
-			if (data.kind === "height" && Number.isFinite(data.height))
-				setHeight(Math.min(Math.max(data.height, 40), 20_000));
+			if (data.kind === "height" && Number.isFinite(data.height)) {
+				const now = tall.current;
+				now.height = Math.min(Math.max(data.height, 40), 20_000);
+				now.told += 1;
+				setHeight(now.height);
+				// Told from a frame of that very height: giving it to it changed nothing any more.
+				if ((data.whole === true && Math.abs(data.room - now.height) <= 1) || now.told > MOST_TOLD)
+					setSettled(now.url);
+			}
 			if (data.kind !== "link" || typeof data.url !== "string" || !isWeb(data.url)) return;
 			const says = String(data.says);
 			if (deceives(says, data.url)) setLink({ url: data.url, says });
@@ -93,8 +129,8 @@ export function Body({
 		<>
 			{missing === 0 || isWhole || whole.error !== undefined ? null : (
 				<div className={styles.blocked} data-mail-blocked={missing}>
-					{t(bringing ? "bringing" : "blocked", missing)}
-					{bringing ? null : (
+					{t(here ? "brought" : bringing ? "bringing" : "blocked", missing)}
+					{bringing && !here ? null : (
 						<Button data-mail-images="" density="compact" hierarchy="tertiary" onClick={() => setWanted(true)}>
 							{t("showImages")}
 						</Button>
@@ -105,11 +141,14 @@ export function Body({
 				<iframe
 					className={styles.frame}
 					data-mail-frame={message}
+					data-mail-moving={still ? undefined : ""}
 					key={url}
 					onLoad={() => {
 						loads.current += 1;
 						// Loaded again (its tab moved): its address is used up.
 						if (loads.current > 1) setAsked((times) => times + 1);
+						const now = tall.current;
+						setTimeout(() => now.told === 0 && setSettled(now.url), SILENT_MS);
 					}}
 					ref={frame}
 					referrerPolicy="no-referrer"

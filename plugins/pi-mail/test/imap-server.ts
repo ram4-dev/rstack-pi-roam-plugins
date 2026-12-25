@@ -116,11 +116,11 @@ function nodeOf(raw: string): Node {
 	const text = `("${major}" "${minor}" ${paren(params)} ${lit(cid)} NIL "${encoding}" ${bytes(body)}${lines} NIL ${shown} NIL)`;
 	return { type, raw, body, children: [], text };
 }
-function partOf(node: Node, path: string): string | undefined {
+function partOf(node: Node, path: string, what: "body" | "raw" = "body"): string | undefined {
 	let now: Node | undefined = node;
 	for (const step of path.split(".").map(Number))
 		now = now!.children.length > 0 ? now!.children[step - 1] : step === 1 ? now : undefined;
-	return now?.body;
+	return now?.[what];
 }
 function envelopeOf(raw: string): string {
 	const { fields } = headOf(raw);
@@ -135,7 +135,7 @@ function envelopeOf(raw: string): string {
 		return `(${all.join("")})`;
 	};
 	const field = (name: string) => lit(fields.get(name));
-	return `(${field("date")} ${field("subject")} ${people("from")} ${people("from")} ${people("from")} ${people("to")} ${people("cc")} NIL ${field("in-reply-to")} ${field("message-id")})`;
+	return `(${field("date")} ${field("subject")} ${people("from")} ${people("from")} ${people(fields.has("reply-to") ? "reply-to" : "from")} ${people("to")} ${people("cc")} NIL ${field("in-reply-to")} ${field("message-id")})`;
 }
 
 /** An argument list, quotes, literals and parentheses undone. */
@@ -201,6 +201,8 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 		cut: undefined as { on: RegExp; when: "before" | "after" } | undefined,
 		/** Refuses a command. */
 		no: undefined as RegExp | undefined,
+		/** What it answers to a search by a header, whatever was asked: a server that takes no notice of it. */
+		finds: undefined as ((all: readonly Mail[]) => Mail[]) | undefined,
 		sent: 0,
 		sessions: 0,
 	};
@@ -445,6 +447,14 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 				case "CREATE":
 					add(decoded(args[0]!));
 					return ok();
+				case "APPEND": {
+					const into = box(decoded(args[0]!));
+					if (into === undefined) return no("[TRYCREATE] no existe");
+					const flags = args.find((each) => each.startsWith("(")) ?? "()";
+					const { uid: made } = put(into, args.at(-1)!, read(flags.slice(1, -1)));
+					tell(into);
+					return ok(`[APPENDUID ${into.validity} ${made}] `);
+				}
 				case "SELECT":
 				case "EXAMINE": {
 					const chosen = box(decoded(args[0]!));
@@ -524,8 +534,10 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 							const names = /\(([^)]*)\)/.exec(section)![1]!.toLowerCase().split(" ");
 							const { fields } = headOf(each.raw);
 							text = `${names.flatMap((name) => (fields.has(name) ? [`${name}: ${fields.get(name)}\r\n`] : [])).join("")}\r\n`;
-						} else if (/\.MIME$/i.test(section)) text = "\r\n";
-						else if (/^HEADER$/i.test(section)) text = each.raw.slice(0, each.raw.indexOf("\r\n\r\n") + 4);
+						} else if (/\.MIME$/i.test(section)) {
+							const part = partOf(nodeOf(each.raw), section.slice(0, -5), "raw") ?? "\r\n\r\n";
+							text = part.slice(0, part.indexOf("\r\n\r\n") + 4);
+						} else if (/^HEADER$/i.test(section)) text = each.raw.slice(0, each.raw.indexOf("\r\n\r\n") + 4);
 						else if (/^TEXT$/i.test(section)) text = headOf(each.raw).body;
 						else text = section === "" ? each.raw : partOf(nodeOf(each.raw), section);
 						if (start !== undefined && text !== undefined)
@@ -619,7 +631,9 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 			} else if (key === "HEADER") {
 				const name = next().toLowerCase();
 				const value = next();
-				found = found.filter((each) => headOf(each.raw).fields.get(name)?.includes(value) === true);
+				found =
+					state.finds?.(all) ??
+					found.filter((each) => headOf(each.raw).fields.get(name)?.includes(value) === true);
 			} else if (key === "TEXT" || key === "X-GM-RAW") {
 				const words = next();
 				found = found.filter((each) => has(each, words));

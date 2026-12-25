@@ -14,7 +14,7 @@ No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Ot
 - **Dar acceso a carpetas o etiquetas:** en Correo, el robot de arriba → **Dar acceso a un agente**. Hasta que lo cortes, por un día o por una semana.
 - **Un resumen cada mañana:** al dar acceso, **También cada día, a esta hora**. Si Pi estaba apagado, le pregunta una sola vez al volver. Con siete respuestas sin mirar, deja de preguntarle solo.
 - **Seguir preguntando:** el lector contesta ahí mismo, dentro de Correo.
-- **Borradores:** esperan en la conversación y en **Agentes**; en la barra se ve !. Se editan antes de usarlos. **Correo todavía no envía:** el botón copia el texto.
+- **Borradores:** esperan en la conversación y en **Agentes**; en la barra se ve !. Se editan antes de usarlos. En Correo, **Pasar al editor** lleva el texto a tu respuesta: ahí lo ves, lo cambiás y lo enviás vos.
 - **Cortar:** desde ese momento no lee nada más, aunque estuviera leyendo. Si no se pudo guardar, dice que NO quedó cortado. Sus respuestas quedan a la vista hasta que toques **Borrar**.
 
 ### Para un collie

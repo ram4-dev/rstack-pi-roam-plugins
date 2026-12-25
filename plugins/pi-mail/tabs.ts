@@ -20,15 +20,19 @@ import type { MailRoute } from "./route.ts";
 export const LIST = "list" as PaneId;
 const OWN = ["accounts", "agents"] as const;
 const PREFIX = "thread-";
+const LETTER = "letter-";
 
 export const paneOf = (route: MailRoute): PaneId =>
 	route.kind === "thread"
 		? (`${PREFIX}${route.id}` as PaneId)
-		: route.kind === "list"
-			? LIST
-			: (route.kind as string as PaneId);
+		: route.kind === "letter"
+			? (`${LETTER}${route.id}` as PaneId)
+			: route.kind === "list"
+				? LIST
+				: (route.kind as string as PaneId);
 export function routeOf(pane: PaneId): MailRoute {
 	if (pane === LIST) return { kind: "list" };
+	if (pane.startsWith(LETTER)) return { kind: "letter", id: pane.slice(LETTER.length) };
 	const own = OWN.find((each) => each === (pane as string));
 	return own === undefined ? { kind: "thread", id: pane.slice(PREFIX.length) } : { kind: own };
 }

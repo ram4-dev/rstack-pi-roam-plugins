@@ -7,7 +7,7 @@ import { after, it } from "node:test";
 import { Index, LIMITS, type Row } from "../index-db.ts";
 import { type Login, Mailbox, type Pace } from "../mailbox.ts";
 import { setWorld } from "../network.ts";
-import { certificates, type ImapServer, imapServer, mail } from "./imap-server.ts";
+import { certificates, type ImapServer, imapServer, type Mail, mail } from "./imap-server.ts";
 
 const certs = certificates("imap.prueba.example");
 const PACE = { first: 30, most: 60, slow: 30, rest: 0 };
@@ -492,3 +492,90 @@ it("stops, whatever it was doing", async () => {
 		assert.equal(ended, "ended", `${at}: ${w.server.log.slice(-4).join(" | ")}`);
 	}
 });
+
+/** Three that somebody else sent before, and a server that answers a search with some of them. */
+const OTHERS = {
+	one: (all: readonly Mail[]) => all.slice(-1),
+	several: (all: readonly Mail[]) => [...all],
+	none: () => [],
+};
+const sentBefore = (s: ImapServer) => {
+	for (const each of ["uno", "dos", "tres"]) s.arrive(mail("Otra <otra.persona@x.example>", each), "Sent", ["\\Seen"]);
+};
+for (const [what, finds] of Object.entries(OTHERS))
+	it(
+		`takes no other mail for the one that went, answered ${what}`,
+		using({ before: sentBefore }, async ({ server, box, on }) => {
+			await on();
+			const msgid = "<mio@estudio.example>";
+			const raw = Buffer.from(
+				`From: hola@estudio.example\r\nTo: a@x.example\r\nSubject: mio\r\nMessage-ID: ${msgid}\r\nX-Pi-Own-Copy: 1\r\n\r\nHola`,
+			);
+			server.state.finds = finds;
+			assert.equal(await box().sentFrom(msgid), undefined);
+			// Nor does another one stand for its copy.
+			assert.equal(await box().keepSent(msgid, raw, Date.now()), undefined);
+			assert.deepEqual(there(server).Sent, ["uno", "dos", "tres", "mio"]);
+			// It, among others, is the one that counts; and one that the server kept says how it went.
+			server.state.finds = OTHERS.several;
+			assert.equal(await box().keepSent(msgid, raw, Date.now()), undefined);
+			assert.equal(there(server).Sent!.length, 4, "once");
+			server.arrive(
+				raw
+					.toString()
+					.replace("hola@", "principal@")
+					.replace(/X-Pi.*\r\n/, ""),
+				"Sent",
+			);
+			server.arrive(mail("Otra <otra.persona@x.example>", "cinco"), "Sent");
+			server.cutAll();
+			await on();
+			for (let tries = 0; tries < 100; tries += 1) {
+				if (
+					(await box()
+						.sentFrom(msgid)
+						.catch(() => undefined)) === "principal@estudio.example"
+				)
+					return;
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			assert.fail("never found");
+		}),
+	);
+for (const [what, finds] of Object.entries(OTHERS))
+	it(
+		`moves no other mail, nor believes it copied, answered ${what}`,
+		using(
+			{ capabilities: ["UIDPLUS"], before: three },
+			async ({ server, index, acc, until, role, list, box, on }) => {
+				await on();
+				await until("three", () => list("inbox").length === 3);
+				// The numbers are given anew: only its name says which it is.
+				const target = role("trash");
+				const row = list("inbox").find(({ subject }) => subject === "dos")!;
+				server.state.finds = (all) => finds(all.filter(({ raw }) => !raw.includes("Subject: dos")));
+				server.box("INBOX")!.validity += 100;
+				const before = there(server);
+				index.do([row], "move", target.path, 0, target.id);
+				server.cutAll();
+				box().poke();
+				await until("settled", () => index.pending(acc, Number.MAX_SAFE_INTEGER) === undefined);
+				assert.deepEqual(there(server), before);
+			},
+		),
+	);
+it(
+	"copies again what a server says that is there and isn't, before it takes it from where it was",
+	using({ capabilities: ["UIDPLUS"], before: three }, async ({ server, index, until, role, list, box, on }) => {
+		await on();
+		await until("three", () => list("inbox").length === 3);
+		server.arrive(mail("Otra <o@x.example>", "ajeno"), "Trash");
+		server.state.finds = OTHERS.several;
+		server.state.cut = { on: /^UID COPY/, when: "before" };
+		const row = list("inbox").find(({ subject }) => subject === "dos")!;
+		index.do([row], "move", role("trash").path, 0, role("trash").id);
+		box().poke();
+		await until("moved", () => there(server).INBOX!.length === 2);
+		assert.deepEqual(there(server).Trash, ["ajeno", "dos"]);
+	}),
+);

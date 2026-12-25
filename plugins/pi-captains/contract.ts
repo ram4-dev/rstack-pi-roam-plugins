@@ -30,6 +30,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { BoardState, PullSeen } from "./board-contract.ts";
 import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from "./github-contract.ts";
 import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
@@ -166,6 +167,29 @@ export const CrewRoles = captainsPlugin.remote("crew-roles", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { roles: whileFollowed(arr(CrewPost)) },
+});
+
+/** What a session's sheep takes of its captain's logbook (`sheep.ts`). */
+export const FlockFact = obj({
+	session: SessionId,
+	role: union([CrewRole, nul()]),
+	/** How its newest report came. */
+	report: union([Outcome, nul()]),
+	/** The states of the issues it is on; `null`: one whose state isn't known. */
+	issues: arr(union([GithubStatus, nul()])),
+});
+export type FlockFact = Static<typeof FlockFact>;
+
+/**
+ * Those of the sessions logbook `thing` says anything of, live, for the sidebar, which shows every captain at once: a
+ * few words each, where the logbook and its copy of GitHub are long.
+ */
+export const FlockFacts = captainsPlugin.remote("flock-facts", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: str({ min: 1, max: 200 }) },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { facts: whileFollowed(arr(FlockFact)) },
 });
 
 const PLACE = {
@@ -383,7 +407,7 @@ const LogbookKindV7 = LogbookKindV6.evolve((e) =>
  * Version 8: the notes are pages, one per topic, with an index and a history. `book.notes` stays, all pages as one text,
  * and `write` and `setFile` still take it: for whoever is on an older version, and to go back to one.
  */
-export const LogbookKind = LogbookKindV7.evolve((e) =>
+const LogbookKindV8 = LogbookKindV7.evolve((e) =>
 	e
 		.addState("wiki", WikiIndex)
 		/** Whole pages by name, and the files `mission`, `rules` and `crew`. */
@@ -450,6 +474,68 @@ export const LogbookKind = LogbookKindV7.evolve((e) =>
 				"putPage",
 				"editPage",
 				"dropPage",
+			],
+		}),
+);
+
+/** Version 9: the board follows the pull requests of its issues by itself, unless a person turns that off. */
+export const LogbookKind = LogbookKindV8.evolve((e) =>
+	e
+		.addState("board", BoardState)
+		.addMethod("setBoard", obj({ on: bool() }), nul())
+		/** Told by the agents' own `gh` as it ran, of the captain or of one of its flock. */
+		.addMethod("sawPull", PullSeen, nul())
+		.changeTick("read", {
+			gives: [
+				"book",
+				"captain",
+				"icon",
+				"tracker",
+				"refresh",
+				"showIssue",
+				"history",
+				"wiki",
+				"readPages",
+				"pageHistory",
+				"board",
+			],
+		})
+		.changeTick("edit", {
+			gives: [
+				"read",
+				"setFile",
+				"setLimit",
+				"setIcon",
+				"icons",
+				"linkRepo",
+				"unlinkRepo",
+				"publish",
+				"putPage",
+				"editPage",
+				"dropPage",
+				"restorePage",
+				"setBoard",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				"read",
+				"write",
+				"issue",
+				"start",
+				"listCrew",
+				"tell",
+				"readCrew",
+				"stopCrew",
+				"letGo",
+				"report",
+				"launch",
+				"track",
+				"assign",
+				"putPage",
+				"editPage",
+				"dropPage",
+				"sawPull",
 			],
 		}),
 );

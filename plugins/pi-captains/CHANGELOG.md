@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0]
+
+- When a pull request is merged, the issue it closes, or the one its session was on, is closed by itself. The collie gets one message for all that happened together: what was merged, what was closed, and which sessions it may release.
+- An issue with boxes left unchecked, or with another pull request open, is not closed: the collie is told why. Where it isn't sure (the pull request only names the issue, it went into another branch, its session is on several), the collie is asked.
+- No session is archived. A sleeping collie is not woken for what it did itself: that goes with the next report.
+- GitHub is read every 3 minutes, once for each repository, and less often while it fails. What was merged before the update doesn't count.
+- It is on for every collie. **Close issues on merge**, in its setup, turns it off.
+
+## [0.13.0]
+
+- In the sidebar too, each session under its collie is its sheep: the same one the **Flock** tab shows, by the same rule. What it says shows under the pointer and is read by a screen reader, with why it failed; what waits for you has the red edge.
+- There, the sheep takes the place of Pi's marks for working and failed. An answer you haven't read keeps its mark, and a quiet session its time. Sessions of no collie are as they were.
+
 ## [0.12.0]
 
 - In the **Flock** tab each session is a sheep that shows what it does and how far it got: a bell while it waits for you, black when it failed, a helmet, glasses, a headset or a lamp at work by its role, shorn when its issue is done, asleep, or grazing. The state is said in words beside it, and what waits for you has a red edge.
