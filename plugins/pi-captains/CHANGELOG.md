@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.2]
+
+- Collies' faces are 20% larger in the sidebar.
+
 ## [0.11.1]
 
 - Collies' faces are larger again: 30% in the sidebar, and a little above the chat.
