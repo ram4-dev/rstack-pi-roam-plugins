@@ -4,6 +4,7 @@ import { Button, Notice, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, SmartToyIcon, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import styles from "./access.module.css";
+import { PartialLine } from "./chat.tsx";
 import type { Draft } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Held } from "./use-access.ts";
@@ -63,6 +64,7 @@ export function DraftCard({ draft, can }: { readonly draft: Draft; readonly can:
 				}}
 				value={text}
 			/>
+			{draft.partial === undefined ? null : <PartialLine partial={draft.partial} />}
 			{links.length === 0 ? null : <p className={styles.muted}>{t("links", links.join(", "))}</p>}
 			{hidden(text) ? <Warn text={t("hidden")} /> : null}
 			{newer ? (

@@ -15,7 +15,7 @@ No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Ot
 - **Un resumen cada mañana:** al dar acceso, **También cada día, a esta hora**. Si Pi estaba apagado, le pregunta una sola vez al volver. Con siete respuestas sin mirar, deja de preguntarle solo.
 - **Seguir preguntando:** el lector contesta ahí mismo, dentro de Correo.
 - **Borradores:** esperan en la conversación y en **Agentes**; en la barra se ve !. Se editan antes de usarlos. **Correo todavía no envía:** el botón copia el texto.
-- **Cortar:** desde ese momento no lee nada más, aunque estuviera leyendo. Sus respuestas quedan a la vista hasta que toques **Borrar**.
+- **Cortar:** desde ese momento no lee nada más, aunque estuviera leyendo. Si no se pudo guardar, dice que NO quedó cortado. Sus respuestas quedan a la vista hasta que toques **Borrar**.
 
 ### Para un collie
 
@@ -40,7 +40,8 @@ Elegí el collie en **Para quién la lee**. El collie le pregunta a su lector, e
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
 - **Lo que le pasás a un collie ya está del otro lado,** y él sí tiene terminal. Ahí los enlaces sí se pueden tocar.
 - **Lo que lee va al proveedor del modelo.** Pi guarda las preguntas, las respuestas, los borradores y el asunto, no los mensajes. Entran en su copia de seguridad.
-- **Cada pregunta gasta de tu proveedor.** Una pregunta usa hasta unos 200.000 tokens, contando todo lo que se le manda al modelo y lo que contesta. Un collie y la hora diaria suman hasta 24 preguntas y un millón de tokens por día en cada lector, y el día empieza a las 0 UTC; las tuyas no tienen tope diario. La pantalla dice cuándo se llegó a uno. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
+- **Cada pregunta gasta de tu proveedor.** Una pregunta usa hasta unos 200.000 tokens, contando todo lo que se le manda al modelo y lo que contesta. Un collie y la hora diaria suman hasta 24 preguntas y un millón de tokens por día en cada lector, y el día empieza a las 0 UTC; las tuyas no tienen tope diario. La pantalla dice cuándo se llegó a uno.
+- **Puede no leer todo.** Si algo quedó afuera, por el motivo que sea, la respuesta, el borrador y la nota dicen **Parcial**, con cuántos leyó de cuántos si se sabe. Lo cuenta el plugin, no el modelo, y al collie le llega con la nota. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
 - **Un agente con terminal en el equipo donde corre Pi,** o que pueda instalar plugins, puede saltearse todo esto.
 
 **Modelos:** los directos de Pi. Los de Claude Code, Codex, OpenCode, Antigravity o de cualquier otro plugin no se ofrecen, porque traen herramientas propias. Tampoco sirve un proveedor con dirección propia, que solo se puede usar desde una sesión: el lector lo dice.
@@ -58,7 +59,7 @@ No necesita npm install. Para los collies hace falta Collies 0.8.1.
 1. Encendé 0.2 una vez. Archiva sola las sesiones de esos lectores, y sigue intentando si alguna no se puede.
 2. O archivá a mano esas sesiones: se llaman «Lector: …» o «Lector de …».
 
-En 0.1 cada lector era una sesión de Pi, con tus mensajes adentro. Lo que le impedía usar otras herramientas era el plugin: con 0.2 apagado nada lo impide. Sus accesos y borradores siguen en 0.2: elegí un modelo para que el lector continúe. Si restaurás una de esas sesiones, vuelve a ser una común con ese correo adentro: borrala si no la necesitás.
+En 0.1 cada lector era una sesión de Pi, con tus mensajes adentro. Lo que le impedía usar otras herramientas era el plugin: si 0.2 está apagado, o encendido pero no logra cargar, nada lo impide. Fijate que esas sesiones hayan quedado archivadas. Sus accesos y borradores siguen en 0.2: elegí un modelo para que el lector continúe. Si restaurás una de esas sesiones, vuelve a ser una común con ese correo adentro: borrala si no la necesitás.
 
 ## Desarrollo
 

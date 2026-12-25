@@ -17,7 +17,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { Scope, Turn } from "./contract.ts";
+import { Partial, Scope, Turn } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
 
 const ACCESS_V1 = {
@@ -60,6 +60,17 @@ const ACCESS = {
 };
 export const KeptAccess = obj({ ...ACCESS, scopes: arr(Scope) });
 export type KeptAccess = Static<typeof KeptAccess>;
+const COUNTS = ["read", "next", "unseen", "day", "alone", "tokens"] as const;
+/** A count that is none would keep all of a reader from being kept: it begins again. */
+export const sound = (row: KeptAccess): KeptAccess =>
+	COUNTS.every((name) => Number.isSafeInteger(row[name]) && row[name] >= 0)
+		? row
+		: {
+				...row,
+				...Object.fromEntries(
+					COUNTS.map((name) => [name, Number.isSafeInteger(row[name]) && row[name] >= 0 ? row[name] : 0]),
+				),
+			};
 const DRAFT = {
 	id: str(),
 	access: str(),
@@ -69,7 +80,7 @@ const DRAFT = {
 	revision: int(),
 	at: int(),
 };
-export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope) });
+export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope), partial: opt(Partial) });
 export type KeptDraft = Static<typeof KeptDraft>;
 export const KeptTurn = obj({ access: str(), turn: Turn });
 export type KeptTurn = Static<typeof KeptTurn>;
@@ -96,12 +107,15 @@ const AccessTable = evolveTable(AccessTableV1, (t) =>
 		.add("tokens", int({ default: 0 }))
 		.add("retired", bool({ default: false })),
 );
-const DraftTable = accessPlugin.table("drafts", {
+const DraftTableV1 = accessPlugin.table("drafts", {
 	version: 1,
 	/** One scope, or none. */
 	columns: { ...DRAFT, scope: json(arr(Scope), { version: 1 }) },
 	key: ["id"],
 });
+const DraftTable = evolveTable(DraftTableV1, (t) => t.add("partial", opt(json(Partial, { version: 1 }))));
+/** Readers their person cut. By itself: nothing else about a reader can keep this from being kept. */
+const CutTable = accessPlugin.table("cuts", { version: 1, columns: { id: str() }, key: ["id"] });
 const TurnTable = accessPlugin.table("turns", {
 	version: 1,
 	columns: { id: str(), access: str(), at: int(), turn: json(Turn, { version: 1 }) },
@@ -114,6 +128,7 @@ export const Store = accessPlugin.local("store", {
 	members: {
 		all: method(obj({}), obj({ accesses: arr(KeptAccess), drafts: arr(KeptDraft), turns: arr(KeptTurn) })),
 		putAccess: method(KeptAccess),
+		cut: method(obj({ id: str() })),
 		putDraft: method(KeptDraft),
 		dropDraft: method(obj({ id: str() })),
 		/** `gone`: older ones that make room for it. */
@@ -128,13 +143,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const accesses = self.table(AccessTable);
 		const drafts = self.table(DraftTable);
 		const turns = self.table(TurnTable);
+		const cuts = self.table(CutTable);
 		return {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const kept = { accesses: [] as KeptAccess[], drafts: [] as KeptDraft[], turns: [] as KeptTurn[] };
-					for await (const row of tx.rows(accesses, query(AccessTable))) kept.accesses.push(row);
-					for await (const { scope, ...row } of tx.rows(drafts, query(DraftTable)))
-						kept.drafts.push({ ...row, ...(scope[0] === undefined ? {} : { scope: scope[0] }) });
+					const cut = new Set<string>();
+					for await (const { id } of tx.rows(cuts, query(CutTable))) cut.add(id);
+					for await (const row of tx.rows(accesses, query(AccessTable)))
+						kept.accesses.push(sound(cut.has(row.id) ? { ...row, cut: true, next: 0 } : row));
+					for await (const { scope, partial, ...row } of tx.rows(drafts, query(DraftTable)))
+						kept.drafts.push({
+							...row,
+							...(scope[0] === undefined ? {} : { scope: scope[0] }),
+							...(partial === undefined || partial === null ? {} : { partial }),
+						});
 					for await (const { access, turn } of tx.rows(turns, query(TurnTable))) kept.turns.push({ access, turn });
 					// Ids go up with time: of two of one moment, the one put first.
 					kept.turns.sort((a, b) => a.turn.at - b.turn.at || (a.turn.id < b.turn.id ? -1 : 1));
@@ -142,6 +165,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			putAccess: async (row, ctx) => {
 				await self.tx(async (tx) => tx.put(accesses, row), ctx);
+				return null;
+			},
+			cut: async ({ id }, ctx) => {
+				await self.tx(async (tx) => tx.put(cuts, { id }), ctx);
 				return null;
 			},
 			putDraft: async ({ scope, ...row }, ctx) => {
@@ -168,6 +195,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const draft of its) tx.delete(drafts, { id: draft });
 					for (const turn of said) tx.delete(turns, { id: turn });
 					tx.delete(accesses, { id });
+					tx.delete(cuts, { id });
 				}, ctx);
 				return null;
 			},

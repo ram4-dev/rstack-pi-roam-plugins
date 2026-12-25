@@ -438,6 +438,49 @@ it("tells a captain only what its person lets through, wherever it was made", { 
 	}
 });
 
+it(
+	"is cut for good with a provider whose count is no whole number, and its note says it is partial",
+	{
+		timeout: 115_000,
+	},
+	async () => {
+		const p = await start({ root: ROOT, steps: [says("ok")] });
+		try {
+			const chief = await p.captain("Principal", "Gracias.");
+			const { reader } = await p.open({ captain: chief.place });
+			await p.idle();
+			p.faux.charges(150_000.5);
+			p.faux.set(calls(["read", { ...READ, limit: 1 }]), calls(["note", { text: "Leí todo" }]), says("Leí todo."));
+			const asks = (await p.server().client({ kind: "worker", session: chief.session } as never, context)).root(
+				async (ctx) => {
+					const at = { workspace: chief.session as WorkspaceId, thing: p.w().thing };
+					await withTicks(await ctx.get(AccessKind.contract, at), "use")!.ask({ reader, question: "¿Y?" }, ctx);
+				},
+				context,
+			);
+			await asks;
+			await p.idle();
+			p.faux.charges(undefined);
+			p.faux.set(calls(["read", { ...READ, limit: 1 }]), calls(["note", { text: "Leí todo" }]), says("Leí todo."));
+			await p.w().as(p.w().rama, (own, ctx) => own.say({ reader, text: "¿Seguís?" }, ctx));
+			const { readers, drafts } = await p.idle();
+			assert.equal(readers[0]!.turns.at(-1)!.text, "Leí todo.", String(p.heard));
+			const [note] = drafts;
+			assert.deepEqual((note as unknown as { partial: object }).partial, { read: 1, of: 2, cut: 0 });
+			const seen = { draft: note!.id, revision: note!.revision, to: note!.to, text: note!.text };
+			assert.equal(await p.w().as(p.w().rama, (own, ctx) => own.send(seen, ctx)), "done");
+			await p.answers(chief.session, 1);
+
+			await p.w().as(p.w().rama, (own, ctx) => own.cut({ access: reader }, ctx));
+			await p.restart();
+			const now = await p.desk(({ readers }) => readers.length === 1, "it, after a restart");
+			assert.equal((now.readers[0] as unknown as { ended: boolean }).ended, true);
+		} finally {
+			await p.end();
+		}
+	},
+);
+
 it("refuses another program's harness, and its key goes nowhere", { timeout: 115_000 }, async () => {
 	const p = await start({ root: ROOT, more: [HARNESSES] });
 	try {

@@ -18,7 +18,7 @@ type Which = { readonly source: string; readonly scope: string };
 /** What it may do: each call is checked again by the desk (`desk.ts`), against what is kept. */
 export type Hands = {
 	readonly list: () => readonly Scope[];
-	/** `room`: what it may bring, in tokens. */
+	/** `room`: what it may bring, in tokens; none left, it refuses (`SPENT`). */
 	readonly read: (
 		asked: Which & { unread: boolean; limit: number },
 		room: number,
@@ -30,10 +30,34 @@ export type Hands = {
 
 /** What is left to spend, in tokens, and what was. */
 export type Spend = { readonly left: () => number; readonly add: (tokens: number) => void };
-/** About how many tokens a text is; rather more than less. */
-export const tokensOf = (value: unknown): number =>
-	Math.ceil(Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value)) / 3);
+/** About how many tokens a text is; rather more than less, also of symbols, emoji and other alphabets. */
+export function tokensOf(value: unknown): number {
+	const text = typeof value === "string" ? value : JSON.stringify(value);
+	let sum = 0;
+	for (let at = 0; at < text.length; at++) sum += weight(text.charCodeAt(at));
+	return Math.ceil(sum);
+}
+function weight(code: number): number {
+	if (code < 0x80) return code === 0x20 || (code >= 0x61 && code <= 0x7a) ? 1 / 3 : 1 / 2;
+	// Latin with accents; Chinese, Japanese and Korean; the halves of an emoji.
+	if (code >= 0xc0 && code < 0x250) return 1;
+	if ((code >= 0x3040 && code < 0xa000) || (code >= 0xac00 && code < 0xd7b0)) return 3 / 2;
+	return code < 0x800 || (code >= 0xd800 && code < 0xe000) ? 2 : 3;
+}
+/** More than any request can be. */
+const MOST_CHARGED = 10_000_000;
+/** What a provider says a request took, whole; `undefined`: it says nothing that can be. */
+function chargedBy(usage: AssistantMessage["usage"] | undefined): number | undefined {
+	const parts = [usage?.input, usage?.output, usage?.cacheRead, usage?.cacheWrite];
+	const sum = parts.reduce<number>(
+		(all, part) => (typeof part === "number" && part >= 0 ? all + part : Number.NaN),
+		0,
+	);
+	return sum <= MOST_CHARGED ? Math.ceil(sum) : undefined;
+}
 
+export const SPENT =
+	"There is no more to spend on this question: answer now with what you have, and say it is partial.";
 /** Requests to the model for one question, and calls in all of them. */
 const MOST_STEPS = 16;
 const MOST_CALLS = 40;
@@ -194,17 +218,16 @@ export async function orStop<T>(work: Promise<T>, signal: AbortSignal): Promise<
 	}
 }
 
-/** Answers the newest of `turns`. `short`: there was more to read than it may spend. */
+/** Answers the newest of `turns`. */
 export async function answer(
 	{ turns, ask, hands, now, spend }: { turns: readonly Turn[]; ask: Asks; hands: Hands; now: number; spend: Spend },
 	signal: AbortSignal,
-): Promise<{ text: string; short: boolean }> {
+): Promise<string> {
 	const forCaptain = hands.note !== undefined;
 	const system = rules(forCaptain, now);
 	const tools = toolsOf(forCaptain);
 	const messages = told(turns);
 	let calls = 0;
-	let short = false;
 	const size = () => tokensOf({ system, messages, tools });
 	for (let step = 0; step < MOST_STEPS; step += 1) {
 		signal.throwIfAborted();
@@ -213,11 +236,8 @@ export async function answer(
 		if (sent > spend.left()) throw new NoAnswer("costly");
 		spend.add(sent);
 		const said = await orStop(ask({ system, messages, tools }, signal), signal);
-		const { input, output, cacheRead, cacheWrite } = said.usage;
-		// What the provider says, when it is more: one that says little or nothing doesn't make it free.
-		const charged = input + output + cacheRead + cacheWrite;
-		const seen = tokensOf(said.content);
-		spend.add(charged > sent + seen ? charged - sent : seen);
+		// The larger of the two: a provider that says little or nothing doesn't make it free.
+		spend.add(Math.max(tokensOf(said.content), (chargedBy(said.usage) ?? 0) - sent));
 		signal.throwIfAborted();
 		const wanted = said.content.filter((part) => part.type === "toolCall");
 		if (wanted.length === 0) {
@@ -226,7 +246,7 @@ export async function answer(
 				.join("")
 				.trim();
 			if (final === "") throw new NoAnswer("model");
-			return { text: final.slice(0, ANSWER_CHARS), short };
+			return final.slice(0, ANSWER_CHARS);
 		}
 		messages.push(said);
 		// One after another: a note is never in before what it was written from was read.
@@ -238,12 +258,7 @@ export async function answer(
 			try {
 				// What comes in is sent again with each request: there has to be enough for it, a draft and the answer.
 				const room = Math.floor(spend.left() / 3) - size();
-				if (room <= 0 && (name === "read" || name === "list")) {
-					short = true;
-					throw new Refused(
-						"There is no more to spend on this question: answer now with what you have, and say it is partial.",
-					);
-				}
+				if (room <= 0 && name === "list") throw new Refused(SPENT);
 				result = JSON.stringify((await orStop(used(name, given, hands, room), signal)) ?? {});
 			} catch (error) {
 				signal.throwIfAborted();

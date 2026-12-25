@@ -32,6 +32,8 @@ export function model(...script: Step[]) {
 	const faux = fauxProvider({ provider: "faux" });
 	const heard: Heard[] = [];
 	const steps = [...script];
+	/** What each answer says it took, instead of what the provider of the tests counts. */
+	let charged: number | undefined;
 	const next = (given: unknown) => {
 		const { messages } = given as Heard;
 		// Pi folds the tools into the first message.
@@ -44,12 +46,21 @@ export function model(...script: Step[]) {
 		...faux.provider,
 		streamSimple: (...args: Parameters<typeof faux.provider.streamSimple>) => {
 			faux.setResponses([next as never]);
-			return faux.provider.streamSimple(...args);
+			const stream = faux.provider.streamSimple(...args);
+			const result = stream.result.bind(stream);
+			stream.result = async () => {
+				const said = await result();
+				return charged === undefined ? said : { ...said, usage: { ...said.usage, input: charged } };
+			};
+			return stream;
 		},
 	};
 	return {
 		provider,
 		heard,
+		charges: (input: number | undefined) => {
+			charged = input;
+		},
 		add: (...more: Step[]) => void steps.push(...more),
 		set: (...all: Step[]) => void steps.splice(0, steps.length, ...all),
 	};

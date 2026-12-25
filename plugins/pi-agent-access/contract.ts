@@ -4,10 +4,10 @@
 
 import { arr, bool, int, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { AccessKindV1, Draft, Said, Scope, TEXT_MAX } from "./contract-v1.ts";
+import { AccessKindV1, DRAFT, Said, Scope, TEXT_MAX } from "./contract-v1.ts";
 import { accessPlugin } from "./plugin.ts";
 
-export { Draft, Said, Scope, TEXT_MAX };
+export { Said, Scope, TEXT_MAX };
 export const AccessView = accessPlugin.view("access");
 
 /** Why a reader gave no answer. */
@@ -26,14 +26,21 @@ export const TROUBLES = [
 ] as const;
 export type Trouble = (typeof TROUBLES)[number];
 
+/** Not all was read (`partial.ts`). `of`: how many there were, 0 when it isn't known; `cut`: read without their end. */
+export const Partial = obj({ read: int(), of: int(), cut: int() });
+export type Partial = Static<typeof Partial>;
+
+export const Draft = obj({ ...DRAFT, partial: opt(Partial) });
+export type Draft = Static<typeof Draft>;
+
 export const Turn = obj({
 	id: str(),
 	/** `schedule`: its own hour came. */
 	who: oneOf("person", "captain", "schedule", "reader"),
 	at: int(),
 	text: str(),
-	/** With a text: `costly` alone, an answer given without reading all it wanted. */
 	trouble: opt(oneOf(...TROUBLES)),
+	partial: opt(Partial),
 });
 export type Turn = Static<typeof Turn>;
 
@@ -55,6 +62,8 @@ export const Reader = obj({
 	busy: bool(),
 	/** Cut or over: it reads no more, and only its answers are left. */
 	ended: bool(),
+	/** Its person cut it and that couldn't be kept: it reads nothing now, and would again once Pi restarts. */
+	uncut: bool(),
 	/** Answers its person hasn't seen. */
 	unseen: int(),
 	/** It took all it may today of what nobody typed: when it takes more; 0: it hasn't. */

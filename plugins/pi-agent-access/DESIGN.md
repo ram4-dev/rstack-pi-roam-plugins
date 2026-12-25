@@ -15,6 +15,7 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Parte | Archivo |
 | --- | --- |
 | Las reglas: quién lee qué, la cola y los borradores | desk.ts |
+| Cuánto leyó de cuánto | `partial.ts` |
 | El modelo y sus cuatro herramientas | reader.ts |
 | Un pedido al modelo, con la clave de su persona | model.ts |
 | Lo que sobrevive a un reinicio | store.ts |
@@ -46,8 +47,11 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Un collie pregunta sin parar | 24 preguntas y un millón de tokens por día y por lector, contando la hora diaria. Se guarda: reiniciar no da más. La pantalla lo dice, y hasta cuándo |
 | Se quitó la cuenta, o Correo está apagado | Lo dice y no llama al modelo |
 | Nadie mira las respuestas diarias | A las siete se apaga la hora |
-| Un mail enorme, o muchas lecturas | 200.000 tokens por pregunta, sumando todos sus pedidos: cada uno vuelve a llevar lo leído. Se cuenta antes de mandar, por el largo del texto, y vale lo que dice el proveedor cuando es más. Una lectura trae solo lo que deja lugar para contestar; si queda algo sin leer, la respuesta sale marcada como parcial. Un minuto por lectura |
-| Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Sale de la tabla de accesos, nunca de lo que diga una conversación. Mientras tanto, y con el plugin apagado, esa sesión puede usar sus herramientas: ningún plugin controla a las demás por esto |
+| Un mail enorme, o muchas lecturas | 200.000 tokens por pregunta, sumando todos sus pedidos: cada uno vuelve a llevar lo leído. Se cuenta antes de mandar, por el largo del texto, y vale lo que dice el proveedor cuando es más. Una lectura trae solo lo que deja lugar para contestar; lo que queda sin leer se marca (`partial.ts`). Un minuto por lectura |
+| Quedaron mensajes afuera, o sin el final | El servidor marca la respuesta, los borradores y la nota como parciales. Vale para cualquier motivo: el tope, el largo, los que el modelo pidió de menos o una lectura que falló. Una respuesta sin leer nada hereda la marca de la anterior |
+| El proveedor informa un gasto imposible | Se normaliza al entrar: entero, y si no puede ser, vale la estimación propia. Una fila con una cuenta dañada vuelve a empezar esa cuenta |
+| No se puede guardar el corte | El corte va en su propia tabla y primero. Si falla, el lector no lee por ahora, pero la pantalla dice que NO quedó cortado |
+| Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Sale de la tabla de accesos, nunca de lo que diga una conversación. Mientras tanto, y con el plugin apagado o sin poder cargar, esa sesión puede usar sus herramientas: ningún plugin controla a las demás por esto |
 
 ## Sumar un servicio
 

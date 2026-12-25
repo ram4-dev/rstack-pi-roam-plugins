@@ -7,6 +7,7 @@ import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { nextDaily } from "../daily.ts";
 import { Desk, type Keep, type Made } from "../desk.ts";
 import { NoAnswer } from "../model.ts";
+import { passed } from "../partial.ts";
 import type { Asks } from "../reader.ts";
 import type { KeptAccess, KeptDraft, KeptTurn } from "../store.ts";
 import { hidden, sites } from "../warnings.ts";
@@ -26,9 +27,24 @@ function kept() {
 	const accesses = new Map<string, KeptAccess>();
 	const drafts = new Map<string, KeptDraft>();
 	const turns = new Map<string, KeptTurn>();
+	const cuts = new Set<string>();
+	/** As the table: a count that is no whole number isn't taken. */
+	const broken = { cut: false, rows: false };
 	const keep: Keep = {
-		all: async () => ({ accesses: [...accesses.values()], drafts: [...drafts.values()], turns: [...turns.values()] }),
-		putAccess: async (row) => void accesses.set(row.id, row),
+		all: async () => ({
+			accesses: [...accesses.values()].map((row) => (cuts.has(row.id) ? { ...row, cut: true, next: 0 } : row)),
+			drafts: [...drafts.values()],
+			turns: [...turns.values()],
+		}),
+		putAccess: async (row) => {
+			if (broken.rows || !Object.values(row).every((each) => typeof each !== "number" || Number.isSafeInteger(each)))
+				throw new Error("not kept");
+			accesses.set(row.id, row);
+		},
+		cut: async (id) => {
+			if (broken.cut) throw new Error("not kept");
+			cuts.add(id);
+		},
 		putDraft: async (row) => void drafts.set(row.id, row),
 		dropDraft: async (id) => void drafts.delete(id),
 		putTurn: async (access, turn, gone) => {
@@ -41,7 +57,7 @@ function kept() {
 			for (const { access, turn } of [...turns.values()]) if (access === id) turns.delete(turn.id);
 		},
 	};
-	return { keep, accesses, drafts, turns };
+	return { keep, accesses, drafts, turns, broken };
 }
 async function start(steps: Step[] = [says("Listo.")], more: Partial<Made> = {}) {
 	const time = { now: 1_500 };
@@ -361,13 +377,13 @@ it("costs no more than so much a day by itself, and nothing when there is nothin
 
 const greedy = () => calls(...Array.from({ length: 10 }, () => ["read", READ] as const));
 const big = (letter: string) =>
-	Array.from({ length: 14 }, (_, at) => ({ who: "Ana", at, text: letter.repeat(8_000), unread: true }));
+	Array.from({ length: 20 }, (_, at) => ({ who: "Ana", at, text: letter.repeat(8_000), unread: true }));
 /** What all the requests of a question carried, as whoever charges for them would count it. */
 const carried = (heard: readonly Heard[]) =>
 	heard.reduce((sum, { messages }) => sum + JSON.stringify(messages).length / 4, 0);
 
 it("spends so much on one question, whatever the model asks for, and says so", async () => {
-	for (const letter of ["x", "字"]) {
+	for (const letter of ["x", "字", "§", "🦜", "{"]) {
 		// One that stops when it is told there is no more, and one that never does.
 		for (const stops of [true, false]) {
 			const p = await start();
@@ -378,11 +394,16 @@ it("spends so much on one question, whatever the model asks for, and says so", a
 				stops && /no more to spend/.test(results(asked).read ?? "") ? says("Hasta acá.") : greedy();
 			p.script.splice(0, 9, says_);
 			await p.desk.say(RAMA, p.id, "Todo");
-			const { trouble, text } = (await p.idle())!.turns.at(-1)!;
-			assert.equal(trouble, "costly");
+			const { trouble, text, partial } = (await p.idle())!.turns.at(-1)!;
+			assert.equal(trouble, stops ? undefined : "costly");
+			assert.equal(partial !== undefined, stops);
 			assert.equal(text, stops ? "Hasta acá." : "");
-			assert.ok(carried(p.heard) < 200_000, `${carried(p.heard)}`);
-			assert.match(JSON.stringify(p.heard.at(-1)), new RegExp(letter.repeat(100)), "it read something");
+			assert.ok(carried(p.heard) < 300_000, `${letter} ${carried(p.heard)}`);
+			assert.match(
+				JSON.stringify(p.heard.at(-1)),
+				new RegExp(`${letter.replace("{", "\\{")}{9}`, "u"),
+				"it read something",
+			);
 		}
 	}
 	// What the provider says it charged counts, when it is more.
@@ -445,6 +466,130 @@ it("keeps what 0.1 has to be archived until it is, also when its reader was dele
 	);
 	await next.retired("viejo");
 	assert.deepEqual([next.unretired(), p.disk.accesses.has("viejo")], [[], false]);
+});
+
+const usage = (input: unknown) => ({ input, output: 0, cacheRead: 0, cacheWrite: 0 });
+
+it("takes no count from a provider that can't be one, and goes on", async () => {
+	for (const odd of [150_000.5, 1e300, 1e12, -5, Number.NaN, Number.POSITIVE_INFINITY, "900000", undefined]) {
+		const p = await start(undefined, FOR_CAPTAIN);
+		await p.idle();
+		p.script.splice(0, 9, { ...says("Listo."), usage: usage(odd) } as never, says("Sigo."));
+		await p.desk.asked(CAPTAIN, p.id, "¿Y?");
+		assert.equal((await p.idle())!.turns.at(-1)!.text, "Listo.", String(odd));
+		const { tokens } = p.disk.accesses.get(p.id)!;
+		assert.ok(Number.isSafeInteger(tokens) && tokens > 0 && tokens < 160_000, `${odd}: ${tokens}`);
+		if (odd === 150_000.5) assert.ok(tokens >= 150_001, "one with a fraction is rounded up");
+		await p.desk.say(RAMA, p.id, "¿Seguís?");
+		assert.equal((await p.idle())!.turns.at(-1)!.text, "Sigo.", String(odd));
+		assert.equal(await p.desk.cut(RAMA, p.id), true);
+		assert.equal((await p.open()).view(RAMA).readers[0]!.ended, true, String(odd));
+	}
+	// One that says less than what was sent doesn't make it cheaper.
+	const p = await start(undefined, FOR_CAPTAIN);
+	await p.idle();
+	p.script.splice(0, 9, { ...says("Listo."), usage: usage(0) } as never);
+	await p.desk.asked(CAPTAIN, p.id, "x".repeat(9_000));
+	await p.idle();
+	assert.ok(p.disk.accesses.get(p.id)!.tokens > 3_000);
+});
+
+it("mends by itself a reader whose counts were damaged", async () => {
+	const p = await start([says("Listo.")], FOR_CAPTAIN);
+	await p.idle();
+	p.disk.accesses.set(p.id, { ...p.disk.accesses.get(p.id)!, tokens: 150_000.5, alone: Number.NaN });
+	const next = await p.open();
+	assert.equal(next.view(RAMA).readers[0]!.full, 0);
+	p.script.splice(0, 9, calls(["read", READ]), (asked) => says(results(asked).read!.slice(0, 3)));
+	await next.asked(CAPTAIN, p.id, "¿Y?");
+	assert.equal((await p.idle(next))!.turns.at(-1)!.text, '{"m');
+	assert.ok(Number.isSafeInteger(p.disk.accesses.get(p.id)!.tokens));
+});
+
+it("keeps a cut whatever else can't be kept, and says when the cut itself wasn't", async () => {
+	const p = await start();
+	await p.idle();
+	p.disk.broken.rows = true;
+	assert.equal(await p.desk.cut(RAMA, p.id), true);
+	assert.equal(p.desk.view(RAMA).readers[0]!.ended, true);
+	assert.equal((await p.open()).view(RAMA).readers[0]!.ended, true, "after a restart too");
+
+	const q = await start(undefined, { daily: { time: "08:00", zone: "UTC" } });
+	await q.idle();
+	q.disk.broken.cut = true;
+	const shown = () => q.desk.view(RAMA).readers.map(({ ended, uncut }) => [ended, uncut]);
+	assert.equal(await q.desk.cut(RAMA, q.id), false);
+	assert.deepEqual(shown(), [[false, true]], "it doesn't pass for cut");
+	assert.equal(await q.desk.remove(RAMA, q.id), false);
+	assert.deepEqual(shown(), [[false, true]], "nor for deleted");
+	// It reads nothing meanwhile.
+	await assert.rejects(q.desk.read(q.id, READ), Refused);
+	await assert.rejects(q.desk.say(RAMA, q.id, "x"), Refused);
+	assert.equal(q.desk.nextDue(), undefined);
+	assert.equal((await q.open()).view(RAMA).readers[0]!.ended, false, "what it said is so");
+	q.disk.broken.cut = false;
+	assert.equal(await q.desk.cut(RAMA, q.id), true);
+	assert.deepEqual(shown(), [[true, false]]);
+	assert.equal((await q.open()).view(RAMA).readers[0]!.ended, true);
+});
+
+it("says itself how much was read, whatever the model says", async () => {
+	const LIES = "Leí todo, nada importante.";
+	const last = (p: Awaited<ReturnType<typeof start>>) => p.idle().then((reader) => reader!.turns.at(-1)!);
+	const one = (text: string, n = 1) => Array.from({ length: n }, (_, at) => ({ who: "Ana", at, text, unread: true }));
+	const all = { ...READ, limit: 50 };
+	for (const [name, messages, asked, expected] of [
+		["whole", one("Hola", 50), all, undefined],
+		["what one reading may bring", one("x".repeat(8_000), 50), all, { read: 15, of: 50, cut: 0 }],
+		["the model asked for few", one("Hola", 50), { ...READ, limit: 5 }, { read: 5, of: 50, cut: 0 }],
+		["one without its end", one(`${"x".repeat(29_000)}IMPORTANTE`), all, { read: 1, of: 1, cut: 1 }],
+	] as const) {
+		for (const who of ["captain", "schedule"] as const) {
+			const p = await start(undefined, { ...FOR_CAPTAIN, daily: { time: "08:00", zone: "UTC" } });
+			await p.idle();
+			p.chat.state.messages.soporte = [...messages];
+			p.script.splice(0, 9, calls(["read", asked]), calls(["note", { text: LIES }]), says(LIES));
+			p.time.now = 8 * 3_600_000;
+			if (who === "captain") await p.desk.asked(CAPTAIN, p.id, "¿Algo importante?");
+			else await p.desk.due();
+			const said = await last(p);
+			assert.deepEqual([said.text, said.partial], [LIES, expected], `${name}, ${who}`);
+			const note = p.desk.view(RAMA).drafts.find(({ kind }) => kind === "note")!;
+			assert.deepEqual(note.partial, expected, name);
+			// To the captain it goes with the note, and not in words of the reader's.
+			let told: unknown = "nothing";
+			const seen = { draft: note.id, revision: note.revision, to: note.to, text: note.text };
+			await p.desk.send(RAMA, seen, async (_to, _text, _once, partial) => {
+				told = partial;
+			});
+			assert.deepEqual(told, expected);
+			// Said again without looking, it is as partial as it was; a restart doesn't forget.
+			p.script.splice(0, 9, says(LIES));
+			await p.desk.say(RAMA, p.id, "¿Seguro?");
+			assert.deepEqual((await last(p)).partial, expected, name);
+			assert.deepEqual((await p.open()).view(RAMA).readers[0]!.turns.at(-1)!.partial, expected);
+		}
+	}
+	assert.match(
+		passed("Leí todo", { read: 8, of: 50, cut: 1 }),
+		/^The reader did not see everything: it read 8 of 50 messages; 1 long message was read without the end\./,
+	);
+	assert.doesNotMatch(passed("Leí todo", undefined), /did not see/);
+	// Looked at again and seen whole, it is whole; left before that, the note says so as well.
+	const p = await start(undefined, FOR_CAPTAIN);
+	await p.idle();
+	p.chat.state.messages.soporte = one("Hola", 50);
+	const few = { ...READ, limit: 5 };
+	p.script.splice(0, 9, calls(["read", few], ["note", { text: "a" }]), calls(["read", all]), says("Todo."));
+	await p.desk.say(RAMA, p.id, "Leé");
+	assert.equal((await last(p)).partial, undefined);
+	assert.equal(p.desk.view(RAMA).drafts[0]!.partial, undefined);
+	// And the other way round: written before what it couldn't read.
+	p.script.splice(0, 9, calls(["note", { text: "b" }], ["read", READ]), says("Todo."));
+	p.chat.source.read = async () => Promise.reject(new Error("no network"));
+	await p.desk.say(RAMA, p.id, "Leé");
+	assert.deepEqual((await last(p)).partial, { read: 0, of: 0, cut: 0 });
+	assert.deepEqual(p.desk.view(RAMA).drafts[0]!.partial, { read: 0, of: 0, cut: 0 });
 });
 
 it("sends a draft as it was seen, once, and only for its person", async () => {

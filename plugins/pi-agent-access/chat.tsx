@@ -15,7 +15,7 @@ import {
 import { ModelPicker } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useRef, useState } from "react";
 import styles from "./access.module.css";
-import type { Reader, Trouble, Turn } from "./contract.ts";
+import type { Partial, Reader, Trouble, Turn } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type Held, useReaderModels } from "./use-access.ts";
 
@@ -51,7 +51,7 @@ export function ReaderChat({
 	const [text, setText] = useState("");
 	const [all, setAll] = useState(false);
 	const [sure, setSure] = useState(false);
-	const { id, captain, turns, busy, unseen, model, ended } = reader;
+	const { id, captain, turns, busy, unseen, model, ended, uncut } = reader;
 	const own = captain === "" ? t("reader") : t("readerOf", captain);
 	// Its last answer and what it was asked; the rest, when wanted.
 	const last = turns.findLastIndex(({ who }) => who === "reader");
@@ -131,6 +131,11 @@ export function ReaderChat({
 						]
 				).join(" · ")}
 			</span>
+			{uncut ? (
+				<p className={styles.partial} data-access-uncut="">
+					{t("uncut")}
+				</p>
+			) : null}
 			{reader.full === 0 || ended ? null : (
 				<span className={styles.muted} data-access-full="">
 					{t("full", reader.full)}
@@ -165,8 +170,8 @@ export function ReaderChat({
 					</Button>
 				</div>
 			) : null}
-			{picks && !ended ? <Model access={access} reader={reader} workspace={workspace} /> : null}
-			{model === null || ended ? null : (
+			{picks && !ended && !uncut ? <Model access={access} reader={reader} workspace={workspace} /> : null}
+			{model === null || ended || uncut ? null : (
 				<div className={styles.say}>
 					<TextArea
 						aria-label={t("say")}
@@ -193,7 +198,13 @@ export function ReaderChat({
 	);
 }
 
-function Said({ turn: { who, text, at, trouble }, captain }: { readonly turn: Turn; readonly captain: string }) {
+function Said({
+	turn: { who, text, at, trouble, partial },
+	captain,
+}: {
+	readonly turn: Turn;
+	readonly captain: string;
+}) {
 	const { t } = useMessages(messages);
 	const by = { person: t("you"), reader: t("reader"), captain: t("byCaptain", captain), schedule: t("bySchedule") }[
 		who
@@ -204,10 +215,21 @@ function Said({ turn: { who, text, at, trouble }, captain }: { readonly turn: Tu
 			{text === "" ? null : <p className={styles.words}>{text}</p>}
 			{trouble === undefined ? null : (
 				<p className={styles.muted} data-access-trouble={trouble}>
-					{t(text === "" ? TROUBLE[trouble] : "tShort")}
+					{t(TROUBLE[trouble])}
 				</p>
 			)}
+			{partial === undefined ? null : <PartialLine partial={partial} />}
 		</li>
+	);
+}
+
+/** Said by the server, whatever the model says it read. */
+export function PartialLine({ partial }: { readonly partial: Partial }) {
+	const { t } = useMessages(messages);
+	return (
+		<p className={styles.partial} data-access-partial="">
+			{t("partial", partial)}
+		</p>
 	);
 }
 

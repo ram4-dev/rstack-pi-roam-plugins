@@ -1,4 +1,6 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
+import type { Partial } from "./contract.ts";
+import { inEnglish } from "./partial.ts";
 import { accessPlugin } from "./plugin.ts";
 
 /** The hour today, the day before that. */
@@ -100,7 +102,9 @@ export const messages = accessPlugin.messages({
 		tPaused: "You haven't looked at its last answers, so it stopped asking by itself. Ask it when you want.",
 		tCostly: "It reached what one question may spend. Ask for less at a time.",
 		tToday: "It reached what it may spend today by itself.",
-		tShort: "Partial: it reached what one question may spend before reading everything.",
+		partial: (what: Partial) => `Partial: ${inEnglish(what)}.`,
+		uncut: "NOT cut: it couldn't be kept. It reads nothing for now, but would again if Pi restarts. Touch Cut again.",
+		cutLost: "It couldn't be kept. Try again.",
 		full: (at: number) =>
 			`It reached today's limit for what you don't ask yourself: 24 questions or a million tokens. It goes on: ${when(at)}. You can still ask it.`,
 		ended: "It reads no more; only its answers are left",
@@ -194,7 +198,14 @@ export const messages = accessPlugin.messages({
 		tPaused: "No miraste sus últimas respuestas, así que dejó de preguntarle solo. Preguntale cuando quieras.",
 		tCostly: "Llegó a lo que puede gastar una pregunta. Pedile menos por vez.",
 		tToday: "Llegó a lo que puede gastar solo por hoy.",
-		tShort: "Parcial: llegó a lo que puede gastar una pregunta antes de leer todo.",
+		partial: ({ read, of, cut }) => {
+			const long =
+				cut === 0 ? "" : cut === 1 ? "1 mensaje largo, sin el final" : `${cut} mensajes largos, sin el final`;
+			const some = of === 0 ? `leyó ${read}, y hay mensajes que no pudo leer` : `leyó ${read} de ${of} mensajes`;
+			return `Parcial: ${of !== 0 && read >= of ? long : [some, long].filter((each) => each !== "").join("; ")}.`;
+		},
+		uncut: "NO quedó cortado: no se pudo guardar. Por ahora no lee nada, pero si Pi se reinicia volvería a leer. Tocá Cortar otra vez.",
+		cutLost: "No se pudo guardar. Probá de nuevo.",
 		full: (at) =>
 			`Llegó al tope de hoy para lo que no preguntás vos: 24 preguntas o un millón de tokens. Sigue: ${when(at)}. Vos podés preguntarle igual.`,
 		ended: "Ya no lee; solo quedan sus respuestas",

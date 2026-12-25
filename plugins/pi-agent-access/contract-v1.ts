@@ -45,7 +45,7 @@ export const Access = obj({
 });
 export type Access = Static<typeof Access>;
 
-export const Draft = obj({
+export const DRAFT = {
 	id: str(),
 	access: str(),
 	/** The reader's name. */
@@ -62,7 +62,8 @@ export const Draft = obj({
 	sends: bool(),
 	/** Who it would go out as, and where, in the source's words; a note's captain. `""`: it is copied. */
 	to: str(),
-});
+};
+export const Draft = obj(DRAFT);
 export type Draft = Static<typeof Draft>;
 
 export const Said = obj({ who: str(), at: int(), text: str(), unread: bool() });
