@@ -3,12 +3,12 @@
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { DeskKind } from "./contract.ts";
 import { useElsewhere } from "./elsewhere.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
-import { useDesk } from "./use-desk.ts";
+import { useSeenEntry } from "./seen-entry.ts";
 import styles from "./whatsapp.module.css";
 
 /** Its mark is how the bar knows its row in the tree, to leave it out there. */
@@ -18,12 +18,22 @@ type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const MINE = ["mine", "waiting"] as const;
 
 function RailSection({ root, model }: Props) {
-	const desk = useDesk(root);
 	const elsewhere = useElsewhere();
-	return desk === undefined || elsewhere ? null : <Entry desk={desk} model={model} root={root} />;
+	const seen = useSeenEntry(root);
+	if (seen === null) return null;
+	// Its mark stays: with it the bar's tree leaves the desk out, as when the entry is here.
+	if (elsewhere) return <span data-wa-rail="elsewhere" hidden />;
+	return <Entry desk={seen.desk} model={model} onSeen={seen.setSeen} root={root} was={seen.waiting} />;
 }
 
-function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
+type EntryProps = Props & {
+	readonly desk: ThingId;
+	/** How many waited when it was last seen: shown until the desk says. */
+	readonly was: number;
+	readonly onSeen: (seen: { readonly desk: ThingId; readonly waiting: number }) => void;
+};
+
+function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const hold = useThing(DeskKind, root, desk as IdOf<typeof DeskKind>, MINE);
@@ -37,7 +47,11 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		[root, desk],
 	);
 	const current = model.state.useSelected(row);
-	const waits = hold.kind === "ready" ? hold.held.data.waiting : 0;
+	const ready = hold.kind === "ready";
+	const waits = ready ? hold.held.data.waiting : was;
+	useEffect(() => {
+		if (ready) onSeen({ desk, waiting: waits });
+	}, [ready, desk, waits, onSeen]);
 	const asks = line?.state === "stopped";
 	return (
 		<div className={styles.entry} data-current={current ? "" : undefined} data-wa-rail="">

@@ -1,6 +1,6 @@
 {
   "name": "r4code.working-sessions",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "Working sessions",
   "description": "A collapsible, live list of working sessions in the Coding sidebar.",
   "requires": ["pi.coding", "pi.sessions"]

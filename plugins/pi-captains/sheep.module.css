@@ -1,0 +1,50 @@
+/*
+ * A session of the flock as a sheep. The drawings are pixel art of 84 by 84, kept at four times that: at 42px a screen
+ * of two pixels to one shows each as it was drawn, and the others scale it down, which leaves its edges sharp.
+ */
+.sheep {
+	flex: none;
+	inline-size: 42px;
+	block-size: 42px;
+	background: center / 100% 100% no-repeat;
+}
+
+.sheep[data-sheep="campana"] {
+	background-image: url("./sheep/campana.webp");
+}
+
+.sheep[data-sheep="negra"] {
+	background-image: url("./sheep/negra.webp");
+}
+
+.sheep[data-sheep="casco"] {
+	background-image: url("./sheep/casco.webp");
+}
+
+.sheep[data-sheep="lentes"] {
+	background-image: url("./sheep/lentes.webp");
+}
+
+.sheep[data-sheep="soporte"] {
+	background-image: url("./sheep/soporte.webp");
+}
+
+.sheep[data-sheep="minera"] {
+	background-image: url("./sheep/minera.webp");
+}
+
+.sheep[data-sheep="clasica"] {
+	background-image: url("./sheep/clasica.webp");
+}
+
+.sheep[data-sheep="esquilada"] {
+	background-image: url("./sheep/esquilada.webp");
+}
+
+.sheep[data-sheep="dormida"] {
+	background-image: url("./sheep/dormida.webp");
+}
+
+.sheep[data-sheep="pastando"] {
+	background-image: url("./sheep/pastando.webp");
+}

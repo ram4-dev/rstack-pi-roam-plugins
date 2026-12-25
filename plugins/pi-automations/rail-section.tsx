@@ -10,7 +10,8 @@ import { DeskKind, SeenAt, Troubled } from "./contract.ts";
 import { AutomationIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { type Row, summaryOf, useDesk } from "./rows.tsx";
+import { type Row, summaryOf } from "./rows.tsx";
+import { useSeenEntry } from "./seen-entry.ts";
 
 /** A failure the person has seen asks for nothing more; a pause or a wait does while it lasts. */
 function asks(row: Row): boolean {
@@ -22,8 +23,8 @@ function asks(row: Row): boolean {
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 
 function RailSection({ root, model }: Props) {
-	const desk = useDesk(root);
-	return desk === undefined ? null : <Entry desk={desk} model={model} root={root} />;
+	const desk = useSeenEntry(root);
+	return desk === null ? null : <Entry desk={desk} model={model} root={root} />;
 }
 
 function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {

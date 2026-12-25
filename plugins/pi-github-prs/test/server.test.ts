@@ -6,6 +6,7 @@ import { ids, owner, person, refused, testPlugin } from "@earendil-works/pi-roam
 import { PrRemote } from "../contract.ts";
 import { GithubError, type GithubRequest, github, whyOf } from "../github.ts";
 import { english, say } from "../messages.ts";
+import { fakeGh, fakeGithub } from "./fake-github.ts";
 
 const REF = { owner: "octocat", repo: "example", number: 127 };
 const SHA = "a".repeat(40);
@@ -114,7 +115,7 @@ it("marks capped lists and omitted patches", async () => {
 	const snapshot = await github(async ({ endpoint }) => {
 		if (endpoint === PULL) return { data: pr(), hasNext: false };
 		if (endpoint.startsWith(`${PULL}/files?`)) {
-			fileRequests++;
+			if (endpoint.includes("per_page=30")) fileRequests++;
 			return { data: [file("+".repeat(220_001))], hasNext: true };
 		}
 		if (endpoint.includes("check-runs")) return { data: { check_runs: [] }, hasNext: false };
@@ -127,7 +128,53 @@ it("marks capped lists and omitted patches", async () => {
 	assert.match(snapshot.warnings.map(english).join("\n"), /patches were omitted/);
 });
 
-it("asks for what hangs from no commit at once, and for the files of a big one together", async () => {
+it("reads a pull request with two requests at once, and says the same as the long way", async () => {
+	const { at, request } = fakeGithub();
+	at.checks.push({ name: "slow", conclusion: null, required: false });
+	at.threads.push({ id: 502, path: "README.md", line: null, body: "Gone", resolved: true });
+	at.reviews.push({ id: 900, body: "Nice", event: "COMMENT", mine: true });
+	const asked: string[] = [];
+	const quick = await github((each) => {
+		asked.push(each.endpoint);
+		return request(each);
+	}).load(REF);
+	assert.deepEqual(asked.sort(), ["graphql", `${PULL}/files?per_page=100&page=1`]);
+	const long = await github(async (each) => {
+		if (String(each.body?.query).includes("fragment who")) throw new GithubError(say("ghFailed"));
+		return request(each);
+	}).load(REF);
+	const status = (each: typeof long) => each.checks.map(({ name }) => name);
+	assert.deepEqual({ ...quick, checks: status(quick) }, { ...long, checks: status(long) });
+	assert.deepEqual(
+		quick.checks.map((each) => each.status),
+		["success", "in_progress"],
+	);
+});
+
+it("takes the long way when the files are another commit's, and for good when the pull request is too big", async () => {
+	const { at, request } = fakeGithub();
+	const counted = (change: (data: unknown, endpoint: string) => { data: unknown; hasNext: boolean }) => {
+		let quick = 0;
+		const api = github(async (each) => {
+			if (String(each.body?.query).includes("fragment who")) quick++;
+			return change((await request(each)).data, each.endpoint);
+		});
+		return { api, tries: () => quick };
+	};
+	const moved = counted((data, endpoint) => ({
+		data: endpoint.includes("per_page=100")
+			? at.files.map((file) => ({ ...file, contents_url: `https://x.test/?ref=${NEXT}` }))
+			: data,
+		hasNext: false,
+	}));
+	for (let i = 0; i < 2; i++) assert.equal((await moved.api.load(REF)).files.length, 2);
+	assert.equal(moved.tries(), 2);
+	const big = counted((data, endpoint) => ({ data, hasNext: endpoint.includes("per_page=100") }));
+	for (let i = 0; i < 2; i++) assert.equal((await big.api.load(REF)).files.length, 2);
+	assert.equal(big.tries(), 1);
+});
+
+it("the long way asks for what hangs from no commit at once, and for the files of a big one together", async () => {
 	const asked: string[] = [];
 	const waits: (() => void)[] = [];
 	const step = async () => {
@@ -146,6 +193,7 @@ it("asks for what hangs from no commit at once, and for the files of a big one t
 		if (endpoint.includes("/status?")) return { data: { statuses: [] }, hasNext: false };
 		return { data: [], hasNext: false };
 	}).load(REF);
+	assert.deepEqual(await step(), ["graphql", "pulls/127/files?per_page=100&page=1"]);
 	assert.deepEqual(await step(), [
 		"graphql",
 		"issues/127/comments?per_page=30&page=1",
@@ -314,5 +362,29 @@ it("admits only the owner and returns safe user-facing errors without gh", async
 		}
 	} finally {
 		await host.close(context);
+	}
+});
+
+it("keeps what it read last, and answers it with no word to GitHub", async () => {
+	const fake = fakeGithub();
+	const restore = await fakeGh(fake);
+	const host = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), { kind: "server" }, context);
+	try {
+		await host.root(
+			async (ctx) => {
+				const remote = await ctx.get(PrRemote, {});
+				assert.deepEqual([await remote.lastLoad(REF, ctx), await remote.lastRecent({}, ctx)], [null, null]);
+				const [loaded, recent] = [await remote.load(REF, ctx), await remote.recent({}, ctx)];
+				fake.at.fail = new GithubError(say("ghDown"), { status: 502 });
+				await assert.rejects(async () => remote.load(REF, ctx));
+				assert.deepEqual(await remote.lastLoad({ ...REF, owner: "Octocat" }, ctx), loaded);
+				assert.deepEqual(await remote.lastRecent({}, ctx), recent);
+			},
+			context,
+			{ principal: await owner(host, context) },
+		);
+	} finally {
+		await host.close(context);
+		await restore();
 	}
 });

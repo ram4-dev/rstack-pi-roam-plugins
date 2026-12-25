@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3]
+
+- The sidebar's entry shows with the sidebar when Pi is opened again, without waiting for the server.
+
 ## [0.2.2]
 
 - Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).

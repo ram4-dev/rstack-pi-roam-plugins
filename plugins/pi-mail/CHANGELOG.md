@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1]
+
+- La entrada de la barra aparece con la barra al volver a abrir Pi, con lo último sin leer, y se pone al día sola. Antes esperaba dos respuestas del servidor.
+
 ## [0.4.0]
 
 - Con [Agent access](../pi-agent-access/README.md) instalado, una conversación se le puede pasar a un agente que solo la lee y deja borradores. **Agentes**, junto a la rueda, muestra qué leen y qué te espera. Sin ese plugin no cambia nada, y ningún agente llega al correo.

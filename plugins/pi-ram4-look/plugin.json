@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.look",
-	"version": "0.5.2",
+	"version": "0.5.3",
 	"title": "RAM4 look",
 	"description": "Dresses all of Pi in RAM4's identity: its two themes, its type, its motion and the mini collie saying what the agent is doing.",
 	"requires": ["pi.chrome", "pi.coding", "pi.commands", "pi.preferences", "pi.transcript"]

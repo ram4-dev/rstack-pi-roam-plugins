@@ -87,7 +87,58 @@ export function fakeGithub() {
 		mergeResult: "merged" as "merged" | "failed" | "pending",
 	};
 
+	/** The whole PR but its diffs, as the quick way asks for it. */
+	function whole(): Row {
+		const all = (nodes: Row[]) => ({ pageInfo: { hasNextPage: false }, nodes });
+		const createdAt = "2026-12-01T00:00:00Z";
+		const pullRequest = {
+			...{ number: REF.number, title: at.title, body: "It was too quiet.", state: at.state, isDraft: at.draft },
+			...{ updatedAt: createdAt, changedFiles: at.files.length, author: { __typename: "User", login: at.author } },
+			...{ baseRefName: "main", baseRefOid: BASE, headRefName: "knock", headRefOid: at.sha },
+			comments: all([]),
+			reviews: all(
+				at.reviews.map(({ id, body }) => ({
+					...{ databaseId: id, body, state: "COMMENTED", submittedAt: createdAt },
+					...{ url: `${URL_OF}#pullrequestreview-${id}`, author: { __typename: "User", login: at.viewer } },
+				})),
+			),
+			reviewThreads: all(
+				at.threads.map(({ id, path, line, body, resolved }) => ({
+					...{ isResolved: resolved, isOutdated: line === null, diffSide: "RIGHT" },
+					comments: all([
+						{
+							...{ databaseId: id, body, path, line, startLine: null, outdated: line === null, createdAt },
+							...{ url: `${URL_OF}#discussion_r${id}`, author: { __typename: "User", login: "bob" } },
+						},
+					]),
+				})),
+			),
+			commits: {
+				nodes: [
+					{
+						commit: {
+							oid: at.sha,
+							statusCheckRollup: {
+								contexts: all(
+									at.checks.map(({ name, conclusion }) => ({
+										...{ __typename: "CheckRun", name, conclusion, detailsUrl: "", url: "" },
+										status: conclusion === null ? "IN_PROGRESS" : "COMPLETED",
+									})),
+								),
+							},
+						},
+					},
+				],
+			},
+		};
+		return {
+			viewer: { login: at.viewer },
+			repository: { nameWithOwner: `${REF.owner}/${REF.repo}`, pullRequest },
+		};
+	}
+
 	function graphql(query: string): Row {
+		if (query.includes("fragment who")) return whole();
 		if (query.includes("search(")) {
 			const node = (repo: string, number: number, title: string) => ({
 				...{
@@ -191,7 +242,11 @@ export function fakeGithub() {
 				changed_files: at.files.length,
 			};
 		if (path === "user") return { login: at.viewer };
-		if (path === `${pull}/files`) return at.files;
+		if (path === `${pull}/files`)
+			return at.files.map((file) => ({
+				contents_url: `https://api.github.com/repos/${REF.owner}/${REF.repo}/contents/x?ref=${at.sha}`,
+				...file,
+			}));
 		if (path === `${pull}/comments`)
 			return at.threads.map(({ id, path, line, body }) => ({
 				id,
@@ -260,7 +315,7 @@ export function fakeGithub() {
 	const request: GithubRequest = async ({ endpoint, method, body }) => {
 		if (at.fail !== undefined) throw at.fail;
 		if (at.hang) await new Promise(() => {});
-		if (endpoint.endsWith("/files?per_page=30&page=1")) at.loads++;
+		if (/\/files\?per_page=\d+&page=1$/.test(endpoint)) at.loads++;
 		if (endpoint === "graphql" && String(body?.query).startsWith("mutation")) {
 			assert.match(String(body?.query), /markPullRequestReadyForReview/);
 			const call = { method: "POST", endpoint, body: object(body?.variables) };

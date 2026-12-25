@@ -3,24 +3,32 @@
 import type { IdOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useLinks, useMessages, useRegistry, useThing } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { MailAgentParts } from "./agent-parts.web.ts";
 import { DeskKind } from "./contract.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { MailIcon } from "./parts.tsx";
 import { mailPlugin } from "./plugin.ts";
-import { useDesk } from "./use-mail.ts";
+import { useSeenEntry } from "./seen-entry.ts";
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const MINE = ["mine"] as const;
 
 function RailSection({ root, model }: Props) {
-	const desk = useDesk(root);
-	return desk === undefined ? null : <Entry desk={desk} model={model} root={root} />;
+	const seen = useSeenEntry(root);
+	if (seen === null) return null;
+	return <Entry desk={seen.desk} model={model} onSeen={seen.setSeen} root={root} was={seen.unread} />;
 }
 
-function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
+type EntryProps = Props & {
+	readonly desk: ThingId;
+	/** What was unread when it was last seen: shown until the desk says. */
+	readonly was: number;
+	readonly onSeen: (seen: { readonly desk: ThingId; readonly unread: number }) => void;
+};
+
+function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const parts = useRegistry(MailAgentParts);
@@ -35,7 +43,11 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 		[root, desk],
 	);
 	const current = model.state.useSelected(row);
-	const unread = accounts.reduce((sum, account) => sum + account.unread, 0);
+	const ready = hold.kind === "ready";
+	const unread = ready ? accounts.reduce((sum, account) => sum + account.unread, 0) : was;
+	useEffect(() => {
+		if (ready) onSeen({ desk, unread });
+	}, [ready, desk, unread, onSeen]);
 	const asks = accounts.some(({ state, refused }) => state === "stopped" || refused > 0);
 	return (
 		<div className={styles.entry} data-current={current ? "" : undefined} data-mail-rail="">

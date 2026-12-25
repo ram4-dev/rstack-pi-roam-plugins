@@ -73,6 +73,9 @@ export async function captainPage(
 				page.server.host.root(async (ctx) => fn(workOf(await held(captain, ctx))!, ctx), context, {
 					principal: { kind: "worker", session: captain },
 				}),
+			/** Lets the captain lead `limit` sessions at once. */
+			limit: (limit: number) =>
+				asServer(async (ctx) => withTicks(await held(home, ctx), "edit")!.setLimit({ limit }, ctx)),
 			show: () => page.open(`/at/w/${home}?app=${CodingApp}`),
 			shot: (name: string) => page.browser.screenshot(join(SHOTS, `issues-${name}.png`)),
 		};

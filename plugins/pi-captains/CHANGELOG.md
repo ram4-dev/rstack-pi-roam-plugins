@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0]
+
+- In the **Flock** tab each session is a sheep that shows what it does and how far it got: a bell while it waits for you, black when it failed, a helmet, glasses, a headset or a lamp at work by its role, shorn when its issue is done, asleep, or grazing. The state is said in words beside it, and what waits for you has a red edge.
+- What waits for you there are the questions and permissions of Pi you can answer, and an issue left with a question.
+- Pi's own mark stays in that tab only for an answer you haven't read: the sheep says the rest.
+
+## [0.11.2]
+
+- Collies' faces are 20% larger in the sidebar.
+
+## [0.11.1]
+
+- Collies' faces are larger again: 30% in the sidebar, and a little above the chat.
+
 ## [0.11.0]
 
 - A collie's notes are pages now, one per topic. Its mission, its rules, its open issues and an index of the pages come with every request; it reads the text of a page when it needs it. The index is made from the pages, so it names every one and none that isn't there.

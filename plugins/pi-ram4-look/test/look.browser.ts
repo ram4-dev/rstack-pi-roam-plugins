@@ -145,6 +145,19 @@ it("a session: the answer, and the mini while it works", { skip: BROWSER_SKIP },
 		await browser.wait(`getComputedStyle(document.querySelector("${foot}"), "::after").visibility === "hidden"`);
 		await new Promise((done) => setTimeout(done, 1500));
 		await shot("sesion-light");
+		// Share waits for the pointer on the composer, and goes with it.
+		const share = css("[data-coding-here-share]", "opacity");
+		await browser.wait(`document.querySelector("[data-coding-here-share]") !== null`);
+		const pointer = async (selector: string) => {
+			const { x, y, width, height } = await browser.box(selector);
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + width / 2, y: y + height / 2 });
+		};
+		await pointer("pre");
+		await browser.wait(`${share} === "0"`);
+		await pointer(FIELD);
+		await browser.wait(`${share} === "1"`);
+		await pointer("pre");
+		await browser.wait(`${share} === "0"`);
 		await browser.colorScheme("dark");
 		await new Promise((done) => setTimeout(done, 400));
 		await shot("sesion-dark");

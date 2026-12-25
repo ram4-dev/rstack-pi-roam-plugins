@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0]
+
+- A pull request opens in less than half the time: it is read with two requests to GitHub at once instead of nine in three rounds. One too big for that is read as before.
+- One seen before, and the list of the ones open now, show at once and refresh behind, also after a reload of the page.
+- Whether it can be merged is asked with it, no longer after it.
+
 ## [0.6.0]
 
 - A draft can be marked ready for review from Overview, without going to GitHub.

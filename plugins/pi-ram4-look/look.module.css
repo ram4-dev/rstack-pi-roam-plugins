@@ -312,7 +312,7 @@ span[aria-hidden="true"]:is([data-working], [data-ram4-mini]),
 
 	[data-composer]:is(:hover, :focus-within:has(:focus-visible:not([contenteditable]))) [data-composer-figures],
 	[data-composer-figures]:is(:hover, :focus-within),
-	[data-coding-session]:has([data-composer]:hover) [data-coding-here-share],
+	[data-ram4-near-composer] [data-coding-here-share],
 	[data-coding-here-share]:is(:hover, :focus-visible, [aria-expanded="true"]),
 	[data-row-key]:is(:hover, :focus-within) [data-transcript-answer-foot] {
 		opacity: 1;

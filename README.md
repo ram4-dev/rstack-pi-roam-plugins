@@ -26,6 +26,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Mail](plugins/pi-mail/README.md) | Gmail y iCloud en la barra. Por ahora lee y ordena, no envía. **Viene apagado**: se enciende en Plugins |
 | [WhatsApp](plugins/pi-whatsapp/README.md) | Tu WhatsApp en la barra, con una IA que resume y propone respuestas. Cliente no oficial. **Viene apagado** |
 | [Agent access](plugins/pi-agent-access/README.md) | Pasarle una conversación del correo a un agente que solo la lee y deja borradores. Necesita Mail |
+| [Inbox](plugins/pi-inbox/README.md) | Una sola lista con tus chats de WhatsApp y lo que te piden tus agentes. Correo se suma después. **Viene apagado** |
 | [Modelos por fecha](plugins/pi-model-order/README.md) | Ordena los modelos del más nuevo al más viejo |
 | [Visuals](plugins/pi-visuals/README.md) | Los agentes contestan con gráficos, flujos y comparaciones dentro del chat, y con menos texto |
 | [Dino](plugins/pi-dino/README.md) | El juego del dinosaurio, con ranking público |

@@ -19,7 +19,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { Beside } from "./areas.ts";
 import { useCalls, useT } from "./calls.ts";
 import { type MergeArgs, PrRemote, PrReview } from "./contract.ts";
-import { keepSnapshot, keyOf, SeenPrs, withSeen } from "./kept.ts";
+import { keepRecent, keepSnapshot, keyOf, SeenPrs, withSeen } from "./kept.ts";
 import { OWN } from "./links.ts";
 import { BarActs, type Note, PrPanel } from "./PrPanel.tsx";
 import { PrStart } from "./PrStart.tsx";
@@ -192,7 +192,12 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 	const actions = useMemo(() => {
 		if (remote === undefined) return undefined;
 		return {
-			recent: () => call((ctx) => remote.recent({}, ctx)),
+			recent: async () => {
+				const { prs } = await call((ctx) => remote.recent({}, ctx));
+				keepRecent(prs);
+				return prs;
+			},
+			lastRecent: async () => (await call((ctx) => remote.lastRecent({}, ctx)))?.prs,
 			...(pr && {
 				load: async (signal: AbortSignal) => {
 					const snapshot = await call((ctx) => remote.load(pr, ctx), { signal });
@@ -200,6 +205,7 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 					setSeen((seen) => withSeen(seen, pr, snapshot.title));
 					return snapshot;
 				},
+				last: () => call((ctx) => remote.lastLoad(pr, ctx)),
 				publish: ({ startLine: _, ...comment }: Note) =>
 					call((ctx) => remote.publish({ pr, comment }, ctx), { write: true }),
 				readiness: () => call((ctx) => remote.readiness(pr, ctx)),
@@ -226,14 +232,15 @@ function Connected({ pr, onPr, beside, me }: Pick<Props, "pr" | "onPr" | "beside
 	if (hold.kind === "failed") return <Reload words={hold.error} />;
 	if (hold.kind === "unavailable") return <Reload words={hold.why ?? t("panelDenied")} />;
 	if (actions === undefined) return <Waiting />;
-	const { load, publish, readiness, markReady, merge, recent } = actions;
-	if (pr === undefined || !load || !publish || !readiness || !markReady || !merge)
-		return <PrStart recent={recent} onOpen={onPr} />;
+	const { load, last, publish, readiness, markReady, merge, recent, lastRecent } = actions;
+	if (pr === undefined || !load || !last || !publish || !readiness || !markReady || !merge)
+		return <PrStart recent={recent} last={lastRecent} onOpen={onPr} />;
 	return (
 		<PrPanel
 			key={keyOf(pr)}
 			pr={pr}
 			load={load}
+			last={last}
 			publish={publish}
 			send={beside && send}
 			review={review.review}

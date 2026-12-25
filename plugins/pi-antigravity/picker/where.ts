@@ -13,8 +13,11 @@ const MACHINES = ["machines"] as const;
 export type WhereNow = { readonly where: Where; readonly check: () => void };
 export const WhereContext = createContext<WhereNow>({ where: NOWHERE, check: () => {} });
 
-/** The harnesses of the machines at `workspace`, asked again on the first showing where old. */
-export function useHarnesses(workspace: WorkspaceId): {
+/**
+ * The harnesses of the machines at `workspace`. A showing asks only the machines never asked, or with `fresh` what is
+ * old too: asking runs the harnesses' commands on every machine, too much for each session opened.
+ */
+export function useHarnesses(workspace: WorkspaceId, fresh = false): {
 	readonly machines: readonly MachineHarnesses[] | undefined;
 	readonly check: () => void;
 } {
@@ -26,8 +29,12 @@ export function useHarnesses(workspace: WorkspaceId): {
 	const check = useCallback(() => {
 		if (plain !== undefined) void overlap((ctx) => plain.check({}, ctx));
 	}, [plain, overlap]);
-	useEffect(check, [check]);
-	return { machines: held?.data.machines, check };
+	const machines = held?.data.machines;
+	const asks = fresh || (machines ?? []).some(({ at }) => at === 0);
+	useEffect(() => {
+		if (asks) check();
+	}, [asks, check]);
+	return { machines, check };
 }
 
 /** `at`: a session's id in its composer, a place's elsewhere (a place has no agents, so no location). */
