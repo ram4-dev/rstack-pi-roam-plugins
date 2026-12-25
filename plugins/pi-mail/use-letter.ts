@@ -3,8 +3,10 @@
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { useHost } from "@earendil-works/pi-roam/v1/web";
+import { pageSignIn } from "@earendil-works/pi-roam/v1/web/sign-in";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Letter } from "./contract.ts";
+import { STASH } from "./stash.ts";
 import type { Held } from "./use-mail.ts";
 
 /** What of it the person changes. */
@@ -20,19 +22,19 @@ const wordsOf = ({ account, from, to, cc, bcc, subject, body, quoted }: Letter):
 /**
  * What was written and isn't kept yet: this tab has it until it is, whatever closes, moves or loads again what shows it.
  */
-const STASH = "ram4.mail.letter.";
+const keyOf = (id: string): string => `${STASH}${pageSignIn() ?? ""}.${id}`;
 type Stash = { readonly words: Words; readonly rev: number };
 function stashed(id: string): Stash | undefined {
 	try {
-		return (JSON.parse(sessionStorage.getItem(STASH + id) ?? "null") as Stash | null) ?? undefined;
+		return (JSON.parse(sessionStorage.getItem(keyOf(id)) ?? "null") as Stash | null) ?? undefined;
 	} catch {
 		return undefined;
 	}
 }
 function stash(id: string, kept: Stash | undefined): void {
 	try {
-		if (kept === undefined) sessionStorage.removeItem(STASH + id);
-		else sessionStorage.setItem(STASH + id, JSON.stringify(kept));
+		if (kept === undefined) sessionStorage.removeItem(keyOf(id));
+		else sessionStorage.setItem(keyOf(id), JSON.stringify(kept));
 	} catch {
 		// No room, or none allowed: it is still in what shows it.
 	}

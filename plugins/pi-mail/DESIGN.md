@@ -155,6 +155,7 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 - **Un segundo envío** pedido por la persona busca antes en Enviados. Si el primero está, no sale otro y se dice. Lo mismo si aparece mientras espera.
 - **Si el almacén de Pi falla** al anotar que se envía, no sale. Si falla después, se vuelve a anotar hasta que queda: nada dice «Enviando…» para siempre.
 - **Las esperas** no usan el reloj del equipo, que puede volver atrás.
+- **Lo que un servidor contesta a una búsqueda no se da por bueno.** Se lee el `Message-ID` de cada mail que devuelve, y se descartan los que no son (`#called`, `mailbox.ts`). Sin ninguno que coincida, no se sabe: ni salió, ni desde dónde, ni se borra el texto.
 - **El `Message-ID` es el mismo en todos los intentos** de un mail: es lo que permite buscarlo, y muchos servidores descartan el repetido.
 
 ### Solo una persona envía
@@ -195,7 +196,7 @@ Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fi
 
 ### Qué se guarda
 
-En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y vista su copia en Enviados, se borran su texto y su cita; mientras no esté, se conservan sin límite de tiempo; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.3 no las ve y sigue andando.
+En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Los adjuntos van en la carpeta de datos y no en la copia: si faltan, el mail no sale y se dice cuál. Enviado un mail y vista su copia en Enviados, se borran su texto y su cita; mientras no esté, se conservan sin límite de tiempo; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Al quitar una cuenta, se va lo enviado desde ella; lo que se está escribiendo queda. Lo que una pestaña todavía no pudo guardar está en el navegador (`stash.ts`), aparte para cada ingreso, y se borra al cerrar la sesión. Son tablas nuevas: 0.5.3 no las ve y sigue andando.
 
 ## Dirección de llegada
 

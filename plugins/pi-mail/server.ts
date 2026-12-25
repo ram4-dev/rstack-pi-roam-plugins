@@ -30,6 +30,7 @@ import {
 	type HttpRequest,
 	type HttpResponse,
 	OneThing,
+	PageHeadScripts,
 	ServerRuntime,
 	Things,
 	thingServer,
@@ -47,6 +48,7 @@ import { APPLE } from "./provider-kinds.ts";
 import { bodyHeaders } from "./safe-html.ts";
 import { SEND_TROUBLES, type SendTrouble } from "./send-troubles.ts";
 import { SendError } from "./smtp.ts";
+import { FORGET_SCRIPT } from "./stash.ts";
 import { type Kept, Store, serveStore } from "./store.ts";
 import { MailError, troubleOf } from "./trouble.ts";
 
@@ -463,6 +465,7 @@ function serveRoutes(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void
 		}
 	};
 	contribute(host, mailPlugin.id("routes"), (self) => {
+		self.contribute(PageHeadScripts, { source: FORGET_SCRIPT, when: "signedOut" });
 		self.contribute(Http, {
 			csp: { "frame-src": ["'self'"] },
 			routes: {

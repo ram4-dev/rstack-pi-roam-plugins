@@ -72,8 +72,8 @@ const COLUMNS = {
 	/** It may have gone in an earlier try. */
 	doubt: bool(),
 	copied: bool(),
-	/** To be told once (contract.ts), and the address it really went out from; `""`. */
-	note: str<"" | "swapped" | "found">(),
+	/** To be told once (contract.ts; `told`: that it has no copy yet, was), and the address it really went out from; `""`. */
+	note: str<"" | "swapped" | "found" | "told">(),
 	went: str(),
 	trouble: str(),
 	code: str(),

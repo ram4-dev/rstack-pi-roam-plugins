@@ -79,7 +79,7 @@ export function Outbox({
 							{t("undo")}
 						</Button>
 					) : null}
-					{line.note === "" ? null : (
+					{line.note === "" && (line.state !== "sent" || fresh.has(line.id)) ? null : (
 						<Button
 							data-mail-noticed=""
 							density="compact"

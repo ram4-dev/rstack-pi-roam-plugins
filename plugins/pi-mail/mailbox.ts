@@ -601,6 +601,25 @@ export class Mailbox {
 			this.#say({ refused: this.#status.refused + 1 });
 		}
 	}
+	/**
+	 * The messages of the open folder that are called `msgid`, by their own header: a server may answer a search with
+	 * others, and what one of those says is of no use here.
+	 */
+	async #called(client: ImapFlow, msgid: string): Promise<FetchMessageObject[]> {
+		const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
+		if (!found) throw new MailError(client.usable ? "server" : "network");
+		const called: FetchMessageObject[] = [];
+		for (let at = found.length; at > 0; at -= BATCH)
+			for await (const each of client.fetch(
+				rangeOf(found.slice(Math.max(at - BATCH, 0), at)),
+				{ uid: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
+				{ uid: true },
+			))
+				if (idOf(each.envelope?.messageId) === msgid) called.push(each);
+		// Cut halfway, it says of none that it isn't there.
+		if (!client.usable) throw new MailError("network");
+		return called;
+	}
 	/** The act on the message it was meant for: numbers may have been given anew. `undefined`: it isn't there. */
 	async #find(client: ImapFlow, act: Pending, validity: string): Promise<Pending | undefined> {
 		if (validity === act.validity) {
@@ -610,11 +629,10 @@ export class Mailbox {
 			if (act.msgid === "" || idOf(there.envelope?.messageId) === act.msgid) return act;
 		}
 		if (act.msgid === "") return undefined;
-		const found = await client.search({ header: { "message-id": act.msgid } }, { uid: true });
-		if (!found) throw new MailError(client.usable ? "server" : "network");
+		const found = await this.#called(client, act.msgid);
 		// None, or several alike: better nothing than the wrong one.
 		if (found.length !== 1) return undefined;
-		const part = { uid: found[0]!, validity };
+		const part = { uid: found[0]!.uid, validity };
 		this.#parts.index.tried(act.id, part);
 		return { ...act, ...part };
 	}
@@ -659,9 +677,7 @@ export class Mailbox {
 	async #isIn(client: ImapFlow, { arg, msgid, folder }: Pending): Promise<boolean> {
 		await client.mailboxOpen(arg);
 		try {
-			const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
-			if (!found) throw new MailError(client.usable ? "server" : "network");
-			return found.length > 0;
+			return (await this.#called(client, msgid)).length > 0;
 		} finally {
 			if (client.usable) await client.mailboxOpen(this.#parts.index.folder(folder)!.path);
 		}
@@ -782,21 +798,13 @@ export class Mailbox {
 		const sent = index.folders(acc).find(({ role }) => role === "sent");
 		if (sent === undefined) return undefined;
 		return this.#in(client, sent.path, async () => {
-			const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
-			if (!found) throw new MailError(client.usable ? "server" : "network");
-			const uid = found.at(-1);
-			if (uid === undefined) return undefined;
+			const copies = (await this.#called(client, msgid)).map(({ envelope, headers }) => ({
+				from: envelope?.from?.[0]?.address ?? "",
+				own: new RegExp(`^${OWN_COPY}:`, "im").test(headers?.toString("latin1") ?? ""),
+			}));
+			if (copies.length === 0) return undefined;
 			this.want(sent.id);
-			const read = await client.fetchOne(
-				String(uid),
-				{ uid: true, envelope: true, headers: [OWN_COPY.toLowerCase()] },
-				{ uid: true },
-			);
-			if (!read) throw new MailError(client.usable ? "server" : "network");
-			return {
-				from: read.envelope?.from?.[0]?.address ?? "",
-				own: new RegExp(`^${OWN_COPY}:`, "im").test(read.headers?.toString("latin1") ?? ""),
-			};
+			return copies.find(({ own }) => !own) ?? copies[0];
 		});
 	}
 	/** Puts what went out among the sent, unless it is there: then, as `sentFrom` of a copy that the server kept. */

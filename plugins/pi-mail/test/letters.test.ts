@@ -462,17 +462,23 @@ it("says that it went out as another, and never offers that address as if it wor
 	assert.equal(smtp.got.length, 1);
 	await desk.letters.stop();
 });
-it("learns of a refusal, and says no more than it knows where there is no copy to look at", async () => {
+it("says no more than it knows where there is no copy to look at, and that takes back no refusal", async () => {
 	const { post } = withAlias(false);
 	const desk = await open({ post: { ...post, keepSent: async () => undefined } });
+	const stands = () => desk.letters.senders(NADIE)[1]!.stands;
 	const one = await answerTo(desk);
+	await desk.letters.send(NADIE, { ...one.seen, sure: true });
+	await until(() => stands() === "taken");
+	const two = await answerTo(desk);
 	smtp.state.says = { on: /^MAIL/, line: "550 5.7.0 From address is not one of your addresses" };
-	await desk.letters.send(NADIE, { ...one.seen, sure: true });
-	await stateOf(desk, one.id, "failed");
-	assert.equal(desk.letters.senders(NADIE)[1]!.stands, "no");
+	await desk.letters.send(NADIE, two.seen);
+	await stateOf(desk, two.id, "failed");
+	assert.equal(stands(), "no");
 	smtp.state.says = undefined;
-	await desk.letters.send(NADIE, { ...one.seen, sure: true });
-	await until(() => desk.letters.senders(NADIE)[1]!.stands === "taken");
+	assert.equal((await desk.letters.send(NADIE, two.seen)).kind, "unsure");
+	await desk.letters.send(NADIE, { ...two.seen, sure: true });
+	await until(() => desk.letters.lines(NADIE).every(({ copied }) => copied));
+	assert.equal(stands(), "no");
 	await desk.letters.stop();
 });
 
@@ -647,5 +653,99 @@ it("answers the message a draft was written for, or none", async () => {
 	const letter = await desk.letters.begin(NADIE, { ...ask, of: { thread: "t", key: "<o@x.example>" } });
 	assert.equal(letter.to[0]!.address, "ana@x.example");
 	await assert.rejects(desk.letters.begin(NADIE, { ...ask, of: { thread: "t", key: "<otro@x.example>" } }));
+	await desk.letters.stop();
+});
+
+it("lets go of what it says of a copy that isn't there, and of all of it with its account", async () => {
+	const { post } = postOf();
+	const gone = { main: FROM };
+	const away = {
+		...post,
+		...{ main: () => gone.main, keepSent: async () => Promise.reject(new Error("no hay línea")) },
+	};
+	const desk = await open({ post: away });
+	const { id, seen } = await draft(desk.letters);
+	await desk.letters.send(NADIE, seen);
+	await stateOf(desk, id, "sent");
+	assert.equal(desk.letters.lines(NADIE).length, 1);
+	await desk.letters.noticed(NADIE, id);
+	assert.deepEqual(desk.letters.lines(NADIE), []);
+	assert.notEqual(keepIn(folder).read()[0]!.mail.body, "", "its words stay");
+	// Also after a restart; and with the account, all of it goes.
+	await desk.letters.stop();
+	const next = await open({ post: away });
+	assert.deepEqual(next.letters.lines(NADIE), []);
+	const other = await draft(next.letters);
+	const kept = await draft(next.letters);
+	await next.letters.send(NADIE, other.seen);
+	await stateOf(next, other.id, "sent");
+	await next.letters.left("a");
+	assert.deepEqual(
+		keepIn(folder)
+			.read()
+			.map(({ id }) => id),
+		[kept.id],
+		"what is being written stays",
+	);
+	// Taken away as Pi was cut: found so when it starts.
+	await next.letters.send(NADIE, kept.seen);
+	await stateOf(next, kept.id, "sent");
+	await next.letters.stop();
+	gone.main = "";
+	const last = await open({ post: away });
+	assert.deepEqual(keepIn(folder).read(), []);
+	await last.letters.stop();
+});
+it("puts itself right after several failures of the store, one on another", async () => {
+	const keep = keepIn(folder);
+	/** For each write to come: `lost`, kept without a word of it; `down`, not kept. */
+	const next: ("lost" | "down")[] = [];
+	let down = false;
+	const desk = await open({
+		pace: { ...QUICK, undo: 60, mend: 80 },
+		keep: {
+			...keep,
+			one: async (id) => {
+				if (down) throw new Error("down");
+				return keep.one(id);
+			},
+			swap: async (was, row) => {
+				const how = down ? "down" : next.shift();
+				if (how === "down") throw new Error("down");
+				const done = await keep.swap(was, row);
+				if (how === "lost") throw new Error("lost");
+				return done;
+			},
+		},
+	});
+	const fails = (error: { trouble?: string }) => error.trouble === "store";
+	// Sent twice in a row: the first was kept without anybody knowing, the second not.
+	const one = await draft(desk.letters);
+	next.push("lost");
+	await assert.rejects(desk.letters.send(NADIE, one.seen), fails);
+	down = true;
+	await assert.rejects(desk.letters.send(NADIE, one.seen), fails);
+	await pause(200);
+	down = false;
+	await until(() => keep.read().find(({ id }) => id === one.id)!.state === "draft");
+	// Its time came and that was kept without a word of it; then nothing is, for a while.
+	const two = await draft(desk.letters);
+	assert.equal((await desk.letters.send(NADIE, two.seen)).kind, "queued");
+	next.push("lost");
+	await until(() => next.length === 0);
+	down = true;
+	await desk.letters.unsend(NADIE, two.id);
+	await pause(250);
+	await desk.letters.unsend(NADIE, two.id);
+	down = false;
+	await until(() => keep.read().find(({ id }) => id === two.id)!.state === "failed");
+	assert.equal(desk.letters.letter(NADIE, two.id)?.trouble, "store");
+	assert.equal(smtp.got.length, 0);
+	// Both go on, each once.
+	for (const { id, seen } of [one, two]) {
+		assert.equal((await desk.letters.send(NADIE, seen)).kind, "queued");
+		await stateOf(desk, id, "sent");
+	}
+	assert.equal(smtp.got.length, 2);
 	await desk.letters.stop();
 });

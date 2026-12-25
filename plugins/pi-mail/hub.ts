@@ -767,6 +767,7 @@ export class Hub {
 		this.#open.delete(id);
 		await box.stop();
 		this.#index.forget(acc);
+		await this.letters.left(id);
 		const secret = await this.#keep.secret(row.token).catch(() => undefined);
 		// The account goes last: a cut before leaves one that says it needs its password, and can be removed again.
 		await this.#keep.forget(row.token);

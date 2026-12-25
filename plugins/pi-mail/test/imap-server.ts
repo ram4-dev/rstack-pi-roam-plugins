@@ -201,6 +201,8 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 		cut: undefined as { on: RegExp; when: "before" | "after" } | undefined,
 		/** Refuses a command. */
 		no: undefined as RegExp | undefined,
+		/** What it answers to a search by a header, whatever was asked: a server that takes no notice of it. */
+		finds: undefined as ((all: readonly Mail[]) => Mail[]) | undefined,
 		sent: 0,
 		sessions: 0,
 	};
@@ -629,7 +631,9 @@ export async function imapServer({ gmail = false, capabilities = FULL, certs, us
 			} else if (key === "HEADER") {
 				const name = next().toLowerCase();
 				const value = next();
-				found = found.filter((each) => headOf(each.raw).fields.get(name)?.includes(value) === true);
+				found =
+					state.finds?.(all) ??
+					found.filter((each) => headOf(each.raw).fields.get(name)?.includes(value) === true);
 			} else if (key === "TEXT" || key === "X-GM-RAW") {
 				const words = next();
 				found = found.filter((each) => has(each, words));

@@ -116,8 +116,11 @@ export class Letters {
 	readonly #froms = new Map<string, Tried>();
 	/** Taken back, whatever the store says: these don't go. */
 	readonly #held = new Set<string>();
+	/** What the store couldn't keep yet, by letter: all of it, as a later failure says nothing of the one before. */
+	readonly #owed = new Map<string, ((row: Written) => Partial<Written> | undefined)[]>();
 	readonly #cut = new AbortController();
 	#stopping = false;
+	#last = 0;
 	/** How each stood is known: before that, nothing is written nor sent. */
 	#ready = false;
 
@@ -162,7 +165,9 @@ export class Letters {
 			if (
 				(row.state === "draft" && row.rev === 0 && row.mail.files.length === 0 && old > DAY) ||
 				// Its words stay as long as they are nowhere else.
-				(row.state === "sent" && row.copied && old > 30 * DAY)
+				(row.state === "sent" && row.copied && old > 30 * DAY) ||
+				// Its account was taken away, and with it what was to be done there.
+				(row.state === "sent" && this.#post.main(row.account) === "")
 			)
 				await this.#drop(row);
 			else this.#follow(row, 0);
@@ -218,19 +223,51 @@ export class Letters {
 	 * As `#change`, for what can't be told to anybody if the store fails: tried again until it is kept, so nothing says
 	 * for ever that it is on its way.
 	 */
-	async #settle(id: string, fn: (row: Written) => Partial<Written> | undefined, late = false): Promise<void> {
+	async #settle(id: string, fn: (row: Written) => Partial<Written> | undefined): Promise<void> {
+		if (this.#owed.has(id)) {
+			this.#owe(id, fn);
+			return this.#mend(id);
+		}
 		try {
-			// It may have been kept, and only the word of it lost.
-			if (late) {
-				const now = await this.#keep.one(id);
-				if (now === undefined) this.#rows.delete(id);
-				else this.#rows.set(id, now);
-			}
 			const row = await this.#change(id, fn);
 			if (row !== undefined) this.#follow(row, 0);
 		} catch (error) {
 			world().heard?.(error);
-			this.#later(id, this.#pace.mend, () => this.#settle(id, fn, true));
+			this.#owe(id, fn);
+		}
+	}
+	/** Each of these knows by itself the row it is about: the others leave it. */
+	#owe(id: string, fn: (row: Written) => Partial<Written> | undefined): void {
+		this.#owed.set(id, [...(this.#owed.get(id) ?? []), fn]);
+		this.#mendLater(id);
+	}
+	/** By a clock of its own: it neither takes the place of what is to go nor of a look, nor they its. */
+	#mendLater(id: string): void {
+		this.#later(`${id} mend`, this.#pace.mend, () => this.#mend(id));
+	}
+	async #mend(id: string): Promise<void> {
+		const owed = this.#owed.get(id) ?? [];
+		try {
+			// It may have been kept, and only the word of it lost.
+			const now = await this.#keep.one(id);
+			if (now === undefined) this.#rows.delete(id);
+			else this.#rows.set(id, now);
+			const row = await this.#change(id, (row) => {
+				for (const fn of owed) {
+					const part = fn(row);
+					if (part !== undefined) return part;
+				}
+				return undefined;
+			});
+			const left = (this.#owed.get(id) ?? []).filter((fn) => !owed.includes(fn));
+			if (left.length > 0) return void this.#owed.set(id, left);
+			this.#owed.delete(id);
+			this.#changed();
+			// Another one may have been sent meanwhile: its own time is already set.
+			if (row !== undefined && row.state !== "queued") this.#follow(row, 0);
+		} catch (error) {
+			world().heard?.(error);
+			this.#mendLater(id);
 		}
 	}
 	#mine(owner: PersonId, id: string): Written | undefined {
@@ -247,7 +284,7 @@ export class Letters {
 				({ owner: of, state, rev, changed, mail, copied, note }) =>
 					of === owner &&
 					(state !== "draft" || rev > 0 || mail.files.length > 0) &&
-					(state !== "sent" || changed > recent || !copied || note !== ""),
+					(state !== "sent" || (note !== "told" && (changed > recent || !copied || note !== ""))),
 			)
 			.sort((a, b) => b.changed - a.changed)
 			.map((row) => ({
@@ -256,7 +293,7 @@ export class Letters {
 				to: [...row.mail.to, ...row.mail.cc, ...row.mail.bcc].map(({ address }) => address).join(", "),
 				subject: row.mail.subject,
 				start: line(plainText(row.mail.body), 160),
-				...{ note: row.note, from: row.mail.fromAddress, went: row.went },
+				...{ note: row.note === "told" ? ("" as const) : row.note, from: row.mail.fromAddress, went: row.went },
 				...{ changed: row.changed, copied: row.copied, ...fateOf(row) },
 			}));
 	}
@@ -278,8 +315,8 @@ export class Letters {
 	}
 	async #mark(account: string, address: string, stands: Tried["stands"]): Promise<void> {
 		if (isSame(address, this.#post.main(account)) || this.#stands(account, address) === stands) return;
-		// One seen to go through isn't doubted because another mail leaves no trace.
-		if (stands === "taken" && this.#stands(account, address) === "yes") return;
+		// No trace of a copy says nothing against what one said, for or against.
+		if (stands === "taken" && this.#stands(account, address) !== "new") return;
 		const row = { account, address: address.toLowerCase(), stands, at: Date.now() };
 		await this.#keep.mark(row);
 		this.#froms.set(fromKey(account, address), row);
@@ -398,7 +435,19 @@ export class Letters {
 	/** What was to be told once of one that went, was. */
 	async noticed(owner: PersonId, id: string): Promise<void> {
 		if (this.#mine(owner, id) === undefined) return;
-		await this.#change(id, ({ state, note }) => (state === "sent" && note !== "" ? { note: "" } : undefined));
+		await this.#change(id, ({ state, note, copied }) =>
+			// Without a copy there would be more to tell, and it was told.
+			state === "sent" && (note !== "" || !copied) ? { note: copied ? "" : "told" } : undefined,
+		);
+	}
+	/** The account isn't here any more: what went out from it has nothing left to do or to tell. */
+	async left(account: string): Promise<void> {
+		for (const row of [...this.#rows.values()])
+			if (row.account === account && row.state === "sent") {
+				for (const timer of [row.id, `${row.id} mend`]) clearTimeout(this.#timers.get(timer));
+				// If it can't be now, as Pi starts.
+				await this.#drop(row).catch((error: unknown) => world().heard?.(error));
+			}
 	}
 	/** One on its way stays; one in doubt goes from here because the person said so. */
 	async discard(owner: PersonId, id: string): Promise<void> {
@@ -472,7 +521,9 @@ export class Letters {
 		if (this.#mine(owner, seen.id) === undefined) return { kind: "gone" };
 		if (this.#stopping || !this.#ready) throw new SendError("stopped");
 		let answer: "queued" | "already" | "changed" | "unsure" = "already";
-		const at = Date.now() + this.#pace.undo;
+		// Never the same for two of them: it is how each is known.
+		const at = Math.max(Date.now() + this.#pace.undo, this.#last + 1);
+		this.#last = at;
 		const queue = (row: Written): Partial<Written> | undefined => {
 			answer = "already";
 			if (!IDLE.has(row.state) && !(row.state === "unknown" && seen.again)) return undefined;
@@ -498,15 +549,8 @@ export class Letters {
 			if (error instanceof SendError) throw error;
 			world().heard?.(error);
 			// The person is told that it doesn't go: so it doesn't, also if it was kept and only the word of it lost.
-			this.#later(seen.id, this.#pace.mend, () =>
-				this.#settle(
-					seen.id,
-					(row) =>
-						row.state === "queued" && row.at === at
-							? { state: row.doubt ? "unknown" : "draft", at: 0 }
-							: undefined,
-					true,
-				),
+			this.#owe(seen.id, (row) =>
+				row.state === "queued" && row.at === at ? { state: row.doubt ? "unknown" : "draft", at: 0 } : undefined,
 			);
 			throw new SendError("store");
 		}
@@ -521,14 +565,15 @@ export class Letters {
 	}
 	async unsend(owner: PersonId, id: string): Promise<boolean> {
 		if (this.#mine(owner, id) === undefined) return false;
-		if (this.#rows.get(id)?.state !== "queued" || !this.#timers.has(id)) return false;
+		const now = this.#rows.get(id);
+		if (now?.state !== "queued" || !this.#timers.has(id)) return false;
 		// First here: if the store can't keep it now, it doesn't go all the same.
 		this.#held.add(id);
 		clearTimeout(this.#timers.get(id));
 		this.#timers.delete(id);
 		// Sent again and thought better of: whether it went the first time is as unknown as it was.
-		await this.#settle(id, ({ state, doubt }) =>
-			state === "queued" ? { state: doubt ? "unknown" : "draft", at: 0 } : undefined,
+		await this.#settle(id, ({ state, doubt, at }) =>
+			state === "queued" && at === now.at ? { state: doubt ? "unknown" : "draft", at: 0 } : undefined,
 		);
 		return true;
 	}

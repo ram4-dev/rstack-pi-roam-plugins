@@ -1135,7 +1135,7 @@
 	}
 }
 
-/* What sends it stays in reach however long it gets; under what is on its way, it goes with the rest. */
+/* What sends it stays in reach however long it gets. */
 .goes {
 	position: sticky;
 	z-index: 1;
@@ -1145,8 +1145,21 @@
 	background: var(--semantic-color-background-canvas, Canvas);
 }
 
-:is(.pane, .phone, .board):has([data-mail-out]) .goes {
-	position: static;
+/*
+ * While something is written, what is told at the foot has a room of its own, there from the start: as it comes and goes
+ * nothing moves, and nothing else comes under a finger that is on its way to what sends.
+ */
+:is(.pane, .phone, .board):has([data-mail-composer]) > .notes {
+	--room: 3.5rem;
+
+	flex: none;
+	block-size: var(--room);
+	overflow-y: auto;
+	background: var(--semantic-color-background-canvas, Canvas);
+}
+
+:is(.pane, .phone):has(> .notes):has([data-mail-composer]) .goes {
+	inset-block-end: 3.5rem;
 }
 
 .sendingWords {

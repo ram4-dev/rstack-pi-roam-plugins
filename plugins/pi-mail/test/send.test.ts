@@ -182,6 +182,45 @@ it("takes nobody else at the person's domain for them", async () => {
 		await p.end();
 	}
 });
+it("believes no other mail that a server gives for its copy", async () => {
+	const p = await start();
+	const { icloud, gmail, smtp } = p.out;
+	try {
+		for (const box of [icloud, gmail])
+			for (const each of ["uno", "dos"])
+				box.arrive(mail("Otra <otra.persona@x.example>", each), box === gmail ? "[Gmail]/Sent Mail" : "Sent", [
+					"\\Seen",
+				]);
+		icloud.arrive(mail("Ana <ana@x.example>", "Uno", "Hola", { To: "nadie.de.prueba@icloud.com" }));
+		gmail.arrive(mail("Ana <ana@x.example>", "Dos", "Hola", { To: "nadie.de.prueba@gmail.com" }));
+		await p.add("icloud");
+		await p.add("gmail");
+		icloud.state.finds = (all) => [...all];
+		gmail.state.finds = (all) => all.filter(({ raw }) => raw.includes("otra.persona"));
+		// A normal one from iCloud: its copy is put there, and nobody says that it went out as another.
+		const one = await p.begin({ message: (await p.message("Uno")).id, how: "answer", text: "Va" });
+		await p.w().write(async (write, ctx) => assert.equal((await write.send(ready(one), ctx)).kind, "queued"));
+		const [line] = await p.w().letters(([now]) => now?.state === "sent" && now.copied, "sent, and copied");
+		assert.deepEqual([line!.note, line!.went], ["", ""]);
+		assert.equal(icloud.box("Sent")!.mails.length, 3);
+		// One that Gmail never answered for, and hadn't taken: nobody knows, and its words are still here.
+		smtp.gmail.state.cut = "during";
+		const two = await p.begin({ message: (await p.message("Dos")).id, how: "answer", text: "Esto no se pierde" });
+		await p.w().write(async (write, ctx) => assert.equal((await write.send(ready(two), ctx)).kind, "queued"));
+		await p.w().letters((all) => all.some(({ id, state }) => id === two.id && state === "unknown"), "nobody knows");
+		await new Promise((resolve) => setTimeout(resolve, 1_500));
+		await p.w().write(async (write, ctx) => {
+			const now = await write.letter({ id: two.id }, ctx);
+			assert.ok(!("kind" in now) && now.state === "unknown" && now.body.includes("Esto no se pierde"));
+			// And it can be sent again.
+			assert.equal((await write.send({ ...ready(two), again: true }, ctx)).kind, "queued");
+		});
+		await p.w().letters((all) => all.some(({ id, state }) => id === two.id && state === "sent"), "sent");
+		assert.equal(smtp.gmail.got.length, 1);
+	} finally {
+		await p.end();
+	}
+});
 it("goes out from Gmail, which keeps its own copy", async () => {
 	const p = await start();
 	const { gmail, smtp } = p.out;
