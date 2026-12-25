@@ -53,7 +53,7 @@ const statusOf = (status: number | null | undefined): number =>
 const BATCH = 300;
 const FILLING_MS = 3 * 60_000;
 const SEND_MS = 45_000;
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 /** WhatsApp Web shows each code for three minutes, or until WhatsApp asks for another. */
 export const CODE_MS = 3 * 60_000;
 /** WhatsApp ended an unlinked connection at 210 s (seen on 2026-12-24): a code isn't waited for much longer. */

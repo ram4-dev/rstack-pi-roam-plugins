@@ -20,7 +20,9 @@ const MINE = ["mine", "waiting"] as const;
 function RailSection({ root, model }: Props) {
 	const desk = useDesk(root);
 	const elsewhere = useElsewhere();
-	return desk === undefined || elsewhere ? null : <Entry desk={desk} model={model} root={root} />;
+	if (desk === undefined) return null;
+	// Its mark stays: with it the bar's tree leaves the desk out, as when the entry is here.
+	return elsewhere ? <span data-wa-rail="elsewhere" hidden /> : <Entry desk={desk} model={model} root={root} />;
 }
 
 function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {

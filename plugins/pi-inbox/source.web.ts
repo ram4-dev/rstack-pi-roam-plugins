@@ -1,0 +1,82 @@
+// What a service gives the Inbox: its rows, a conversation to read and answer, and what can be done with one. The common
+// one: a plugin that wants to be here keeps a copy of this file and serves `sourceOf("<its name>")` from its page, and
+// the Inbox knows its name (services.ts). WhatsApp 0.2.0 serves a narrower one of the same shape, from its
+// own `source.web.ts`: `test/services.test.ts` says that it still fits.
+//
+// A service asks as whoever looks at the page: each person gets theirs, and an agent, none. It is off, or fails: the
+// others go on. A shape here never changes without another version, and only grows by what may be left out.
+
+import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ComponentType } from "react";
+
+export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute";
+/** From where an answer goes out: a mail's account, a phone. */
+export type SourceAccount = { readonly name: string; readonly address: string };
+export type SourceRow = {
+	/** The conversation, for `View` and `act`. */
+	readonly id: string;
+	readonly who: string;
+	/** A phone or an address, to know them by; `""`: a group, or nobody. */
+	readonly person: string;
+	readonly group: boolean;
+	/** A mail's; left out: it has none, as a chat. */
+	readonly subject?: string;
+	readonly start: string;
+	/** What orders it: not always its last word, as a group that talks goes up once. */
+	readonly at: number;
+	/** How many messages; -1: marked by hand; 0: none. */
+	readonly unread: number;
+	/** Somebody waits for the person, by a rule the service can explain. */
+	readonly waits: boolean;
+	readonly why?: "direct" | "mention" | "agent";
+	readonly muted: boolean;
+	/** An agent left a draft here. */
+	readonly draft?: boolean;
+	readonly acts: readonly SourceAct[];
+	/** Found by a message's words: which one, for `View`. */
+	readonly reach?: string;
+	/** Its own, where the service has several (`SourceAnswer.account`). */
+	readonly account?: SourceAccount;
+};
+export type SourceAsk = {
+	readonly view: "all" | "waits" | "unread";
+	readonly words: string;
+	/** Only with these (`SourceRow.person`); none: with anybody. */
+	readonly people: readonly string[];
+	/** Up to 1,000; 0: only how many wait. */
+	readonly limit: number;
+};
+export type SourceAnswer = {
+	/** `late`: it tries again by itself, and what it had is here; `stopped`: it needs its person; `off`: nothing linked. */
+	readonly state: "starting" | "on" | "late" | "stopped" | "off";
+	readonly rows: readonly SourceRow[];
+	readonly more: boolean;
+	/** Conversations, not messages. */
+	readonly waits: number;
+	readonly account: SourceAccount;
+	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` say. */
+	act(id: string, act: SourceAct): Promise<() => Promise<void>>;
+};
+export type Source = {
+	readonly id: string;
+	readonly name: MessageData;
+	readonly Icon: ComponentType;
+	/**
+	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
+	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.
+	 */
+	readonly Feed: ComponentType<{
+		readonly workspace: WorkspaceId;
+		readonly instead?: boolean;
+		readonly ask: SourceAsk;
+		readonly onAnswer: (answer: SourceAnswer) => void;
+	}>;
+	/** A conversation in the service's own form, with its box to answer in, filling its place. Looking tells nobody. */
+	readonly View: ComponentType<{
+		readonly workspace: WorkspaceId;
+		readonly id: string;
+		readonly reach?: string;
+	}>;
+};
+/** Served by the service itself, so that nothing is left calling when there is no Inbox. */
+export const sourceOf = (name: string) => plugin(name).registry<Source, Source | undefined>("source", { version: 1 });
