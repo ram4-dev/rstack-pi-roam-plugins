@@ -10,7 +10,7 @@ import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-r
 import type { ComponentType } from "react";
 
 /** `quiet`: of who writes there, nothing ever waits; offered once one is `done`. */
-export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet";
+export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet" | "read" | "unread";
 /** From where an answer goes out: a mail's account, a phone. */
 export type SourceAccount = { readonly name: string; readonly address: string };
 export type SourceRow = {
@@ -33,6 +33,12 @@ export type SourceRow = {
 	readonly muted: boolean;
 	/** Somebody new, and it isn't sure that they are a person: it is said, and doesn't count. */
 	readonly first?: boolean;
+	/** How many messages it has, starred, with files, its labels; and the address it came to, when it isn't the usual one. */
+	readonly count?: number;
+	readonly starred?: boolean;
+	readonly files?: boolean;
+	readonly labels?: readonly string[];
+	readonly got?: string;
 	/** An agent left a draft here. */
 	readonly draft?: boolean;
 	readonly acts: readonly SourceAct[];
@@ -83,6 +89,8 @@ export type Source = {
 		readonly workspace: WorkspaceId;
 		readonly id: string;
 		readonly reach?: string;
+		/** Done with from inside: whoever shows it closes it, says `did` and takes it back. Left out: it says so itself. */
+		readonly onClose?: (did?: { readonly says: string; readonly undo?: () => Promise<void> }) => void;
 	}>;
 };
 /** Served by the service itself, so that nothing is left calling when there is no Inbox. */
