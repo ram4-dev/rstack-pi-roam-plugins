@@ -901,7 +901,6 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
 	padding: var(--semantic-dimension-space-padding-large);
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
@@ -1123,6 +1122,11 @@
 
 /* A finger's size. */
 @media (width < 48rem) {
+	/* All of them in one line. */
+	.answers {
+		gap: 0;
+	}
+
 	.answers > button,
 	.goes > button,
 	.marks > button {

@@ -76,16 +76,16 @@ for (const [language, size] of [
 			),
 		);
 		// Reads the first thing it was let into, leaves the answer there, and says so.
+		let which = {};
 		const faux = model(
 			calls(["list", {}]),
 			({ messages }) => {
 				const [one] = JSON.parse((messages.at(-1)!.content as { text: string }[])[0]!.text);
 				const { source, scope } = one;
-				return calls(
-					["read", { source, scope, unread: false, limit: 10 }],
-					["draft", { source, scope, text: ANSWER }],
-				);
+				which = { source, scope };
+				return calls(["read", { source, scope, unread: false, limit: 10 }]);
 			},
+			() => calls(["draft", { ...which, text: ANSWER }]),
 			says("Ana pregunta si las 20 horas se acumulan. Te dejé un borrador de respuesta."),
 		);
 		setWorld({ provider: faux.provider as never });
