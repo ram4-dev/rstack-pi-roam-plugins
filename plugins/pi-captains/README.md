@@ -37,6 +37,10 @@ Si vale más de una, gana la primera:
 
 ![La pestaña Rebaño con diez sesiones, en el tema claro de Pi y en el oscuro de RAM4 look](docs/rebano.webp)
 
+En la **barra lateral**, cada sesión debajo de su collie lleva la misma oveja, más chica. Su estado aparece al pasar el mouse y lo lee un lector de pantalla; si falló, con el motivo. Lo que te espera lleva el borde rojo. La oveja reemplaza las marcas de Pi de trabajando y de falla. Al final de la fila quedan el punto de una respuesta sin leer o, si está quieta, la hora.
+
+![La barra lateral con diez sesiones debajo de su collie, en el tema claro de Pi y en el oscuro de RAM4 look](docs/ovejas-barra.webp)
+
 El estado de un issue de GitHub es el de la última lectura: se vuelve a leer mientras mirás la pestaña **Issues** y cuando el collie los consulta. Cada issue recuerda una sola sesión, la última que se le asignó.
 
 ## El mapa

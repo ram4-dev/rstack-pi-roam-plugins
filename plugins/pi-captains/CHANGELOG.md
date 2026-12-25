@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.0]
+
+- In the sidebar too, each session under its collie is its sheep: the same one the **Flock** tab shows, by the same rule. What it says shows under the pointer and is read by a screen reader, with why it failed; what waits for you has the red edge.
+- There, the sheep takes the place of Pi's marks for working and failed. An answer you haven't read keeps its mark, and a quiet session its time. Sessions of no collie are as they were.
+
 ## [0.12.0]
 
 - In the **Flock** tab each session is a sheep that shows what it does and how far it got: a bell while it waits for you, black when it failed, a helmet, glasses, a headset or a lamp at work by its role, shorn when its issue is done, asleep, or grazing. The state is said in words beside it, and what waits for you has a red edge.

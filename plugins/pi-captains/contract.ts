@@ -168,6 +168,29 @@ export const CrewRoles = captainsPlugin.remote("crew-roles", {
 	state: { roles: whileFollowed(arr(CrewPost)) },
 });
 
+/** What a session's sheep takes of its captain's logbook (`sheep.ts`). */
+export const FlockFact = obj({
+	session: SessionId,
+	role: union([CrewRole, nul()]),
+	/** How its newest report came. */
+	report: union([Outcome, nul()]),
+	/** The states of the issues it is on; `null`: one whose state isn't known. */
+	issues: arr(union([GithubStatus, nul()])),
+});
+export type FlockFact = Static<typeof FlockFact>;
+
+/**
+ * Those of the sessions logbook `thing` says anything of, live, for the sidebar, which shows every captain at once: a
+ * few words each, where the logbook and its copy of GitHub are long.
+ */
+export const FlockFacts = captainsPlugin.remote("flock-facts", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: str({ min: 1, max: 200 }) },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { facts: whileFollowed(arr(FlockFact)) },
+});
+
 const PLACE = {
 	/** An id, or a name only one machine has. */
 	machine: opt(str({ min: 1, max: 200 })),

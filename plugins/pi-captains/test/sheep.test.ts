@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { GithubIssue, Tracker } from "../github-contract.ts";
-import { issuesOf, SHEEP, type SheepFacts, sheepOf } from "../sheep.ts";
+import { issuesOf, SHEEP, type SheepFacts, seenAs, sheepOf } from "../sheep.ts";
 
 const QUIET: SheepFacts = {
 	asks: false,
@@ -63,7 +63,7 @@ describe("the sheep of a session", () => {
 		is("esquilada", { issues: ["done"], stopped: true, report: "stopped" });
 		is("esquilada", { issues: ["done"], report: null });
 		is("pastando", { issues: ["done", "review"] });
-		is("pastando", { issues: ["done", undefined] });
+		is("pastando", { issues: ["done", null] });
 	});
 
 	it("sleeps when it was stopped, or is quiet and never reported", () => {
@@ -111,6 +111,17 @@ it("knows a session's issues, of the logbook and of GitHub as last read", () => 
 		{ id: 1, title: "", status: "review" as const, session: mine },
 		{ id: 2, title: "", status: "todo" as const, session: other },
 	];
-	assert.deepEqual(issuesOf(mine, { issues }, tracker), ["review", "done", "blocked", undefined]);
+	assert.deepEqual(issuesOf(mine, { issues }, tracker), ["review", "done", "blocked", null]);
 	assert.deepEqual(issuesOf("nobody", { issues }, tracker), []);
+});
+
+it("is the same sheep and words wherever it shows, also of a session the logbook says nothing of", () => {
+	const idle = { asks: false, status: "idle", stopped: false } as const;
+	assert.deepEqual(seenAs(undefined, idle), { sheep: "dormida", says: "neverReported" });
+	assert.deepEqual(seenAs(undefined, { ...idle, stopped: true }), { sheep: "dormida", says: "sheep_dormida" });
+	const fact = { role: "worker", report: "answered", issues: ["done"] } as const;
+	assert.deepEqual(seenAs({ ...fact, issues: [...fact.issues] }, idle), {
+		sheep: "esquilada",
+		says: "sheep_esquilada",
+	});
 });

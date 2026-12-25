@@ -87,7 +87,9 @@ it("keeps a captain's sessions out of Working", { skip: BROWSER_SKIP }, async ()
 		await browser.click(fold);
 		await browser.wait(`${text("[data-captains]")}.includes("Crew one")`);
 		// The captain's own session at work: its row's mark.
-		await browser.wait(`document.querySelectorAll('[data-captains] [data-session-mark="working"]').length === 2`);
+		await browser.wait(`document.querySelectorAll('[data-captains] [data-session-mark="working"]').length === 1`);
+		// Its crew's says it by its sheep.
+		await browser.wait(`document.querySelector('${crew}[data-captain-sheep="clasica"]') !== null`);
 		const working = await browser.evaluate<string>(text("[data-working-sessions]"));
 		assert.ok(!working.includes("Crew one") && !working.includes("Mobile"), working);
 		assert.match(await browser.evaluate<string>(text("[data-working-sessions-heading]")), /^1/);
