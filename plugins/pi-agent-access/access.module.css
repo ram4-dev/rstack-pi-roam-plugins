@@ -57,7 +57,7 @@
 	font: var(--semantic-typography-heading-app-5);
 }
 
-.partial {
+.uncut {
 	margin: 0;
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: 600;

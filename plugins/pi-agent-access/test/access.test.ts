@@ -38,9 +38,10 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CaptainPlace } from "../captains.ts";
-import { AccessKind } from "../contract.ts";
+import { AccessKind, type Reading } from "../contract.ts";
 import { AccessKindV1 } from "../contract-v1.ts";
 import { putAway } from "../legacy.ts";
+import { inEnglish } from "../reading.ts";
 import { setWorld } from "../world.ts";
 import { calls, inside, model, ROOT, type Root, results, SOURCE, type Step, says, source } from "./world.ts";
 
@@ -51,6 +52,8 @@ const SOPORTE = { source: "chat", scope: "soporte" };
 const READ = { ...SOPORTE, unread: false, limit: 10 };
 const script = (code: string) => callAnswer("codemode", { code });
 const OLD = "e29dcbd";
+/** The last of 0.1, as main has it. */
+const LAST = "ccca428";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The plugin as it is here, put in `to`. */
@@ -439,7 +442,7 @@ it("tells a captain only what its person lets through, wherever it was made", { 
 });
 
 it(
-	"is cut for good with a provider whose count is no whole number, and its note says it is partial",
+	"is cut for good with a provider whose count is no whole number, and its note says what was read",
 	{
 		timeout: 115_000,
 	},
@@ -466,7 +469,10 @@ it(
 			const { readers, drafts } = await p.idle();
 			assert.equal(readers[0]!.turns.at(-1)!.text, "Leí todo.", String(p.heard));
 			const [note] = drafts;
-			assert.deepEqual((note as unknown as { partial: object }).partial, { read: 1, of: 2, cut: 0 });
+			assert.match(
+				inEnglish((note as unknown as { reading: Reading }).reading),
+				/^For this question: 1 of the 2 newest messages .* Before: 1 of the 2 newest/,
+			);
 			const seen = { draft: note!.id, revision: note!.revision, to: note!.to, text: note!.text };
 			assert.equal(await p.w().as(p.w().rama, (own, ctx) => own.send(seen, ctx)), "done");
 			await p.answers(chief.session, 1);
@@ -522,109 +528,113 @@ it("refuses another program's harness, and its key goes nowhere", { timeout: 115
 	}
 });
 
-const known = () => {
+const known = (commit = OLD) => {
 	try {
-		execFileSync("git", ["-C", ROOT, "cat-file", "-e", `${OLD}^{commit}`], { stdio: "ignore" });
+		execFileSync("git", ["-C", ROOT, "cat-file", "-e", `${commit}^{commit}`], { stdio: "ignore" });
 		return true;
 	} catch {
 		return false;
 	}
 };
-it(
-	"takes in the readers of 0.1.0: their sessions are archived, their access and drafts go on",
-	{ skip: known() ? false : `no commit ${OLD}`, timeout: 170_000 },
-	async () => {
-		const work = mkdtempSync(join(tmpdir(), "agent-access-old-"));
-		const root = join(work, "pi-agent-access");
-		mkdirSync(root);
-		execSync(`git -C "${ROOT}" archive ${OLD} | tar x -C "${root}"`);
-		symlinkSync(join(ROOT, "node_modules"), join(work, "node_modules"));
-		const p = await start({ root, steps: [says("Sigo yo.")] });
-		try {
-			const { AccessKind: Old } = await import(pathToFileURL(join(root, "contract.ts")).href);
-			const { pi, thing, rama } = p.w();
-			const T = "tools.ram4__agent_access__access__";
-			const holding = async <R>(fn: (own: Record<string, never>, ctx: Root) => Promise<R>): Promise<R> =>
-				(await p.server().client(rama, context)).root(async (ctx) => {
-					const held = await ctx.get(Old.contract, { workspace: pi, thing } as never);
-					return fn(withTicks(held as never, "own" as never) as never, ctx as Root);
-				}, context);
-			const using = await p.pick(
-				script(`return await ${T}draft({ ...${JSON.stringify(SOPORTE)}, text: "Borrador de antes" })`),
-				"Hecho.",
-				// Asked again it would go on, in a session: it has to be gone by then.
-				callAnswer("bash", { command: "sleep 30" }),
-			);
-			const { session } = await holding(async (own, ctx) =>
-				(own.open as never as (asked: object, ctx: object) => Promise<{ session: SessionId }>)(
-					{ place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila.", model: using },
-					ctx,
-				),
-			);
-			await p.answers(session, 1);
-			assert.ok((await p.sessions()).includes(session));
-
-			cpSync(root, `${root}.old`, { recursive: true });
-			rmSync(root, { recursive: true });
+for (const [version, from] of [
+	["0.1.0", OLD],
+	["0.1.2", LAST],
+] as const)
+	it(
+		`takes in the readers of ${version}: their sessions are archived, their access and drafts go on`,
+		{ skip: known(from) ? false : `no commit ${from}`, timeout: 170_000 },
+		async () => {
+			const work = mkdtempSync(join(tmpdir(), "agent-access-old-"));
+			const root = join(work, "pi-agent-access");
 			mkdirSync(root);
-			execSync(
-				`git -C "${ROOT}" ls-files -co --exclude-standard -z | tar c -C "${ROOT}" --null -T - | tar x -C "${root}"`,
-			);
-			await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
-			const { steps } = await p.server().apply(context);
-			// The old reader's own, archived as it comes; nobody else's.
-			assert.deepEqual(
-				steps
-					.flatMap(({ hosts }) => hosts.filter(({ kind }) => kind !== "reloaded"))
-					.filter(({ host }) => (host as string) !== session),
-				[],
-			);
-			const archived = () =>
-				p.asServer(
-					async (ctx) =>
-						(await (await ctx.get(Things, {})).archivedOf({ workspaces: [session as WorkspaceId] }, ctx))[0]
-							?.archived,
+			execSync(`git -C "${ROOT}" archive ${from} | tar x -C "${root}"`);
+			symlinkSync(join(ROOT, "node_modules"), join(work, "node_modules"));
+			const p = await start({ root, steps: [says("Sigo yo.")] });
+			try {
+				const { AccessKind: Old } = await import(pathToFileURL(join(root, "contract.ts")).href);
+				const { pi, thing, rama } = p.w();
+				const T = "tools.ram4__agent_access__access__";
+				const holding = async <R>(fn: (own: Record<string, never>, ctx: Root) => Promise<R>): Promise<R> =>
+					(await p.server().client(rama, context)).root(async (ctx) => {
+						const held = await ctx.get(Old.contract, { workspace: pi, thing } as never);
+						return fn(withTicks(held as never, "own" as never) as never, ctx as Root);
+					}, context);
+				const using = await p.pick(
+					script(`return await ${T}draft({ ...${JSON.stringify(SOPORTE)}, text: "Borrador de antes" })`),
+					"Hecho.",
+					// Asked again it would go on, in a session: it has to be gone by then.
+					callAnswer("bash", { command: "sleep 30" }),
 				);
-			for (let tries = 0; tries < 100 && (await archived()) !== true; tries++) await wait(100);
-			assert.equal(await archived(), true);
-			assert.ok(!(await p.sessions()).includes(session));
+				const { session } = await holding(async (own, ctx) =>
+					(own.open as never as (asked: object, ctx: object) => Promise<{ session: SessionId }>)(
+						{ place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila.", model: using },
+						ctx,
+					),
+				);
+				await p.answers(session, 1);
+				assert.ok((await p.sessions()).includes(session));
 
-			const now = await p.desk(({ readers }) => readers.length === 1, "its access");
-			assert.equal(now.readers[0]!.model, null, "its person chooses one");
-			assert.deepEqual(
-				now.drafts.map(({ text }) => text),
-				["Borrador de antes"],
-			);
-			const id = now.readers[0]!.id;
-			await p.w().as(rama, async (own, ctx) => {
-				await own.say({ reader: id, text: "¿Seguís?" }, ctx);
-				await until(
-					own.desk,
-					({ readers }) => readers[0]!.turns.at(-1)?.trouble === "noModel",
-					within("no model", ctx),
+				cpSync(root, `${root}.old`, { recursive: true });
+				rmSync(root, { recursive: true });
+				mkdirSync(root);
+				execSync(
+					`git -C "${ROOT}" ls-files -co --exclude-standard -z | tar c -C "${ROOT}" --null -T - | tar x -C "${root}"`,
 				);
-				await own.choose({ reader: id, model: p.using }, ctx);
-				await own.say({ reader: id, text: "¿Y ahora?" }, ctx);
-				await until(
-					own.desk,
-					({ readers }) => readers[0]!.turns.at(-1)?.text === "Sigo yo.",
-					within("its answer", ctx),
+				await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
+				const { steps } = await p.server().apply(context);
+				// The old reader's own, archived as it comes; nobody else's.
+				assert.deepEqual(
+					steps
+						.flatMap(({ hosts }) => hosts.filter(({ kind }) => kind !== "reloaded"))
+						.filter(({ host }) => (host as string) !== session),
+					[],
 				);
-			});
-			// Taken out of the archive by its person, it isn't put away again.
-			await p.w().as(rama, async (_own, ctx) => {
-				const above = withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!;
-				await above.archiveWorkspace({ workspace: session as WorkspaceId, archived: false }, ctx);
-			});
-			await p.restart();
-			await p.desk(({ readers }) => readers.length === 1, "it, again");
-			assert.equal(await archived(), false);
-		} finally {
-			await p.end();
-			rmSync(work, { recursive: true, force: true });
-		}
-	},
-);
+				const archived = () =>
+					p.asServer(
+						async (ctx) =>
+							(await (await ctx.get(Things, {})).archivedOf({ workspaces: [session as WorkspaceId] }, ctx))[0]
+								?.archived,
+					);
+				for (let tries = 0; tries < 100 && (await archived()) !== true; tries++) await wait(100);
+				assert.equal(await archived(), true);
+				assert.ok(!(await p.sessions()).includes(session));
+
+				const now = await p.desk(({ readers }) => readers.length === 1, "its access");
+				assert.equal(now.readers[0]!.model, null, "its person chooses one");
+				assert.deepEqual(
+					now.drafts.map(({ text }) => text),
+					["Borrador de antes"],
+				);
+				const id = now.readers[0]!.id;
+				await p.w().as(rama, async (own, ctx) => {
+					await own.say({ reader: id, text: "¿Seguís?" }, ctx);
+					await until(
+						own.desk,
+						({ readers }) => readers[0]!.turns.at(-1)?.trouble === "noModel",
+						within("no model", ctx),
+					);
+					await own.choose({ reader: id, model: p.using }, ctx);
+					await own.say({ reader: id, text: "¿Y ahora?" }, ctx);
+					await until(
+						own.desk,
+						({ readers }) => readers[0]!.turns.at(-1)?.text === "Sigo yo.",
+						within("its answer", ctx),
+					);
+				});
+				// Taken out of the archive by its person, it isn't put away again.
+				await p.w().as(rama, async (_own, ctx) => {
+					const above = withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!;
+					await above.archiveWorkspace({ workspace: session as WorkspaceId, archived: false }, ctx);
+				});
+				await p.restart();
+				await p.desk(({ readers }) => readers.length === 1, "it, again");
+				assert.equal(await archived(), false);
+			} finally {
+				await p.end();
+				rmSync(work, { recursive: true, force: true });
+			}
+		},
+	);
 
 it(
 	"archives what 0.1 left by its table alone, again and again until it can, and takes no session's tools away",

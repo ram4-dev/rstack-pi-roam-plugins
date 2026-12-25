@@ -1,13 +1,32 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
-import type { Partial } from "./contract.ts";
-import { inEnglish } from "./partial.ts";
+import type { Reading } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
+import { inEnglish, lineIn, type Words } from "./reading.ts";
 
 /** The hour today, the day before that. */
 const when = (at: number): string =>
 	new Date(at).toDateString() === new Date().toDateString()
 		? formatTime(at, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 		: formatTime(at, { day: "numeric", month: "short" });
+
+const ES: Words = {
+	nothing: "No leyó ningún mensaje para esto.",
+	nothingNew: "nada nuevo",
+	read: (what) => `Leyó: ${what}.`,
+	missed: (what) => `No leyó ningún mensaje para esto: ${what}.`,
+	now: (what) => `En esta pregunta: ${what}.`,
+	before: (what) => `Antes: ${what}.`,
+	more: (count) => (count === 1 ? "y 1 lectura anterior" : `y ${count} lecturas anteriores`),
+	unknown: "No se sabe cuánto leyó: lo escribió la versión 0.1.",
+	all: ({ got, of }, from) =>
+		of === 1 ? `${got} de 1 mensaje ${from}` : `${got} de los ${of} mensajes más nuevos ${from}`,
+	unread: ({ got, of }, from) => `solo no leídos: ${got} de ${of}, entre los mensajes más nuevos ${from}`,
+	failed: (place) => `no pudo leer ${place}`,
+	cut: (count) => (count === 1 ? "1 incompleto" : `${count} incompletos`),
+	conversation: "una conversación",
+	once: ", hasta que la pasaste",
+	service: ({ source, service }) => `que ${source === "mail" ? "Correo" : service} entrega de`,
+};
 
 export const messages = accessPlugin.messages({
 	en: {
@@ -102,7 +121,7 @@ export const messages = accessPlugin.messages({
 		tPaused: "You haven't looked at its last answers, so it stopped asking by itself. Ask it when you want.",
 		tCostly: "It reached what one question may spend. Ask for less at a time.",
 		tToday: "It reached what it may spend today by itself.",
-		partial: (what: Partial) => `Partial: ${inEnglish(what)}.`,
+		readingLine: (what: Reading | undefined) => inEnglish(what),
 		uncut: "NOT cut: it couldn't be kept. It reads nothing for now, but would again if Pi restarts. Touch Cut again.",
 		cutLost: "It couldn't be kept. Try again.",
 		full: (at: number) =>
@@ -198,12 +217,7 @@ export const messages = accessPlugin.messages({
 		tPaused: "No miraste sus últimas respuestas, así que dejó de preguntarle solo. Preguntale cuando quieras.",
 		tCostly: "Llegó a lo que puede gastar una pregunta. Pedile menos por vez.",
 		tToday: "Llegó a lo que puede gastar solo por hoy.",
-		partial: ({ read, of, cut }) => {
-			const long =
-				cut === 0 ? "" : cut === 1 ? "1 mensaje largo, sin el final" : `${cut} mensajes largos, sin el final`;
-			const some = of === 0 ? `leyó ${read}, y hay mensajes que no pudo leer` : `leyó ${read} de ${of} mensajes`;
-			return `Parcial: ${of !== 0 && read >= of ? long : [some, long].filter((each) => each !== "").join("; ")}.`;
-		},
+		readingLine: (what) => lineIn(ES, what),
 		uncut: "NO quedó cortado: no se pudo guardar. Por ahora no lee nada, pero si Pi se reinicia volvería a leer. Tocá Cortar otra vez.",
 		cutLost: "No se pudo guardar. Probá de nuevo.",
 		full: (at) =>

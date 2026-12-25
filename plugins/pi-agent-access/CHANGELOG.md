@@ -9,7 +9,7 @@
 - El aviso de sitios reconoce los cortados a propósito (`robo[.]example`), las direcciones de números y los escritos sin `https`, y el de caracteres que no se ven, muchos más.
 - Un asunto larguísimo ya no rompe la entrega.
 - **Si usaste 0.1, encendé 0.2 una vez, o archivá a mano las sesiones de esos lectores, antes de seguir.** Son sesiones con mensajes tuyos adentro, y si el plugin está apagado, o encendido pero no logra cargar, nada les impide usar otras herramientas. Encendido, las archiva solo; los accesos y los borradores siguen. Si nunca usaste 0.1, no hay nada que hacer.
-- Si un lector no leyó todo, la respuesta y la nota dicen **Parcial**, con cuántos mensajes leyó de cuántos. Lo cuenta el plugin, no el modelo.
+- Cada respuesta, borrador y nota lleva una línea con lo que el lector leyó para escribirlo. La pone el plugin, no el modelo, y al collie le llega con la nota.
 - Cortar se guarda aparte de todo lo demás, y si no se pudo guardar, lo dice.
 - Un lector cortado o vencido queda a la vista, con sus respuestas, hasta que lo borres.
 - El gasto tiene tope: 200.000 tokens por pregunta; y lo que piden un collie y la hora diaria, 24 preguntas y un millón de tokens por día en cada lector. La pantalla dice cuándo se llegó. Además, sin nada que leer no se le pregunta al modelo; y si no mirás sus respuestas, la hora diaria se apaga.

@@ -15,7 +15,7 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Parte | Archivo |
 | --- | --- |
 | Las reglas: quién lee qué, la cola y los borradores | desk.ts |
-| Cuánto leyó de cuánto | `partial.ts` |
+| La línea con lo que leyó | `reading.ts` |
 | El modelo y sus cuatro herramientas | reader.ts |
 | Un pedido al modelo, con la clave de su persona | model.ts |
 | Lo que sobrevive a un reinicio | store.ts |
@@ -47,11 +47,20 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Un collie pregunta sin parar | 24 preguntas y un millón de tokens por día y por lector, contando la hora diaria. Se guarda: reiniciar no da más. La pantalla lo dice, y hasta cuándo |
 | Se quitó la cuenta, o Correo está apagado | Lo dice y no llama al modelo |
 | Nadie mira las respuestas diarias | A las siete se apaga la hora |
-| Un mail enorme, o muchas lecturas | 200.000 tokens por pregunta, sumando todos sus pedidos: cada uno vuelve a llevar lo leído. Se cuenta antes de mandar, por el largo del texto, y vale lo que dice el proveedor cuando es más. Una lectura trae solo lo que deja lugar para contestar; lo que queda sin leer se marca (`partial.ts`). Un minuto por lectura |
-| Quedaron mensajes afuera, o sin el final | El servidor marca la respuesta, los borradores y la nota como parciales. Vale para cualquier motivo: el tope, el largo, los que el modelo pidió de menos o una lectura que falló. Una respuesta sin leer nada hereda la marca de la anterior |
+| Un mail enorme, o muchas lecturas | 200.000 tokens por pregunta, sumando todos sus pedidos: cada uno vuelve a llevar lo leído. Se cuenta antes de mandar, por el largo del texto, y vale lo que dice el proveedor cuando es más. Una lectura trae solo lo que deja lugar para contestar; la línea dice cuánto leyó (`reading.ts`). Un minuto por lectura |
+| Quedaron mensajes afuera, o sin el final | Lo muestra la línea, que está siempre (ver «La línea») |
 | El proveedor informa un gasto imposible | Se normaliza al entrar: entero, y si no puede ser, vale la estimación propia. Una fila con una cuenta dañada vuelve a empezar esa cuenta |
 | No se puede guardar el corte | El corte va en su propia tabla y primero. Si falla, el lector no lee por ahora, pero la pantalla dice que NO quedó cortado |
 | Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Sale de la tabla de accesos, nunca de lo que diga una conversación. Mientras tanto, y con el plugin apagado o sin poder cargar, esa sesión puede usar sus herramientas: ningún plugin controla a las demás por esto |
+
+## La línea
+
+Cada texto de un lector va con lo que leyó para escribirlo. No juzga si alcanza: el modelo puede decir que leyó todo, y un mail puede pedírselo, así que la falta de un aviso no probaría nada.
+
+- **Sale de lo que se entregó** (`desk.ts`), por carpeta y por filtro. Lo de esta pregunta va aparte de lo de antes en la conversación, y una lectura solo reemplaza a otra si leyó tantos, de tantos, como ella. De antes se muestran hasta doce lecturas; si hay más, dice cuántas.
+- **Se fija cuando se escribe:** con lo que el modelo tenía al pedirle ese texto. Lo que pide leer en el mismo paso que la nota, o después, no cuenta para ella.
+- **No se puede imitar:** en la página va fuera del texto del lector. Al collie le llega primero, y cada renglón de la nota empieza con `>`. De una conversación no se dice el asunto, que lo escribe otra persona; el nombre de una carpeta va entre comillas y sin saltos.
+- **Cuenta lo que el servicio entrega.** Correo mira los 500 mensajes más nuevos de cada carpeta: lo más viejo no se lee ni se cuenta.
 
 ## Sumar un servicio
 

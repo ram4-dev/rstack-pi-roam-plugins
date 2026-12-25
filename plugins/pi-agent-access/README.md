@@ -40,11 +40,23 @@ Elegí el collie en **Para quién la lee**. El collie le pregunta a su lector, e
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
 - **Lo que le pasás a un collie ya está del otro lado,** y él sí tiene terminal. Ahí los enlaces sí se pueden tocar.
 - **Lo que lee va al proveedor del modelo.** Pi guarda las preguntas, las respuestas, los borradores y el asunto, no los mensajes. Entran en su copia de seguridad.
-- **Cada pregunta gasta de tu proveedor.** Una pregunta usa hasta unos 200.000 tokens, contando todo lo que se le manda al modelo y lo que contesta. Un collie y la hora diaria suman hasta 24 preguntas y un millón de tokens por día en cada lector, y el día empieza a las 0 UTC; las tuyas no tienen tope diario. La pantalla dice cuándo se llegó a uno.
-- **Puede no leer todo.** Si algo quedó afuera, por el motivo que sea, la respuesta, el borrador y la nota dicen **Parcial**, con cuántos leyó de cuántos si se sabe. Lo cuenta el plugin, no el modelo, y al collie le llega con la nota. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
+- **Cada pregunta gasta de tu proveedor.** Una pregunta usa hasta unos 200.000 tokens, contando todo lo que se le manda al modelo y lo que contesta. Un collie y la hora diaria suman hasta 24 preguntas y un millón de tokens por día en cada lector, y el día empieza a las 0 UTC; las tuyas no tienen tope diario. La pantalla dice cuándo se llegó a uno. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
+- **Puede no haber leído todo, aunque diga que sí.** Mirá la línea que va antes de cada texto: está explicada abajo.
 - **Un agente con terminal en el equipo donde corre Pi,** o que pueda instalar plugins, puede saltearse todo esto.
 
 **Modelos:** los directos de Pi. Los de Claude Code, Codex, OpenCode, Antigravity o de cualquier otro plugin no se ofrecen, porque traen herramientas propias. Tampoco sirve un proveedor con dirección propia, que solo se puede usar desde una sesión: el lector lo dice.
+
+## Qué leyó
+
+Cada respuesta, borrador y nota lleva antes una línea con lo que el lector leyó para escribirlo. La pone el plugin contando lo que entregó, no el modelo:
+
+- «Leyó: 15 de los 50 mensajes más nuevos que Correo entrega de «Bandeja» (iCloud).»
+- «No leyó ningún mensaje para esto.»
+- «En esta pregunta: solo no leídos: 1 de 1, entre los mensajes más nuevos que Correo entrega de «Bandeja» (iCloud). Antes: 15 de los 50 mensajes más nuevos que Correo entrega de «Bandeja» (iCloud).»
+
+La línea no dice si alcanza: eso lo decidís vos. **Incompleto** es un mensaje muy largo del que no recibió el final. En un borrador o una nota, la línea es la de cuando se escribió ese texto, y no cambia si después lee más. Al collie le llega la misma, antes de la nota y separada de ella.
+
+**Correo entrega solo los 500 mensajes más nuevos de cada carpeta.** Los más viejos no se leen ni entran en la cuenta, tampoco si están sin leer.
 
 ## Instalar
 

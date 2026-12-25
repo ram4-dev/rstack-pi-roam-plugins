@@ -5,11 +5,11 @@ import { randomUUID } from "node:crypto";
 import { type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Source } from "./contract.server.ts";
-import type { Draft, Partial, Reader, Said, Scope, Trouble, Turn } from "./contract.ts";
+import type { Draft, Look, Reader, Reading, Said, Scope, Trouble, Turn } from "./contract.ts";
 import { nextDaily } from "./daily.ts";
 import { NoAnswer } from "./model.ts";
-import { Reach } from "./partial.ts";
 import { type Asks, answer, orStop, SPENT, tokensOf } from "./reader.ts";
+import { earlier, plainName, together } from "./reading.ts";
 import { type KeptAccess, type KeptDraft, type KeptTurn, sound } from "./store.ts";
 import { Refused, world } from "./world.ts";
 
@@ -77,6 +77,7 @@ export class Desk {
 	readonly #going = new Set<string>();
 	/** Cut by their person, and not kept so yet: `false`, it is on its way; `true`, it failed. */
 	readonly #cutting = new Map<string, boolean>();
+	readonly #cuts = new Map<string, Promise<boolean>>();
 	/** Who is at work, or waits to be. */
 	readonly #work = new Map<string, Work>();
 	readonly #lines = new Map<string, Promise<void>>();
@@ -137,12 +138,12 @@ export class Desk {
 				.map((row) => this.#shown(row)),
 		};
 	}
-	#shown({ id, access, kind, text, revision, at, scope, owner, partial }: KeptDraft): Draft {
+	#shown({ id, access, kind, text, revision, at, scope, owner, reading }: KeptDraft): Draft {
 		const { captainName } = this.#accesses.get(access)!;
 		return {
 			...{ id, access, by: "", kind, captain: captainName, text, revision, at },
 			...(scope === undefined ? {} : { scope }),
-			...(partial === undefined ? {} : { partial }),
+			...(reading === undefined ? {} : { reading }),
 			...this.#leads({ access, scope, owner }),
 		};
 	}
@@ -221,6 +222,12 @@ export class Desk {
 	async cut(owner: PersonId, id: string): Promise<boolean> {
 		const before = this.#accesses.get(id);
 		if (before === undefined || before.owner !== owner || before.cut) return true;
+		// Touched twice, it is one cut, and both hear how it ended.
+		const cut = this.#cuts.get(id) ?? this.#cut(id).finally(() => this.#cuts.delete(id));
+		this.#cuts.set(id, cut);
+		return cut;
+	}
+	async #cut(id: string): Promise<boolean> {
 		// Here at once: a slow disk gives it no last look.
 		if (!this.#cutting.has(id)) this.#cutting.set(id, false);
 		this.#work.get(id)?.stop.abort();
@@ -228,9 +235,12 @@ export class Desk {
 			await this.#keep.cut(id);
 		} catch (error) {
 			world().heard?.(error);
-			this.#cutting.set(id, true);
-			this.#changed();
-			return false;
+			// It may have been kept, and only the word of it lost.
+			if (!(await this.#wasCut(id))) {
+				this.#cutting.set(id, true);
+				this.#changed();
+				return false;
+			}
 		}
 		const row = this.#accesses.get(id);
 		if (row !== undefined) {
@@ -242,6 +252,12 @@ export class Desk {
 		this.#cutting.delete(id);
 		this.#changed();
 		return true;
+	}
+	/** As it is kept, and not as it is thought to be. */
+	async #wasCut(id: string): Promise<boolean> {
+		if (this.#accesses.get(id)?.cut !== false) return true;
+		const kept = await this.#keep.all().catch(() => undefined);
+		return this.#accesses.get(id)?.cut !== false || kept?.accesses.find((row) => row.id === id)?.cut === true;
 	}
 	/** Cut, and nothing of it is left. */
 	async remove(owner: PersonId, id: string): Promise<boolean> {
@@ -270,7 +286,7 @@ export class Desk {
 	async send(
 		owner: PersonId,
 		{ draft: id, revision, to, text }: { draft: string; revision: number; to: string; text: string },
-		tell: (access: KeptAccess, text: string, once: string, partial: Partial | undefined) => Promise<void>,
+		tell: (access: KeptAccess, text: string, once: string, reading: Reading | undefined) => Promise<void>,
 	): Promise<"done" | "changed" | "gone"> {
 		const draft = this.#drafts.get(id);
 		if (draft === undefined || draft.owner !== owner || this.#going.has(id)) return "gone";
@@ -283,7 +299,7 @@ export class Desk {
 		this.#going.add(id);
 		try {
 			const once = `${id}:${revision}`;
-			if (draft.scope === undefined) await tell(this.#accesses.get(draft.access)!, text, once, draft.partial);
+			if (draft.scope === undefined) await tell(this.#accesses.get(draft.access)!, text, once, draft.reading);
 			else {
 				const sending = this.#sources().get(draft.scope.source)?.send;
 				if (sending === undefined) throw new Refused("This can't be sent from here.");
@@ -376,7 +392,7 @@ export class Desk {
 	async #work_(id: string, kept: Promise<Turn>, lane: Lane): Promise<void> {
 		const work = this.#work.get(id)!;
 		let leave: (() => void) | undefined;
-		let said: Pick<Turn, "text" | "trouble" | "partial">;
+		let said: Pick<Turn, "text" | "trouble" | "reading">;
 		try {
 			const question = await kept;
 			leave = await this.#room(this.#reading(id).owner, lane, work.stop.signal);
@@ -398,25 +414,40 @@ export class Desk {
 		const row = this.#accesses.get(id)!;
 		await this.#put({ ...row, unseen: row.unseen + 1 });
 	}
-	async #answer(id: string, question: Turn, stop: AbortSignal, lane: Lane): Promise<Pick<Turn, "text" | "partial">> {
+	async #answer(id: string, question: Turn, stop: AbortSignal, lane: Lane): Promise<Pick<Turn, "text" | "reading">> {
 		stop.throwIfAborted();
 		const signal = AbortSignal.any([stop, AbortSignal.timeout(ANSWER_MS)]);
 		const row = this.#reading(id);
 		await orStop(this.#reachable(row), signal);
 		const said = this.#said(id);
 		const asked = said.indexOf(question);
-		// What it answers without looking comes from what it said before.
-		const last = said.slice(0, asked).findLast(({ who, text }) => who === "reader" && text !== "")?.partial;
-		const reach = new Reach();
-		const partial = () => (reach.untouched ? last : reach.partial);
-		const wrote = new Set<string>();
+		const past = earlier(said.slice(0, asked).findLast(({ who, text }) => who === "reader" && text !== "")?.reading);
+		const folders = await orStop(this.#folders(row), signal);
+		let now: Look[] = [];
+		/** As it was when the model was last asked: what it writes comes from that, not from what it asks for beside it. */
+		let reading: Reading = { now, ...past };
+		const looked = (asked: Which & { unread: boolean }, got: Pick<Look, "got" | "of" | "cut" | "failed">) => {
+			const { source, scope, unread } = asked;
+			const folder = folders.get(JSON.stringify([source, scope]));
+			const its = row.scopes.find((each) => same(each, asked))!;
+			now = together([
+				...now,
+				{
+					...{ source, scope, unread, once: row.once, service: this.#sources().get(source)?.name ?? source },
+					...{ place: folder ?? "", account: plainName(its.account), ...got },
+				},
+			]);
+		};
 		let left = QUESTION_TOKENS;
 		const today = () => (lane === "person" ? left : ALONE_TOKENS - this.#spent(this.#reading(id)).tokens);
 		try {
 			const text = await answer(
 				{
 					turns: said.slice(0, asked + 1),
-					ask: (...asked) => this.#request(this.#reading(id), ...asked),
+					ask: (...asked) => {
+						reading = { now, ...past };
+						return this.#request(this.#reading(id), ...asked);
+					},
 					now: this.#now(),
 					spend: {
 						left: () => Math.min(left, today()),
@@ -434,33 +465,21 @@ export class Desk {
 								if (room <= 0) throw new Refused(SPENT);
 								const { cut, ...got } = await orStop(this.read(id, asked, room), AbortSignal.timeout(READ_MS));
 								const read = got.messages.length;
-								reach.read(asked, { got: read, of: read + got.left, cut });
+								looked(asked, { got: read, of: read + got.left, cut, failed: false });
 								return got;
 							} catch (error) {
-								reach.missed(asked);
+								looked(asked, { got: 0, of: 0, cut: 0, failed: true });
 								if (error instanceof DOMException) throw new Refused("Its messages can't be reached now.");
 								throw error;
 							}
 						},
-						draft: async (which, text) => {
-							const draft = await this.propose(id, which, text, partial());
-							wrote.add(draft.draft);
-							return draft;
-						},
-						note:
-							row.captain === ""
-								? undefined
-								: async (text) => {
-										const note = await this.note(id, text, partial());
-										wrote.add(note.draft);
-										return note;
-									},
+						draft: (which, text) => this.propose(id, which, text, reading),
+						note: row.captain === "" ? undefined : (text) => this.note(id, text, reading),
 					},
 				},
 				signal,
 			);
-			const how = partial();
-			return { text, ...(how === undefined ? {} : { partial: how }) };
+			return { text, reading };
 		} catch (error) {
 			// The day's ran out before the question's: from here on it says so.
 			if (error instanceof NoAnswer && error.trouble === "costly" && today() < left) {
@@ -468,10 +487,18 @@ export class Desk {
 				throw new NoAnswer("today");
 			}
 			throw error;
-		} finally {
-			// What it left on the way says how much was read in the end.
-			for (const one of wrote) await this.#mark(one, partial());
 		}
+	}
+	/** What the folders it may read are called now. A conversation isn't one: its name is what a stranger wrote. */
+	async #folders(row: KeptAccess): Promise<Map<string, string>> {
+		const names = new Map<string, string>();
+		for (const source of new Set(row.scopes.map((each) => each.source)))
+			for (const { scope, name } of (await this.#sources()
+				.get(source)
+				?.scopes(row.owner)
+				.catch(() => [])) ?? [])
+				names.set(JSON.stringify([source, scope]), plainName(name));
+		return names;
 	}
 	/** What nobody typed took of it today. */
 	#spent({ day, alone, tokens }: KeptAccess): { alone: number; tokens: number } {
@@ -570,18 +597,18 @@ export class Desk {
 		id: string,
 		which: Which,
 		text: string,
-		partial?: Partial,
+		reading?: Reading,
 	): Promise<{ draft: string; revision: number }> {
 		const row = this.#let(id, which);
-		return this.#write(row, "answer", text, row.scopes.find((each) => same(each, which))!, partial);
+		return this.#write(row, "answer", text, row.scopes.find((each) => same(each, which))!, reading);
 	}
-	async note(id: string, text: string, partial?: Partial): Promise<{ draft: string; revision: number }> {
+	async note(id: string, text: string, reading?: Reading): Promise<{ draft: string; revision: number }> {
 		const row = this.#reading(id);
 		if (row.captain === "") throw new Refused("You read for no collie: say it in your answer.");
-		return this.#write(row, "note", text, undefined, partial);
+		return this.#write(row, "note", text, undefined, reading);
 	}
 	/** One waits for each reader and place: written again, it takes the other's place with a higher revision. */
-	async #write(row: KeptAccess, kind: KeptDraft["kind"], text: string, scope?: Scope, partial?: Partial) {
+	async #write(row: KeptAccess, kind: KeptDraft["kind"], text: string, scope?: Scope, reading?: Reading) {
 		const before = [...this.#drafts.values()].find(
 			(each) =>
 				each.access === row.id &&
@@ -593,22 +620,12 @@ export class Desk {
 			...{ id: before?.id ?? randomUUID(), access: row.id, owner: row.owner, kind, text },
 			...{ revision: (before?.revision ?? 0) + 1, at: this.#now() },
 			...(scope === undefined ? {} : { scope }),
-			...(partial === undefined ? {} : { partial }),
+			...(reading === undefined ? {} : { reading }),
 		};
 		this.#drafts.set(draft.id, draft);
 		await this.#keep.putDraft(draft);
 		this.#changed();
 		return { draft: draft.id, revision: draft.revision };
-	}
-
-	async #mark(id: string, partial: Partial | undefined): Promise<void> {
-		const draft = this.#drafts.get(id);
-		if (draft === undefined || JSON.stringify(draft.partial) === JSON.stringify(partial)) return;
-		const { partial: _before, ...rest } = draft;
-		const now: KeptDraft = { ...rest, ...(partial === undefined ? {} : { partial }) };
-		this.#drafts.set(id, now);
-		this.#changed();
-		await this.#keep.putDraft(now).catch((error: unknown) => world().heard?.(error));
 	}
 
 	// Readers of 0.1 (`legacy.ts`).
@@ -636,12 +653,12 @@ export class Desk {
 	}
 	async #tell(
 		id: string,
-		{ who, text, trouble, partial }: Pick<Turn, "who" | "text" | "trouble" | "partial">,
+		{ who, text, trouble, reading }: Pick<Turn, "who" | "text" | "trouble" | "reading">,
 	): Promise<Turn> {
 		const turn: Turn = {
 			...{ id: uuidv7(), who, text, at: this.#now() },
 			...(trouble === undefined ? {} : { trouble }),
-			...(partial === undefined ? {} : { partial }),
+			...(reading === undefined ? {} : { reading }),
 		};
 		const said = this.#said(id);
 		said.push(turn);

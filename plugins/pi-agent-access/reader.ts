@@ -57,7 +57,7 @@ function chargedBy(usage: AssistantMessage["usage"] | undefined): number | undef
 }
 
 export const SPENT =
-	"There is no more to spend on this question: answer now with what you have, and say it is partial.";
+	"There is no more to spend on this question: answer now with what you have, and say what you couldn't read.";
 /** Requests to the model for one question, and calls in all of them. */
 const MOST_STEPS = 16;
 const MOST_CALLS = 40;

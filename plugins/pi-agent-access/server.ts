@@ -40,8 +40,8 @@ import { Desk } from "./desk.ts";
 import { retire } from "./legacy.ts";
 import { messages } from "./messages.ts";
 import { type AsProvider, askModel, isOwn, NoAnswer } from "./model.ts";
-import { passed } from "./partial.ts";
 import { accessPlugin } from "./plugin.ts";
+import { passed } from "./reading.ts";
 import { CaptainsBelow } from "./selections.ts";
 import { type KeptAccess, Store, serveStore } from "./store.ts";
 import { Refused } from "./world.ts";
@@ -241,7 +241,7 @@ export default defineFacet((host) => {
 					const { desk, asServer } = now();
 					const owner = person();
 					return inWords(() =>
-						desk.send(owner, seen, async (access, text, once, partial) => {
+						desk.send(owner, seen, async (access, text, once, reading) => {
 							// The captain there is now: the one the person saw, and only if they may still write to it.
 							const { captain } = await captainOf(access.captain as WorkspaceId, owner);
 							if (captain !== access.captainSession)
@@ -251,7 +251,7 @@ export default defineFacet((host) => {
 							await asServer(async (root) =>
 								(await root.get(SessionControl, { session: captain })).send(
 									{
-										text: passed(text, partial),
+										text: passed(text, reading),
 										author: { kind: "plugin", plugin: accessPlugin.name, name: "Reader" },
 										...{ requestId: once, whenBusy: "followUp" },
 									},

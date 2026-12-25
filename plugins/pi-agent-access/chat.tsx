@@ -15,7 +15,7 @@ import {
 import { ModelPicker } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useRef, useState } from "react";
 import styles from "./access.module.css";
-import type { Partial, Reader, Trouble, Turn } from "./contract.ts";
+import type { Reader, Reading, Trouble, Turn } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type Held, useReaderModels } from "./use-access.ts";
 
@@ -132,7 +132,7 @@ export function ReaderChat({
 				).join(" · ")}
 			</span>
 			{uncut ? (
-				<p className={styles.partial} data-access-uncut="">
+				<p className={styles.uncut} data-access-uncut="">
 					{t("uncut")}
 				</p>
 			) : null}
@@ -199,7 +199,7 @@ export function ReaderChat({
 }
 
 function Said({
-	turn: { who, text, at, trouble, partial },
+	turn: { who, text, at, trouble, reading },
 	captain,
 }: {
 	readonly turn: Turn;
@@ -212,23 +212,23 @@ function Said({
 	return (
 		<li className={styles.turn} data-access-turn={who}>
 			<span className={styles.muted}>{`${by} · ${t("at", at)}`}</span>
+			{who !== "reader" || text === "" ? null : <ReadingLine reading={reading} />}
 			{text === "" ? null : <p className={styles.words}>{text}</p>}
 			{trouble === undefined ? null : (
 				<p className={styles.muted} data-access-trouble={trouble}>
 					{t(TROUBLE[trouble])}
 				</p>
 			)}
-			{partial === undefined ? null : <PartialLine partial={partial} />}
 		</li>
 	);
 }
 
-/** Said by the server, whatever the model says it read. */
-export function PartialLine({ partial }: { readonly partial: Partial }) {
+/** What was read for a text, as the server counted it. Always before the text, and never in it. */
+export function ReadingLine({ reading }: { readonly reading: Reading | undefined }) {
 	const { t } = useMessages(messages);
 	return (
-		<p className={styles.partial} data-access-partial="">
-			{t("partial", partial)}
+		<p className={styles.muted} data-access-reading="">
+			{t("readingLine", reading)}
 		</p>
 	);
 }

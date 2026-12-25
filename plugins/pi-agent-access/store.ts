@@ -17,7 +17,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { Partial, Scope, Turn } from "./contract.ts";
+import { Reading, Scope, Turn } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
 
 const ACCESS_V1 = {
@@ -80,7 +80,7 @@ const DRAFT = {
 	revision: int(),
 	at: int(),
 };
-export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope), partial: opt(Partial) });
+export const KeptDraft = obj({ ...DRAFT, scope: opt(Scope), reading: opt(Reading) });
 export type KeptDraft = Static<typeof KeptDraft>;
 export const KeptTurn = obj({ access: str(), turn: Turn });
 export type KeptTurn = Static<typeof KeptTurn>;
@@ -113,7 +113,7 @@ const DraftTableV1 = accessPlugin.table("drafts", {
 	columns: { ...DRAFT, scope: json(arr(Scope), { version: 1 }) },
 	key: ["id"],
 });
-const DraftTable = evolveTable(DraftTableV1, (t) => t.add("partial", opt(json(Partial, { version: 1 }))));
+const DraftTable = evolveTable(DraftTableV1, (t) => t.add("reading", opt(json(Reading, { version: 1 }))));
 /** Readers their person cut. By itself: nothing else about a reader can keep this from being kept. */
 const CutTable = accessPlugin.table("cuts", { version: 1, columns: { id: str() }, key: ["id"] });
 const TurnTable = accessPlugin.table("turns", {
@@ -152,11 +152,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const { id } of tx.rows(cuts, query(CutTable))) cut.add(id);
 					for await (const row of tx.rows(accesses, query(AccessTable)))
 						kept.accesses.push(sound(cut.has(row.id) ? { ...row, cut: true, next: 0 } : row));
-					for await (const { scope, partial, ...row } of tx.rows(drafts, query(DraftTable)))
+					for await (const { scope, reading, ...row } of tx.rows(drafts, query(DraftTable)))
 						kept.drafts.push({
 							...row,
 							...(scope[0] === undefined ? {} : { scope: scope[0] }),
-							...(partial === undefined || partial === null ? {} : { partial }),
+							...(reading === undefined || reading === null ? {} : { reading }),
 						});
 					for await (const { access, turn } of tx.rows(turns, query(TurnTable))) kept.turns.push({ access, turn });
 					// Ids go up with time: of two of one moment, the one put first.

@@ -26,11 +26,32 @@ export const TROUBLES = [
 ] as const;
 export type Trouble = (typeof TROUBLES)[number];
 
-/** Not all was read (`partial.ts`). `of`: how many there were, 0 when it isn't known; `cut`: read without their end. */
-export const Partial = obj({ read: int(), of: int(), cut: int() });
-export type Partial = Static<typeof Partial>;
+/** One place a reader looked at (`reading.ts`): `got` of the `of` newest messages its source hands over. */
+export const Look = obj({
+	source: str(),
+	scope: str(),
+	/** What people call the source, the folder and its account. `place` `""`: a conversation, whose name is a stranger's. */
+	service: str(),
+	place: str(),
+	account: str(),
+	/** Of the unread ones alone. */
+	unread: bool(),
+	/** Of what there was when it was handed over. */
+	once: bool(),
+	got: int(),
+	of: int(),
+	/** Of `got`, those whose end it didn't get. */
+	cut: int(),
+	/** It went to look, and got nothing. */
+	failed: bool(),
+});
+export type Look = Static<typeof Look>;
+/** What was read to write something: for that question, and before it in the conversation. `more`: older looks left out. */
+export const Reading = obj({ now: arr(Look), before: arr(Look), more: int() });
+export type Reading = Static<typeof Reading>;
 
-export const Draft = obj({ ...DRAFT, partial: opt(Partial) });
+/** `reading`: as it was when this text was written; none: written by 0.1. */
+export const Draft = obj({ ...DRAFT, reading: opt(Reading) });
 export type Draft = Static<typeof Draft>;
 
 export const Turn = obj({
@@ -40,7 +61,8 @@ export const Turn = obj({
 	at: int(),
 	text: str(),
 	trouble: opt(oneOf(...TROUBLES)),
-	partial: opt(Partial),
+	/** With each answer. */
+	reading: opt(Reading),
 });
 export type Turn = Static<typeof Turn>;
 
