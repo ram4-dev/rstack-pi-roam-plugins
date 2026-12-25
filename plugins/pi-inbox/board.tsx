@@ -39,7 +39,7 @@ import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
-import { AGENTS } from "./services.ts";
+import { AGENTS, MAIL } from "./services.ts";
 import type { SourceAccount, SourceAsk } from "./source.web.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
@@ -67,7 +67,11 @@ const KEYS: Readonly<Record<string, readonly [inRow: string, inOpen: string]>> =
 function pressed(event: KeyboardEvent<HTMLElement>): void {
 	const { key, currentTarget, target } = event;
 	if (event.ctrlKey || event.metaKey || event.altKey || !(target instanceof Element)) return;
-	if (target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]") !== null)
+	if (
+		target.closest(
+			"input, textarea, [contenteditable], [role=combobox], [role=listbox], [role=dialog], [role=alertdialog]",
+		) !== null
+	)
 		return;
 	if (key === "/") {
 		event.preventDefault();
@@ -366,12 +370,13 @@ function Conversation({
 					/>
 				</Guard>
 			</div>
+			{/* A mail says from whom and to whom in its own editor: they may be others than those of its row. */}
 			{source.answers === false ? (
 				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>{t("cantAnswer", title)}</span>
 				</p>
-			) : name === AGENTS || row === undefined || from === undefined ? null : (
+			) : name === AGENTS || name === MAIL.id || row === undefined || from === undefined ? null : (
 				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>

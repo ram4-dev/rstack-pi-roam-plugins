@@ -533,7 +533,13 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		assert.ok(flags().every((each: string[]) => each.length === 0));
 		await p.press("[data-inbox-row^='Contrato']");
 		await p.has("[data-mail-thread^=Contrato] [data-mail-body=text]");
-		await p.browser.wait(`${q("[data-inbox-via=mail]")}.innerText.includes("todavía no envía")`);
+		// Until Mail sends, that is said; from then on, nothing: its editor has its own From and To.
+		const sends = !readFileSync(at("pi-mail/source.tsx"), "utf8").includes("answers: false");
+		await p.browser.wait(
+			sends
+				? `${q("[data-inbox-via]")} === null`
+				: `${q("[data-inbox-via=mail]")}?.innerText.includes("todavía no envía")`,
+		);
 		await p.shot("es-12-mail-abierto");
 		for (let tries = 0; tries < 100 && flags()[0]!.length === 0; tries += 1)
 			await new Promise((resolve) => setTimeout(resolve, 50));
@@ -571,6 +577,19 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.press("[data-inbox-row^='Contrato']");
 		await p.has("[data-mail-thread^=Contrato] [data-mail-act=unread]");
 		await p.gone("[data-inbox-row^='Contrato'][data-unread]");
+		// Written in an editor, they are only letters.
+		await p.browser.evaluate(`(() => {
+			const editor = document.createElement("div");
+			editor.contentEditable = "true";
+			editor.dataset.prueba = "";
+			${q("[data-inbox-conversation]")}.append(editor);
+			editor.focus();
+		})()`);
+		for (const letter of ["e", "u", "s"]) await key(letter);
+		await p.browser.wait(`${q("[data-prueba]")}.innerText === "eus"`);
+		await p.browser.evaluate(`${q("[data-prueba]")}.remove()`);
+		await p.browser.evaluate(`${q("[data-inbox-board]")}.focus()`);
+		await p.has("[data-mail-thread^=Contrato] [data-mail-act=star] svg:not([data-on])");
 		await key("s");
 		await p.has("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
 		await p.has("[data-mail-act=star] svg[data-on]");

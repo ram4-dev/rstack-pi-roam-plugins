@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.4]
+
+- Con un Correo que envía, ya no dice al pie de un mail para quién sale: lo dice su editor, y puede ser otro.
+- Las teclas no actúan mientras escribís en ese editor.
+
 ## [0.2.3]
 
 - **Necesitan tu atención** es el nuevo nombre de «Te esperan». Esas filas son las que más resaltan, con el punto rojo y el motivo. Nada más es rojo en la lista.
