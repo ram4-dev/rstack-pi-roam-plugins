@@ -136,6 +136,13 @@ for (const [language, scheme] of [
 			await browser.click("[data-wa-row='Ana Ríos']");
 			await has("[data-wa-chat='Ana Ríos']");
 			await browser.wait(`${q("[data-wa-picture]")}?.naturalWidth === 1`);
+			// In sight, and nobody was told; the person says it.
+			await has("[data-wa-untold]");
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			assert.deepEqual(out.read, []);
+			await shot("05-chat-sin-avisar");
+			await browser.click("[data-wa-tell]");
+			await gone("[data-wa-untold]");
 			for (let tries = 0; tries < 100 && out.read.length === 0; tries += 1)
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.equal(out.read.length, 4);
@@ -146,8 +153,25 @@ for (const [language, scheme] of [
 			// The bar and the list say so too.
 			await browser.wait(`${q("[data-wa-row='Ana Ríos']")}.dataset.unread === undefined`);
 			await says("[data-wa-row='Ana Ríos']", "plano");
-			await gone("[data-wa-unread]");
-			await shot("05-chat");
+			// Read isn't answered: she still waits, until the person says otherwise, or takes it back.
+			await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "1"`);
+			await browser.click("[data-wa-act=done]");
+			await gone("[data-wa-waits]");
+			await out.arrive(message(ANA, "¿Lo viste?"));
+			await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "1"`);
+			await browser.click("[data-wa-view=waits]");
+			await browser.wait(`document.querySelectorAll("[data-wa-row]").length === 1`);
+			await shot("05-te-esperan");
+			await browser.click("[data-wa-view=all]");
+			await browser.click("[data-wa-act=mute]");
+			await has("[data-wa-row='Ana Ríos'][data-muted]");
+			assert.deepEqual(out.changed.at(-1), { chat: ANA, what: { mute: -1 } });
+			await browser.click("[data-wa-act=unmute]");
+			await gone("[data-wa-row='Ana Ríos'][data-muted]");
+			await browser.click("[data-wa-act=archive]");
+			await gone("[data-wa-row='Ana Ríos']");
+			await browser.click("[data-wa-act=unarchive]");
+			await has("[data-wa-row='Ana Ríos']");
 
 			// A draft of the AI goes to the box and no further; the person sends it.
 			faux.setResponses([
@@ -177,6 +201,8 @@ for (const [language, scheme] of [
 				{ to: ANA, text: "¡Buenísimo el patio! Hoy te paso el presupuesto.", quoted: "ANA1" },
 			]);
 			await browser.wait(`${q("[data-wa-write]")}.value === ""`);
+			await gone("[data-wa-waits]");
+			await gone("[data-wa-untold]");
 
 			// Not sure that it went: said, and the words stay.
 			out.state.fails = async () => Promise.reject(new Error("Timed Out"));

@@ -13,6 +13,7 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
+import { DeskKindV1 } from "../contract.ts";
 import { ANA, GROUP, HISTORY, inside, message, outside, PNG, ROOT, SECRET } from "./world.ts";
 
 async function start(more: Parameters<typeof outside>[0] = {}) {
@@ -201,6 +202,21 @@ it("asks the person's model, as a session of theirs could, and sends nothing", {
 		assert.doesNotMatch(heard, /presupuesto/, "only that chat");
 		assert.deepEqual(await ask(provider), { kind: "trouble", trouble: "model" }, "not what the provider said");
 		assert.deepEqual(p.out.sent, []);
+	} finally {
+		await p.end();
+	}
+});
+
+it("a page of 0.1.2, not loaded again, goes on with the contract it has", { timeout: 90_000 }, async () => {
+	const p = await start();
+	try {
+		await p.linked();
+		const w = await inside(p.server(), DeskKindV1 as never);
+		const { chats } = await w.read((read, ctx) => read.list(ALL, ctx));
+		assert.equal(chats.length, 2);
+		assert.equal((await w.read((read, ctx) => read.send({ chat: ANA, text: "Va" }, ctx))).kind, "done");
+		await w.read((read, ctx) => read.seen({ chat: GROUP }, ctx));
+		assert.equal(await w.read(async (read) => (read as { rows?: unknown }).rows), undefined);
 	} finally {
 		await p.end();
 	}

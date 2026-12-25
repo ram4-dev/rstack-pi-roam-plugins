@@ -5,12 +5,12 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AutoAwesomeIcon, ErrorLine, KeepIcon, SettingsIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { Assistant } from "./assistant.tsx";
-import { type Chat, VIEWS, type View } from "./contract.ts";
+import { type Row as Listed, ROW_VIEWS, type RowView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type Held, useAnswer, useKind } from "./use-desk.ts";
 import styles from "./whatsapp.module.css";
 
-export type Filter = { readonly view: View; readonly words: string; readonly limit: number };
+export type Filter = { readonly view: RowView; readonly words: string; readonly limit: number };
 const PAGE = 50;
 export const FIRST: Filter = { view: "all", words: "", limit: PAGE };
 
@@ -39,7 +39,7 @@ export function List({
 	const { value: page, error } = useAnswer(
 		JSON.stringify([view, words]),
 		beat + limit,
-		read === undefined ? undefined : (ctx) => read.list(filter, ctx),
+		read === undefined ? undefined : (ctx) => read.rows({ ...filter, people: [], pins: true }, ctx),
 	);
 	const searching = words.trim() !== "";
 	return (
@@ -78,11 +78,11 @@ export function List({
 					<SegmentedControl.Root
 						aria-label={t("show")}
 						onValueChange={([value]) => {
-							if (value !== undefined) onFilter({ ...filter, limit: PAGE, view: value as View });
+							if (value !== undefined) onFilter({ ...filter, limit: PAGE, view: value as RowView });
 						}}
 						value={[view]}
 					>
-						{VIEWS.map((each) => (
+						{ROW_VIEWS.map((each) => (
 							<SegmentedControl.Item data-wa-view={each} key={each} value={each}>
 								{t(each)}
 							</SegmentedControl.Item>
@@ -98,11 +98,11 @@ export function List({
 				</output>
 			) : null}
 			<ErrorLine text={error} />
-			{searching && page !== undefined && page.chats.length > 0 ? (
+			{searching && page !== undefined && page.rows.length > 0 ? (
 				<h3 className={styles.group}>{t("chats")}</h3>
 			) : null}
 			<ul className={styles.list}>
-				{page?.chats.map((chat) => (
+				{page?.rows.map((chat) => (
 					<Row chat={chat} key={chat.id} onOpen={() => onOpen(chat.id)} open={chat.id === open} />
 				))}
 			</ul>
@@ -127,7 +127,7 @@ export function List({
 					</ul>
 				</>
 			)}
-			{page !== undefined && page.chats.length + page.found.length === 0 && !line.filling ? (
+			{page !== undefined && page.rows.length + page.found.length === 0 && !line.filling ? (
 				<p className={styles.muted} data-wa-empty="">
 					{t(searching ? "nothingFound" : "empty")}
 				</p>
@@ -147,10 +147,10 @@ export function List({
 	);
 }
 
-function Row({ chat, open, onOpen }: { readonly chat: Chat; readonly open: boolean; readonly onOpen: () => void }) {
+function Row({ chat, open, onOpen }: { readonly chat: Listed; readonly open: boolean; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	const sayKind = useKind();
-	const { name, at, who, mine, kind, text, unread, pinned, muted } = chat;
+	const { name, at, who, mine, kind, text, unread, pinned, muted, waits, group } = chat;
 	const by = mine ? t("you") : who;
 	const said = kind === "text" ? text : [sayKind(kind), text].filter(Boolean).join(" · ");
 	return (
@@ -161,6 +161,7 @@ function Row({ chat, open, onOpen }: { readonly chat: Chat; readonly open: boole
 				data-muted={muted ? "" : undefined}
 				data-unread={unread === 0 ? undefined : ""}
 				data-wa-row={name}
+				data-waits={waits ? "" : undefined}
 				onClick={onOpen}
 				type="button"
 			>
@@ -170,6 +171,7 @@ function Row({ chat, open, onOpen }: { readonly chat: Chat; readonly open: boole
 					{t("when", at)}
 				</span>
 				<span className={styles.last}>{by === "" ? said : `${by}: ${said}`}</span>
+				{waits ? <span className={styles.why}>{t(group ? "whyNamed" : "whyDirect")}</span> : null}
 				{unread === 0 ? null : (
 					<span aria-label={t("messagesUnread", unread)} className={styles.count} role="img">
 						{unread < 0 ? "" : unread > 99 ? "99+" : unread}

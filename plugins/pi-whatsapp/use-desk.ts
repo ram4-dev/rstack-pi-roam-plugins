@@ -19,6 +19,7 @@ import { messages } from "./messages.ts";
 import type { Trouble } from "./trouble.ts";
 
 export type Held = ThingViewProps<typeof DeskKind, readonly ["mine"]>["held"];
+export type Act = "done" | "undone" | "archive" | "unarchive" | "mute" | "unmute";
 type Desk = Parameters<typeof useThing<typeof DeskKind, readonly []>>[2];
 
 /** The desk as `workspace` sees it: what every link to the section names. */
@@ -72,6 +73,27 @@ export function useAnswer<T>(
 		};
 	}, [host, able, key, beat]);
 	return answer.key === key ? { value: answer.value, error: answer.error } : { value: undefined, error: undefined };
+}
+
+/** What is done with a chat, wherever it is shown. It fails with words for the person. */
+export function useActs(held: Held | undefined) {
+	const host = useHost();
+	const say = useTrouble();
+	const read = held?.can.read;
+	const act = async (chat: string, what: Act): Promise<void> => {
+		if (read === undefined) return;
+		const answer = await host.root(
+			(ctx): Promise<{ kind: "done" } | { kind: "trouble"; trouble: Trouble }> =>
+				what === "done" || what === "undone"
+					? read.settle({ chat, done: what === "done" }, ctx)
+					: what === "archive" || what === "unarchive"
+						? read.archive({ chat, on: what === "archive" }, ctx)
+						: read.mute({ chat, until: what === "mute" ? -1 : 0 }, ctx),
+			BACKGROUND_CONTEXT,
+		);
+		if (answer.kind === "trouble") throw new Error(say(answer.trouble));
+	};
+	return { act };
 }
 
 const WORDS = {
