@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.2]
+
+- **Lo no leído se ve de un vistazo,** como en Correo: fondo propio, un punto, y el nombre, el asunto y la hora en negrita. Lo leído queda sin fondo y más gris. Lo abierto tiene un borde.
+- **Te espera** es una etiqueta roja, aparte de leído o no leído. Nada más es rojo en la lista.
+- **La lista usa todo el ancho,** en un renglón por conversación, hasta que abrís algo. La flecha junto a **Inbox** vuelve a ella y conserva las pestañas. En el celular, dos renglones.
+- **Vuelve lo que Correo ya mostraba** en cada fila: adjuntos, destacado, etiquetas, cuántos mails tiene y a qué dirección llegó. Necesita Correo 0.5.2.
+- **Marcar como leído o no leído** desde la fila, y las teclas de Correo: `e`, `#`, `u` y `s`.
+- Al archivar o borrar un mail abierto se cierra su pestaña, y se puede deshacer. Antes quedaba una pestaña vacía.
+
 ## [0.2.1]
 
 - **Primer contacto,** con Correo 0.5.1: quien te escribe por primera vez y quizá no es una persona no suma. Está plegado al pie de **Te esperan**.

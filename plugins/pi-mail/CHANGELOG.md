@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.2]
+
+- En Inbox, cada mail muestra sus adjuntos, si está destacado, sus etiquetas y a qué dirección llegó, y se marca como leído o no leído desde la fila.
+- En Inbox, marcar un mail como no leído ya no dice «Esto ya no está».
+
 ## [0.5.1]
 
 - **Te esperan es más estricto.** Cuenta quien ya recibió un mail tuyo, quien te contesta y quien parece una persona. Un servicio que no dice en ningún lado que lo es ya no suma por eso solo.
