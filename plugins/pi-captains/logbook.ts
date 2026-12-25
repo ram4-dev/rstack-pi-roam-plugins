@@ -56,7 +56,7 @@ import { Wiki } from "./wiki-contract.ts";
 import { wikiMembers } from "./wiki-members.ts";
 
 /** A captain's logbook, stored per thing: it outlives the session's worker, a restart and a compaction. */
-const Books = captainsPlugin.thingValue(LogbookKind, "book", {
+export const Books = captainsPlugin.thingValue(LogbookKind, "book", {
 	version: 1,
 	schema: Book,
 	empty: {

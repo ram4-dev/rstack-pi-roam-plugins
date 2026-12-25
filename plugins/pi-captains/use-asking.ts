@@ -38,7 +38,13 @@ export function useAsking(): ReadonlySet<string> {
 			}, BACKGROUND_CONTEXT)
 			.then(
 				(sessions) => {
-					if (!old) setAsking(sessions);
+					// The same ones again: nobody who shows them is drawn again.
+					if (!old)
+						setAsking((before) =>
+							before.size === sessions.size && [...sessions].every((each) => before.has(each))
+								? before
+								: sessions,
+						);
 				},
 				// What was known stays: Pi's own Inbox says what went wrong, and the next change reads it again.
 				() => undefined,

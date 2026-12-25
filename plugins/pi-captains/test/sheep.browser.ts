@@ -1,101 +1,25 @@
 // The flock's tab in a real browser: sessions in each state, each as its sheep and in words, on a desktop and a phone.
-// SHEEP_LOOK names the folder of a look to wear (RAM4's). Run: npm run test:browser (needs a Chromium).
+// SHEEP_LOOK names the folders of a look to wear (RAM4's) and of plugins beside, by ":". Run: npm run test:browser (needs a Chromium).
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
-import {
-	BROWSER_SKIP,
-	callAnswer,
-	DESKTOP,
-	ids,
-	PHONE,
-	SHOTS,
-	testModelProvider,
-} from "@earendil-works/pi-roam/v1/testing";
-import type { CrewRole } from "../contract.ts";
-import { fakeGithub, fakeIssue } from "./fake-github.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { APP, BESIDE, FLOCK, flockGithub, startFlock } from "./flock.ts";
 import { captainPage } from "./issue-page.ts";
 
-const APP = "octocat/tienda";
-const LOOK = process.env.SHEEP_LOOK;
-const WORK = callAnswer("bash", { command: "sleep 200" });
-const ASK = callAnswer("codemode", {
-	code: `return await tools.pi__things__workspace__ask({ question: "¿Cobramos en pesos o en dólares?", choices: ["Pesos", "Dólares"] });`,
-});
-/** Cut off: the test model can't read it, so the run fails. */
-const BROKEN = "\u0001call bash {";
-
-type Made = {
-	name: string;
-	script: string[];
-	role?: CrewRole;
-	issue?: string;
-	stop?: true;
-	sheep: string;
-	says: RegExp;
-};
-const FLOCK: readonly Made[] = [
-	{
-		name: "Pago con tarjeta",
-		script: [ASK, "Pregunté la moneda."],
-		sheep: "campana",
-		says: /^(Te espera|Waits for you)$/,
-	},
-	{ name: "Migrar la base", script: [BROKEN], sheep: "negra", says: /^(Falló|Failed)$/ },
-	{
-		...{ name: "Carrito nuevo", script: [WORK], role: "worker", issue: `${APP}#12` },
-		...{ sheep: "casco", says: /^(Trabajando|Working) · Worker$/ },
-	},
-	{ name: "Probar el carrito", script: [WORK], role: "verifier", sheep: "lentes", says: / · (Verificador|Verifier)$/ },
-	{ name: "Compra en un celular", script: [WORK], role: "validation", sheep: "soporte", says: / · Valid/ },
-	{ name: "Diseño de envíos", script: [WORK], role: "architect", sheep: "minera", says: / · (Arquitecto|Architect)$/ },
-	{ name: "Ordenar las fotos", script: [WORK], sheep: "clasica", says: /^(Trabajando|Working)$/ },
-	{
-		...{ name: "Buscador", script: ["Listo: busca por nombre y por marca."], role: "worker", issue: `${APP}#7` },
-		...{ sheep: "esquilada", says: /^(Terminó: lista para archivar|Done: ready to archive)$/ },
-	},
-	{ name: "Reseñas", script: [WORK], stop: true, sheep: "dormida", says: /^(Detenida|Stopped)$/ },
-	{
-		name: "Textos de la portada",
-		script: ["Los textos están listos: 3 títulos y 12 descripciones, revisados con la guía de estilo de la tienda."],
-		...{ sheep: "pastando", says: /^(Libre|Free) / },
-	},
-];
-const LIST = `[...document.querySelectorAll("[data-captain-sheep]")]`;
+const LIST = `[...document.querySelectorAll("[data-captain-logbook] [data-captain-sheep]")]`;
 
 it("shows each session of the flock as its sheep, and says it", { skip: BROWSER_SKIP }, async () => {
-	const github = fakeGithub({
-		[APP]: {
-			issues: [
-				fakeIssue(APP, 12, { title: "Carrito nuevo", labels: ["agent:running"] }),
-				fakeIssue(APP, 7, { title: "Buscador", state: "CLOSED" }),
-				fakeIssue(APP, 9, { title: "Cupones", labels: ["agent:question"] }),
-			],
-		},
-	});
-	const page = await captainPage(DESKTOP, ["ok"], { repos: [APP] }, LOOK === undefined ? [] : [LOOK]);
-	const { browser, server } = page;
+	const github = flockGithub();
+	const page = await captainPage(DESKTOP, ["ok"], { repos: [APP] }, BESIDE);
+	const { browser } = page;
 	const shot = async (name: string) => {
 		await browser.settled("[data-captain-logbook]");
-		await browser.screenshot(join(SHOTS, `sheep-${LOOK === undefined ? "pi" : "ram4"}-${name}.png`));
+		await browser.screenshot(join(SHOTS, `sheep-${BESIDE.length === 0 ? "pi" : "ram4"}-${name}.png`));
 	};
 	try {
-		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-		await page.lead((book, ctx) => book.refresh({ force: true }, ctx));
-		await page.limit(20);
-		for (const [at, { name, script, role, issue, stop }] of FLOCK.entries()) {
-			const provider = await testModelProvider(
-				server,
-				{ workspace: pi, by: page.as, script, name: `Faux ${at}` },
-				context,
-			);
-			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-			const asked = { name, brief: "Work.", call: `sheep-${at}`, model, role, issue };
-			const { session } = await page.lead((book, ctx) => book.start(asked, ctx));
-			if (stop) await page.lead((book, ctx) => book.stopCrew({ session }, ctx));
-		}
+		await startFlock(page);
 		await page.show();
 		await browser.wait(`document.querySelector("[data-captain-tab=crew]") !== null`);
 		await browser.click("[data-captain-tab=crew]");

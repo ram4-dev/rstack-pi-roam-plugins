@@ -11,7 +11,7 @@ import type { Tracker } from "./github-contract.ts";
 import { messages } from "./messages.ts";
 import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
-import { issuesOf, sheepOf } from "./sheep.ts";
+import { factOf, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
 
 const ROLES = ["roles"] as const;
@@ -111,15 +111,8 @@ function CrewItem({
 	const local = own.find((each) => each.status !== "done") ?? own.at(-1);
 	const on = tracker.work.find((each) => each.session === session)?.ref ?? (local && String(local.id));
 	const status = markOf(row);
-	const sheep = sheepOf({
-		asks,
-		status,
-		stopped: row.summary?.run === "stopped",
-		role,
-		report: report?.outcome ?? null,
-		issues: issuesOf(session, book, tracker),
-	});
-	const never = sheep === "dormida" && report === undefined && row.summary?.run !== "stopped";
+	const stopped = row.summary?.run === "stopped";
+	const { sheep, says } = seenAs(factOf(session, book, tracker, role), { asks, status, stopped });
 	const said =
 		report?.outcome === "answered" ? plainStart(report.text) : sheep === "negra" ? (reasonOf(row) ?? "") : "";
 	// A time beside "Working" would be read as since when it works.
@@ -137,7 +130,7 @@ function CrewItem({
 				</a>
 				<span className={styles.rowMeta}>
 					<span className={styles.crewState} id={state}>
-						{t(never ? "neverReported" : `sheep_${sheep}`)}
+						{t(says)}
 					</span>
 					{on === undefined ? null : (
 						<button className={styles.rowLink} onClick={() => open(on)} type="button">
