@@ -6,10 +6,8 @@
 /* The corners are the look's: a plugin follows them by the tokens. */
 .line,
 .foot,
-.reader,
 .scopes,
-.bar,
-.acts {
+.bar {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -59,6 +57,11 @@
 	font: var(--semantic-typography-heading-app-5);
 }
 
+.uncut {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
 .muted,
 .goes,
 .label {
@@ -90,27 +93,87 @@
 }
 
 .reader {
-	flex-wrap: wrap;
-	align-self: start;
-	max-inline-size: 100%;
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
-	font: var(--semantic-typography-ui-secondary);
 }
 
-.reader svg {
+.line svg {
 	flex: none;
-	block-size: 1rem;
-	inline-size: 1rem;
 }
 
-.cutName {
+.end {
+	flex: 1;
+}
+
+.start {
+	align-self: start;
+}
+
+.turns {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.turn {
 	min-inline-size: 0;
-	overflow-wrap: anywhere;
 }
 
-.link,
+/* As it was written, and only words. */
+.words {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.turn[data-access-turn="reader"] > .words {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: 0.1875rem solid var(--semantic-color-border-secondary);
+}
+
+.say {
+	display: flex;
+	align-items: end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.say > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.short {
+	field-sizing: content;
+	max-block-size: 12rem;
+}
+
+.hour {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.hour > input {
+	min-block-size: 2.25rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: inherit;
+	font: inherit;
+	color-scheme: inherit;
+}
+
 .go {
 	color: var(--semantic-color-text-information);
 	font: var(--semantic-typography-ui-secondary);
@@ -148,20 +211,6 @@
 .goes {
 	flex: 1;
 	min-inline-size: 0;
-}
-
-.access {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-small);
-	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
-.access > .scopes,
-.access > .muted {
-	grid-column: 1 / -1;
 }
 
 .chip {

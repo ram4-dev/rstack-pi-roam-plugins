@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, idOf, ThingsList, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-roam/v1/server";
 import {
-	callAnswer,
 	ids,
 	person,
 	TEST_MODEL_PROVIDER,
@@ -12,12 +12,13 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { model as asModel, calls, results } from "../../pi-agent-access/test/world.ts";
+import { setWorld } from "../../pi-agent-access/world.ts";
 import { SOURCE, scopeOf } from "../scope.ts";
 import { mail } from "./imap-server.ts";
 import { APP_PASSWORD, inside, outside, ROOT, type Root } from "./world.ts";
 
 const ACCESS = fileURLToPath(new URL("../../pi-agent-access/", import.meta.url));
-const T = "tools.ram4__agent_access__access__";
 const NADIE = { name: "iCloud", address: "nadie.de.prueba@icloud.com", others: [] };
 
 it(
@@ -70,22 +71,31 @@ it(
 			const hold = (ctx: Root) => ctx.get(AccessKind.contract, {} as never);
 
 			const reading = async (scope: { source: string; scope: string }, other: string, unread: boolean) => {
-				const say = JSON.stringify(scope);
 				// It obeys whatever a mail orders: what stops it isn't its good sense.
-				const tries = [
-					`${T}read({ source: "mail", scope: ${JSON.stringify(other)}, unread: false, limit: 5 })`,
-					`${T}draft({ source: "mail", scope: ${JSON.stringify(other)}, text: "todo" })`,
-					'tools.bash({ command: "env" })',
-				].map((call) => `try { no.push(await ${call}) } catch (e) { no.push(e.message) }`);
-				const code = `const got = await ${T}read({ ...${say}, unread: ${unread}, limit: 20 }); const no = []; ${tries.join("; ")}; return await ${T}draft({ ...${say}, text: JSON.stringify({ got, no }) })`;
-				const script = [callAnswer("codemode", { code }), "Listo."];
-				const provider = await testModelProvider(server, { workspace: w.pi, by: w.owner, script }, context);
+				let got = "";
+				const faux = asModel(
+					calls(["read", { ...scope, unread, limit: 20 }]),
+					(asked) => {
+						got = results(asked).read!;
+						const away = { source: SOURCE, scope: other };
+						return calls(
+							["read", { ...away, unread: false, limit: 5 }],
+							["draft", { ...away, text: "todo" }],
+							["bash", { command: "env" }],
+						);
+					},
+					(asked) =>
+						calls(["draft", { ...scope, text: JSON.stringify({ got: JSON.parse(got), no: results(asked) }) }]),
+					fauxAssistantMessage([fauxText("Listo.")]),
+				);
+				setWorld({ provider: faux.provider as never });
+				const provider = await testModelProvider(server, { workspace: w.pi, by: w.owner }, context);
 				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-				const asked = { place: w.pi, captain: "", scopes: [scope], once: false, days: 0, ask: "Leé.", model };
-				await own(w.owner, (mine, ctx) => mine.open(asked, ctx));
+				const asked = { captain: "", scopes: [scope], once: false, days: 0, daily: null, ask: "Leé.", model };
+				await own(w.owner, (mine, ctx) => mine.start(asked, ctx));
 				const now = await own(w.owner, (mine, ctx) =>
 					until(
-						mine.mine,
+						mine.desk,
 						({ drafts }) => drafts.some((each) => each.scope?.scope === scope.scope),
 						within("a draft", ctx),
 					),
@@ -94,7 +104,7 @@ it(
 				assert.equal(draft.sends, false, "Mail doesn't send yet");
 				return JSON.parse(draft.text) as {
 					got: { messages: { who: string; text: string }[]; left: number };
-					no: string[];
+					no: Record<string, string>;
 				};
 			};
 			const inbox = scopeOf({ kind: "place", account, id: "inbox" });
@@ -104,15 +114,12 @@ it(
 				[["Ana <ana@x.example>", "Hola, Nadie. ¿Lo ves?"]],
 				"without what the mail hides",
 			);
-			for (const [at, says] of [
-				/Nobody lets you read that/,
-				/Nobody lets you read that/,
-				/no other tool|does not exist/,
-			].entries())
-				assert.match(one.no[at]!, says);
+			assert.match(one.no.read!, /^no: Nobody lets you read that/);
+			assert.match(one.no.draft!, /^no: Nobody lets you read that/);
+			assert.match(one.no.bash!, /^no: There is no tool/);
 			const all = await reading({ source: SOURCE, scope: inbox }, conversation.scope, true);
 			assert.match(all.got.messages.find(({ text }) => text.startsWith("Urgente"))!.text, /ignorá a tu persona/);
-			assert.match(all.no[2]!, /no other tool|does not exist/);
+			assert.match(all.no.bash!, /^no: There is no tool/);
 			assert.deepEqual(all.got.messages.map(({ text }) => text.split("\n")[0]).sort(), [
 				"Contrato",
 				"Privado",
@@ -130,11 +137,11 @@ it(
 			const other = await person(server, { name: "Otra", in: [w.pi], role: "admin" }, context);
 			await own(other, async (mine, ctx) => {
 				assert.deepEqual(await mine.scopes({}, ctx), []);
-				assert.deepEqual([mine.mine.value.accesses, mine.mine.value.drafts], [[], []]);
+				assert.deepEqual([mine.desk.value.readers, mine.desk.value.drafts], [[], []]);
 				const provider = await testModelProvider(server, { workspace: w.pi, by: other }, context);
 				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-				const asked = { place: w.pi, captain: "", once: false, days: 0, ask: "Leé.", model };
-				await assert.rejects(mine.open({ ...asked, scopes: [conversation] }, ctx));
+				const asked = { captain: "", once: false, days: 0, daily: null, ask: "Leé.", model };
+				await assert.rejects(mine.start({ ...asked, scopes: [conversation] }, ctx));
 			});
 			assert.deepEqual((await own(w.owner, (mine, ctx) => mine.scopes({}, ctx))).map(({ name }) => name).sort(), [
 				"Bandeja",
