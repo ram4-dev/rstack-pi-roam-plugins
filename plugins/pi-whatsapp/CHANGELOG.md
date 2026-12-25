@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- La entrada de la barra aparece con la barra al volver a abrir Pi, con los que te esperaban, y se pone al día sola. Antes esperaba dos respuestas del servidor.
+
 ## [0.2.1]
 
 - Cuando Inbox muestra los chats, WhatsApp tampoco aparece entre las cosas de la barra.
