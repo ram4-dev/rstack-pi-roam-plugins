@@ -1,6 +1,6 @@
 // What `source.web.ts` promises, over the desk.
 
-import type { IdOf, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { IdOf } from "@earendil-works/pi-roam/v1";
 import { useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef } from "react";
 import { ChatView } from "./chat.tsx";
@@ -11,12 +11,8 @@ import { WhatsappIcon } from "./rail.tsx";
 import type { Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
 
-const READ = ["mine", "waiting"] as const;
-function useHeldDesk(workspace: WorkspaceId) {
-	const desk = useDesk(workspace);
-	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, READ);
-	return hold.kind === "ready" ? hold.held : undefined;
-}
+const LIST = ["mine", "waiting"] as const;
+const CHAT = ["mine"] as const;
 const STATES = {
 	...{ on: "on", waiting: "late", connecting: "late", stopped: "stopped", linking: "off", off: "off" },
 } as const satisfies Record<Line["state"], SourceAnswer["state"]>;
@@ -25,7 +21,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const sayKind = useKind();
-	const held = useHeldDesk(workspace);
+	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const held = hold.kind === "ready" ? hold.held : undefined;
 	const { act } = useActs(held);
 	const read = held?.can.read;
 	const beat = held?.data.mine.beat ?? 0;
@@ -74,7 +71,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 /** What was being written in each chat, while the page is open. */
 const drafts = new Map<string, string>();
 const View: Source["View"] = ({ workspace, id, reach }) => {
-	const held = useHeldDesk(workspace);
+	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, CHAT);
+	const held = hold.kind === "ready" ? hold.held : undefined;
 	return held === undefined ? null : (
 		<ChatView drafts={drafts} held={held} id={id} key={`${id} ${reach ?? ""}`} reach={reach} workspace={workspace} />
 	);

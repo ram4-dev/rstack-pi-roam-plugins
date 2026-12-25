@@ -1,0 +1,308 @@
+// The section: the list at one side and what is open at the other, in Pi's own tabs. On a phone, one or the other.
+
+import { Button, IconButton } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	ArrowBackIcon,
+	plugin,
+	type ThingViewProps,
+	useHost,
+	useMessages,
+	useNarrowViewport,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
+import {
+	applyPaneEdit,
+	closePanes,
+	groupOf,
+	groupsOf,
+	openPending,
+	type Pane,
+	type PaneId,
+	PaneLayout,
+	type PaneNode,
+	panesOf,
+	paneTree,
+} from "@earendil-works/pi-roam/v1/web/layout";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { PiInboxLink } from "./agents.tsx";
+import { requestsBroke } from "./broken.ts";
+import type { DeskKind } from "./contract.ts";
+import { type Service, useAnswers, useServices } from "./feeds.tsx";
+import { Guard } from "./guard.tsx";
+import styles from "./inbox.module.css";
+import { Last } from "./last.ts";
+import { type Filter, List, PAGE } from "./list.tsx";
+import type { Row } from "./merge.ts";
+import { messages } from "./messages.ts";
+import { inboxPlugin } from "./plugin.ts";
+import { type InboxRoute, ofPane, paneName } from "./route.ts";
+import { useRowRoom } from "./row-room.ts";
+import { AGENTS } from "./services.ts";
+import type { SourceAccount, SourceAct, SourceAsk } from "./source.web.ts";
+
+type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
+const Tabs = plugin(inboxPlugin.name).pageSlot<Stored>("tabs", { initial: { tree: paneTree([]) } as Stored });
+const DID = {
+	done: "didDone",
+	archive: "didArchive",
+	trash: "didTrash",
+	mute: "didMute",
+	unmute: "didUnmute",
+} as const;
+
+/** `/` searches; `j` and `k` go through the list, without opening anything. */
+function pressed(event: KeyboardEvent<HTMLElement>): void {
+	const { key, currentTarget, target } = event;
+	if (event.ctrlKey || event.metaKey || event.altKey) return;
+	if (target instanceof Element && target.closest("input, textarea, [role=combobox], [role=listbox], [role=dialog]"))
+		return;
+	if (key === "/") {
+		event.preventDefault();
+		currentTarget.querySelector<HTMLElement>("[data-inbox-search]")?.focus();
+	}
+	if (key !== "j" && key !== "k") return;
+	const rows = [...currentTarget.querySelectorAll<HTMLElement>("[data-inbox-row]")];
+	const at = rows.indexOf(document.activeElement as HTMLElement);
+	rows[Math.min(Math.max(at + (key === "j" ? 1 : -1), 0), rows.length - 1)]?.focus();
+}
+
+export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, readonly [], InboxRoute>) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const [bar, room] = useRowRoom();
+	const { services, apart } = useServices(workspace);
+	const host = useHost();
+	const [last, setLast] = usePreference(Last);
+	const [mine, setMine] = useState<Partial<Filter>>({});
+	const filter: Filter = { words: "", limit: PAGE, ...last, ...mine };
+	const narrowTo = (part: Partial<Filter>) => {
+		const next = { ...filter, limit: PAGE, ...part };
+		setMine(next);
+		if (part.view === undefined && part.service === undefined) return;
+		// Not kept is no harm: it is only where the next page starts.
+		host
+			.root((ctx) => setLast({ view: next.view, service: next.service }, ctx), BACKGROUND_CONTEXT)
+			.catch(() => undefined);
+	};
+	const { view, words, limit } = filter;
+	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
+	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }));
+	/** Each row that was seen: what a tab is called and where its answer goes out, also once it left the list. */
+	const [known, setKnown] = useState<Readonly<Record<string, Row>>>({});
+	useEffect(() => {
+		const rows = Object.entries(answers).flatMap(([source, each]) => each.rows.map((row) => ({ ...row, source })));
+		setKnown((before) => ({
+			...before,
+			...Object.fromEntries(rows.map((row) => [paneName(row.source, row.id), row])),
+		}));
+	}, [answers]);
+	const [did, setDid] = useState<{
+		readonly says: string;
+		readonly act: SourceAct;
+		readonly undo?: () => Promise<void>;
+	}>();
+	useEffect(() => {
+		if (did === undefined) return;
+		const timer = setTimeout(() => setDid(undefined), 7_000);
+		return () => clearTimeout(timer);
+	}, [did]);
+
+	const at = route.value;
+	const shown = at.kind === "open" ? (paneName(at.source, at.id) as PaneId) : undefined;
+	const [{ tree: kept }, keep] = usePageSlot(Tabs, workspace);
+	const [leaving, setLeaving] = useState<PaneId>();
+	// Looked at in one passing tab, until the person keeps it (Pi's own way: a double click on it).
+	const tree =
+		shown === undefined || shown === leaving || groupOf(kept, shown)?.active === shown
+			? kept
+			: openPending(kept, shown, groupsOf(kept)[0]!.paneGroup).tree;
+	useEffect(() => {
+		if (leaving !== undefined && leaving !== shown) setLeaving(undefined);
+		if (!narrow && tree !== kept) keep({ tree } as Stored);
+	}, [leaving, shown, narrow, tree, kept, keep]);
+	const close = (panes: readonly PaneId[]) => {
+		if (narrow || shown === undefined) return route.replace({ kind: "list" });
+		const left = closePanes(tree, panes, shown);
+		keep({ tree: left.tree } as Stored);
+		if (left.focus === shown) return;
+		setLeaving(shown);
+		route.replace(left.focus === undefined ? { kind: "list" } : { kind: "open", ...ofPane(left.focus) });
+	};
+	const failed = (act: SourceAct) => (error: unknown) =>
+		setDid({ act, says: error instanceof Error ? error.message : String(error) });
+	const act = (row: Row, what: SourceAct) =>
+		void answers[row.source]
+			?.act(row.id, what)
+			.then((undo) => setDid({ act: what, says: t(DID[what]), undo }), failed(what));
+	const contentOf = (pane: PaneId) => {
+		const { source, id } = ofPane(pane);
+		const service = services.find((each) => each.id === source);
+		return service === undefined ? null : (
+			<Conversation
+				account={answers[source]?.account}
+				id={id}
+				reach={at.kind === "open" && shown === pane ? at.reach : undefined}
+				row={known[pane]}
+				service={service}
+				workspace={workspace}
+			/>
+		);
+	};
+	const list = (
+		<List
+			answers={answers}
+			filter={filter}
+			apart={apart}
+			onAct={act}
+			onFilter={narrowTo}
+			onOpen={({ source, id, reach }) =>
+				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) })
+			}
+			open={at.kind === "open" ? `${at.source} ${at.id}` : ""}
+			services={services}
+			workspace={workspace}
+		/>
+	);
+	const note =
+		did === undefined ? null : (
+			<output className={styles.note} data-inbox-note={did.act}>
+				<span>{did.says}</span>
+				{did.undo === undefined ? null : (
+					<Button
+						data-inbox-undo=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => {
+							did.undo!().then(() => setDid(undefined), failed(did.act));
+						}}
+					>
+						{t("undo")}
+					</Button>
+				)}
+			</output>
+		);
+	const title = t("inbox");
+	if (narrow)
+		return (
+			// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
+			<div className={styles.phone} data-inbox-board="phone" onKeyDown={pressed}>
+				{feeds}
+				{shown === undefined ? null : (
+					<div className={styles.back}>
+						<IconButton
+							aria-label={t("back")}
+							data-inbox-back=""
+							hierarchy="tertiary"
+							onClick={() => route.go({ kind: "list" })}
+						>
+							<ArrowBackIcon />
+						</IconButton>
+						<span className={styles.muted}>{title}</span>
+					</div>
+				)}
+				{shown === undefined ? list : contentOf(shown)}
+				{note}
+			</div>
+		);
+	// A tab of a service that is gone waits, out of sight, for it to come back.
+	const there = panesOf(tree).filter((pane) => services.some(({ id }) => id === ofPane(pane).source));
+	const panes = there.map((pane): Pane => {
+		const { source } = ofPane(pane);
+		const service = services.find((each) => each.id === source);
+		const row = known[pane];
+		return {
+			pane,
+			title: row === undefined ? (service?.title ?? "") : (row.subject ?? "") === "" ? row.who : row.subject!,
+			closable: true,
+			content: contentOf(pane),
+			...(service === undefined ? {} : { icon: service.source.Icon }),
+		};
+	});
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
+		<div className={styles.board} data-inbox-board="desktop" onKeyDown={pressed}>
+			{feeds}
+			<header
+				className={styles.head}
+				ref={bar}
+				style={{ paddingInlineStart: room.start, paddingInlineEnd: room.end }}
+			>
+				<h2 className={styles.heading}>{title}</h2>
+			</header>
+			<div className={styles.sides}>
+				<div className={styles.side}>
+					{list}
+					{note}
+				</div>
+				<div className={styles.open}>
+					{panes.length === 0 ? (
+						<div className={styles.pick} data-inbox-pick="">
+							<p>{t("pick")}</p>
+							<p>{t("pickLine")}</p>
+						</div>
+					) : (
+						<PaneLayout
+							focused={shown}
+							onChange={(edit) =>
+								keep((before) => ({ tree: applyPaneEdit(before.tree, edit) ?? before.tree }) as Stored)
+							}
+							onClose={close}
+							onFocus={(pane, { by }) => {
+								const next = { kind: "open", ...ofPane(pane) } as const;
+								if (by === "tab") route.go(next);
+								else route.replace(next);
+							}}
+							panes={panes}
+							tree={tree}
+						/>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** The service's own view and, under it, what is always said the same way: from where an answer goes out, and to whom. */
+function Conversation({
+	service: { id: name, title, source },
+	id,
+	reach,
+	row,
+	account,
+	workspace,
+}: {
+	readonly service: Service;
+	readonly id: string;
+	readonly reach: string | undefined;
+	readonly row: Row | undefined;
+	readonly account: SourceAccount | undefined;
+	readonly workspace: WorkspaceId;
+}) {
+	const { t } = useMessages(messages);
+	const from = row?.account ?? account;
+	const failed = (
+		<p className={styles.pick} data-inbox-failed={name}>
+			{t("failed")} {name === AGENTS ? <PiInboxLink request={id} workspace={workspace} /> : null}
+		</p>
+	);
+	return (
+		<div className={styles.conversation} data-inbox-conversation={name}>
+			<div className={styles.filled}>
+				<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
+					<source.View id={id} {...(reach === undefined ? {} : { reach })} workspace={workspace} />
+				</Guard>
+			</div>
+			{name === AGENTS || row === undefined || from === undefined ? null : (
+				<p className={styles.via} data-inbox-via={name}>
+					<source.Icon />
+					<span>
+						{t("goesOut", title, [from.name, from.address].filter(Boolean).join(" · "))}{" "}
+						<b>{t("goesTo", row.who)}</b>
+					</span>
+				</p>
+			)}
+		</div>
+	);
+}

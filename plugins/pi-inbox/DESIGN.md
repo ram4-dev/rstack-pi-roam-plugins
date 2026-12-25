@@ -1,0 +1,45 @@
+# Inbox: diseño
+
+El uso está en el [README](README.md). Issue #35. Rama eligió una entrada para todo, y un número que cuenta solo lo que te espera.
+
+| Parte | Archivo |
+| --- | --- |
+| Lo que da un servicio | `source.web.ts` |
+| Cuáles se buscan | `services.ts`, `feeds.tsx` |
+| Los pedidos de los agentes | `agents.tsx` |
+| Juntar | `merge.ts` |
+| La entrada de la barra, y cuándo se oculta el botón de Pi | `rail.tsx`, `inbox.module.css` |
+| Que un servicio que falla no arrastre al resto | `guard.tsx`, `broken.ts` |
+
+## Por qué no en la bandeja de Pi
+
+Muestra pedidos y nada más: un plugin no puede sumarle filas, filtros ni búsqueda. Disfrazar un mail de pedido copia su texto en los datos de Pi, lo deja en el Historial y solo permite contestar o rechazar (`test/pi-inbox.test.ts`). Al revés sí se puede: `RequestInbox`, `useRequest` y `RequestSheet` son públicos.
+
+## Junta la página, no el servidor
+
+Cada servicio le contesta a quien mira, como en su propia sección. No aparece ningún método que lea todo, así que ningún agente lo tiene, y no hay otra copia de los mensajes. La IA de WhatsApp vive dentro de un chat y no ve nada más.
+
+`merged` no muestra nada anterior a lo más viejo que dio un servicio que tiene más: podría faltar algo en el medio.
+
+## Sumar un servicio
+
+1. Copiar `source.web.ts` en su plugin y servir `sourceOf("<nombre>")` desde su `web.tsx`, con `compose: ([first]) => first?.value`, y contribuirle su `Source`.
+2. Mientras un `Feed` con `instead` esté dibujado, no mostrar su entrada de la barra (`elsewhere.ts` de WhatsApp).
+3. Sumarlo en `services.ts` y en `useServices`.
+
+Lo sirve el servicio, y no Inbox, porque contribuir a algo que nadie sirve deja un error en la página de quien no tiene Inbox. Los archivos se copian porque un plugin instalado solo no puede importar de otro.
+
+**Correo ya está en la lista de los que se buscan:** cuando sirva `ram4.mail.source` versión 1, aparece y su aviso se va. Tiene lugar para lo suyo: `subject`, `account` por fila, `draft` y la papelera.
+
+**WhatsApp** publicó el suyo en 0.2.0, más angosto y con la misma forma. No se tocó: `test/services.test.ts` comprueba que entra.
+
+## Ningún pedido se pierde
+
+El botón de Pi se oculta solo con `data-inbox-rail="whole"`, que exige que los pedidos hayan contestado, que haya tantas filas como dice la cuenta y que ninguno haya fallado al dibujarse. Lo demás lo deja a la vista: un error, una entrada que no carga, el plugin apagado. Si Pi le cambia el nombre al botón, la regla no encuentra nada que ocultar.
+
+`test/inbox.browser.ts` rompe una copia del plugin de cinco maneras y comprueba que el botón esté y que el pedido se pueda abrir.
+
+## Falta
+
+- Correo.
+- Filtrar por persona, y unir a mano a la misma persona en dos servicios. Con un solo servicio de mensajes no aporta; `person` y `people` ya están en el contrato.

@@ -1,6 +1,15 @@
 // What `source.web.ts` gives, taken by a plugin that isn't this one; and each without the other.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -16,10 +25,8 @@ it("another list shows, opens, answers and acts; without WhatsApp, it goes on", 
 	const web = join(other, "web.tsx");
 	writeFileSync(web, readFileSync(web, "utf8").replace("../../source.web.ts", "./source.web.ts"));
 	cpSync(join(ROOT, "source.web.ts"), join(other, "source.web.ts"));
-	cpSync(join(ROOT, "node_modules/@earendil-works"), join(work, "node_modules/@earendil-works"), {
-		recursive: false,
-		verbatimSymlinks: true,
-	});
+	mkdirSync(join(work, "node_modules"));
+	symlinkSync(realpathSync(join(ROOT, "node_modules/@earendil-works")), join(work, "node_modules/@earendil-works"));
 	const out = outside();
 	try {
 		const page = await openPage({ plugins: [ROOT, other], as: owner, viewport: DESKTOP }, context);
@@ -31,7 +38,8 @@ it("another list shows, opens, answers and acts; without WhatsApp, it goes on", 
 			const w = await inside(server);
 			await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
 			await has("[data-otra=off]");
-			assert.equal(await browser.evaluate(q("[data-wa-rail]")), null, "one entry, not two");
+			const inBar = `[...document.querySelectorAll("[data-coding-rail] [data-wa-icon]")].some((each) => each.checkVisibility())`;
+			await browser.wait(`${inBar} === false`);
 			await w.connect((connect, ctx) => connect.link({}, ctx));
 			await w.mine((line) => line.qr !== undefined, "the QR");
 			await out.scan();
