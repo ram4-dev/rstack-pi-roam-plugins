@@ -1,0 +1,68 @@
+// Who wrote a mail, by what it says of itself; in doubt, a person, and to the person.
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { isNobody, judged, signsIn } from "../signs.ts";
+
+const OWN = ["nadie@icloud.com", "hola@estudio.example"];
+const who = (...addresses: string[]) => addresses.map((address) => ({ name: "", address }));
+const by = (from: string, head = "", to = who("nadie@icloud.com"), cc = who()) =>
+	judged(signsIn(head, from), from, [to, cc], OWN);
+
+it("tells a person's mail from a program's", () => {
+	assert.deepEqual(by("ana@cliente.example"), { by: "person", copied: false });
+	for (const head of [
+		"Auto-Submitted: auto-generated",
+		"Auto-Submitted: auto-replied (vacation)",
+		"Precedence: bulk",
+		"precedence: junk",
+	])
+		assert.equal(by("ana@cliente.example", head).by, "machine", head);
+	assert.equal(by("ana@cliente.example", "Auto-Submitted: no").by, "person");
+	for (const head of [
+		"List-Unsubscribe: <https://x.example/u>",
+		"List-ID: Novedades <n.x.example>",
+		"Precedence: list",
+	])
+		assert.equal(by("ana@cliente.example", head).by, "list", head);
+	for (const from of [
+		"no-reply@x.example",
+		"noreply@x.example",
+		"NoReply-123@x.example",
+		"donotreply@x.example",
+		"avisos.no-reply@x.example",
+		"no-responder@x.example",
+		"noresponda@x.example",
+		"MAILER-DAEMON@x.example",
+		"postmaster@x.example",
+	])
+		assert.equal(by(from).by, "machine", from);
+	for (const from of [
+		"noelia@x.example",
+		"norep@x.example",
+		"reply@x.example",
+		"info@x.example",
+		"ventas@x.example",
+		"daemon@x.example",
+	])
+		assert.ok(!isNobody(from) && by(from).by === "person", from);
+	// A site's form: who wrote is who the answer goes to.
+	assert.equal(by("no-reply@formularios.example", "Reply-To: Bruno <bruno@taller.example>").by, "person");
+	assert.equal(by("no-reply@x.example", "Reply-To: noreply@x.example").by, "machine");
+	assert.equal(by("hola@estudio.example", "Reply-To: bruno@taller.example").by, "person");
+	assert.equal(by("Hola@Estudio.example").by, "own");
+	assert.equal(by("nadie+algo@icloud.com").by, "own");
+});
+
+it("tells whether it was for the person, or only for them to know", () => {
+	const copied = (to: string[], cc: string[]) => by("ana@x.example", "", who(...to), who(...cc)).copied;
+	assert.equal(copied(["otro@x.example"], ["nadie@icloud.com"]), true);
+	assert.equal(copied(["nadie+x@icloud.com"], ["otro@x.example"]), false);
+	assert.equal(copied(["hola@estudio.example"], ["nadie@icloud.com"]), false);
+	// Another address of the person's own domain, which takes in everything.
+	assert.equal(copied(["ventas@estudio.example"], []), false);
+	assert.equal(copied(["otro@x.example"], ["ventas@estudio.example"]), true);
+	assert.equal(copied(["socia@estudio.example"], ["hola@estudio.example"]), true, "a colleague's, and a copy");
+	// Neither: a hidden copy, or an alias nobody wrote down.
+	assert.equal(copied(["alias@otro.example"], []), false);
+	assert.equal(copied([], []), false);
+});

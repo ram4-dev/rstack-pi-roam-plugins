@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import type { ACTIONS, Account, Message, Row, Thread } from "./contract.ts";
+import type { ACTIONS, Account, Message, Row, RowsAsk, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
 import { Index, LIMITS, type Row as Mail, type Person, type Shape } from "./index-db.ts";
@@ -212,18 +212,7 @@ export class Hub {
 		const byAcc = new Map(open.map((each) => [each.acc, each]));
 		const mineToo = place === "sent" || place === "drafts";
 		return {
-			rows: found.slice(0, limit).map((row) => {
-				const { count, unread, files, flagged } = this.#index.about(row.acc, row.thread);
-				const [to] = JSON.parse(row.dest) as [Person[]];
-				const who = mineToo ? to.map(named).join(", ") : named({ name: row.who, address: row.addr });
-				const { row: of } = byAcc.get(row.acc)!;
-				return {
-					...{ got: row.got === of.address.toLowerCase() ? "" : row.got },
-					...{ account: of.id, thread: row.thread, who, subject: row.subject },
-					...{ start: row.start.trim(), at: row.at, count, unread: unread === 1, starred: flagged === 1 },
-					...{ files: files === 1, labels: ownLabels(row) },
-				};
-			}),
+			rows: found.slice(0, limit).map((row) => this.#row(row, byAcc.get(row.acc)!, mineToo)),
 			more: found.length > limit,
 			older:
 				words.trim() === "" &&
@@ -232,6 +221,69 @@ export class Hub {
 					const { more, low } = this.#index.folder(id)!;
 					return more === 1 && low > 0;
 				}),
+		};
+	}
+	#row(row: Mail, { row: of }: Open, mineToo = false): Row {
+		const { count, unread, files, flagged } = this.#index.about(row.acc, row.thread);
+		const [to] = JSON.parse(row.dest) as [Person[]];
+		return {
+			...{ got: row.got === of.address.toLowerCase() ? "" : row.got, account: of.id, thread: row.thread },
+			who: mineToo ? to.map(named).join(", ") : named({ name: row.who, address: row.addr }),
+			...{ subject: row.subject, start: row.start.trim(), at: row.at, count },
+			...{ unread: unread === 1, starred: flagged === 1, files: files === 1, labels: ownLabels(row) },
+		};
+	}
+
+	// Who waits for the person.
+
+	#waits(open: Open): ReadonlyMap<string, Mail> {
+		return this.#index.waiting(open.acc, this.#places(open, "inbox"));
+	}
+	waiting(owner: PersonId, from: WorkspaceId): number {
+		return this.#mine(owner, from).reduce((sum, open) => sum + this.#waits(open).size, 0);
+	}
+	isWaiting(owner: PersonId, account: string, thread: string): boolean {
+		return this.#waits(this.#one(owner, account)).has(thread);
+	}
+	settle(owner: PersonId, account: string, thread: string, done: boolean): void {
+		const open = this.#one(owner, account);
+		const { rows } = this.#messages(open, thread);
+		if (rows.length > 0) this.#index.calm(open.acc, thread, done ? Math.max(...rows.map(({ at }) => at)) : 0);
+		this.#changed();
+	}
+	/** The inbox, by who waits or by what isn't read; with `words`, whatever is found, as `list`. */
+	rows(
+		owner: PersonId,
+		from: WorkspaceId,
+		{ account, view, words, people, limit }: RowsAsk,
+	): { rows: WaitRow[]; more: boolean } {
+		const open = this.#mine(owner, from).filter(({ row }) => account === "" || row.id === account);
+		const byAcc = new Map(open.map((each) => [each.acc, each]));
+		const places = open.flatMap((each) => this.#places(each, "inbox"));
+		// Of some people only: looked for among as many as the list ever gives.
+		const most = people.length === 0 ? limit + 1 : 5_000;
+		const sought = words.trim();
+		let found: Mail[];
+		if (sought !== "")
+			found = this.#index.search(
+				open.map(({ acc }) => acc),
+				this.#hidden(open),
+				sought,
+				most,
+			);
+		else if (view === "waits")
+			found = open.flatMap((each) => [...this.#waits(each).values()]).sort((a, b) => b.at - a.at);
+		else found = view === "unread" ? this.#index.unreadRows(places, most) : this.#index.list(places, most);
+		if (people.length > 0)
+			found = found.filter(({ addr }) => people.some((each) => each.toLowerCase() === addr.toLowerCase()));
+		return {
+			rows: found.slice(0, limit).map((row) => {
+				const of = byAcc.get(row.acc)!;
+				const waits = this.#waits(of).get(row.thread);
+				// The words of who waits, though a notice came after.
+				return { ...this.#row(waits ?? row, of), at: row.at, waits: waits !== undefined, address: row.addr };
+			}),
+			more: found.length > limit,
 		};
 	}
 	older(owner: PersonId, from: WorkspaceId, { account, place }: { account: string; place: string }): void {
@@ -267,6 +319,7 @@ export class Hub {
 	refresh(owner: PersonId, from: WorkspaceId): void {
 		for (const { acc, box } of this.#mine(owner, from)) {
 			const { state, synced } = box.status;
+			box.lookAtSent();
 			if (state === "waiting") box.poke();
 			else if (Date.now() - synced > REFRESH_MS)
 				for (const { id, role } of this.#index.folders(acc)) if (role === "inbox") box.want(id);

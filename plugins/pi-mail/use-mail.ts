@@ -32,6 +32,27 @@ export function useConnect(workspace: WorkspaceId) {
 	};
 }
 
+/** Opened, or back on the network: looked at again now, however long the next try was away. */
+export function useLookAgain(
+	refresh: ((args: Record<string, never>, ctx: Context) => Promise<unknown>) | undefined,
+): void {
+	const host = useHost();
+	useEffect(() => {
+		if (refresh === undefined) return;
+		const look = () => {
+			if (document.visibilityState === "visible")
+				host.root((ctx) => refresh({}, ctx), BACKGROUND_CONTEXT).catch(() => undefined);
+		};
+		look();
+		window.addEventListener("online", look);
+		document.addEventListener("visibilitychange", look);
+		return () => {
+			window.removeEventListener("online", look);
+			document.removeEventListener("visibilitychange", look);
+		};
+	}, [host, refresh]);
+}
+
 /** What `read` answers for `key`, asked again when `beat` moves; meanwhile, what it was. */
 export function useAnswer<T>(
 	key: string,

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0]
+
+- **Te esperan:** los mails que te escribió una persona, a vos, y todavía no contestaste. Tienen su filtro, junto a **Sin leer**, y el número de la barra cuenta esos y no los sin leer. Los avisos, los boletines y lo que te llega en copia se ven igual, pero no suman.
+- **No espera respuesta** (✓) saca uno, hasta que escriban de nuevo.
+- **Se suma a [Inbox](../pi-inbox/README.md):** con Inbox encendido, Correo se ve ahí y deja su entrada de la barra. Vuelve si una cuenta te necesita o si te espera un borrador de un agente.
+- **Se actualiza sin volver a conectar ni a bajar el correo,** y se puede volver a 0.4.1. Lo que falta saber de los mails que ya estaban se pide de a poco.
+- Un disco lleno o que falla un momento ya no hace que la copia se baje de nuevo.
+
 ## [0.4.1]
 
 - La entrada de la barra aparece con la barra al volver a abrir Pi, con lo último sin leer, y se pone al día sola. Antes esperaba dos respuestas del servidor.

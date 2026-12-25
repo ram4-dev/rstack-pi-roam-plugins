@@ -6,11 +6,11 @@ import { useEffect } from "react";
 import { DeskKind } from "./contract.ts";
 import { mailPlugin } from "./plugin.ts";
 
-const SeenSchema = union([obj({ desk: ThingId, unread: int() }), nul()]);
+const SeenSchema = union([obj({ desk: ThingId, waiting: int() }), nul()]);
 type Seen = Static<typeof SeenSchema>;
 const Entry = plugin(mailPlugin.name).pageSlot<Seen>("rail-entry", {
 	initial: null,
-	stored: { version: 1, schema: SeenSchema },
+	stored: { version: 2, schema: SeenSchema },
 });
 
 /** The entry `root`'s bar draws, `null` for none: what is there now or, until that is known, what there was. */
@@ -23,8 +23,9 @@ export function useSeenEntry(root: WorkspaceId) {
 	const gone = desks.kind === "unavailable" || (ready && desk === undefined);
 	useEffect(() => {
 		if (gone) setSeen(null);
-		else if (ready && desk !== undefined) setSeen((before) => (before?.desk === desk ? before : { desk, unread: 0 }));
+		else if (ready && desk !== undefined)
+			setSeen((before) => (before?.desk === desk ? before : { desk, waiting: 0 }));
 	}, [gone, ready, desk, setSeen]);
 	if (gone || desk === undefined) return null;
-	return { desk, unread: seen?.desk === desk ? seen.unread : 0, setSeen };
+	return { desk, waiting: seen?.desk === desk ? seen.waiting : 0, setSeen };
 }

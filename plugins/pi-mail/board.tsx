@@ -2,12 +2,10 @@
 // one conversation over the whole screen with a way back.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	type ThingViewProps,
 	useAction,
-	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -28,7 +26,7 @@ import { useRowRoom } from "./row-room.ts";
 import { parsed, SOURCE } from "./scope.ts";
 import { arranged, LIST, OpenTabs, paneOf, routeOf, showing, without } from "./tabs.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { useConnect } from "./use-mail.ts";
+import { useConnect, useLookAgain } from "./use-mail.ts";
 
 /** What a key presses, in the pane shown. */
 const KEYS: Readonly<Record<string, string>> = {
@@ -76,23 +74,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 	const [adding, setAdding] = useState<Kind>();
 	const action = useAction();
 	const [done, setDone] = useState<Done>();
-	// Opened, or back on the network: looked at again now, however long the next try was away.
-	const host = useHost();
-	const refresh = held.can.read?.refresh;
-	useEffect(() => {
-		if (refresh === undefined) return;
-		const look = () => {
-			if (document.visibilityState === "visible")
-				host.root((ctx) => refresh({}, ctx), BACKGROUND_CONTEXT).catch(() => undefined);
-		};
-		look();
-		window.addEventListener("online", look);
-		document.addEventListener("visibilitychange", look);
-		return () => {
-			window.removeEventListener("online", look);
-			document.removeEventListener("visibilitychange", look);
-		};
-	}, [host, refresh]);
+	useLookAgain(held.can.read?.refresh);
 	const parts = useRegistry(MailAgentParts);
 	const [bar, room] = useRowRoom();
 	const whole = useRef<HTMLDivElement>(null);

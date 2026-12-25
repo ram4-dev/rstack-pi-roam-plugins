@@ -6,8 +6,10 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Esta versión lee y orden
 
 ## Uso
 
-- **Entrar:** **Correo** en la barra. El número son los no leídos; `!`, que una cuenta te necesita.
+- **Entrar:** **Correo** en la barra. El número son los que te esperan; `!`, que una cuenta te necesita.
 - **Bandeja:** todas las cuentas juntas o una. Cada una lleva su letra, su color y su nombre.
+- **Te esperan, Sin leer:** arriba de la bandeja. Te espera lo último que te escribió una persona, en Para y en los últimos 30 días, si no contestaste después. Se va al contestar desde cualquier programa, al archivarlo o con **No espera respuesta** (✓), hasta que escriban de nuevo.
+- **Con [Inbox](../pi-inbox/README.md)** encendido, Correo se ve ahí y no tiene entrada propia. Vuelve si una cuenta te necesita o si te espera un borrador de un agente.
 - **Dirección:** cada conversación dice a cuál de tus direcciones llegó. Dentro de una cuenta se puede filtrar por ellas.
 - **Carpetas:** Bandeja, Destacados, Borradores, Enviados, Archivados, Spam y Papelera se llaman igual en todas. Debajo van las etiquetas de Gmail y las carpetas de iCloud.
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.
@@ -54,6 +56,22 @@ En **Dominio propio, alias y nombre** poné tus otras direcciones, una por líne
 | El certificado no es válido | No se envió tu contraseña. Puede haber algo en el medio de tu red |
 
 **Detalles**, junto al error, tiene un código para copiar y pasarle a quien te ayude: no lleva tu dirección, tu contraseña ni lo que dijo el servidor.
+
+## Qué cuenta como «te espera»
+
+Lo que dice el propio mail, sin IA ni leer el texto. Ante la duda, cuenta.
+
+| Cuenta | No cuenta |
+| --- | --- |
+| Lo escribió una persona y estás en Para, o en ningún lado | Estás solo en Cc |
+| Un formulario de tu sitio, si dice a quién contestarle | Avisos automáticos y direcciones `no-reply` |
+| Una lista en la que vos habías escrito | Boletines y las demás listas |
+
+**En qué se puede equivocar:**
+- Un aviso que no dice que lo es (un pedido de una tienda chica, por ejemplo) cuenta como de una persona. Tocá ✓.
+- Una persona que escribe desde un sistema de tickets o por una lista puede no contar. Se ve igual en la bandeja, sin leer.
+- Si contestaste desde otro programa, puede tardar hasta un minuto con Correo o Inbox abiertos, y hasta 15 cerrados.
+- Un «gracias» cuenta: no se adivina si pide algo.
 
 ## Qué se guarda y dónde
 

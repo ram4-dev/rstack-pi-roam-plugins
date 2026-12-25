@@ -42,16 +42,21 @@ const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const at = (name: string) => join(PLUGINS, name);
 /** Its types need Baileys', which this plugin doesn't have. */
 const { ANA, GROUP, HISTORY, inside, message, outside } = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
+/** Mail's, the same way: iCloud and Gmail on this machine. */
+const post = await import(join(PLUGINS, "pi-mail/test/world.ts"));
+const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
 const WIDE = { ...DESKTOP, width: 1440 };
 const fits = "document.documentElement.scrollWidth <= innerWidth";
 const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 /** As an entry or among the things of the tree. */
 const WHATSAPP_IN_BAR = `[...document.querySelectorAll("[data-coding-rail] [data-wa-icon]")].some((each) => each.checkVisibility())`;
+const MAIL_IN_BAR = `[...document.querySelectorAll("[data-coding-rail] [data-mail-icon]")].some((each) => each.checkVisibility())`;
 const PI_BUTTON = "[data-coding-rail-foot] [data-coding-inbox-entry]";
 
 async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 	await mkdir(SHOTS, { recursive: true });
 	const out = outside();
+	const letters = await post.outside();
 	const page = await openPage(
 		{ plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport: WIDE, colorScheme: "dark" },
 		context,
@@ -77,9 +82,12 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
 	const seen = (selector: string, is = true) => browser.wait(`(${q(selector)}?.checkVisibility() ?? false) === ${is}`);
 	return {
-		...{ out, page, browser, server, pi, asServer, has, seen },
+		...{ out, letters, page, browser, server, pi, asServer, has, seen },
 		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
-		press: (selector: string) => browser.evaluate(`${q(selector)}.click()`),
+		press: async (selector: string) => {
+			await has(selector);
+			await browser.evaluate(`${q(selector)}.click()`);
+		},
 		waits: (count: number) => browser.wait(`(${q("[data-inbox-waits]")}?.dataset.inboxWaits ?? "0") === "${count}"`),
 		count: (count: number) => browser.wait(`document.querySelectorAll("[data-inbox-row]").length === ${count}`),
 		shot: async (name: string, over = "[data-inbox-board]") => {
@@ -123,8 +131,46 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 			await out.emit("messaging-history.set", HISTORY());
 			await w.mine((line: { state: string }) => line.state === "on", "linked");
 		},
+		/** Two accounts, with who waits and who doesn't. */
+		accounts: async () => {
+			const { icloud, gmail } = letters;
+			const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+			const to = { To: "nadie.de.prueba@icloud.com" };
+			icloud.arrive(
+				mail("Lucía Paz <lucia@cliente.example>", "Contrato: falta tu visto", "¿Lo pudiste ver?", to, ago(2)),
+			);
+			const html = { "Content-Type": "text/html; charset=utf-8", To: "nadie.de.prueba@gmail.com" };
+			const shop =
+				'<p>Gracias. <a href="https://tienda.example/pedidos">Tus pedidos</a></p><img src="https://tienda.example/a.png" width="120" height="60">';
+			const list = { ...html, "List-Unsubscribe": "<https://tienda.example/baja>" };
+			gmail.arrive(mail("Tienda Ejemplo <novedades@tienda.example>", "Tu resumen de diciembre", shop, list, ago(1)));
+			gmail.arrive(
+				mail(
+					"Bruno Paz <bruno@taller.example>",
+					"Para que sepas",
+					"Va copia.",
+					{ To: "otra@x.example", Cc: "nadie.de.prueba@gmail.com" },
+					ago(3),
+				),
+			);
+			const w = await post.inside(server);
+			for (const [kind, name, address, password] of [
+				["icloud", "Estudio", "nadie.de.prueba@icloud.com", post.APP_PASSWORD],
+				["gmail", "Personal", "nadie.de.prueba@gmail.com", post.GOOGLE_PASSWORD],
+			])
+				await w.connect((connect: { password: (...all: object[]) => Promise<{ kind: string }> }, ctx: object) =>
+					connect.password({ kind, name, address, password, others: [], from: pi }, ctx),
+				);
+			await w.mine(
+				(all: readonly { state: string; filling: boolean; unread: number }[]) =>
+					all.length === 2 && all.every(({ state, filling, unread }) => state === "on" && !filling && unread > 0),
+				"both accounts",
+			);
+			return w;
+		},
 		end: async () => {
 			await page.close(context);
+			await letters.close();
 			out.end();
 		},
 	};
@@ -165,14 +211,14 @@ for (const language of ["es", "en"] as const)
 			await p.link();
 			await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
 			await p.home();
-			// One number: Ana, and the collie. WhatsApp has no entry, nor Pi's button; Mail, which isn't here yet, does.
+			// One number: Ana, and the collie. WhatsApp has no entry, nor Pi's button; Mail, with no account yet, does.
 			await p.waits(2);
 			await p.seen(PI_BUTTON, false);
 			await p.browser.wait(`${WHATSAPP_IN_BAR} === false`);
 			await p.seen("[data-mail-open]");
 			await p.open();
 			await p.count(3);
-			await p.has("[data-inbox-apart=mail] [data-inbox-home]");
+			await p.has("[data-inbox-off=mail] [data-inbox-home]");
 			await shot("01-todo");
 			await p.press("[data-inbox-view=waits]");
 			await p.count(2);
@@ -262,6 +308,112 @@ for (const language of ["es", "en"] as const)
 		});
 	});
 
+it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSER_SKIP }, async () => {
+	const p = await start(ALL);
+	await during(p, async () => {
+		await p.link();
+		await p.accounts();
+		await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
+		await p.home();
+		// Lucía, Ana and the collie: neither the shop nor a copy.
+		await p.waits(3);
+		await p.browser.wait(`${MAIL_IN_BAR} === false && ${WHATSAPP_IN_BAR} === false`);
+		await p.open();
+		await p.count(6);
+		await p.gone("[data-inbox-apart]");
+		await p.gone("[data-inbox-off]");
+		await p.browser.wait(`document.body.innerText.includes("¿Lo pudiste ver?")`);
+		await p.shot("es-10-tres-juntos");
+		await p.press("[data-inbox-view=waits]");
+		await p.count(3);
+		await p.shot("es-11-tres-te-esperan");
+		await p.press("[data-inbox-view=unread]");
+		await p.has("[data-inbox-row^='Tu resumen']");
+		await p.press("[data-inbox-view=all]");
+
+		// Opened, it is read there, as from Mail; nothing else changes, and it still waits.
+		const flags = () => p.letters.icloud.box("INBOX").mails.map((each: { flags: Set<string> }) => [...each.flags]);
+		assert.deepEqual(flags(), [[]]);
+		await p.press("[data-inbox-row^='Contrato']");
+		await p.has("[data-mail-thread^=Contrato] [data-mail-body=text]");
+		await p.browser.wait(`${q("[data-inbox-via=mail]")}.innerText.includes("todavía no envía")`);
+		await p.shot("es-12-mail-abierto");
+		for (let tries = 0; tries < 100 && flags()[0]!.length === 0; tries += 1)
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.deepEqual(flags(), [["\\Seen"]]);
+		await p.waits(3);
+
+		// HTML in its frame, with its pictures brought by Pi and its links.
+		assert.equal(p.letters.seen.filter((each: string) => each.startsWith("tienda")).length, 0);
+		await p.press("[data-inbox-row^='Tu resumen']");
+		await p.has("[data-mail-frame]");
+		await p.browser.wait(`${q("[data-mail-frame]")}.src.includes("/all")`);
+		assert.equal(await p.browser.evaluate(`${q("[data-mail-frame]")}.contentDocument`), null, "an origin of its own");
+		assert.deepEqual(
+			p.letters.seen.filter((each: string) => each.startsWith("tienda")),
+			["tienda.example/a.png"],
+		);
+
+		// Put aside; archived from its own buttons, and back.
+		await p.press("[data-inbox-row^='Contrato']");
+		await p.has("[data-mail-thread^=Contrato] [data-mail-act=done]");
+		await p.press("[data-mail-act=done]");
+		await p.waits(2);
+		await p.press("[data-mail-act=archive]");
+		await p.has("[data-mail-note=archived] [data-mail-undo]");
+		await p.count(5);
+		await p.press("[data-mail-undo]");
+		await p.has("[data-mail-thread^=Contrato]");
+		await p.count(6);
+		// From the list, too.
+		await p.browser.evaluate(
+			`${q("[data-inbox-row^='Tu resumen']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
+		);
+		await p.press("li:has(> [data-inbox-row^='Tu resumen']) [data-inbox-act=trash]");
+		await p.has("[data-inbox-note=trash]");
+		await p.count(5);
+		await p.press("[data-inbox-undo]");
+		await p.count(6);
+		await p.fill("[data-inbox-search]", "presupuesto");
+		await p.count(1);
+		await p.fill("[data-inbox-search]", "contrato");
+		await p.has("[data-inbox-row^='Contrato']");
+		await p.fill("[data-inbox-search]", "");
+
+		// She writes again.
+		const { icloud, gmail } = p.letters;
+		gmail.arrive(
+			mail("Lucía Paz <lucia@cliente.example>", "Otra cosa", "¿Seguimos el lunes?", {
+				To: "nadie.de.prueba@gmail.com",
+			}),
+		);
+		await p.waits(3);
+
+		// On a phone.
+		await p.browser.size(PHONE);
+		await p.open();
+		await p.count(7);
+		assert.ok(await p.browser.evaluate(fits), "the list fits");
+		await p.shot("es-13-celular-tres", "[data-inbox-search]");
+		await p.press("[data-inbox-row='Otra cosa']");
+		await p.has("[data-mail-thread='Otra cosa'] [data-mail-body=text]");
+		assert.ok(await p.browser.evaluate(fits), "a mail fits");
+		await p.shot("es-14-celular-mail", "[data-inbox-conversation]");
+		await p.browser.size(WIDE);
+
+		// An account that needs its person: said, its entry back, and the rest goes on.
+		icloud.state.signIn = () => "NO [AUTHENTICATIONFAILED] Authentication Failed";
+		icloud.cutAll();
+		await p.open();
+		await p.has("[data-inbox-trouble=mail]");
+		await p.browser.wait(`${MAIL_IN_BAR} === true`);
+		await p.has("[data-mail-rail] [data-mail-asks]");
+		await p.has("[data-inbox-row='Otra cosa']");
+		await p.has("[data-inbox-row='Ana Ríos']");
+		await p.shot("es-15-correo-te-necesita");
+	});
+});
+
 it("on a phone", { skip: BROWSER_SKIP }, async () => {
 	const p = await start(ALL);
 	await during(p, async () => {
@@ -297,6 +449,7 @@ it("comes off; on, and off again, all is as it was", { skip: BROWSER_SKIP }, asy
 		copied(join(p.server.userRoot, "pi-inbox"));
 		await p.server.apply(context);
 		await p.link();
+		await p.accounts();
 		await p.ask("¿Sigo?", ["Sí", "No"], "Falta poco");
 		await p.home();
 		const before = async () => {
@@ -316,10 +469,10 @@ it("comes off; on, and off again, all is as it was", { skip: BROWSER_SKIP }, asy
 			});
 		for (let times = 0; times < 2; times += 1) {
 			await turn(true);
-			await p.waits(2);
+			await p.waits(3);
 			await p.seen(PI_BUTTON, false);
 			await p.browser.wait(`${WHATSAPP_IN_BAR} === false`);
-			await p.seen("[data-mail-open]");
+			await p.browser.wait(`${MAIL_IN_BAR} === false`);
 			await turn(false);
 			await before();
 		}

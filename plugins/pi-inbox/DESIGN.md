@@ -29,7 +29,7 @@ Cada servicio le contesta a quien mira, como en su propia sección. No aparece n
 
 Lo sirve el servicio, y no Inbox, porque contribuir a algo que nadie sirve deja un error en la página de quien no tiene Inbox. Los archivos se copian porque un plugin instalado solo no puede importar de otro.
 
-**Correo ya está en la lista de los que se buscan:** cuando sirva `ram4.mail.source` versión 1, aparece y su aviso se va. Tiene lugar para lo suyo: `subject`, `account` por fila, `draft` y la papelera.
+**Correo** sirve `ram4.mail.source` desde 0.5.0, con una copia igual de este archivo (`test/services.test.ts`). `answers: false` dice que desde ahí no se contesta todavía.
 
 **WhatsApp** publicó el suyo en 0.2.0, más angosto y con la misma forma. No se tocó: `test/services.test.ts` comprueba que entra.
 
@@ -41,5 +41,6 @@ El botón de Pi se oculta solo con `data-inbox-rail="whole"`, que exige que los 
 
 ## Falta
 
-- Correo.
-- Filtrar por persona, y unir a mano a la misma persona en dos servicios. Con un solo servicio de mensajes no aporta; `person` y `people` ya están en el contrato.
+- Contestar un mail, cuando Correo envíe.
+- Marcar en su fila el borrador de un agente (`draft`): hoy hace volver la entrada de Correo.
+- Filtrar por persona, y unir a mano a la misma persona en dos servicios. `person` y `people` ya están en el contrato.

@@ -4,6 +4,7 @@
 const EVERYONES = /^(icloud|me|mac|gmail|googlemail)\.com$/;
 /** `name+tag@x` is `name@x`. */
 const plain = (address: string): string => address.toLowerCase().replace(/\+[^@]*(?=@)/, "");
+export const sameAddress = (one: string, other: string): boolean => plain(one) === plain(other);
 const domainOf = (address: string): string => address.split("@")[1] ?? "";
 
 /**

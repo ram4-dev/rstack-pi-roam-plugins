@@ -158,7 +158,8 @@ export async function outside() {
 }
 export type Outside = Awaited<ReturnType<typeof outside>>;
 
-export async function inside(server: TestServer) {
+/** `Kind`: the desk as another version of this plugin has it. */
+export async function inside(server: TestServer, Kind: typeof DeskKind = DeskKind) {
 	const asServer = <T>(fn: (ctx: Root) => Promise<T>) => server.host.root(fn, context);
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const desk = await asServer(async (ctx) => {
@@ -173,7 +174,7 @@ export async function inside(server: TestServer) {
 		fn: (held: ReturnType<typeof tick>, ctx: Root) => Promise<T>,
 	): Promise<T> =>
 		(await server.client(who, context)).root(async (ctx) => {
-			const held = await ctx.get(DeskKind.contract, { workspace, thing: desk });
+			const held = await ctx.get(Kind.contract, { workspace, thing: desk });
 			try {
 				return await fn(tick(held), ctx);
 			} finally {
