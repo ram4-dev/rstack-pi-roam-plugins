@@ -12,7 +12,7 @@ import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
 import { AGENTS, VIEWS, type View } from "./services.ts";
-import type { SourceAct } from "./source.web.ts";
+import type { LaterAct, SourceAct } from "./source.web.ts";
 
 export type Filter = {
 	readonly view: View;
@@ -23,12 +23,13 @@ export type Filter = {
 };
 export const PAGE = 50;
 
-const ACT_ICONS: Readonly<Record<SourceAct, ComponentType>> = {
+export type Act = SourceAct | LaterAct;
+const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
 	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon },
 };
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
-const SHORT: Partial<Record<SourceAct, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
+const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
 /** A service's own section: its settings, and all that isn't in this list. */
@@ -62,7 +63,7 @@ export function List({
 	readonly open: string;
 	readonly onFilter: (part: Partial<Filter>) => void;
 	readonly onOpen: (row: Row) => void;
-	readonly onAct: (row: Row, act: SourceAct) => void;
+	readonly onAct: (row: Row, act: Act) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { view, words, limit } = filter;
@@ -116,7 +117,16 @@ export function List({
 					{VIEWS.map((each) => (
 						<SegmentedControl.Item data-inbox-view={each} key={each} value={each}>
 							<span className={styles.viewName}>
-								{t(each)}
+								{each === "waits" ? (
+									<>
+										<span className={styles.long}>{t("waits")}</span>
+										<span aria-label={t("waits")} className={styles.short} role="img">
+											{t("waitsShort")}
+										</span>
+									</>
+								) : (
+									t(each)
+								)}
 								{each === "waits" && waits > 0 ? <span className={styles.count}>{waits}</span> : null}
 							</span>
 						</SegmentedControl.Item>
@@ -239,10 +249,10 @@ function ListRow({
 	readonly account: string;
 	readonly open: boolean;
 	readonly onOpen: () => void;
-	readonly onAct: (act: SourceAct) => void;
+	readonly onAct: (act: Act) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { who, subject = "", start, at, unread, waits, why = "direct", first, muted, draft, acts } = row;
+	const { who, subject = "", start, at, unread, waits, why = "direct", first, muted, draft, acts, also = [] } = row;
 	const { count = 0, starred, files, labels = [], got = "" } = row;
 	const isUnread = unread !== 0 && !muted;
 	/** Drawn from the first time somebody comes near: three buttons a row are most of what a list costs. */
@@ -256,6 +266,11 @@ function ListRow({
 		...(first === true ? [t("firstContact")] : []),
 		...(draft === true ? [t("draft")] : []),
 		...(muted ? [t("muted")] : []),
+	];
+	const all: readonly Act[] = [
+		...acts.filter((act) => act === "done"),
+		...also,
+		...acts.filter((act) => act !== "done" && act !== "quiet"),
 	];
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
@@ -273,7 +288,9 @@ function ListRow({
 				type="button"
 			>
 				<span className={styles.dot}>
-					{isUnread ? <span aria-label={t("notRead")} data-inbox-dot="" role="img" /> : null}
+					{isUnread || waits ? (
+						<span aria-label={t(waits ? "attention" : "notRead")} data-inbox-dot="" role="img" />
+					) : null}
 				</span>
 				<span className={styles.icon} title={service}>
 					<Icon />
@@ -283,6 +300,7 @@ function ListRow({
 					{count > 1 ? <span className={styles.size}>{count}</span> : null}
 				</span>
 				<span className={styles.via} title={[service, account, got].filter(Boolean).join(" · ")}>
+					{waits ? <b className={styles.told}>{t(WHY[why])} · </b> : null}
 					{via}
 					<span className={styles.told}>
 						{[...told, got, ...labels].filter(Boolean).map((each) => ` · ${each}`)}
@@ -294,6 +312,7 @@ function ListRow({
 					<span className={styles.start}>{start}</span>
 				</span>
 				<span className={styles.marks}>
+					{waits ? <span className={styles.why}>{t(WHY[why])}</span> : null}
 					<span className={styles.chips}>
 						{told.map((each) => (
 							<span className={styles.chip} data-inbox-first={first === true ? "" : undefined} key={each}>
@@ -318,15 +337,10 @@ function ListRow({
 							{unread > 99 ? "99+" : unread}
 						</span>
 					)}
-					{waits ? (
-						<span className={styles.waits} title={t(WHY[why])}>
-							{t(why === "mention" ? "named" : "waitsYou")}
-						</span>
-					) : null}
 				</span>
 			</button>
 			<div className={styles.acts}>
-				{(near ? acts.filter((act) => act !== "quiet") : []).map((act) => {
+				{(near ? all : []).map((act) => {
 					const ActIcon = ACT_ICONS[act];
 					const key = SHORT[act];
 					const label = t(act === "unread" ? "markUnread" : act);

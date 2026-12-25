@@ -77,8 +77,9 @@ const DRAWN = `(() => {
 		const dot = row.querySelector("[data-inbox-dot]");
 		return {
 			row: row.dataset.inboxRow,
-			level: row.ariaCurrent === "true" ? "open" : "unread" in row.dataset ? "unread" : "read",
+			level: row.ariaCurrent === "true" ? "open" : "waits" in row.dataset ? "attention" : "unread" in row.dataset ? "unread" : "read",
 			ground: groundOf(row).join(),
+			raised: contrast(groundOf(row), groundOf(row.closest("ul"))),
 			name: Math.round(contrast(over(getComputedStyle(texts[0]).color, groundOf(row.closest("ul"))), groundOf(row.closest("ul"))) * 10) / 10,
 			weight: getComputedStyle(texts[0]).fontWeight,
 			dot: dot !== null && dot.checkVisibility() && dot.getBoundingClientRect().width > 4,
@@ -91,6 +92,7 @@ type Drawn = {
 	row: string;
 	level: string;
 	ground: string;
+	raised: number;
 	name: number;
 	weight: string;
 	dot: boolean;
@@ -727,8 +729,13 @@ for (const look of ["ram4", "pi"] as const)
 						`${where}: read`,
 					);
 					assert.ok(unread.name > read.name, `${where}: ${unread.name} over ${read.name}`);
-					// Waiting is another matter: of what is read and of what isn't, on the same ground as the rest.
-					assert.ok(of("unread").some(({ waits }) => waits) && of("read").some(({ waits }) => waits), where);
+					// What needs the person is the same scale, one step up: it isn't a sign besides.
+					const raised = (level: string) => of(level)[0]!.raised;
+					assert.ok(
+						of("attention").every(({ dot, weight }) => dot && Number(weight) >= 700),
+						`${where}: attention`,
+					);
+					assert.ok(raised("attention") > raised("unread") + 0.1 && raised("unread") > 1.1, `${where}: raised`);
 				};
 				const schemes = ["dark", "light"] as const;
 				const sizes = [
@@ -743,7 +750,7 @@ for (const look of ["ram4", "pi"] as const)
 						await p.open();
 						await p.count(15);
 						await shot(`lista-${name}-${scheme}`, "[data-inbox-search]");
-						await distinct(`${name} ${scheme}`, ["unread", "read"]);
+						await distinct(`${name} ${scheme}`, ["attention", "unread", "read"]);
 						assert.ok(await p.browser.evaluate(fits), `the list fits, ${name}`);
 						if (name === "celular") continue;
 						const { x, y } = await p.browser.box("[data-inbox-row^='Tu resumen']");
@@ -772,7 +779,8 @@ for (const look of ["ram4", "pi"] as const)
 							await p.press(row);
 							await p.has(there);
 							await shot(`${what}-${name}-${scheme}`, "[data-inbox-conversation]");
-							if (name === "escritorio") await distinct(`${what} ${scheme}`, ["unread", "read", "open"]);
+							if (name === "escritorio")
+								await distinct(`${what} ${scheme}`, ["attention", "unread", "read", "open"]);
 						}
 					}
 			});
