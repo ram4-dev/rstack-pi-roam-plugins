@@ -108,7 +108,7 @@ export default defineFacet((host) => {
 
 	thingServer(host, DeskKind, {
 		// A page of before, not loaded again: nothing it knows changed.
-		accepts: { 1: {}, 2: {} },
+		accepts: { 1: {}, 2: {}, 3: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const me = (): PersonId => personOf(caller);
@@ -141,6 +141,12 @@ export default defineFacet((host) => {
 				standing: async ({ account, thread }) => running().standing(me(), account, thread),
 				quiet: async ({ account, from, on }) => {
 					running().quiet(me(), account, from, on);
+					return null;
+				},
+				reasons: async () => running().reasons(me(), workspace),
+				sender: async ({ account, thread }) => running().sender(me(), account, thread),
+				tell: async ({ account, from, said }) => {
+					running().tell(me(), account, from, said);
 					return null;
 				},
 				rows: async (args) => running().rows(me(), workspace, args),

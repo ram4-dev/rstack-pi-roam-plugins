@@ -1,7 +1,7 @@
 import { Tooltip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ReactElement } from "react";
-import type { Account } from "./contract.ts";
+import type { Account, Reason } from "./contract.ts";
 import { EnvelopeIcon } from "./icons.tsx";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
@@ -43,6 +43,15 @@ export function AccountMark({ account, address }: { readonly account: Account; r
 		</span>
 	);
 }
+
+/** What a row says of why it needs attention. */
+export const REASON_WORDS = {
+	always: "whyAlways",
+	reply: "whyReply",
+	written: "whyPerson",
+	person: "whyPerson",
+	gmail: "whyGmail",
+} as const satisfies Record<Reason, string>;
 
 const WORDS = {
 	password: "tPassword",

@@ -476,6 +476,22 @@
 	);
 }
 
+/* What needs the person's attention: the same, one step up. As in the Inbox. */
+.row[data-waits] {
+	background: light-dark(
+		color-mix(in oklab, var(--unread) 36%, transparent),
+		color-mix(in oklab, var(--unread) 34%, transparent)
+	);
+}
+
+.row[data-waits]:hover,
+.item:hover > .row[data-waits] {
+	background: light-dark(
+		color-mix(in oklab, var(--unread) 42%, transparent),
+		color-mix(in oklab, var(--unread) 40%, transparent)
+	);
+}
+
 .item + .item {
 	margin-block-start: 0.125rem;
 }
@@ -484,13 +500,27 @@
 	font-weight: 700;
 }
 
-/* RAM4 look's accent where it is worn, for what waits to be read. */
 .dot {
 	flex: none;
 	block-size: 0.5rem;
 	inline-size: 0.5rem;
 	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--ram4-accent, var(--semantic-color-text-information));
+	background: var(--semantic-color-text-information);
+}
+
+/* Red is for what needs the person's attention, and nothing else. */
+.row[data-waits] .dot {
+	background: var(--ram4-accent, var(--semantic-color-background-fill-primary-negative));
+}
+
+.why {
+	flex: none;
+	font-size: 0.75rem;
+	font-weight: 500;
+}
+
+.short {
+	display: none;
 }
 
 .label {
@@ -509,6 +539,46 @@
  */
 .row[data-unread] :is(.many, .start, .when, .label, .letter) {
 	color: color-mix(in oklab, var(--semantic-color-text-primary) 60%, var(--semantic-color-text-secondary));
+}
+
+.row[data-waits] :is(.many, .start, .when, .label, .letter) {
+	color: color-mix(in oklab, var(--semantic-color-text-primary) 80%, var(--semantic-color-text-secondary));
+}
+
+.choiceOf {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.press {
+	min-block-size: 1.5rem;
+	padding-inline: 0.5rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.press:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.press[aria-pressed="true"] {
+	border-color: var(--semantic-color-text-information);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+.press:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 }
 
 .waiting {
@@ -670,6 +740,14 @@
 }
 
 @media (width < 48rem) {
+	.long {
+		display: none;
+	}
+
+	.short {
+		display: inline;
+	}
+
 	.row {
 		grid-template-columns: minmax(0, 1fr) auto auto;
 		grid-template-areas: "who account when" "what what what";

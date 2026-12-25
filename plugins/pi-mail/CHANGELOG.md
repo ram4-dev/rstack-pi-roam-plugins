@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.3]
+
+- **Necesitan tu atención** reemplaza a **Te esperan**. Es lo importante que todavía no abriste, aunque no pida respuesta: lo que Gmail marca como importante, lo que te escribe una persona y lo que responde a un mail tuyo. Sale al abrirlo, en Pi o en cualquier otra app. Si lo marcás como no leído, vuelve.
+- Los avisos y boletines que Gmail marca como importantes también entran.
+- Cada fila dice el motivo. **Listo** (✓) la saca sin abrirla.
+- **Avisarme de este remitente: Siempre o Nunca,** en cada mail y después de **Listo**. Se deshace tocándolo otra vez.
+- **Primer contacto** también sale al abrirlo.
+- El punto de lo no leído es azul; el rojo queda para lo que necesita tu atención.
+- Al actualizar entra lo de los últimos 7 días. Se puede volver a 0.5.1, 0.5.0 o 0.4.1.
+- `npm run medir` cuenta por motivo, en 2, 7 y 30 días.
+
 ## [0.5.2]
 
 - En Inbox, cada mail muestra sus adjuntos, si está destacado, sus etiquetas y a qué dirección llegó, y se marca como leído o no leído desde la fila.

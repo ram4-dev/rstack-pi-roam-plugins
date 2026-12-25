@@ -24,6 +24,7 @@ import type { Kind } from "./provider-kinds.ts";
 import { type MailRoute, threadId } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { parsed, SOURCE } from "./scope.ts";
+import { SenderChoice } from "./sender-choice.tsx";
 import { arranged, LIST, OpenTabs, paneOf, routeOf, showing, without } from "./tabs.ts";
 import { type Done, ThreadView } from "./thread.tsx";
 import { useConnect, useLookAgain } from "./use-mail.ts";
@@ -179,6 +180,24 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 		done === undefined ? null : (
 			<output className={styles.note} data-mail-note={done.says}>
 				<span>{t(done.says)}</span>
+				{done.of === undefined ? null : (
+					<>
+						<SenderChoice {...done.of} held={held} />
+						<Button
+							data-mail-undo=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() =>
+								void action.run(async (ctx) => {
+									await held.can.read!.settle({ ...done.of!, done: false }, ctx);
+									setDone(undefined);
+								})
+							}
+						>
+							{t("undo")}
+						</Button>
+					</>
+				)}
 				{done.undo === undefined ? null : (
 					<Button data-mail-undo="" density="compact" hierarchy="tertiary" onClick={() => undo(done.undo!)}>
 						{t("undo")}

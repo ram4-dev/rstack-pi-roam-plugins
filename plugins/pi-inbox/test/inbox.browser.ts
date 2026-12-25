@@ -77,8 +77,9 @@ const DRAWN = `(() => {
 		const dot = row.querySelector("[data-inbox-dot]");
 		return {
 			row: row.dataset.inboxRow,
-			level: row.ariaCurrent === "true" ? "open" : "unread" in row.dataset ? "unread" : "read",
+			level: row.ariaCurrent === "true" ? "open" : "waits" in row.dataset ? "attention" : "unread" in row.dataset ? "unread" : "read",
 			ground: groundOf(row).join(),
+			raised: contrast(groundOf(row), groundOf(row.closest("ul"))),
 			name: Math.round(contrast(over(getComputedStyle(texts[0]).color, groundOf(row.closest("ul"))), groundOf(row.closest("ul"))) * 10) / 10,
 			weight: getComputedStyle(texts[0]).fontWeight,
 			dot: dot !== null && dot.checkVisibility() && dot.getBoundingClientRect().width > 4,
@@ -91,6 +92,7 @@ type Drawn = {
 	row: string;
 	level: string;
 	ground: string;
+	raised: number;
 	name: number;
 	weight: string;
 	dot: boolean;
@@ -254,6 +256,35 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 				head: contract.head,
 			});
 			const list = { "List-Unsubscribe": "<https://tienda.example/baja>" };
+			// A bulletin by its headers, which Gmail marks; and somebody who answers.
+			put(
+				gmail,
+				["Banco Ejemplo <avisos@banco.example>", "Tu tarjeta vence el lunes", "Podés pagarla desde la app."],
+				2.2,
+				{
+					head: list,
+				},
+			).labels.add("\\Important");
+			const mine2 = mail(
+				"Nadie <hola@estudio.example>",
+				"¿Seguimos con la segunda etapa?",
+				"¿Cómo venís?",
+				{ To: "martin.suarez@obra.example" },
+				ago(20),
+			);
+			icloud.arrive(mine2, icloud.boxes.find(({ use }: { use: string }) => use === "\\Sent").name, seen);
+			put(
+				icloud,
+				[
+					"Martín Suárez <martin.suarez@obra.example>",
+					"Re: ¿Seguimos con la segunda etapa?",
+					"Tengo el presupuesto aprobado, me falta tu fecha de inicio.",
+				],
+				3,
+				{
+					head: { To: "hola@estudio.example", References: /Message-ID: (<[^>]+>)/.exec(mine2)![1]! },
+				},
+			);
 			put(
 				gmail,
 				[
@@ -327,18 +358,6 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 					all.length === 2 && all.every(({ state, filling, unread }) => state === "on" && !filling && unread > 0),
 				"both accounts",
 			);
-			// Read, and still waiting: what was read before the account was there counts as settled.
-			const again = put(
-				icloud,
-				[
-					"Martín Suárez <martin.suarez@obra.example>",
-					"¿Seguimos con la segunda etapa?",
-					"Tengo el presupuesto aprobado, me falta tu fecha de inicio.",
-				],
-				3,
-				{ head: { To: "hola@estudio.example" } },
-			);
-			return () => again.flags.has("\\Seen");
 		},
 		end: async () => {
 			await page.close(context);
@@ -509,7 +528,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.has("[data-inbox-row^='Tu resumen']");
 		await p.press("[data-inbox-view=all]");
 
-		// Opened, it is read there, as from Mail; nothing else changes, and it still waits.
+		// Opened, it is read there, as from Mail; nothing else changes.
 		const flags = () => p.letters.icloud.box("INBOX").mails.map((each: { flags: Set<string> }) => [...each.flags]);
 		assert.ok(flags().every((each: string[]) => each.length === 0));
 		await p.press("[data-inbox-row^='Contrato']");
@@ -519,7 +538,8 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		for (let tries = 0; tries < 100 && flags()[0]!.length === 0; tries += 1)
 			await new Promise((resolve) => setTimeout(resolve, 50));
 		assert.deepEqual(flags().flat(), ["\\Seen"]);
-		await p.waits(3);
+		// Opened, it needs nothing more.
+		await p.waits(2);
 
 		// HTML in its frame, with its pictures brought by Pi and its links.
 		assert.equal(p.letters.seen.filter((each: string) => each.startsWith("tienda")).length, 0);
@@ -532,11 +552,9 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 			["tienda.example/a.png"],
 		);
 
-		// Put aside; archived from its own buttons, and back.
+		// Archived from its own buttons, and back.
 		await p.press("[data-inbox-row^='Contrato']");
-		await p.has("[data-mail-thread^=Contrato] [data-mail-act=done]");
-		await p.press("[data-mail-act=done]");
-		await p.waits(2);
+		await p.has("[data-mail-thread^=Contrato]");
 		await p.press("[data-mail-act=archive]");
 		// As in Mail: its tab closes, the list says it, and takes it back.
 		await p.has("[data-inbox-note=closed]");
@@ -555,11 +573,14 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.gone("[data-inbox-row^='Contrato'][data-unread]");
 		await key("s");
 		await p.has("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
+		await p.has("[data-mail-act=star] svg[data-on]");
 		await key("s");
 		await p.gone("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
 		await key("u");
 		await p.gone("[data-inbox-conversation]");
 		await p.has("[data-inbox-row^='Contrato'][data-unread]");
+		// Marked as not read, it needs attention again.
+		await p.waits(3);
 		await p.browser.evaluate(`${q("[data-inbox-row^='Contrato']")}.focus()`);
 		await p.has("li:has(> [data-inbox-row^='Contrato']) [data-inbox-act=read]");
 		await key("u");
@@ -581,21 +602,21 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.count(9);
 		await p.press("[data-inbox-undo]");
 		await p.count(10);
-		// A sender that never waits: said once, for all of theirs; and taken back.
+		// Never of a sender: said once, for all of theirs; and taken back.
 		await p.has("[data-inbox-row^='¿Cuánto'] [data-inbox-first]");
 		await p.browser.evaluate(
 			`${q("[data-inbox-row^='¿Cuánto']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
 		);
 		await p.press("li:has([data-inbox-row^='¿Cuánto']) [data-inbox-act=done]");
-		await p.has("[data-inbox-quiet]");
-		await p.shot("es-16-nunca-espera");
-		await p.press("[data-inbox-quiet]");
+		await p.has("[data-inbox-tell=always]");
+		await p.shot("es-16-listo");
+		await p.press("[data-inbox-tell=quiet]");
 		await p.has("[data-inbox-note=quiet]");
 		await p.gone("[data-inbox-first]");
 		await p.press("[data-inbox-row^='¿Cuánto']");
-		await p.has("[data-mail-sender=quiet]");
-		await p.press("[data-mail-quiet=off]");
-		await p.gone("[data-mail-sender]");
+		await p.has("[data-mail-sender=never]");
+		await p.press("[data-mail-tell=never]");
+		await p.has("[data-mail-sender='']");
 		await p.fill("[data-inbox-search]", "presupuesto");
 		await p.count(1);
 		await p.fill("[data-inbox-search]", "contrato");
@@ -609,7 +630,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 				To: "nadie.de.prueba@gmail.com",
 			}),
 		);
-		await p.waits(3);
+		await p.waits(4);
 
 		// On a phone.
 		await p.browser.size(PHONE);
@@ -681,16 +702,11 @@ for (const look of ["ram4", "pi"] as const)
 			const shot = (name: string, over: string) => p.shot(look === "ram4" ? name : `${look}-${name}`, over);
 			await during(p, async () => {
 				await p.link(CHATS);
-				const isRead = await p.morning();
+				await p.morning();
 				await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
 				await p.open();
-				await p.count(15);
-				// Read and not answered.
-				await p.press("[data-inbox-row^='¿Seguimos']");
-				await p.has("[data-mail-thread^='¿Seguimos'] [data-mail-body=text]");
-				for (let tries = 0; tries < 200 && !isRead(); tries += 1)
-					await new Promise((resolve) => setTimeout(resolve, 50));
-				await p.waits(4);
+				await p.count(16);
+				await p.waits(5);
 				const point = (x: number, y: number) =>
 					p.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 				/** Three grounds, and in each every text at 4.5 to 1. */
@@ -727,8 +743,13 @@ for (const look of ["ram4", "pi"] as const)
 						`${where}: read`,
 					);
 					assert.ok(unread.name > read.name, `${where}: ${unread.name} over ${read.name}`);
-					// Waiting is another matter: of what is read and of what isn't, on the same ground as the rest.
-					assert.ok(of("unread").some(({ waits }) => waits) && of("read").some(({ waits }) => waits), where);
+					// What needs the person is the same scale, one step up: it isn't a sign besides.
+					const raised = (level: string) => of(level)[0]!.raised;
+					assert.ok(
+						of("attention").every(({ dot, weight }) => dot && Number(weight) >= 700),
+						`${where}: attention`,
+					);
+					assert.ok(raised("attention") > raised("unread") + 0.1 && raised("unread") > 1.1, `${where}: raised`);
 				};
 				const schemes = ["dark", "light"] as const;
 				const sizes = [
@@ -741,9 +762,9 @@ for (const look of ["ram4", "pi"] as const)
 						await p.browser.colorScheme(scheme);
 						await p.browser.size(size);
 						await p.open();
-						await p.count(15);
+						await p.count(16);
 						await shot(`lista-${name}-${scheme}`, "[data-inbox-search]");
-						await distinct(`${name} ${scheme}`, ["unread", "read"]);
+						await distinct(`${name} ${scheme}`, ["attention", "unread", "read"]);
 						assert.ok(await p.browser.evaluate(fits), `the list fits, ${name}`);
 						if (name === "celular") continue;
 						const { x, y } = await p.browser.box("[data-inbox-row^='Tu resumen']");
@@ -772,7 +793,8 @@ for (const look of ["ram4", "pi"] as const)
 							await p.press(row);
 							await p.has(there);
 							await shot(`${what}-${name}-${scheme}`, "[data-inbox-conversation]");
-							if (name === "escritorio") await distinct(`${what} ${scheme}`, ["unread", "read", "open"]);
+							if (name === "escritorio")
+								await distinct(`${what} ${scheme}`, ["attention", "unread", "read", "open"]);
 						}
 					}
 			});
