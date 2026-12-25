@@ -68,7 +68,7 @@ it("reads how a mail was sent", () => {
 	assert.equal(traces(""), 0);
 	for (const head of [
 		"Feedback-ID: 1.us-east-1:AmazonSES",
-		"X-SES-Outgoing: 2026.12.24-1.2.3.4".replace("1.2.3.4", "x"),
+		"X-SES-Outgoing: 2026.12.24-x",
 		"x-sg-eid: abc",
 		"X-Mailgun-Sid: abc",
 		"X-Auto-Response-Suppress: All",
