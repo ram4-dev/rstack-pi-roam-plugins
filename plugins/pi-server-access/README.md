@@ -13,12 +13,10 @@ En Pi, toda sesión nace con ese permiso, aunque trabaje en otra máquina. Con �
 **Acceso al servidor**, en la barra. La ven y la usan solo los dueños del Pi.
 
 - **Pueden usarlo:** las sesiones con permiso ahora, según Pi. Dice desde cuándo y si están trabajando.
-- **Cortar:** antes de hacerlo te muestra qué deja de andar. Si otras sesiones que ella pudo abrir siguen con permiso, ofrece cortarlas también.
+- **Cortar:** a una. Antes te muestra qué deja de andar. Si otras sesiones que ella pudo abrir siguen con permiso, ofrece cortarlas también.
 - **Cortar todo ahora:** a todas, y a las que se abran después, hasta que lo devuelvas. Mientras dura, arriba dice **Cortado para todos desde las 14:05**.
-- **Devolver a todos:** deja lo que había antes de cortar todo. La que ya estaba sin permiso sigue sin permiso. También podés devolverlo solo a algunas.
-- **Por una hora:** se corta solo, también si Pi se reinició. Si estaba apagado, al arrancar.
-- **Devolver:** a una, o a todas las que cortaste una por una.
-- **Sesiones nuevas:** nacen con permiso **Todas**, como hace Pi, o **Ninguna**: lo tienen solo las que vos elijas.
+- **Devolver:** a una.
+- **Devolver a todos:** deshace **Cortar todo ahora**, y nada más. Las que cortaste a mano siguen cortadas.
 - **Qué se hizo acá:** quién cortó o devolvió, y cuándo.
 
 <img alt="Cortado para todos, en el celular" src="docs/celular.webp" width="300">
@@ -32,14 +30,25 @@ Primero quita el permiso, a todas las que correspondan. Después cierra lo que t
 | Comandos nuevos, y mudarse a ese equipo | Se niegan |
 | Lo que está haciendo ahí | Se frena |
 | Terminales y programas que empezaron sus agentes ahí | Se cierran |
-| Servidores MCP que corren un programa en ese equipo, si una sesión sin permiso los puede usar | Se apagan **para todas las sesiones**. Vuelven solos cuando ninguna sin permiso los pueda usar |
+| Servidores MCP que corren un programa en ese equipo, si una sesión sin permiso los puede usar | Se apagan **para todas las sesiones**, hasta que devuelvas |
 | La sesión, y su trabajo en otras máquinas | Siguen. No se archiva nada |
 
 **Solo se cierra lo que es seguro de un agente:** lo que cuelga de su sesión, lo que lleva la marca que este plugin les pone a sus programas (en Linux, mientras está encendido) y las terminales que abrió él. Lo demás se muestra con un botón **Cerrar** y no se toca, porque puede ser tuyo.
 
 **La pantalla dice «Cortado para todos» solo cuando Pi confirma que ninguna tiene permiso.** Si le falta alguna, dice cuántas y cuáles, y sigue intentando sola. Si un servidor MCP no se pudo apagar, por ejemplo porque está fijado en un archivo de configuración, lo nombra.
 
-### Lo que no deshace
+## Qué hace Devolver
+
+**El plugin nunca da permiso por su cuenta.** Al cortar anota lo que esa sesión tenía. Al tocar **Devolver** repone eso, y nada más: el permiso, su rol propio en el equipo y el de administrar todo Pi, si se lo sacó.
+
+- **Si ya no tenía permiso,** porque se lo negaste desde Pi, no le quita ni le da nada.
+- **Si después del corte le diste otro permiso desde Pi,** no lo toca y lo dice. Negárselo de nuevo desde Pi no se distingue de este corte: **Devolver** le repone lo anotado.
+- **Las archivadas:** ahí no se les puede devolver. Al restaurarlas dicen que quedaron sin permiso, con un botón para devolvérselo.
+- **Las que se abrieron durante el corte** nacen de nuevo como siempre, salvo las que pudo abrir una que sigue cortada.
+- **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar.
+- **Un rol de administrar prestado por un rato** no vuelve.
+
+## Lo que cortar no deshace
 
 - **Un plugin que instaló, una clave que copió, una tarea programada** o un programa que escondió.
 - **Un programa que un servidor MCP haya dejado suelto:** se muestra, si se ve, y no se cierra solo.
@@ -52,16 +61,15 @@ Si desconfiás de un agente, además reiniciá el equipo entero y revisá tus pl
 - No tiene ninguna herramienta de este plugin, y sin permiso no puede instalar ni apagar plugins.
 - No puede pedir por su cuenta el rol de administrar todo Pi, que es el que pasa por encima.
 - Una sesión que podría haber abierto uno sin permiso nace sin permiso. También las que abre un [collie](../pi-captains/README.md) que no lo tiene.
-- Una sesión que podría haber abierto una con permiso prestado lo tiene solo hasta que venza ese préstamo.
 - Si otro agente se lo devuelve por fuera, se corta de nuevo y queda anotado.
 
-**Uno que administra todo Pi pasa por encima del corte.** La pantalla lo avisa y, al cortar, ofrece sacarle ese rol. Al devolver podés reponerlo, y **Devolver a todos** lo repone; uno prestado por un rato no vuelve. Un collie sin ese rol sigue dirigiendo su rebaño.
+**Uno que administra todo Pi pasa por encima del corte.** La pantalla lo avisa y, al cortar, ofrece sacarle ese rol. **Devolver** lo repone. Un collie sin ese rol sigue dirigiendo su rebaño.
 
 **Lo que no impide:** que un agente sin permiso le pida algo por mensaje a otro que sí lo tiene. Y uno con permiso puede apagar este plugin, como puede todo lo demás.
 
 ## Qué deja de andar al cortar
 
-- Los agentes no instalan ni actualizan plugins. Lo hacés vos en Plugins, o prestás el permiso una hora.
+- Los agentes no instalan ni actualizan plugins. Lo hacés vos en Plugins.
 - No comentan PRs con [GitHub PRs](../pi-github-prs/README.md). Vos sí.
 - Una sesión que se abre en ese equipo no corre comandos ahí. Si Balancer o los valores por defecto las abren ahí, elegí otra máquina.
 
@@ -70,13 +78,12 @@ Los respaldos, el correo, los chats y las automatizaciones siguen: los hace Pi.
 ## Si lo apagás o falla
 
 - **Vos nunca perdés el acceso:** solo se cambia el de los agentes.
-- **Lo cortado sigue cortado.** Pi no tiene otra pantalla para devolverlo: antes de apagarlo o quitarlo, tocá **Devolver a todos** y, si quedan otras sin permiso, **Devolver a todas estas**.
-- **Los servidores MCP que apagó siguen apagados,** con una dirección que no responde. Vuelven al devolver el permiso con el plugin encendido.
-- **Las sesiones nuevas nacen con permiso,** y los préstamos no vencen hasta que vuelva. Al encenderlo se corta lo que corresponde.
+- **Lo cortado sigue cortado,** y los servidores MCP que apagó, apagados. Pi no tiene otra pantalla para devolverlo: antes de quitarlo, devolvé el permiso a las que lo tengan cortado.
+- **Las sesiones nuevas nacen con permiso.** Al encenderlo se cortan las que corresponda.
 
 ## Qué se guarda
 
-Lo que elegiste para cada sesión, cómo se llegaba a los servidores MCP que apagó y las últimas 200 líneas del registro, con el nombre de la persona y de la sesión. Ningún comando.
+Lo que tenía cada sesión cortada, cómo se llegaba a los servidores MCP que apagó y las últimas 200 líneas del registro, con el nombre de la persona y de la sesión. Ningún comando.
 
 Fuera de Linux no se ven los programas sueltos, y la pantalla lo dice.
 
@@ -97,4 +104,4 @@ npm test                                             # necesita al lado a pi-cap
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser   # y a pi-ram4-look
 ```
 
-`guard.ts` corta, devuelve y vigila, con una tarea aparte para cada cosa. `rows.ts` sigue todas las sesiones, que Pi entrega de a 50. `limits.ts` pone los tiempos máximos, `processes.ts` mira y cierra programas, `mcp.ts` apaga y repone servidores MCP y `store.ts` guarda. Quién puede usar el equipo se le pregunta siempre a Pi. `terminals.ts` y `mcp.ts` copian contratos que Pi no exporta: si cambian, la pantalla dice qué no pudo mirar o apagar.
+`guard.ts` anota, corta y devuelve. `roles.ts` lee y escribe los roles de Pi, y `running.ts` cierra lo que una sesión tiene en marcha. `rows.ts` sigue todas las sesiones, que Pi entrega de a 50. `limits.ts` pone los tiempos máximos, `processes.ts` mira y cierra programas, `mcp.ts` apaga y repone servidores MCP y `store.ts` guarda. Quién puede usar el equipo se le pregunta siempre a Pi. `terminals.ts` y `mcp.ts` copian contratos que Pi no exporta: si cambian, la pantalla dice qué no pudo mirar o apagar.

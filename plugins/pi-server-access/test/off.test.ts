@@ -3,16 +3,22 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { until } from "@earendil-works/pi-roam/v1";
 import { Machines } from "@earendil-works/pi-roam/v1/environments";
-import { bash, eventually, world } from "./world.ts";
+import { bash, eventually, pause, world } from "./world.ts";
 
-it("comes turned off; turned off again: what was taken stays taken, its person keeps the machine, and new ones are as Pi makes them", async () => {
+it("comes turned off; turned off again, what was taken stays taken, its person keeps the machine, and new ones are as Pi makes them", async () => {
 	const w = await world([], true);
 	after(() => w.close());
-	assert.equal(await w.may(await w.session("Before")), true);
+	const before = await w.session("Before");
+	assert.equal(await w.may(before), true);
 	await w.switch(true);
+	await pause(1_000);
+	// Turning it on takes nothing from anybody.
+	assert.equal(await w.may(before), true);
+	const out = await w.session("Out");
+	await w.inPi(out, "none");
 	const s = await w.session("Taken", [bash(`echo x > ${w.file("off")}`), "ok"]);
-	await w.access((access, ctx) => access.setNew({ newOnes: "chosen" }, ctx));
 	await w.cut(s);
+	await w.cutAll();
 	await w.switch(false);
 	await w.turn(s);
 	assert.equal(w.read("off"), null);
@@ -27,8 +33,10 @@ it("comes turned off; turned off again: what was taken stays taken, its person k
 	assert.equal(await w.may(born), true);
 	await w.switch(true);
 	await eventually("taken once it is on", async () => !(await w.may(born)));
-	// Taken out for good, its person first gives it back to all, and nothing of it is left.
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	await w.restore();
+	assert.deepEqual(await Promise.all([before, out, s, born].map((one) => w.may(one))), [true, false, false, true]);
+	await w.give(s);
+	// With nothing taken, nothing of it is left.
 	await w.switch(false);
-	assert.deepEqual([await w.may(s), await w.may(born)], [true, true]);
+	assert.deepEqual(await Promise.all([before, out, s, born].map((one) => w.may(one))), [true, false, true, true]);
 });

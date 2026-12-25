@@ -64,15 +64,15 @@ const start = (machine = shop): Promise<SessionId> =>
 
 it("a collie that administered Pi loses that and the machine, and still leads its flock elsewhere", async () => {
 	await w.role(collie.session, "admin");
-	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
+	await w.cutAll();
 	const row = await w.row(collie.session);
-	assert.deepEqual([row.may, row.admin, row.wasAdmin, row.trouble], [false, false, true, ""]);
+	assert.deepEqual([row.may, row.admin, row.lowered, row.trouble], [false, false, true, ""]);
 	const sheep = await start();
 	await eventually("born without it", async () => !(await w.may(sheep)));
 	// Collies lets it open one on this machine too: that one can't run a command there.
 	const here = await start(w.device);
 	await eventually("born without it", async () => !(await w.may(here)));
-	await w.access((access, ctx) => access.restore({}, ctx));
+	await w.restore();
 	assert.equal(await w.may(sheep), true);
 	assert.equal((await w.row(collie.session)).admin, true);
 });
@@ -82,12 +82,12 @@ it("what a collie without it opens has none either, though new ones do", async (
 	const sheep = await start();
 	await eventually("born without it", async () => !(await w.may(sheep)));
 	assert.equal(await w.may(await w.session("Else")), true);
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	await w.give(collie.session);
 });
 
 it("Balancer opens where it did, and what it opens is born without it", async () => {
-	await w.access((access, ctx) => access.setNew({ newOnes: "chosen" }, ctx));
 	const asker = await w.session("Asker");
+	await w.cutAll();
 	const place = await w.place("Work");
 	await w.role(asker, "editor", place);
 	const thing = await w.asServer(async (ctx) => {
@@ -108,5 +108,5 @@ it("Balancer opens where it did, and what it opens is born without it", async ()
 	assert.equal(answer.opened, "yes", JSON.stringify(answer));
 	assert.equal(answer.machine === shop || answer.machine === "Shop", true, JSON.stringify(answer));
 	await eventually("born without it", async () => !(await w.may(answer.session as SessionId)));
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	await w.restore();
 });

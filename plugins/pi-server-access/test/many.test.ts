@@ -8,7 +8,6 @@ before(async () => {
 	w = await world();
 });
 after(async () => {
-	delete process.env.RAM4_SERVER_ACCESS_LOAN_MS;
 	await w?.close();
 });
 
@@ -24,7 +23,7 @@ for (const count of [10, 50, 51, 120, 300])
 		await eventually("all are known", async () => (await w.view()).agents.length === live);
 
 		const began = Date.now();
-		await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
+		await w.cutAll();
 		const took = Date.now() - began;
 		const rows = (await w.sessions()) as never[];
 		assert.equal(rows.length, live);
@@ -47,13 +46,7 @@ for (const count of [10, 50, 51, 120, 300])
 			async () => !(await Promise.all(away.map((one) => w.may(one)))).some(Boolean),
 		);
 
-		// A loan ends as well, however many there are.
-		process.env.RAM4_SERVER_ACCESS_LOAN_MS = "2500";
-		await w.access((access, ctx) => access.lend({ session: born }, ctx));
-		assert.equal(await w.may(born), true);
-		await eventually("the loan ended", async () => !(await w.may(born)), 6_000);
-
-		await w.access((access, ctx) => access.restore({}, ctx));
+		await w.restore();
 		await pause(300);
 		const back = (await w.sessions()) as never[];
 		assert.equal((await Promise.all(back.map((session) => w.may(session)))).filter(Boolean).length, back.length);

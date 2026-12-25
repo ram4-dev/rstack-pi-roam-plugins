@@ -13,8 +13,8 @@ import {
 import { admitOwner, People, ServerRuntime, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Access, Asking, DeskKind, type View } from "./contract.ts";
-import { AllSessions, type By, EMPTY, Guard } from "./guard.ts";
-import { loanMs, over, soon } from "./limits.ts";
+import { AllSessions, EMPTY, Guard } from "./guard.ts";
+import { over, soon } from "./limits.ts";
 import { AllMcp } from "./mcp.ts";
 import { accessPlugin } from "./plugin.ts";
 import { serveStore } from "./store.ts";
@@ -37,7 +37,7 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		const mine = new Guard(() => runtime.value);
 		ours = mine;
-		self.contribute(SessionRemoved, (session, root) => mine.forget(session, root));
+		self.contribute(SessionRemoved, (session) => mine.forget(session));
 		self.onLive((ctx) => {
 			// Its own: Pi's start waits for nobody's session.
 			void runtime.value.host
@@ -61,17 +61,17 @@ export default defineFacet((host) => {
 		(_params, principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const view = self.writable<View>(EMPTY);
-			const by = async (root: Root): Promise<By> => {
+			const nameOf = async (root: Root): Promise<string> => {
 				if (principal.kind !== "person") throw forbidden("server access: a person's alone");
-				const name = principal.name !== "" ? principal.name : "";
-				return { person: principal.person, name: name || (await nameOf(principal, root)) };
+				const { person, name } = principal;
+				return name !== "" ? name : ((await (await root.get(People, {})).named({ person }, root))?.name ?? "");
 			};
 			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
 				runtime.value.host.root(fn, ctx) as Promise<T>;
-			const act = (fn: (who: By) => Promise<void>) => async (ctx: Root) => {
+			const act = (fn: (who: string) => Promise<void>) => async (ctx: Root) => {
 				await asServer(async (root) => {
 					try {
-						await fn(await by(root));
+						await fn(await nameOf(root));
 					} finally {
 						view.set(await guard().view());
 					}
@@ -106,11 +106,9 @@ export default defineFacet((host) => {
 				preview: ({ sessions }) => guard().preview(sessions),
 				cut: ({ sessions, lower }, ctx) => act((who) => guard().cut(sessions, lower, who))(ctx),
 				cutAll: ({ lower }, ctx) => act((who) => guard().cutAll(lower, who))(ctx),
-				give: ({ session, admin }, ctx) => act((who) => guard().give(session, { admin, ms: 0 }, who))(ctx),
+				give: ({ session }, ctx) => act((who) => guard().give(session, who))(ctx),
 				restore: (_args, ctx) => act((who) => guard().restore(who))(ctx),
-				giveAll: (_args, ctx) => act((who) => guard().giveAll(who))(ctx),
-				lend: ({ session }, ctx) => act((who) => guard().give(session, { admin: false, ms: loanMs() }, who))(ctx),
-				setNew: ({ newOnes }, ctx) => act((who) => guard().setNew(newOnes, who))(ctx),
+				mcpOn: ({ server }, ctx) => act(() => guard().mcpOn(server))(ctx),
 				end: ({ id }, ctx) => act((who) => guard().end(id, who))(ctx),
 			};
 		},
@@ -119,13 +117,7 @@ export default defineFacet((host) => {
 
 	host.serve(
 		Asking,
-		(_params, _principal, { session }, self) => {
-			const runtime = self.registry(ServerRuntime);
-			return {
-				may: ({ workspace }, ctx) =>
-					runtime.value.host.root((root) => guard().mayAsk(session, workspace, root), ctx) as Promise<boolean>,
-			};
-		},
+		(_params, _principal, { session }) => ({ may: async ({ workspace }) => guard().mayAsk(session, workspace) }),
 		{
 			admit: (_params, principal) =>
 				constant(
@@ -136,7 +128,3 @@ export default defineFacet((host) => {
 		},
 	);
 });
-
-async function nameOf({ person }: { person: By["person"] }, root: Root): Promise<string> {
-	return (await (await root.get(People, {})).named({ person }, root))?.name ?? "";
-}

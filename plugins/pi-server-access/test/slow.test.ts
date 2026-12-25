@@ -32,7 +32,7 @@ it("a program that won't end holds up neither the cut of the others nor of those
 	await w.say(s);
 	await eventually("it runs", () => w.size("stubborn") && w.size("front"));
 	const began = Date.now();
-	const cutting = w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
+	const cutting = w.cutAll();
 	const late = await w.session("Late", [bash(`echo x > ${w.file("late")}`), "ok"]);
 	await eventually(
 		"all are without it",
@@ -45,7 +45,7 @@ it("a program that won't end holds up neither the cut of the others nor of those
 	assert.equal(w.read("late"), null);
 	await w.settled(s);
 	assert.deepEqual([await w.grows("stubborn"), await w.grows("front")], [false, false]);
-	await w.access((access, ctx) => access.restore({}, ctx));
+	await w.restore();
 });
 
 it("those that Pi doesn't answer for are told, tried again, and nobody says that it is cut for everyone", async () => {
@@ -90,7 +90,7 @@ it("those that Pi doesn't answer for are told, tried again, and nobody says that
 	void runtime.host.root((root) => guard.run(root), own).catch(() => undefined);
 	try {
 		await eventually("it knows them", async () => (await guard.view().catch(() => undefined))?.whole);
-		const cutting = guard.cutAll(true, { person: w.owner.person, name: "Ann" });
+		const cutting = guard.cutAll(true, "Ann");
 		// Meanwhile the others are cut, and the page says how many.
 		await pause(1_500);
 		const said = await guard.view();

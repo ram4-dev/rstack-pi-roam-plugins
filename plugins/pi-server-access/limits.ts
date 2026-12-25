@@ -1,8 +1,6 @@
-// How long this waits for anything of Pi's, and how a loan's time is told. A cut that waits is no cut: whatever doesn't
-// answer is said, and tried again.
+// How long this waits for anything of Pi's. A cut that waits is no cut: whatever doesn't answer is said, and tried again.
 
 import type { Context } from "@earendil-works/pi-roam/v1";
-import { LOAN_MS } from "./contract.ts";
 
 export const PATIENCE_MS = 8_000;
 
@@ -23,11 +21,11 @@ export async function within<T>(what: string, work: Promise<T>, ms = PATIENCE_MS
 }
 
 /** `work` for each of `all`, `width` at a time: one that waits holds up nobody but its turn. */
-export async function each<T>(all: readonly T[], work: (one: T) => Promise<unknown>, width = 16): Promise<void> {
+export async function each<T>(all: Iterable<T>, work: (one: T) => Promise<unknown>, width = 16): Promise<void> {
 	const left = [...all];
 	await Promise.all(
 		Array.from({ length: Math.min(width, left.length) }, async () => {
-			for (let one = left.shift(); one !== undefined; one = left.shift()) await work(one);
+			while (left.length > 0) await work(left.shift() as T);
 		}),
 	);
 }
@@ -39,12 +37,7 @@ export const soon = (ms: number, context: Context) =>
 			clearTimeout(timer);
 			resolve();
 		};
-		const timer = setTimeout(end, Math.max(0, Math.min(ms, 2 ** 30)));
+		const timer = setTimeout(end, ms);
 		context.abortSignal?.addEventListener("abort", end, { once: true });
 	});
-
-export type Loan = { readonly since: number; readonly until: number; readonly spent: number };
-/** What is left of a loan at `now`, by the clock and by the time it surely ran: a clock set back gives none away. */
-export const loanLeft = ({ since, until, spent }: Loan, now: number): number =>
-	now < since ? 0 : Math.min(until - now, until - since - spent);
-export const loanMs = (): number => Number(process.env.RAM4_SERVER_ACCESS_LOAN_MS ?? LOAN_MS);
+export const words = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300);

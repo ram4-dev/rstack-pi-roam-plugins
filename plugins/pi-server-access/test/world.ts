@@ -223,6 +223,17 @@ export async function world(beside: readonly string[] = [], installed = false) {
 			}),
 		row: async (session: SessionId): Promise<AgentRow> =>
 			(await w.view()).agents.find((agent) => agent.session === session)!,
+		cutAll: (lower = true) => w.access((access, ctx) => access.cutAll({ lower }, ctx)),
+		restore: () => w.access((access, ctx) => access.restore({}, ctx)),
+		give: (session: SessionId) => w.access((access, ctx) => access.give({ session }, ctx)),
+		/** What a person does in Pi itself, and not here: a role of its own on the machine. */
+		inPi: (session: SessionId, role: "none" | "editor" | "unset") =>
+			w.share(owner, pi, (share, ctx) => {
+				const party = { kind: "agent", session } as const;
+				return role === "unset"
+					? share.unsetRole({ party, thing: device as never }, ctx)
+					: share.setRole({ party, role, thing: device as never }, ctx);
+			}),
 		cut: (session: SessionId, lower = false) =>
 			w.access((access, ctx) => access.cut({ sessions: [session], lower }, ctx)),
 		archive: async (session: SessionId, archived: boolean, from: WorkspaceId = pi) => {

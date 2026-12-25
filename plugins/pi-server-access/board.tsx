@@ -1,12 +1,11 @@
 // The page: who may use the machine now, as Pi answers it; what was taken back, and what of it still runs.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	ConfirmSheet,
 	ErrorLine,
-	PickRow,
 	type PlainAccess,
 	RowHeading,
 	RowList,
@@ -17,7 +16,7 @@ import {
 	useMessages,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import styles from "./access.module.css";
 import { Access, type AgentRow, type DeskKind, type Live, type Preview, type View } from "./contract.ts";
 import { messages, type T } from "./messages.ts";
@@ -27,9 +26,8 @@ type Held = PlainAccess<typeof Access>;
 type Asked =
 	| { readonly kind: "cut"; readonly agent: AgentRow; readonly preview: Preview }
 	| { readonly kind: "cutAll"; readonly preview: Preview }
-	| { readonly kind: "give" | "lend"; readonly agent: AgentRow }
+	| { readonly kind: "give"; readonly agent: AgentRow }
 	| { readonly kind: "restore"; readonly everyone: View["everyone"] }
-	| { readonly kind: "giveAll"; readonly admins: readonly string[] }
 	| { readonly kind: "end"; readonly live: Live };
 
 const READ = ["view"] as const;
@@ -69,27 +67,17 @@ const Page = ({ t, children }: { readonly t: T; readonly children: ReactNode }) 
 	</div>
 );
 
-/** The time, told again often enough for a loan's minutes. */
-function useNow(): number {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 15_000);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
-}
-
 function Who({ held }: { readonly held: Held }) {
 	const { t } = useMessages(messages);
 	const view = useWatch(held.view);
 	const action = useAction();
-	const now = useNow();
 	const [asked, ask] = useState<Asked>();
 	const [all, setAll] = useState(false);
 	const [allMay, setAllMay] = useState(false);
 	if (view === undefined) return null;
-	const { agents, everyone, loose, log, newOnes, plugins } = view;
+	const { agents, everyone, loose, log, plugins, mcpOff } = view;
 	const may = agents.filter((agent) => agent.may);
+	const waiting = mcpOff.flatMap(({ name, free }) => (free ? [] : [name]));
 	const sure = everyone.at > 0 && may.length === 0 && view.whole;
 	const cut = agents
 		.filter((agent) => !agent.may)
@@ -115,11 +103,9 @@ function Who({ held }: { readonly held: Held }) {
 			agent={agent}
 			busy={action.pending}
 			key={agent.session}
-			now={now}
 			onCut={() => askCut(agent)}
 			onEnd={(live) => ask({ kind: "end", live })}
 			onGive={() => ask({ kind: "give", agent })}
-			onLend={() => ask({ kind: "lend", agent })}
 		/>
 	);
 	return (
@@ -130,7 +116,6 @@ function Who({ held }: { readonly held: Held }) {
 					<output data-server-access-sure={sure ? "" : undefined}>{everyoneWords(view, may.length, t)}</output>
 					{everyone.missing.length === 0 ? null : <span>{t("everyoneMissing", everyone.missing)}</span>}
 					<span>{t("everyoneNew")}</span>
-					{view.mcpOff.length === 0 ? null : <span>{t("mcpOff", view.mcpOff)}</span>}
 					<div className={styles.all}>
 						<Button
 							data-server-access-restore=""
@@ -143,10 +128,23 @@ function Who({ held }: { readonly held: Held }) {
 					{cut.length === 0 ? null : <span className={styles.faint}>{t("everyoneChoose")}</span>}
 				</section>
 			)}
-			{everyone.at > 0 || view.mcpOff.length === 0 ? null : (
-				<p className={styles.words} data-server-access-mcp="">
-					{t("mcpOff", view.mcpOff)}
-				</p>
+			{mcpOff.length === 0 ? null : (
+				<div className={styles.words} data-server-access-mcp="">
+					{waiting.length === 0 ? null : <p className={styles.words}>{t("mcpOff", waiting)}</p>}
+					{mcpOff.map(({ server, name, free }) =>
+						free ? (
+							<div className={styles.foot} key={server}>
+								<span>{t("mcpFree", name)}</span>
+								<Button
+									hierarchy="secondary"
+									onClick={() => void action.run((ctx) => held.mcpOn({ server }, ctx))}
+								>
+									{t("mcpOn")}
+								</Button>
+							</div>
+						) : null,
+					)}
+				</div>
 			)}
 			{sure ? null : (
 				<div className={styles.all}>
@@ -203,25 +201,6 @@ function Who({ held }: { readonly held: Held }) {
 				</section>
 			)}
 
-			{everyone.at > 0 ? null : (
-				<section>
-					<RowHeading>{t("newHeading")}</RowHeading>
-					<RowList>
-						<PickRow
-							data={{ "data-server-access-new": newOnes }}
-							description={t(newOnes === "all" ? "newAllHint" : "newChosenHint")}
-							label={t("newLabel")}
-							onPick={(value) => void action.run((ctx) => held.setNew({ newOnes: value }, ctx))}
-							options={[
-								{ value: "all", label: t("newAll") },
-								{ value: "chosen", label: t("newChosen") },
-							]}
-							value={newOnes}
-						/>
-					</RowList>
-				</section>
-			)}
-
 			{cut.length === 0 ? null : (
 				<section>
 					<RowHeading>{t("cutHeading", cut.length)}</RowHeading>
@@ -232,20 +211,6 @@ function Who({ held }: { readonly held: Held }) {
 						{shown.length === cut.length ? null : (
 							<Button data-server-access-show-all="" hierarchy="secondary" onClick={() => setAll(true)}>
 								{t("showAll", cut.length)}
-							</Button>
-						)}
-						{everyone.at > 0 ? null : (
-							<Button
-								data-server-access-give-all=""
-								hierarchy="secondary"
-								onClick={() =>
-									ask({
-										kind: "giveAll",
-										admins: cut.flatMap(({ wasAdmin, name }) => (wasAdmin ? [name] : [])),
-									})
-								}
-							>
-								{t("giveAll")}
 							</Button>
 						)}
 					</div>
@@ -278,37 +243,30 @@ function Who({ held }: { readonly held: Held }) {
 }
 
 /** Of those with access, what one looks for first. */
-const isFirst = ({ admin, working, chosen, trouble }: AgentRow) =>
-	admin || working || chosen === "lent" || trouble !== "";
-const isLoud = ({ left, trouble, doors }: AgentRow) => left.length > 0 || trouble !== "" || doors.length > 0;
+const isFirst = ({ admin, working, how, trouble }: AgentRow) => admin || working || how === "given" || trouble !== "";
+const isLoud = ({ left, trouble, doors, how }: AgentRow) =>
+	left.length > 0 || trouble !== "" || doors.length > 0 || how === "away";
 
 function Agent({
 	agent,
-	now,
 	busy,
 	onCut,
 	onGive,
-	onLend,
 	onEnd,
 }: {
 	readonly agent: AgentRow;
-	readonly now: number;
 	readonly busy: boolean;
 	readonly onCut: () => void;
 	readonly onGive: () => void;
-	readonly onLend: () => void;
 	readonly onEnd: (live: Live) => void;
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const { session, name, place, may, chosen, since, until, working, admin, left, trouble } = agent;
+	const { session, name, place, may, how, since, working, admin, left, trouble } = agent;
+	const taken = how !== "free" && how !== "denied" && how !== "given";
 	const facts = [
 		...(place === "" ? [] : [place]),
-		chosen === "lent" && may
-			? t("lentLeft", Math.max(1, Math.ceil((until - Math.max(now, since)) / 60_000)))
-			: may && chosen === "free"
-				? t("sinceMade", since)
-				: t(may ? "sinceGiven" : "sinceCut", since),
+		t(taken ? "since" : "sinceMade", since),
 		...(working ? [t("working")] : []),
 	];
 	const state = stateOf(agent, t);
@@ -343,25 +301,16 @@ function Agent({
 					>
 						{t("cut")}
 					</Button>
-				) : (
-					<>
-						<Button
-							aria-label={t("lendNamed", name)}
-							data-server-access-lend=""
-							hierarchy="secondary"
-							onClick={onLend}
-						>
-							{t("lend")}
-						</Button>
-						<Button
-							aria-label={t("giveNamed", name)}
-							data-server-access-give=""
-							hierarchy="secondary"
-							onClick={onGive}
-						>
-							{t("give")}
-						</Button>
-					</>
+				) : !taken ? null : (
+					<Button
+						aria-label={t("giveNamed", name)}
+						data-server-access-give=""
+						hierarchy="secondary"
+						onClick={onGive}
+						pending={busy}
+					>
+						{t("give")}
+					</Button>
 				)}
 			</div>
 		</li>
@@ -486,38 +435,27 @@ function Question({
 				</ConfirmSheet>
 			);
 		}
-		case "give":
-		case "lend": {
-			const { agent, kind } = asked;
+		case "give": {
+			const { session, name, lowered, opener } = asked.agent;
 			return (
 				<ConfirmSheet
 					{...common}
-					act={t(kind)}
+					act={t("give")}
 					danger={false}
-					onConfirm={(ctx: Context) =>
-						kind === "lend"
-							? held.lend({ session: agent.session }, ctx)
-							: held.give({ session: agent.session, admin: checked }, ctx)
+					onConfirm={(ctx) => held.give({ session }, ctx)}
+					text={
+						<span className={styles.stops}>
+							<span>{t("giveText")}</span>
+							{lowered ? <span>{t("giveAdmin")}</span> : null}
+							{opener === "" ? null : <span>{t("giveOpener", opener)}</span>}
+						</span>
 					}
-					text={kind === "lend" ? `${t("giveText")} ${t("lendText")}` : t("giveText")}
-					title={t("giveTitle", agent.name)}
-				>
-					{kind === "give" && agent.wasAdmin ? (
-						<RowList>
-							<CheckRow
-								checked={checked}
-								data={{ "data-server-access-admin-back": "" }}
-								description={t("adminBackHint")}
-								label={t("adminBack")}
-								onChange={setChecked}
-							/>
-						</RowList>
-					) : null}
-				</ConfirmSheet>
+					title={t("giveTitle", name)}
+				/>
 			);
 		}
 		case "restore": {
-			const { at, admins, stay, newOnes, raised } = asked.everyone;
+			const { at, admins, stay, away } = asked.everyone;
 			return (
 				<ConfirmSheet
 					{...common}
@@ -528,31 +466,15 @@ function Question({
 						<span className={styles.stops}>
 							<span>{t("restoreText", at)}</span>
 							{stay.length === 0 ? null : <span>{t("restoreStay", stay)}</span>}
+							{away.length === 0 ? null : <span>{t("restoreAway", away)}</span>}
 							{admins.length === 0 ? null : <span>{t("restoreAdmins", admins)}</span>}
-							<span>{t(newOnes === "all" ? "restoreNewAll" : "restoreNewChosen")}</span>
-							{raised ? <span>{t("restoreLent")}</span> : null}
+							<span>{t("restoreNew")}</span>
 						</span>
 					}
 					title={t("restoreTitle")}
 				/>
 			);
 		}
-		case "giveAll":
-			return (
-				<ConfirmSheet
-					{...common}
-					act={t("giveAll")}
-					danger={false}
-					onConfirm={(ctx) => held.giveAll({}, ctx)}
-					text={
-						<span className={styles.stops}>
-							<span>{t("giveAllText")}</span>
-							{asked.admins.length === 0 ? null : <span>{t("restoreAdmins", asked.admins)}</span>}
-						</span>
-					}
-					title={t("giveAllTitle")}
-				/>
-			);
 		case "end":
 			return (
 				<ConfirmSheet

@@ -13,6 +13,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { accessPlugin } from "./plugin.ts";
@@ -27,8 +28,12 @@ export const DeskKind = accessPlugin.thing("desk", {
 	input: obj({}),
 });
 
-/** How long a loan lasts. */
-export const LOAN_MS = 60 * 60_000;
+/**
+ * Why a session is without the machine: a person cut it (`one`), or everyone (`all`); one that was cut could have opened it
+ * (`heir`); or it was in the archive when everyone was given it back (`away`). `denied`: it was without it already, and
+ * nothing was taken. `given`: a person gave it back while others are without it.
+ */
+export const HOWS = ["one", "all", "heir", "away", "denied", "given"] as const;
 
 /** Something that runs on Pi's machine. `id` names it to `end`, and names nothing else once it is gone. */
 export const Live = obj({
@@ -50,23 +55,23 @@ export const AgentRow = obj({
 	place: str(),
 	/** Pi's own answer now, never what this plugin believes. */
 	may: bool(),
-	/** `free`: nobody chose for it. The rest is what was chosen here. */
-	chosen: oneOf("free", "given", "lent", "cut"),
+	/** What this plugin's note says; `free`: there is none. */
+	how: oneOf("free", ...HOWS),
 	since: int(),
-	/** When a loan ends; 0: it is none. */
-	until: int(),
 	working: bool(),
 	/** It is Admin of all of Pi, for good or for a while: what is taken here doesn't bind it. */
 	admin: bool(),
-	/** It was Admin of all of Pi until it was taken here. */
-	wasAdmin: bool(),
+	/** That role was taken from it here. */
+	lowered: bool(),
+	/** The names of those without the machine that could have opened it. */
+	opener: str(),
 	/** It was taken, and what it runs is being ended now. */
 	ending: bool(),
 	/** Known to run still, of one that may not. */
 	left: arr(Live),
 	/** The MCP servers it may use that run programs on this machine still. */
 	doors: arr(str()),
-	/** Why the last try to take it back did not end; `""`: it did. */
+	/** `admin`, `changed` (a person let it in, in Pi) or in words why it isn't as it should be; `""`: it is. */
 	trouble: str(),
 });
 export type AgentRow = Static<typeof AgentRow>;
@@ -74,21 +79,19 @@ export type AgentRow = Static<typeof AgentRow>;
 export const ACTS = [
 	"cut",
 	"cutAll",
-	"given",
-	"lent",
-	"loanOver",
 	"bornCut",
 	"heirCut",
-	"heirLent",
 	"cutAgain",
 	"adminGone",
-	"adminBack",
+	"given",
 	"restored",
-	"newAll",
-	"newChosen",
+	"changed",
+	"adminBack",
+	"adminChanged",
 	"ended",
 	"mcpOff",
 	"mcpOn",
+	"mcpChanged",
 ] as const;
 export const LogRow = obj({
 	id: str(),
@@ -103,27 +106,23 @@ export type LogRow = Static<typeof LogRow>;
 
 export const View = obj({
 	ready: bool(),
-	/** Whether new sessions may use the machine. */
-	newOnes: oneOf("all", "chosen"),
 	/** While it is taken from everyone; `at` 0: it is not. The rest is what giving it back would do. */
 	everyone: obj({
 		at: int(),
 		/** Those it was not taken from yet, though it should: they are tried again. */
 		missing: arr(str()),
-		/** Whether new sessions may use it again then. */
-		newOnes: oneOf("all", "chosen"),
 		/** Those that administer Pi again then. */
 		admins: arr(str()),
-		/** Those that were without it before, and stay so. */
+		/** Those that stay without it: cut by hand, or opened by one that was. */
 		stay: arr(str()),
-		/** One had the Admin role lent for a while, which doesn't come back. */
-		raised: bool(),
+		/** Those in the archive, where nothing can be given back. */
+		away: arr(str()),
 	}),
 	agents: arr(AgentRow),
 	/** Whether `agents` is surely all of them. */
 	whole: bool(),
-	/** The MCP servers that are off for as long as one without access could use them. */
-	mcpOff: arr(str()),
+	/** The MCP servers that were turned off; `free`: nobody without the machine is left for whom. */
+	mcpOff: arr(obj({ server: str<ThingId>(), name: str(), free: bool() })),
 	/** Programs nobody answers for, which an agent may have left. */
 	loose: arr(Live),
 	/** Whether this system lets us look at what runs, and at its terminals. */
@@ -141,7 +140,6 @@ export type View = Static<typeof View>;
 export const Preview = obj({
 	/** Those that work on this machine. */
 	here: arr(str()),
-	working: arr(str()),
 	admins: arr(str()),
 	commands: int(),
 	terminals: int(),
@@ -168,14 +166,11 @@ export const Access = accessPlugin.remote("access", {
 		cut: method(obj({ sessions: arr(SessionId, { min: 1, max: 5_000 }), lower: bool() })),
 		/** Everyone, and whoever comes after. */
 		cutAll: method(obj({ lower: bool() })),
-		/** `admin`: also the Admin role that was taken from it here. */
-		give: method(obj({ session: SessionId, admin: bool() })),
-		/** Undoes `cutAll`: everyone has what they had before it, and nobody else has more. */
+		/** Gives one back what was taken from it here, and no more. */
+		give: method(obj({ session: SessionId })),
+		/** Undoes `cutAll`, and nothing else. */
 		restore: method(obj({})),
-		/** To all it was taken from here, and to whoever comes after: as Pi is without this plugin. */
-		giveAll: method(obj({})),
-		lend: method(obj({ session: SessionId })),
-		setNew: method(obj({ newOnes: oneOf("all", "chosen") })),
+		mcpOn: method(obj({ server: str<ThingId>() })),
 		end: method(obj({ id: str({ max: 200 }) })),
 	},
 });

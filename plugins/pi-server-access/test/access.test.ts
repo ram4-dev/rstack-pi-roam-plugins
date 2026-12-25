@@ -2,7 +2,7 @@
 // ended is told.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { Request, ShareList, until as untilOf, withTicks } from "@earendil-works/pi-roam/v1";
+import { Request, until as untilOf, withTicks } from "@earendil-works/pi-roam/v1";
 import { SessionTerminals } from "../terminals.ts";
 import { agentOf, bash, eventually, pause, script, T, told, type World, world } from "./world.ts";
 
@@ -15,10 +15,10 @@ after(() => w?.close());
 it("begins as Pi is: everyone may, and it only shows it", async () => {
 	const one = await w.session("One");
 	const view = await w.view();
-	assert.equal(view.newOnes, "all");
+	assert.equal(view.everyone.at, 0);
 	assert.deepEqual(
-		view.agents.map(({ name, may, chosen }) => ({ name, may, chosen })),
-		[{ name: "One", may: true, chosen: "free" }],
+		view.agents.map(({ name, may, how }) => ({ name, may, how })),
+		[{ name: "One", may: true, how: "free" }],
 	);
 	assert.equal(await w.may(one), true);
 	assert.deepEqual(view.log, []);
@@ -40,8 +40,8 @@ it("takes it back: the next command is refused, and given again it runs", async 
 	await w.turn(s);
 	assert.equal(w.read("a2"), null);
 	const cut = await w.row(s);
-	assert.deepEqual([cut.may, cut.chosen, cut.trouble, cut.left], [false, "cut", "", []]);
-	await w.access((access, ctx) => access.give({ session: s, admin: false }, ctx));
+	assert.deepEqual([cut.may, cut.how, cut.trouble, cut.left], [false, "one", "", []]);
+	await w.give(s);
 	await w.turn(s);
 	assert.equal(w.size("a3"), 2);
 	const { log } = await w.view();
@@ -132,12 +132,12 @@ it("an Admin of all of Pi is not said to be cut until that role goes too, and ge
 	assert.equal(w.size("b1"), 2);
 	await w.cut(s, true);
 	row = await w.row(s);
-	assert.deepEqual([row.may, row.admin, row.wasAdmin, row.trouble], [false, false, true, ""]);
+	assert.deepEqual([row.may, row.admin, row.lowered, row.trouble], [false, false, true, ""]);
 	await w.turn(s);
 	assert.equal(w.read("b2"), null);
-	await w.access((access, ctx) => access.give({ session: s, admin: true }, ctx));
+	await w.give(s);
 	row = await w.row(s);
-	assert.deepEqual([row.may, row.admin, row.wasAdmin], [true, true, false]);
+	assert.deepEqual([row.may, row.admin, row.lowered], [true, true, false]);
 	await w.cut(s, true);
 });
 
@@ -157,7 +157,7 @@ it("one lent the Admin role by an approved ask loses that too, and it doesn't co
 	assert.deepEqual([row.may, row.admin, row.trouble], [true, true, "admin"]);
 	await w.cut(s, true);
 	row = await w.row(s);
-	assert.deepEqual([row.may, row.admin, row.wasAdmin, row.trouble], [false, false, false, ""]);
+	assert.deepEqual([row.may, row.admin, row.lowered, row.trouble], [false, false, false, ""]);
 });
 
 it("no agent gives it back: not to itself, not to another, not by asking", async () => {
@@ -186,7 +186,7 @@ it("no agent gives it back: not to itself, not to another, not by asking", async
 		assert.match(await w.nameOf(s), /^NO /, `turn ${turn}`);
 	}
 	assert.equal(await w.may(s), false);
-	await assert.rejects(w.access((access, ctx) => access.give({ session: s, admin: false }, ctx), agentOf(s)));
+	await assert.rejects(w.access((access, ctx) => access.give({ session: s }, ctx), agentOf(s)));
 	// One that administers Pi can write the row; it is taken again at once.
 	const boss = await w.session("Accomplice");
 	await w.role(boss, "admin");
@@ -224,105 +224,6 @@ it("one without it can't open another that has it", async () => {
 	assert.deepEqual(opened, [{ session: child, name: "Its child" }]);
 	await w.access((access, ctx) => access.cut({ sessions: [maker, child], lower: false }, ctx));
 	assert.deepEqual([await w.may(maker), await w.may(child), await w.may(older)], [false, false, true]);
-});
-
-it("takes it from everyone at once, and from who comes after before it runs anything", async () => {
-	const boss = await w.session("Chief");
-	await w.role(boss, "admin");
-	const away = await w.session("Away");
-	await w.access((access, ctx) => access.give({ session: away, admin: false }, ctx));
-	await w.archive(away, true);
-	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
-	const view = await w.view();
-	assert.deepEqual(
-		view.agents.filter(({ may, trouble }) => may || trouble !== "").map(({ name }) => name),
-		[],
-	);
-	assert.equal(view.newOnes, "chosen");
-	const born = await Promise.all(
-		Array.from({ length: 12 }, async (_none, n) => {
-			const s = await w.session(`New ${n}`, [bash(`echo x > ${w.file(`n${n}`)}`), "ok"]);
-			await w.turn(s);
-			return w.read(`n${n}`);
-		}),
-	);
-	assert.deepEqual(new Set(born), new Set([null]));
-	await w.archive(away, false);
-	await eventually("back without it", async () => !(await w.may(away)));
-});
-
-it("stays so when Pi starts again, and undone leaves exactly what there was before", async () => {
-	await w.restart();
-	const during = await w.view();
-	assert.equal(during.everyone.at > 0, true);
-	assert.deepEqual([during.newOnes, during.agents.filter(({ may }) => may).length], ["chosen", 0]);
-	await w.access((access, ctx) => access.restore({}, ctx));
-	const after = await w.view();
-	assert.deepEqual([after.newOnes, after.everyone.at], ["all", 0]);
-	const had = (name: string) => after.agents.find((agent) => agent.name === name)!;
-	// Cut one by one before, and those a cut one could have opened.
-	for (const name of ["Three", "Four", "Boss", "Maker", "Heir"]) assert.equal(had(name).may, false, name);
-	for (const name of ["One", "Two", "Before", "Free", "Away", "New 3", "Chief"])
-		assert.equal(had(name).may, true, name);
-	assert.deepEqual([had("Chief").admin, had("Boss").admin, had("Boss").wasAdmin], [true, false, true]);
-	assert.equal(await w.may(await w.session("Fresh")), true);
-	await w.access((access, ctx) => access.giveAll({}, ctx));
-	assert.deepEqual(
-		(await w.view()).agents.filter(({ may }) => !may),
-		[],
-	);
-	assert.deepEqual(w.server().errors, []);
-});
-
-it("gives no more than there was: kept out some other way, a role of its own, a loan, the archive, a choice meanwhile", async () => {
-	const [out, own, lent, away, picked, born] = [
-		await w.session("Out"),
-		await w.session("Own"),
-		await w.session("Lent"),
-		await w.session("Gone"),
-		await w.session("Picked"),
-		"Born",
-	];
-	const thing = w.device as never;
-	const set = (session: typeof out, role: "none" | "editor") =>
-		w.share(w.owner, w.pi, (share, ctx) => share.setRole({ party: { kind: "agent", session }, role, thing }, ctx));
-	await set(out, "none");
-	await set(own, "editor");
-	await w.cut(lent);
-	await w.access((access, ctx) => access.lend({ session: lent }, ctx));
-	const until = (await w.row(lent)).until;
-	await w.cut(picked);
-	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
-	const first = (await w.view()).everyone.at;
-	// A second time, what there was before the first is still what counts.
-	await w.access((access, ctx) => access.cutAll({ lower: true }, ctx));
-	await w.access((access, ctx) => access.give({ session: picked, admin: false }, ctx));
-	await assert.rejects(w.access((access, ctx) => access.setNew({ newOnes: "all" }, ctx)));
-	await assert.rejects(w.access((access, ctx) => access.giveAll({}, ctx)));
-	const fresh = await w.session(born);
-	await eventually("born without it", async () => !(await w.may(fresh)));
-	await w.archive(away, true);
-	assert.equal((await w.view()).everyone.at, first);
-	await w.access((access, ctx) => access.restore({}, ctx));
-	assert.deepEqual(await Promise.all([out, own, lent, picked, fresh].map((session) => w.may(session))), [
-		false,
-		true,
-		true,
-		true,
-		true,
-	]);
-	const row = await w.row(lent);
-	assert.deepEqual([row.chosen, row.until], ["lent", until]);
-	const role = await w.share(w.owner, w.pi, async (_share, ctx) => {
-		const { list } = await ctx.get(ShareList, { workspace: w.pi, thing });
-		const { rows } = await untilOf(list, () => true, ctx);
-		return rows.find(({ party }) => party.kind === "agent" && party.session === own)?.set;
-	});
-	assert.equal(role, "editor");
-	await w.archive(away, false);
-	await eventually("back with it", () => w.may(away));
-	await pause(500);
-	assert.equal(await w.may(out), false);
 });
 
 it("only an owner holds it", async () => {

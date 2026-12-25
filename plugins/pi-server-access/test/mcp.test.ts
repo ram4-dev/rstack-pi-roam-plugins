@@ -52,7 +52,7 @@ it("is turned off with the cut, stays off when Pi starts again, and is as it was
 	const { mcp } = await w.access((access, ctx) => access.preview({ sessions: [s] }, ctx));
 	assert.deepEqual(mcp, ["Door"]);
 	await w.cut(s);
-	await eventually("it is off", async () => (await w.view()).mcpOff.includes("Door"));
+	await eventually("it is off", async () => (await w.view()).mcpOff.some(({ name }) => name === "Door"));
 	assert.equal(await w.grows("door"), false);
 	assert.equal(await w.may(other), true);
 	const row = await w.row(s);
@@ -69,8 +69,11 @@ it("is turned off with the cut, stays off when Pi starts again, and is as it was
 	await w.restart();
 	await w.view();
 	assert.equal(await w.grows("door"), false);
-	assert.deepEqual((await w.view()).mcpOff, ["Door"]);
-	await w.access((access, ctx) => access.give({ session: s, admin: false }, ctx));
+	assert.deepEqual(
+		(await w.view()).mcpOff.map(({ name, free }) => [name, free]),
+		[["Door", false]],
+	);
+	await w.give(s);
 	await eventually("it is as it was", async () => (await w.view()).mcpOff.length === 0);
 	const back = await w.as(w.owner, async (ctx) => {
 		const held = withTicks(await ctx.get(McpServerKind.contract, { workspace: w.pi, thing }), "configure")!;
@@ -94,5 +97,30 @@ it("one that can't be turned off is named, and nobody says that it can't start a
 	});
 	await w.cut(s);
 	await eventually("it is named", async () => (await w.row(s)).doors.includes("fixed"));
-	await w.access((access, ctx) => access.giveAll({}, ctx));
+	await w.give(s);
 });
+
+it("one that a person changed in Pi while it was off is left as they put it", async () => {
+	const thing = await make("Swap", "swap");
+	const s = await w.session("Uses it");
+	await w.cut(s);
+	await eventually("it is off", async () => (await w.view()).mcpOff.some(({ name }) => name === "Swap"));
+	const url = "http://127.0.0.1:9/theirs";
+	const held = <A>(fn: (server: NonNullable<ReturnType<typeof configure>>, ctx: never) => Promise<A>) =>
+		w.as(w.owner, async (ctx) => {
+			const server = await ctx.get(McpServerKind.contract, { workspace: w.pi, thing });
+			return fn(configure(server)!, ctx as never);
+		});
+	await held((server, ctx) => server.setTransport({ transport: { kind: "http", url } }, ctx));
+	await w.give(s);
+	assert.deepEqual(await held(async (server) => server.transport.value), { kind: "http", url });
+	const { log } = await w.view();
+	assert.equal(
+		log.some(({ act, name }) => act === "mcpChanged" && name === "Swap"),
+		true,
+	);
+});
+
+const configure = (held: Awaited<ReturnType<typeof holdServer>>) => withTicks(held, "configure");
+const holdServer = (ctx: Parameters<Parameters<World["asServer"]>[0]>[0]) =>
+	ctx.get(McpServerKind.contract, { workspace: w.pi, thing: "" as never });
