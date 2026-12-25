@@ -1,0 +1,229 @@
+import { formatTime, type Messages, type Translator } from "@earendil-works/pi-roam/v1";
+import { accessPlugin } from "./plugin.ts";
+
+const isToday = (at: number) => new Date(at).toDateString() === new Date().toDateString();
+const when = (at: number) =>
+	formatTime(at, {
+		...(isToday(at) ? {} : { day: "numeric", month: "short" }),
+		...{ hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	});
+const list = (names: readonly string[], more: (count: number) => string) =>
+	names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} ${more(names.length - 3)}`;
+
+export const messages = accessPlugin.messages({
+	en: {
+		title: "Server access",
+		tickRead: "See",
+		loading: "Asking Pi who may use this machine…",
+		notYours: "Only an owner of this Pi sees and changes this.",
+		intro: "With this, a session's agents run commands on the machine Pi runs on, read what Pi keeps, your mail and chats included, and install plugins.",
+		cutAll: "Take it from everyone now",
+		cut: "Take it back",
+		give: "Give it",
+		lend: "For one hour",
+		end: "End",
+		endNamed: (name: string) => `End ${name}`,
+		cutNamed: (name: string) => `Take it back from ${name}`,
+		giveNamed: (name: string) => `Give it to ${name}`,
+		lendNamed: (name: string) => `Lend it to ${name} for one hour`,
+		newHeading: "New sessions",
+		newLabel: "May use this machine",
+		newAll: "All of them",
+		newChosen: "None",
+		newAllHint: "As Pi does on its own. One that a session without access could have opened is born without it too.",
+		newChosenHint:
+			"Only those you choose may: each is born without it. One that opens on this machine can't run commands until you give it. While this plugin is off, new ones are born with it.",
+		mayHeading: (count: number) => `May use it (${count})`,
+		mayNone: "No session's agents may use this machine.",
+		cutHeading: (count: number) => `Without access (${count})`,
+		leftHeading: "Still running",
+		looseHint:
+			"Nobody answers for these: an agent may have left them, or you. They go on when a session's access is taken back.",
+		logHeading: "What was done here",
+		sinceMade: (at: number) => `Since it was opened, ${when(at)}`,
+		sinceGiven: (at: number) => `Given ${when(at)}`,
+		sinceCut: (at: number) => `Since ${when(at)}`,
+		lentLeft: (minutes: number) => `Lent: ${minutes} min left`,
+		working: "Working",
+		admin: "Admin of all of Pi",
+		adminHint: "Taking it back is not enough: that role passes over it. You are asked whether to take the role too.",
+		cutState: "Without access: it can't start anything new on this machine.",
+		leftState: "Without access, but something it started is still running:",
+		notCutAdmin: "NOT taken back: it is Admin of all of Pi, and that role passes over this.",
+		notCut: (why: string) => `NOT taken back: ${why}`,
+		notStopped: (why: string) => `Without access, but not everything could be stopped: ${why}`,
+		hiddenThere: "It can't use it now: this machine is disabled where it lives.",
+		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
+		command: (name: string) => `Command: ${name}`,
+		program: (name: string) => `Program left running: ${name}`,
+		startedAt: (at: number) => `since ${when(at)}`,
+		noPrograms: "This system doesn't let Pi look for programs left running.",
+		noTerminals: "Pi couldn't look at the terminals of this machine: one may still be open.",
+		undoHeading: "What this doesn't undo",
+		undo: "A plugin an agent installed, a key it copied, a scheduled task, or a program it hid go on. If you distrust an agent, restart the whole machine too, and look at your plugins, people and signed-in devices.",
+		pluginsAdded: (names: readonly string[]) =>
+			`Plugins added to this Pi: ${list(names, (count) => `and ${count} more`)}.`,
+		cutTitle: (name: string) => `Take the machine back from “${name}”?`,
+		cutAllTitle: "Take the machine back from everyone?",
+		cutText: "It can't start anything new there, and what it has running there is ended now.",
+		cutAllText:
+			"No agent will be able to start anything there, new sessions included, and what they have running there is ended now.",
+		stops: "What stops working",
+		stopsHere: (names: readonly string[]) =>
+			`Work on this machine, and are left without commands: ${list(names, (count) => `and ${count} more`)}.`,
+		stopsHereOne: "It works on this machine, and is left without commands.",
+		stopsRunning: (commands: number, terminals: number) =>
+			`Ended now: ${commands} ${commands === 1 ? "command" : "commands"} and ${terminals} ${terminals === 1 ? "terminal" : "terminals"}, also those you opened in it.`,
+		stopsPrograms: (names: readonly string[]) =>
+			`Programs left running, ended too: ${list(names, (count) => `and ${count} more`)}.`,
+		stopsPlugins:
+			"Agents can't install or update plugins, a collie included: you do it in Plugins, or lend it for an hour.",
+		stopsReviews: "Agents can't comment on pull requests through this machine's GitHub account. You still can.",
+		stopsNot: "Backups, mail, chats and automations go on: Pi does those itself. No session is archived.",
+		lowerOne: "Also take its Admin role over all of Pi",
+		lowerOneHint: "Without this nothing is taken back. It also stops seeing and changing the rest of your Pi.",
+		lowerAll: "Also take the Admin role over all of Pi",
+		lowerAllHint: (names: readonly string[]) =>
+			`${list(names, (count) => `and ${count} more`)}: with that role they keep the machine, and can give it to others.`,
+		giveTitle: (name: string) => `Give the machine to “${name}”?`,
+		giveText:
+			"Its agents will be able to do on it what you can: read what Pi keeps, install plugins and get in as you.",
+		lendText: "In an hour it is taken back by itself and what it has running there is ended.",
+		adminBack: "Also give its Admin role back",
+		adminBackHint: "It had it until you took it here. With it, taking the machine back is not enough.",
+		giveAll: "Give it back to everyone",
+		giveAllTitle: "Give the machine back to everyone?",
+		giveAllText: "Every session may use it again, and new ones too, as Pi is without this plugin.",
+		endTitle: (name: string) => `End “${name}”?`,
+		endText: "It is closed at once. What it hadn't saved is lost.",
+		showAll: (count: number) => `Show all ${count}`,
+		act: (act: string, name: string) => actWords(act, name, EN),
+		byWhom: (who: string, at: number) => `${who === "" ? "Pi, by itself" : who} · ${when(at)}`,
+	},
+	es: {
+		title: "Acceso al servidor",
+		tickRead: "Ver",
+		loading: "Preguntándole a Pi quién puede usar este equipo…",
+		notYours: "Solo un dueño de este Pi ve y cambia esto.",
+		intro: "Con este permiso, los agentes de una sesión corren comandos en el equipo donde corre Pi, leen lo que Pi guarda, también tu correo y tus chats, e instalan plugins.",
+		cutAll: "Cortar todo ahora",
+		cut: "Cortar",
+		give: "Devolver",
+		lend: "Por una hora",
+		end: "Cerrar",
+		endNamed: (name: string) => `Cerrar ${name}`,
+		cutNamed: (name: string) => `Cortar a ${name}`,
+		giveNamed: (name: string) => `Devolver a ${name}`,
+		lendNamed: (name: string) => `Prestar a ${name} por una hora`,
+		newHeading: "Sesiones nuevas",
+		newLabel: "Pueden usar este equipo",
+		newAll: "Todas",
+		newChosen: "Ninguna",
+		newAllHint: "Como hace Pi solo. Si la pudo abrir una sesión sin permiso, nace sin permiso también.",
+		newChosenHint:
+			"Solo las que vos elijas: cada una nace sin permiso. Si se abre en este equipo, no corre comandos hasta que se lo des. Con este plugin apagado, las nuevas nacen con permiso.",
+		mayHeading: (count: number) => `Pueden usarlo (${count})`,
+		mayNone: "Los agentes de ninguna sesión pueden usar este equipo.",
+		cutHeading: (count: number) => `Sin permiso (${count})`,
+		leftHeading: "Sigue en marcha",
+		looseHint:
+			"No sé de quién son: los pudo dejar un agente, o vos. Siguen aunque le cortes el permiso a una sesión.",
+		logHeading: "Qué se hizo acá",
+		sinceMade: (at: number) => `Desde que se abrió, ${when(at)}`,
+		sinceGiven: (at: number) => `Desde ${when(at)}`,
+		sinceCut: (at: number) => `Desde ${when(at)}`,
+		lentLeft: (minutes: number) => `Prestado: le quedan ${minutes} min`,
+		working: "Trabajando",
+		admin: "Administra todo Pi",
+		adminHint:
+			"Cortarle el permiso no alcanza: ese rol pasa por encima. Al cortar te pregunto si también se lo saco.",
+		cutState: "Sin permiso: no puede empezar nada nuevo en este equipo.",
+		leftState: "Sin permiso, pero algo que empezó sigue en marcha:",
+		notCutAdmin: "NO quedó cortada: administra todo Pi, y ese rol pasa por encima de esto.",
+		notCut: (why: string) => `NO quedó cortada: ${why}`,
+		notStopped: (why: string) => `Sin permiso, pero no pude detener todo: ${why}`,
+		hiddenThere: "Ahora no puede usarlo: este equipo está deshabilitado en su lugar.",
+		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
+		command: (name: string) => `Comando: ${name}`,
+		program: (name: string) => `Programa suelto: ${name}`,
+		startedAt: (at: number) => `desde ${when(at)}`,
+		noPrograms: "Este sistema no deja que Pi busque programas sueltos.",
+		noTerminals: "Pi no pudo mirar las terminales de este equipo: puede quedar alguna abierta.",
+		undoHeading: "Lo que cortar no deshace",
+		undo: "Siguen un plugin que un agente haya instalado, una clave que haya copiado, una tarea programada o un programa que haya escondido. Si desconfiás de un agente, además reiniciá el equipo entero y revisá tus plugins, personas y dispositivos.",
+		pluginsAdded: (names: readonly string[]) =>
+			`Plugins agregados a este Pi: ${list(names, (count) => `y ${count} más`)}.`,
+		cutTitle: (name: string) => `¿Cortarle el permiso a «${name}»?`,
+		cutAllTitle: "¿Cortarle el permiso a todos?",
+		cutText: "No va a poder empezar nada nuevo en este equipo, y lo que tiene en marcha ahí se cierra ahora.",
+		cutAllText:
+			"Ningún agente va a poder empezar nada en este equipo, tampoco los de sesiones nuevas, y lo que tienen en marcha ahí se cierra ahora.",
+		stops: "Qué deja de andar",
+		stopsHere: (names: readonly string[]) =>
+			`Trabajan en este equipo y se quedan sin comandos: ${list(names, (count) => `y ${count} más`)}.`,
+		stopsHereOne: "Trabaja en este equipo: se queda sin comandos.",
+		stopsRunning: (commands: number, terminals: number) =>
+			`Se cierran ahora: ${commands} ${commands === 1 ? "comando" : "comandos"} y ${terminals} ${terminals === 1 ? "terminal" : "terminales"}, también si las abriste vos ahí.`,
+		stopsPrograms: (names: readonly string[]) =>
+			`Programas que dejaron sueltos, se cierran también: ${list(names, (count) => `y ${count} más`)}.`,
+		stopsPlugins:
+			"Los agentes no pueden instalar ni actualizar plugins, tampoco un collie: lo hacés vos en Plugins, o le prestás el permiso una hora.",
+		stopsReviews: "Los agentes no pueden comentar PRs con la cuenta de GitHub de este equipo. Vos sí.",
+		stopsNot:
+			"Los respaldos, el correo, los chats y las automatizaciones siguen: los hace Pi. No se archiva ninguna sesión.",
+		lowerOne: "Sacarle también el rol de administrar todo Pi",
+		lowerOneHint: "Sin esto no se corta nada. También deja de ver y cambiar el resto de tu Pi.",
+		lowerAll: "Sacar también el rol de administrar todo Pi",
+		lowerAllHint: (names: readonly string[]) =>
+			`${list(names, (count) => `y ${count} más`)}: con ese rol conservan el permiso y se lo pueden dar a otros.`,
+		giveTitle: (name: string) => `¿Devolverle el permiso a «${name}»?`,
+		giveText:
+			"Sus agentes van a poder hacer en este equipo lo mismo que vos: leer lo que Pi guarda, instalar plugins y entrar como vos.",
+		lendText: "En una hora se corta solo y se cierra lo que tenga en marcha ahí.",
+		adminBack: "Devolverle también el rol de administrar todo Pi",
+		adminBackHint: "Lo tenía hasta que se lo sacaste acá. Con ese rol, cortarle el permiso no alcanza.",
+		giveAll: "Devolver a todos",
+		giveAllTitle: "¿Devolverle el permiso a todos?",
+		giveAllText: "Todas las sesiones van a poder usarlo de nuevo, también las nuevas, como es Pi sin este plugin.",
+		endTitle: (name: string) => `¿Cerrar «${name}»?`,
+		endText: "Se cierra ahora. Lo que no haya guardado se pierde.",
+		showAll: (count: number) => `Ver las ${count}`,
+		act: (act: string, name: string) => actWords(act, name, ES),
+		byWhom: (who: string, at: number) => `${who === "" ? "Pi solo" : who} · ${when(at)}`,
+	},
+});
+
+type Words = Readonly<Record<string, (name: string) => string>>;
+const EN: Words = {
+	cut: (name) => `Taken back from “${name}”`,
+	cutAll: () => "Taken back from everyone",
+	given: (name) => `Given to “${name}”`,
+	lent: (name) => `Lent to “${name}” for one hour`,
+	loanOver: (name) => `The hour of “${name}” ended`,
+	bornCut: (name) => `“${name}” was born without access`,
+	heirCut: (name) => `“${name}” was born without access: one without it could have opened it`,
+	cutAgain: (name) => `“${name}” had got it back some other way: taken again`,
+	adminGone: (name) => `“${name}” no longer administers all of Pi`,
+	adminBack: (name) => `“${name}” administers all of Pi again`,
+	newAll: () => "New sessions may use it",
+	newChosen: () => "New sessions are born without access",
+	ended: (name) => `Ended: ${name}`,
+};
+const ES: Words = {
+	cut: (name) => `Cortado a «${name}»`,
+	cutAll: () => "Cortado a todos",
+	given: (name) => `Devuelto a «${name}»`,
+	lent: (name) => `Prestado a «${name}» por una hora`,
+	loanOver: (name) => `Se terminó la hora de «${name}»`,
+	bornCut: (name) => `«${name}» nació sin permiso`,
+	heirCut: (name) => `«${name}» nació sin permiso: la pudo abrir una que no lo tiene`,
+	cutAgain: (name) => `«${name}» lo había recuperado por otro lado: cortado de nuevo`,
+	adminGone: (name) => `«${name}» ya no administra todo Pi`,
+	adminBack: (name) => `«${name}» vuelve a administrar todo Pi`,
+	newAll: () => "Las sesiones nuevas pueden usarlo",
+	newChosen: () => "Las sesiones nuevas nacen sin permiso",
+	ended: (name) => `Cerrado: ${name}`,
+};
+const actWords = (act: string, name: string, all: Words) => all[act]?.(name) ?? act;
+
+export type T = typeof messages extends Messages<infer N, infer M> ? Translator<N, M> : never;
