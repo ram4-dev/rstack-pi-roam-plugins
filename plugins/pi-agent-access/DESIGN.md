@@ -20,7 +20,7 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Lo que sobrevive a un reinicio | store.ts |
 | Quién llama, y el reloj | server.ts, daily.ts |
 | Lo que recibe un collie | worker.ts |
-| Las sesiones de 0.1 | legacy.ts, former.ts, contract-v1.ts |
+| Las sesiones de 0.1 | legacy.ts, contract-v1.ts |
 | Lo que se le enchufa | contract.server.ts |
 | Pantallas, una vez para todos los servicios | parts.tsx, chat.tsx, open-sheet.tsx, drafts.tsx, warnings.ts |
 
@@ -43,11 +43,11 @@ Ahora el plugin le pregunta al modelo desde el servidor (reader.ts). Lo que el m
 | Pi estaba apagado a su hora | Pregunta una vez al volver |
 | El modelo no termina | 16 pedidos y 40 llamadas por pregunta, 8 minutos en total |
 | Alguien pregunta de más | Cinco preguntas en espera por lector; a la vez trabajan dos lectores por persona con lo que ella pidió, y uno con lo que pidió un collie o la hora. Nadie ocupa el lugar de otro |
-| Un collie pregunta sin parar | 24 preguntas por día y por lector, contando la hora diaria. Se guarda: reiniciar no da más |
+| Un collie pregunta sin parar | 24 preguntas y un millón de tokens por día y por lector, contando la hora diaria. Se guarda: reiniciar no da más. La pantalla lo dice, y hasta cuándo |
 | Se quitó la cuenta, o Correo está apagado | Lo dice y no llama al modelo |
 | Nadie mira las respuestas diarias | A las siete se apaga la hora |
-| Un mail enorme, o muchas lecturas | Hasta 300.000 caracteres por pregunta y un minuto por lectura |
-| Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Mientras tanto no tiene herramientas (`former.ts`; con este plugin apagado, el de Correo) |
+| Un mail enorme, o muchas lecturas | 200.000 tokens por pregunta, sumando todos sus pedidos: cada uno vuelve a llevar lo leído. Se cuenta antes de mandar, por el largo del texto, y vale lo que dice el proveedor cuando es más. Una lectura trae solo lo que deja lugar para contestar; si queda algo sin leer, la respuesta sale marcada como parcial. Un minuto por lectura |
+| Una sesión de 0.1 no se puede archivar | Reintenta sin reiniciar. Sale de la tabla de accesos, nunca de lo que diga una conversación. Mientras tanto, y con el plugin apagado, esa sesión puede usar sus herramientas: ningún plugin controla a las demás por esto |
 
 ## Sumar un servicio
 

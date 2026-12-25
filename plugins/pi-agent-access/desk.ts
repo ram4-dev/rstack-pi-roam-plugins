@@ -8,7 +8,7 @@ import type { Source } from "./contract.server.ts";
 import type { Draft, Reader, Said, Scope, Trouble, Turn } from "./contract.ts";
 import { nextDaily } from "./daily.ts";
 import { NoAnswer } from "./model.ts";
-import { type Asks, answer, orStop } from "./reader.ts";
+import { type Asks, answer, orStop, tokensOf } from "./reader.ts";
 import type { KeptAccess, KeptDraft, KeptTurn } from "./store.ts";
 import { Refused, world } from "./world.ts";
 
@@ -46,10 +46,12 @@ type Lane = keyof typeof AT_ONCE;
 /** One question, whatever it takes; and one look at a source in it. */
 const ANSWER_MS = 8 * 60_000;
 const READ_MS = 60_000;
-/** All that is read for one question. */
-const QUESTION_CHARS = 300_000;
+/** All that one question sends to the model and gets from it, in all its requests together, in tokens. */
+const QUESTION_TOKENS = 200_000;
 /** Questions nobody typed, a day for each reader: a captain that goes round and round costs no more than this. */
 const MOST_ALONE = 24;
+/** And no more than this in tokens. */
+const ALONE_TOKENS = 1_000_000;
 /** Answers at its hour that nobody looked at, before it stops asking by itself. */
 const MOST_UNSEEN = 7;
 const same = (a: Which, b: Which) => a.source === b.source && a.scope === b.scope;
@@ -119,6 +121,7 @@ export class Desk {
 					...{ id: row.id, captain: row.captainName, scopes: row.scopes, once: row.once, until: row.until },
 					...{ read: row.read, daily: row.daily, unseen: row.unseen, busy: this.#work.has(row.id) },
 					ended: !this.#open(row),
+					full: this.#full(row) ? (this.#today() + 1) * DAY : 0,
 					model: modelOf(row),
 					turns: this.#said(row.id).slice(-SHOWN_TURNS),
 				})),
@@ -173,7 +176,17 @@ export class Desk {
 			.join("\n");
 		await this.#put({
 			...row,
-			...{ id, since, until: days === 0 ? 0 : since + days * DAY, read: 0, cut: false, unseen: 0, day: 0, alone: 0 },
+			...{
+				id,
+				since,
+				until: days === 0 ? 0 : since + days * DAY,
+				read: 0,
+				cut: false,
+				unseen: 0,
+				day: 0,
+				alone: 0,
+				tokens: 0,
+			},
 			...{ session: "" as SessionId, name, retired: true },
 			...{ provider: model.provider, model: model.model, thinking: model.thinking },
 			...{ daily: daily?.time ?? "", zone: daily?.zone ?? "", ask: daily === null ? "" : ask },
@@ -217,8 +230,9 @@ export class Desk {
 		this.#accesses.delete(id);
 		this.#turns.delete(id);
 		await this.#keep.drop(id);
-		// Of one of 0.1 only this stays, seen by nobody: that its session once read.
-		if (row.session !== "") await this.#put({ ...row, name: "", scopes: [], ask: "", captainName: "" });
+		// One of 0.1 whose session is still to be archived: only that stays, seen by nobody, until it is.
+		if (row.session !== "" && !row.retired)
+			await this.#put({ ...row, name: "", scopes: [], ask: "", captainName: "" });
 		this.#changed();
 	}
 	async discard(owner: PersonId, id: string): Promise<void> {
@@ -316,14 +330,12 @@ export class Desk {
 		if (work.waiting >= MOST_WAITING) throw new Refused("It has too many questions waiting.");
 		if (who !== "person") {
 			const row = this.#reading(id);
-			const day = Math.floor(this.#now() / DAY);
-			const alone = row.day === day ? row.alone : 0;
-			if (alone >= MOST_ALONE)
+			if (this.#full(row))
 				throw new Refused(
-					`It was asked ${MOST_ALONE} times today, and takes no more until tomorrow. Its person may ask it.`,
+					"It was asked all it may for today, and takes no more until tomorrow. Its person may ask it.",
 				);
 			// Counted at once: asked many times together, no more get in.
-			void this.#put({ ...row, day, alone: alone + 1 }).catch((error: unknown) => world().heard?.(error));
+			this.#count(id, 1, 0);
 		}
 		work.waiting += 1;
 		this.#work.set(id, work);
@@ -343,7 +355,7 @@ export class Desk {
 		try {
 			const question = await kept;
 			leave = await this.#room(this.#reading(id).owner, lane, work.stop.signal);
-			said = { text: await this.#answer(id, question, work.stop.signal) };
+			said = await this.#answer(id, question, work.stop.signal, lane);
 		} catch (error) {
 			world().heard?.(error);
 			said = { text: "", trouble: work.stop.signal.aborted ? "stopped" : troubleOf(error) };
@@ -361,37 +373,67 @@ export class Desk {
 		const row = this.#accesses.get(id)!;
 		await this.#put({ ...row, unseen: row.unseen + 1 });
 	}
-	async #answer(id: string, question: Turn, stop: AbortSignal): Promise<string> {
+	async #answer(id: string, question: Turn, stop: AbortSignal, lane: Lane): Promise<Pick<Turn, "text" | "trouble">> {
 		stop.throwIfAborted();
 		const signal = AbortSignal.any([stop, AbortSignal.timeout(ANSWER_MS)]);
 		const row = this.#reading(id);
 		await orStop(this.#reachable(row), signal);
 		const said = this.#said(id);
-		let left = QUESTION_CHARS;
-		return answer(
-			{
-				turns: said.slice(0, said.indexOf(question) + 1),
-				ask: (...asked) => this.#request(this.#reading(id), ...asked),
-				now: this.#now(),
-				hands: {
-					list: () => [...this.#reading(id).scopes],
-					read: async (asked) => {
-						if (left <= 0) throw new Refused("You have read enough for one question: answer with what you have.");
-						const got = await orStop(this.read(id, asked), AbortSignal.timeout(READ_MS)).catch(
-							(error: unknown) => {
+		let left = QUESTION_TOKENS;
+		const today = () => (lane === "person" ? left : ALONE_TOKENS - this.#spent(this.#reading(id)).tokens);
+		try {
+			const { text, short } = await answer(
+				{
+					turns: said.slice(0, said.indexOf(question) + 1),
+					ask: (...asked) => this.#request(this.#reading(id), ...asked),
+					now: this.#now(),
+					spend: {
+						left: () => Math.min(left, today()),
+						add: (tokens) => {
+							left -= tokens;
+							if (lane === "alone") this.#count(id, 0, tokens);
+						},
+					},
+					hands: {
+						list: () => [...this.#reading(id).scopes],
+						read: (asked, room) =>
+							orStop(this.read(id, asked, room), AbortSignal.timeout(READ_MS)).catch((error: unknown) => {
 								if (error instanceof DOMException) throw new Refused("Its messages can't be reached now.");
 								throw error;
-							},
-						);
-						left -= got.messages.reduce((sum, { text }) => sum + text.length, 0);
-						return got;
+							}),
+						draft: (which, text) => this.propose(id, which, text),
+						note: row.captain === "" ? undefined : (text) => this.note(id, text),
 					},
-					draft: (which, text) => this.propose(id, which, text),
-					note: row.captain === "" ? undefined : (text) => this.note(id, text),
 				},
-			},
-			signal,
-		);
+				signal,
+			);
+			return { text, ...(short ? { trouble: "costly" } : {}) };
+		} catch (error) {
+			// The day's ran out before the question's: from here on it says so.
+			if (error instanceof NoAnswer && error.trouble === "costly" && today() < left) {
+				this.#count(id, 0, Math.max(0, today()));
+				throw new NoAnswer("today");
+			}
+			throw error;
+		}
+	}
+	/** What nobody typed took of it today. */
+	#spent({ day, alone, tokens }: KeptAccess): { alone: number; tokens: number } {
+		return day === this.#today() ? { alone, tokens } : { alone: 0, tokens: 0 };
+	}
+	#full(row: KeptAccess): boolean {
+		const { alone, tokens } = this.#spent(row);
+		return alone >= MOST_ALONE || tokens >= ALONE_TOKENS;
+	}
+	#today(): number {
+		return Math.floor(this.#now() / DAY);
+	}
+	#count(id: string, asked: number, sent: number): void {
+		const row = this.#accesses.get(id);
+		if (row === undefined) return;
+		const { alone, tokens } = this.#spent(row);
+		const now = { ...row, day: this.#today(), alone: alone + asked, tokens: tokens + sent };
+		void this.#put(now).catch((error: unknown) => world().heard?.(error));
 	}
 	/** That there is something to read, before a model is asked anything. */
 	async #reachable(row: KeptAccess): Promise<void> {
@@ -437,6 +479,8 @@ export class Desk {
 	async read(
 		id: string,
 		{ source, scope, unread, limit }: Which & { unread: boolean; limit: number },
+		/** In tokens. */
+		most = Number.POSITIVE_INFINITY,
 	): Promise<{ messages: Said[]; left: number }> {
 		const row = this.#let(id, { source, scope });
 		const from = this.#sources().get(source);
@@ -450,10 +494,12 @@ export class Desk {
 		await this.#put({ ...now, read: this.#now() });
 		const kept: Said[] = [];
 		let room = READING_CHARS;
+		let tokens = most;
 		for (const each of messages.toReversed()) {
 			const text = each.text.length <= MESSAGE_CHARS ? each.text : `${each.text.slice(0, MESSAGE_CHARS)}\n[…]`;
 			room -= text.length;
-			if (room < 0 && kept.length > 0) break;
+			tokens -= tokensOf(text);
+			if ((room < 0 || tokens < 0) && kept.length > 0) break;
 			kept.unshift({ ...each, text });
 		}
 		return { messages: kept, left: left + messages.length - kept.length };
@@ -489,17 +535,17 @@ export class Desk {
 
 	// Readers of 0.1 (`legacy.ts`).
 
-	/** Whether `session` was one: what it read is still in its conversation. */
-	former(session: SessionId): boolean {
-		return [...this.#accesses.values()].some((row) => row.session === session);
-	}
 	/** Those whose session is still to be put away. */
 	unretired(): KeptAccess[] {
 		return [...this.#accesses.values()].filter(({ session, retired }) => session !== "" && !retired);
 	}
 	async retired(id: string): Promise<void> {
 		const row = this.#accesses.get(id);
-		if (row !== undefined) await this.#put({ ...row, retired: true });
+		if (row === undefined) return;
+		if (row.scopes.length > 0) return this.#put({ ...row, retired: true });
+		// Deleted meanwhile.
+		this.#accesses.delete(id);
+		await this.#keep.drop(id);
 	}
 
 	#said(id: string): Turn[] {

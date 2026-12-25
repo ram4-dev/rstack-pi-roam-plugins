@@ -317,7 +317,7 @@ it("costs no more than so much a day by itself, and nothing when there is nothin
 	for (let n = 0; n < 30; n++) {
 		await p.desk.asked(CAPTAIN, p.id, "¿Y?").then(
 			() => void answered++,
-			(error) => assert.match(error.message, /no more until tomorrow/),
+			(error) => assert.match(error.message, /until tomorrow/),
 		);
 		await p.idle();
 	}
@@ -359,44 +359,92 @@ it("costs no more than so much a day by itself, and nothing when there is nothin
 	assert.deepEqual([reader.daily, reader.turns.at(-1)!.trouble], ["", "paused"]);
 });
 
-it("reads so much for one question, whatever the model asks for", async () => {
-	const p = await start([calls(...Array.from({ length: 10 }, () => ["read", READ] as const)), says("Listo.")]);
-	await p.idle();
-	const said = Array.from({ length: 14 }, (_, at) => ({ who: "Ana", at, text: "x".repeat(8_000), unread: true }));
-	p.chat.state.messages.soporte = said;
-	p.script.splice(0, 9, calls(...Array.from({ length: 10 }, () => ["read", READ] as const)), says("Listo."));
-	await p.desk.say(RAMA, p.id, "Todo");
-	await p.idle();
-	const got = p.heard
-		.at(-1)!
-		.messages.filter(({ role }) => role === "toolResult")
-		.slice(-10);
-	assert.deepEqual(
-		got.map(({ isError }) => isError),
-		[...Array(3).fill(false), ...Array(7).fill(true)],
-	);
-});
+const greedy = () => calls(...Array.from({ length: 10 }, () => ["read", READ] as const));
+const big = (letter: string) =>
+	Array.from({ length: 14 }, (_, at) => ({ who: "Ana", at, text: letter.repeat(8_000), unread: true }));
+/** What all the requests of a question carried, as whoever charges for them would count it. */
+const carried = (heard: readonly Heard[]) =>
+	heard.reduce((sum, { messages }) => sum + JSON.stringify(messages).length / 4, 0);
 
-it("knows a session of 0.1 as long as Pi has it, also when its reader was deleted", async () => {
+it("spends so much on one question, whatever the model asks for, and says so", async () => {
+	for (const letter of ["x", "字"]) {
+		// One that stops when it is told there is no more, and one that never does.
+		for (const stops of [true, false]) {
+			const p = await start();
+			await p.idle();
+			p.chat.state.messages.soporte = big(letter);
+			p.heard.splice(0);
+			const says_ = (asked: Heard) =>
+				stops && /no more to spend/.test(results(asked).read ?? "") ? says("Hasta acá.") : greedy();
+			p.script.splice(0, 9, says_);
+			await p.desk.say(RAMA, p.id, "Todo");
+			const { trouble, text } = (await p.idle())!.turns.at(-1)!;
+			assert.equal(trouble, "costly");
+			assert.equal(text, stops ? "Hasta acá." : "");
+			assert.ok(carried(p.heard) < 200_000, `${carried(p.heard)}`);
+			assert.match(JSON.stringify(p.heard.at(-1)), new RegExp(letter.repeat(100)), "it read something");
+		}
+	}
+	// What the provider says it charged counts, when it is more.
 	const p = await start();
 	await p.idle();
-	const session = "s9" as SessionId;
-	p.disk.accesses.set("viejo", { ...p.disk.accesses.get(p.id)!, id: "viejo", session, retired: false });
-	const desk = await p.open();
-	assert.deepEqual([desk.former(session), desk.former(CAPTAIN)], [true, false]);
-	await desk.remove(RAMA, "viejo");
-	assert.equal(
-		desk.view(RAMA).readers.some(({ id }) => id === "viejo"),
-		false,
-	);
+	p.heard.splice(0);
+	const dear = calls(["list", {}]);
+	p.script.splice(0, 9, { ...dear, usage: { ...dear.usage, input: 90_000 } } as never);
+	await p.desk.say(RAMA, p.id, "¿Qué hay?");
+	assert.equal((await p.idle())!.turns.at(-1)!.trouble, "costly");
+	assert.ok(p.heard.length <= 3, `${p.heard.length}`);
+});
+
+it("spends so much a day on what nobody typed, and says until when", async () => {
+	const p = await start(undefined, FOR_CAPTAIN);
+	await p.idle();
+	p.chat.state.messages.soporte = big("x");
+	p.script.splice(0, 9, greedy());
+	p.heard.splice(0);
+	let asked = 0;
+	const reader = () => p.desk.view(RAMA).readers[0]!;
+	for (; asked < 24 && reader().full === 0; asked++) {
+		await p.desk.asked(CAPTAIN, p.id, "¿Y?");
+		await p.idle();
+	}
+	assert.ok(asked < 12, `${asked}`);
+	assert.ok(carried(p.heard) < 1_000_000, `${carried(p.heard)}`);
+	assert.equal(reader().full, 86_400_000);
+	assert.equal(reader().turns.at(-1)!.trouble, "today");
+	await assert.rejects(p.desk.asked(CAPTAIN, p.id, "¿Y?"), /until tomorrow/);
 	const next = await p.open();
-	assert.equal(next.former(session), true);
+	assert.equal(next.view(RAMA).readers[0]!.full, 86_400_000, "nor after a restart");
+	p.script.splice(0, 9, says("Listo."));
+	await p.desk.say(RAMA, p.id, "Yo sí");
+	assert.equal((await p.idle())!.turns.at(-1)!.text, "Listo.");
+	p.time.now = 86_400_001;
+	assert.equal(reader().full, 0);
+	await p.desk.asked(CAPTAIN, p.id, "¿Y?");
+	assert.equal((await p.idle())!.turns.at(-1)!.text, "Listo.");
+});
+
+it("keeps what 0.1 has to be archived until it is, also when its reader was deleted", async () => {
+	const p = await start();
+	await p.idle();
+	assert.deepEqual(p.desk.unretired(), [], "one of today has no session");
+	p.disk.accesses.set("viejo", {
+		...{ ...p.disk.accesses.get(p.id)!, id: "viejo", session: "s9" as SessionId, retired: false },
+	});
+	const desk = await p.open();
+	await desk.remove(RAMA, "viejo");
+	assert.deepEqual(
+		desk.view(RAMA).readers.map(({ id }) => id),
+		[p.id],
+	);
+	assert.doesNotMatch(JSON.stringify(p.disk.accesses.get("viejo")), /soporte/);
+	const next = await p.open();
 	assert.deepEqual(
 		next.unretired().map(({ id }) => id),
 		["viejo"],
-		"still to be archived",
 	);
-	assert.doesNotMatch(JSON.stringify(p.disk.accesses.get("viejo")), /soporte/);
+	await next.retired("viejo");
+	assert.deepEqual([next.unretired(), p.disk.accesses.has("viejo")], [[], false]);
 });
 
 it("sends a draft as it was seen, once, and only for its person", async () => {
@@ -547,6 +595,14 @@ it("names the sites of a text however they are written, and says when something 
 		["https:/\\robo.example", ["robo.example"]],
 		["//robo.example/x", ["robo.example"]],
 		["ｒｏｂｏ．ｅｘａｍｐｌｅ", ["robo.example"]],
+		["robo.mov", ["robo.mov"]],
+		["robo[.]example", ["robo.example"]],
+		["mirá robo [.] example/x", ["robo.example"]],
+		["hxxps[:]//robo(.)example/x", ["robo.example"]],
+		["robo[dot]example", ["robo.example"]],
+		["http://[::1]/", ["[::1]"]],
+		["http://ana@[2001:DB8::1]:8080/x", ["[2001:db8::1]:8080"]],
+		["Ver nota [1]. (Ana) y [.]", []],
 		["robo。example", ["robo.example"]],
 		["ro\u200bbo.example", ["robo.example"]],
 		["http://localhost:8080/x", ["localhost:8080"]],
@@ -557,6 +613,10 @@ it("names the sites of a text however they are written, and says when something 
 		["contrato.pdf/x", ["contrato.pdf"]],
 	] as const)
 		assert.deepEqual(sites(text), found, text);
+	// A stranger's wall of bars doesn't hold the page.
+	const before = performance.now();
+	sites("/".repeat(200_000));
+	assert.ok(performance.now() - before < 1_000);
 	for (const text of [
 		"a\ufe00b",
 		"a\ufe0fb",

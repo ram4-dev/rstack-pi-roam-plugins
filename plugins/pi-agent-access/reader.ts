@@ -18,11 +18,21 @@ type Which = { readonly source: string; readonly scope: string };
 /** What it may do: each call is checked again by the desk (`desk.ts`), against what is kept. */
 export type Hands = {
 	readonly list: () => readonly Scope[];
-	readonly read: (asked: Which & { unread: boolean; limit: number }) => Promise<{ messages: Said[]; left: number }>;
+	/** `room`: what it may bring, in tokens. */
+	readonly read: (
+		asked: Which & { unread: boolean; limit: number },
+		room: number,
+	) => Promise<{ messages: Said[]; left: number }>;
 	readonly draft: (which: Which, text: string) => Promise<unknown>;
 	/** Only for one that reads for a captain. */
 	readonly note: ((text: string) => Promise<unknown>) | undefined;
 };
+
+/** What is left to spend, in tokens, and what was. */
+export type Spend = { readonly left: () => number; readonly add: (tokens: number) => void };
+/** About how many tokens a text is; rather more than less. */
+export const tokensOf = (value: unknown): number =>
+	Math.ceil(Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value)) / 3);
 
 /** Requests to the model for one question, and calls in all of them. */
 const MOST_STEPS = 16;
@@ -113,7 +123,11 @@ function told(turns: readonly Turn[]): Message[] {
 		const mine = who === "reader";
 		// Providers want turns that alternate, the first one a person's.
 		if (mine && messages.at(-1)?.role !== "user") continue;
-		const said = mine ? (trouble === undefined ? words : "(I couldn't answer that.)") : `${FROM[who]}${words}`;
+		const said = mine
+			? trouble === undefined || words !== ""
+				? words
+				: "(I couldn't answer that.)"
+			: `${FROM[who]}${words}`;
 		if (mine)
 			messages.push({
 				role: "assistant",
@@ -144,7 +158,12 @@ const which = (given: Readonly<Record<string, unknown>>): Which => ({
 });
 
 /** Runs one call by its name: what isn't here doesn't exist. */
-async function used(name: string, given: Readonly<Record<string, unknown>>, hands: Hands): Promise<unknown> {
+async function used(
+	name: string,
+	given: Readonly<Record<string, unknown>>,
+	hands: Hands,
+	room: number,
+): Promise<unknown> {
 	switch (name) {
 		case "list":
 			return hands.list();
@@ -152,7 +171,7 @@ async function used(name: string, given: Readonly<Record<string, unknown>>, hand
 			const { unread, limit } = given;
 			if (typeof unread !== "boolean" || typeof limit !== "number" || !Number.isInteger(limit))
 				throw new Refused("`unread` is true or false, and `limit` a whole number.");
-			return hands.read({ ...which(given), unread, limit: Math.min(Math.max(limit, 1), 50) });
+			return hands.read({ ...which(given), unread, limit: Math.min(Math.max(limit, 1), 50) }, room);
 		}
 		case "draft":
 			return hands.draft(which(given), words(given.text, TEXT_MAX));
@@ -175,19 +194,30 @@ export async function orStop<T>(work: Promise<T>, signal: AbortSignal): Promise<
 	}
 }
 
-/** Answers the newest of `turns`. */
+/** Answers the newest of `turns`. `short`: there was more to read than it may spend. */
 export async function answer(
-	{ turns, ask, hands, now }: { turns: readonly Turn[]; ask: Asks; hands: Hands; now: number },
+	{ turns, ask, hands, now, spend }: { turns: readonly Turn[]; ask: Asks; hands: Hands; now: number; spend: Spend },
 	signal: AbortSignal,
-): Promise<string> {
+): Promise<{ text: string; short: boolean }> {
 	const forCaptain = hands.note !== undefined;
 	const system = rules(forCaptain, now);
 	const tools = toolsOf(forCaptain);
 	const messages = told(turns);
 	let calls = 0;
+	let short = false;
+	const size = () => tokensOf({ system, messages, tools });
 	for (let step = 0; step < MOST_STEPS; step += 1) {
 		signal.throwIfAborted();
+		// Each request carries all of it again. Counted before it goes: one that fails may be charged too.
+		const sent = size();
+		if (sent > spend.left()) throw new NoAnswer("costly");
+		spend.add(sent);
 		const said = await orStop(ask({ system, messages, tools }, signal), signal);
+		const { input, output, cacheRead, cacheWrite } = said.usage;
+		// What the provider says, when it is more: one that says little or nothing doesn't make it free.
+		const charged = input + output + cacheRead + cacheWrite;
+		const seen = tokensOf(said.content);
+		spend.add(charged > sent + seen ? charged - sent : seen);
 		signal.throwIfAborted();
 		const wanted = said.content.filter((part) => part.type === "toolCall");
 		if (wanted.length === 0) {
@@ -196,7 +226,7 @@ export async function answer(
 				.join("")
 				.trim();
 			if (final === "") throw new NoAnswer("model");
-			return final.slice(0, ANSWER_CHARS);
+			return { text: final.slice(0, ANSWER_CHARS), short };
 		}
 		messages.push(said);
 		// One after another: a note is never in before what it was written from was read.
@@ -206,7 +236,15 @@ export async function answer(
 			let result: string;
 			let isError = false;
 			try {
-				result = JSON.stringify((await orStop(used(name, given, hands), signal)) ?? {});
+				// What comes in is sent again with each request: there has to be enough for it, a draft and the answer.
+				const room = Math.floor(spend.left() / 3) - size();
+				if (room <= 0 && (name === "read" || name === "list")) {
+					short = true;
+					throw new Refused(
+						"There is no more to spend on this question: answer now with what you have, and say it is partial.",
+					);
+				}
+				result = JSON.stringify((await orStop(used(name, given, hands, room), signal)) ?? {});
 			} catch (error) {
 				signal.throwIfAborted();
 				isError = true;

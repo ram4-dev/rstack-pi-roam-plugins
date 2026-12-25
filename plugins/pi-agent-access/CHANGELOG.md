@@ -6,11 +6,11 @@
 - Un collie ya no ve el asunto de un mail, ni recibe nada por haber creado el lector en su lugar.
 - Un borrador que cambia mientras lo leés no reemplaza al que estás viendo, y no se puede enviar hasta que mires el nuevo.
 - Al dar acceso se puede elegir una hora para que conteste cada día.
-- El aviso de sitios reconoce los escritos sin https, y el de caracteres que no se ven, muchos más.
+- El aviso de sitios reconoce los cortados a propósito (`robo[.]example`), las direcciones de números y los escritos sin `https`, y el de caracteres que no se ven, muchos más.
 - Un asunto larguísimo ya no rompe la entrega.
-- Al actualizar desde 0.1, las sesiones de los lectores se archivan solas, con reintentos; los accesos y los borradores siguen. Ninguna vuelve a tener herramientas, ni sin archivar ni restaurada.
+- **Si usaste 0.1, encendé 0.2 una vez, o archivá a mano las sesiones de esos lectores, antes de seguir.** Son sesiones con mensajes tuyos adentro, y con el plugin apagado nada les impide usar otras herramientas. Encendido, las archiva solo; los accesos y los borradores siguen. Si nunca usaste 0.1, no hay nada que hacer.
 - Un lector cortado o vencido queda a la vista, con sus respuestas, hasta que lo borres.
-- Gasta menos solo: un collie y la hora diaria suman hasta 24 preguntas por día en cada lector; sin nada que leer no se le pregunta al modelo; y si no mirás sus respuestas, la hora diaria se apaga.
+- El gasto tiene tope: 200.000 tokens por pregunta; y lo que piden un collie y la hora diaria, 24 preguntas y un millón de tokens por día en cada lector. La pantalla dice cuándo se llegó. Además, sin nada que leer no se le pregunta al modelo; y si no mirás sus respuestas, la hora diaria se apaga.
 - Un lector colgado no frena a los de otra persona, y borrar uno en espera es inmediato.
 - Sigue viniendo apagado.
 

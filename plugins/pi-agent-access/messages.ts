@@ -98,6 +98,11 @@ export const messages = accessPlugin.messages({
 		tGone: "What it read isn't there any more. Nothing was asked of the model.",
 		tAway: "The messages can't be reached now. Nothing was asked of the model.",
 		tPaused: "You haven't looked at its last answers, so it stopped asking by itself. Ask it when you want.",
+		tCostly: "It reached what one question may spend. Ask for less at a time.",
+		tToday: "It reached what it may spend today by itself.",
+		tShort: "Partial: it reached what one question may spend before reading everything.",
+		full: (at: number) =>
+			`It reached today's limit for what you don't ask yourself: 24 questions or a million tokens. It goes on: ${when(at)}. You can still ask it.`,
 		ended: "It reads no more; only its answers are left",
 	},
 	es: {
@@ -187,6 +192,11 @@ export const messages = accessPlugin.messages({
 		tGone: "Lo que leía ya no está. No se le preguntó nada al modelo.",
 		tAway: "Ahora no se llega a los mensajes. No se le preguntó nada al modelo.",
 		tPaused: "No miraste sus últimas respuestas, así que dejó de preguntarle solo. Preguntale cuando quieras.",
+		tCostly: "Llegó a lo que puede gastar una pregunta. Pedile menos por vez.",
+		tToday: "Llegó a lo que puede gastar solo por hoy.",
+		tShort: "Parcial: llegó a lo que puede gastar una pregunta antes de leer todo.",
+		full: (at) =>
+			`Llegó al tope de hoy para lo que no preguntás vos: 24 preguntas o un millón de tokens. Sigue: ${when(at)}. Vos podés preguntarle igual.`,
 		ended: "Ya no lee; solo quedan sus respuestas",
 	},
 });

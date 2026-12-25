@@ -53,6 +53,8 @@ const ACCESS = {
 	/** Questions nobody typed, on day `day` (days since 1970). */
 	day: int(),
 	alone: int(),
+	/** What those sent to the model and got from it that day, in tokens. */
+	tokens: int(),
 	/** The session of 0.1 was put away. */
 	retired: bool(),
 };
@@ -91,6 +93,7 @@ const AccessTable = evolveTable(AccessTableV1, (t) =>
 		.add("unseen", int({ default: 0 }))
 		.add("day", int({ default: 0 }))
 		.add("alone", int({ default: 0 }))
+		.add("tokens", int({ default: 0 }))
 		.add("retired", bool({ default: false })),
 );
 const DraftTable = accessPlugin.table("drafts", {

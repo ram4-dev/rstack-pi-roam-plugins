@@ -188,10 +188,6 @@ export default defineFacet((host) => {
 							? running.desk.view(caller.person)
 							: { readers: [], drafts: [] }),
 					})),
-				former: () =>
-					self.derive([pulse.beat], () =>
-						running === undefined ? null : caller.kind === "agent" && running.desk.former(caller.session),
-					),
 				leads: () =>
 					self.derive([pulse.beat], () =>
 						caller.kind === "agent" && running !== undefined ? running.desk.leads(caller.session) : [],

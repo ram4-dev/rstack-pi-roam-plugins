@@ -21,6 +21,8 @@ export const TROUBLES = [
 	"gone",
 	"away",
 	"paused",
+	"costly",
+	"today",
 ] as const;
 export type Trouble = (typeof TROUBLES)[number];
 
@@ -30,6 +32,7 @@ export const Turn = obj({
 	who: oneOf("person", "captain", "schedule", "reader"),
 	at: int(),
 	text: str(),
+	/** With a text: `costly` alone, an answer given without reading all it wanted. */
 	trouble: opt(oneOf(...TROUBLES)),
 });
 export type Turn = Static<typeof Turn>;
@@ -54,6 +57,8 @@ export const Reader = obj({
 	ended: bool(),
 	/** Answers its person hasn't seen. */
 	unseen: int(),
+	/** It took all it may today of what nobody typed: when it takes more; 0: it hasn't. */
+	full: int(),
 	/** The newest, oldest first. */
 	turns: arr(Turn),
 });
@@ -75,11 +80,6 @@ export const AccessKind = AccessKindV1.evolve((e) =>
 				drafts: arr(Draft),
 			}),
 		)
-		/**
-		 * Whether the agent asking is of a session that read messages, one of 0.1; `null`: not known yet. Such a one gets no
-		 * tool (`former.ts`).
-		 */
-		.addState("former", union([bool(), nul()]))
 		/** For the captain that asks: its readers. Neither what they read nor a word of it is in their names. */
 		.addState("leads", arr(obj({ reader: str(), name: str(), scopes: arr(str()) })))
 		/** Which of these model providers a reader can use. */
@@ -126,5 +126,5 @@ export const AccessKind = AccessKindV1.evolve((e) =>
 				"send",
 			],
 		})
-		.changeTick("use", { gives: ["former", "leads", "ask"] }),
+		.changeTick("use", { gives: ["leads", "ask"] }),
 );

@@ -1,9 +1,5 @@
 # Changelog
 
-## [0.4.1]
-
-- Una sesión que leyó tu correo con Agent access 0.1 queda sin herramientas, también con ese plugin apagado.
-
 ## [0.4.0]
 
 - Con [Agent access](../pi-agent-access/README.md) instalado, una conversación se le puede pasar a un agente que solo la lee y deja borradores. **Agentes**, junto a la rueda, muestra qué leen y qué te espera. Sin ese plugin no cambia nada, y ningún agente llega al correo.

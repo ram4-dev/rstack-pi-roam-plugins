@@ -5,6 +5,8 @@ Le pasás una conversación de tu correo a un agente que solo puede leerla y dej
 No tiene entrada en la barra: aparece dentro de [Mail](../pi-mail/README.md). Otros plugins de mensajes se le pueden sumar.
 
 > **Viene apagado** hasta que pase su nueva revisión de seguridad.
+>
+> **¿Usaste la 0.1?** Encendé la 0.2 una vez, o archivá a mano esos lectores, antes de seguir. Está explicado en [Instalar](#instalar).
 
 ## Uso
 
@@ -38,7 +40,7 @@ Elegí el collie en **Para quién la lee**. El collie le pregunta a su lector, e
 - **Un lector con dos temas puede mezclarlos.** Mejor uno por tema.
 - **Lo que le pasás a un collie ya está del otro lado,** y él sí tiene terminal. Ahí los enlaces sí se pueden tocar.
 - **Lo que lee va al proveedor del modelo.** Pi guarda las preguntas, las respuestas, los borradores y el asunto, no los mensajes. Entran en su copia de seguridad.
-- **Cada pregunta gasta de tu proveedor.** Un collie y la hora diaria suman hasta 24 por día en cada lector; las tuyas no tienen tope. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
+- **Cada pregunta gasta de tu proveedor.** Una pregunta usa hasta unos 200.000 tokens, contando todo lo que se le manda al modelo y lo que contesta. Un collie y la hora diaria suman hasta 24 preguntas y un millón de tokens por día en cada lector, y el día empieza a las 0 UTC; las tuyas no tienen tope diario. La pantalla dice cuándo se llegó a uno. Si la cuenta o la conversación ya no está, no se le pregunta al modelo.
 - **Un agente con terminal en el equipo donde corre Pi,** o que pueda instalar plugins, puede saltearse todo esto.
 
 **Modelos:** los directos de Pi. Los de Claude Code, Codex, OpenCode, Antigravity o de cualquier otro plugin no se ofrecen, porque traen herramientas propias. Tampoco sirve un proveedor con dirección propia, que solo se puede usar desde una sesión: el lector lo dice.
@@ -51,7 +53,12 @@ pi-roam plugin install ./pi-agent-access
 
 No necesita npm install. Para los collies hace falta Collies 0.8.1.
 
-**Si venís de 0.1:** cada lector era una sesión. Al actualizar, esas sesiones se archivan solas, y sus accesos y borradores siguen: elegí un modelo para que el lector continúe. Lo que habían leído queda en la sesión archivada. Mientras no se logra archivar, y también si la restaurás, no tiene herramientas: solo puede contestar. Lo impiden este plugin y, si está apagado, Correo 0.4.1. Con los dos apagados nada lo impide: borrala si no la necesitás.
+**Si usaste 0.1, hacé una de estas dos cosas antes de seguir:**
+
+1. Encendé 0.2 una vez. Archiva sola las sesiones de esos lectores, y sigue intentando si alguna no se puede.
+2. O archivá a mano esas sesiones: se llaman «Lector: …» o «Lector de …».
+
+En 0.1 cada lector era una sesión de Pi, con tus mensajes adentro. Lo que le impedía usar otras herramientas era el plugin: con 0.2 apagado nada lo impide. Sus accesos y borradores siguen en 0.2: elegí un modelo para que el lector continúe. Si restaurás una de esas sesiones, vuelve a ser una común con ese correo adentro: borrala si no la necesitás.
 
 ## Desarrollo
 

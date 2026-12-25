@@ -227,6 +227,15 @@ for (const [language, size] of [
 			await browser.wait(`document.querySelectorAll("[data-access-turn]").length === 4`);
 			await browser.evaluate(`${q("[data-access-reader]")}.scrollIntoView({ block: "end" })`);
 			await shot("6-lector");
+
+			// What one question may spend, reached: it says so instead of an answer.
+			faux.set(calls(["draft", { source: "", scope: "", text: "x".repeat(700_000) }]));
+			await browser.click("[data-access-say]");
+			await browser.type("[data-access-say]", "¿Y todo lo demás?");
+			await tap("[data-access-say-go]");
+			await has("[data-access-trouble=costly]");
+			await browser.evaluate(`${q("[data-access-reader]")}.scrollIntoView({ block: "end" })`);
+			await shot("7-tope");
 		} finally {
 			await page.close(context);
 			await out.close();

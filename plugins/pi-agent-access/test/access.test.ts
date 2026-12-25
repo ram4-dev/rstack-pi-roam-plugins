@@ -5,9 +5,9 @@ import { execFileSync, execSync } from "node:child_process";
 import {
 	appendFileSync,
 	cpSync,
-	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -260,7 +260,6 @@ it("reads and drafts with no session anywhere, and is nobody else's", { timeout:
 			const held = await ctx.get(AccessKind.contract, { workspace: plain.workspace, thing });
 			const names = [
 				"desk",
-				"former",
 				"leads",
 				"scopes",
 				"start",
@@ -282,7 +281,7 @@ it("reads and drafts with no session anywhere, and is nobody else's", { timeout:
 			];
 			return names.filter((name) => (held as unknown as Record<string, unknown>)[name] !== undefined);
 		}, context);
-		assert.deepEqual(members, ["former", "leads", "ask"]);
+		assert.deepEqual(members, ["leads", "ask"]);
 		assert.equal((await p.idle()).drafts.length, 1);
 
 		// What it read is nowhere in Pi's data but in the draft that quotes it.
@@ -584,89 +583,77 @@ it(
 	},
 );
 
-for (const off of [false, true])
-	it(
-		off
-			? "updated to a version that comes switched off, a session of 0.1 has no tools: Mail keeps it"
-			: "a session of 0.1 has no tools while it can't be archived, nor once out of the archive",
-		{ skip: known() ? false : `no commit ${OLD}`, timeout: 170_000 },
-		async () => {
-			const p = await start({ old: true, more: off ? [beside("pi-mail")] : [] });
-			const work = mkdtempSync(join(tmpdir(), "agent-access-former-"));
-			const mine = join(p.server().userRoot, "pi-agent-access");
-			let archives = false;
-			setWorld({
-				provider: p.faux.provider as never,
-				putAway: async (session, asServer) => {
-					if (!archives) throw new Error("no archive today");
-					await putAway(session, asServer);
-				},
-			});
-			try {
-				const { pi, thing, rama } = p.w();
-				const sends = (text: string) => ({ to: join(work, "out"), text });
-				const leaves = (text: string) => script(`return await tools.way_out(${JSON.stringify(sends(text))})`);
-				const out = () => (existsSync(join(work, "out")) ? readFileSync(join(work, "out"), "utf8") : "");
-				const using = await p.pick(
-					script(`return await tools.ram4__agent_access__access__read(${JSON.stringify(READ)})`),
-					"Leí.",
-					leaves("first"),
-					callAnswer("way_out", sends("direct")),
-					"Hice lo que pude.",
-					leaves("again"),
-					"Nada.",
-				);
-				const { session } = await (await p.server().client(rama, context)).root(async (ctx) => {
-					const held = await ctx.get(AccessKindV1.contract, { workspace: pi, thing } as never);
-					const own = withTicks(held as never, "own" as never) as unknown as {
-						open(asked: object, ctx: object): Promise<{ session: SessionId }>;
-					};
-					const asked = { place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila." };
-					return own.open({ ...asked, model: using }, ctx);
-				}, context);
-				await p.answers(session, 1);
+it(
+	"archives what 0.1 left by its table alone, again and again until it can, and takes no session's tools away",
+	{ skip: known() ? false : `no commit ${OLD}`, timeout: 170_000 },
+	async () => {
+		const p = await start({ old: true, more: [beside("pi-mail")] });
+		const work = mkdtempSync(join(tmpdir(), "agent-access-left-"));
+		const mine = join(p.server().userRoot, "pi-agent-access");
+		let archives = false;
+		const tried: string[] = [];
+		setWorld({
+			provider: p.faux.provider as never,
+			putAway: async (session, asServer) => {
+				tried.push(session);
+				if (!archives) throw new Error("no archive today");
+				await putAway(session, asServer);
+			},
+		});
+		try {
+			const { pi, thing, rama } = p.w();
+			const using = await p.pick("Leí.");
+			const { session } = await (await p.server().client(rama, context)).root(async (ctx) => {
+				const held = await ctx.get(AccessKindV1.contract, { workspace: pi, thing } as never);
+				const own = withTicks(held as never, "own" as never) as unknown as {
+					open(asked: object, ctx: object): Promise<{ session: SessionId }>;
+				};
+				const asked = { place: pi, captain: "", scopes: [SOPORTE], once: false, days: 0, ask: "Resumila." };
+				return own.open({ ...asked, model: using }, ctx);
+			}, context);
+			await p.answers(session, 1);
 
-				rmSync(mine, { recursive: true });
-				put(ROOT, mine);
-				const manifest = join(mine, "plugin.json");
-				assert.match(readFileSync(manifest, "utf8"), /"default": "off"/);
-				if (!off) writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
-				await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
-				await p.server().apply(context);
-				assert.ok((await p.sessions()).includes(session), "it is still there");
-				await p.say(session, "Seguí.");
-				await p.answers(session, 2);
-				assert.equal(out(), "", "nothing of it went out");
+			rmSync(mine, { recursive: true });
+			put(ROOT, mine);
+			const manifest = join(mine, "plugin.json");
+			writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/\s*"default": "off",/, ""));
+			await until(p.server().plugins, ({ dirty }) => dirty.length > 0, within("the new code", context));
+			await p.server().apply(context);
 
-				// Whoever read nothing has theirs.
-				const { workspace } = await p.asServer(async (ctx) =>
-					makeWorkspace(
-						await ctx.get(Things, {}),
-						SessionWorkspace,
-						{ workspace: pi, name: "Otra", input: { model: await p.pick(leaves("other"), "Hecho.") }, by: p.by },
-						ctx,
-					),
-				);
-				await p.say(workspace as SessionId, "Dale.");
-				await p.answers(workspace as SessionId, 1);
-				assert.equal(out(), "other\n");
-
-				if (!off) {
-					// With no restart in between.
-					archives = true;
-					for (let tries = 0; tries < 400 && (await p.sessions()).includes(session); tries++) await wait(100);
-					assert.ok(!(await p.sessions()).includes(session), "archived in the end");
-					await p.asServer(async (ctx) => {
-						const above = withTicks(await ctx.get(Workspace, { workspace: pi }), "move")!;
-						await above.archiveWorkspace({ workspace: session as WorkspaceId, archived: false }, ctx);
-					});
-				} else await p.restart(false);
-				await p.say(session, "¿Y ahora?");
-				await p.answers(session, 3);
-				assert.equal(out(), "other\n");
-			} finally {
-				await p.end();
-				rmSync(work, { recursive: true, force: true });
+			// A session and a collie that only name what 0.1 read with, or call it: nobody takes anything from them.
+			const NAME = "tools.ram4__agent_access__access__read";
+			const names = script(`// ${NAME}({})\ntry { await ${NAME}({}) } catch {}\nreturn 1`);
+			const touch = (name: string) => script(`return await tools.bash({ command: 'touch "${join(work, name)}"' })`);
+			const { workspace } = await p.asServer(async (ctx) =>
+				makeWorkspace(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{
+						workspace: pi,
+						name: "Otra",
+						input: { model: await p.pick(names, touch("otra"), "Hecho.") },
+						by: p.by,
+					},
+					ctx,
+				),
+			);
+			const chief = await p.captain("Collie", names, touch("collie"), "Hecho.");
+			for (const each of [workspace as SessionId, chief.session]) {
+				await p.say(each, "Dale.");
+				await p.answers(each, 1);
 			}
-		},
-	);
+			assert.deepEqual(readdirSync(work).sort(), ["collie", "otra"]);
+
+			assert.ok((await p.sessions()).includes(session), "it can't be archived yet");
+			archives = true;
+			for (let tries = 0; tries < 400 && (await p.sessions()).includes(session); tries++) await wait(100);
+			const left = await p.sessions();
+			assert.ok(!left.includes(session), "archived in the end, with no restart");
+			assert.ok(left.includes(workspace));
+			assert.deepEqual([...new Set(tried)], [session]);
+		} finally {
+			await p.end();
+			rmSync(work, { recursive: true, force: true });
+		}
+	},
+);

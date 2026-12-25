@@ -29,6 +29,8 @@ const TROUBLE = {
 	gone: "tGone",
 	away: "tAway",
 	paused: "tPaused",
+	costly: "tCostly",
+	today: "tToday",
 } as const satisfies Record<Trouble, string>;
 
 /** `whole`: with what it reads, as in the overview; else beside the conversation it reads. */
@@ -129,6 +131,11 @@ export function ReaderChat({
 						]
 				).join(" · ")}
 			</span>
+			{reader.full === 0 || ended ? null : (
+				<span className={styles.muted} data-access-full="">
+					{t("full", reader.full)}
+				</span>
+			)}
 			{from > 0 || all ? (
 				<Button
 					className={styles.start!}
@@ -194,11 +201,10 @@ function Said({ turn: { who, text, at, trouble }, captain }: { readonly turn: Tu
 	return (
 		<li className={styles.turn} data-access-turn={who}>
 			<span className={styles.muted}>{`${by} · ${t("at", at)}`}</span>
-			{trouble === undefined ? (
-				<p className={styles.words}>{text}</p>
-			) : (
+			{text === "" ? null : <p className={styles.words}>{text}</p>}
+			{trouble === undefined ? null : (
 				<p className={styles.muted} data-access-trouble={trouble}>
-					{t(TROUBLE[trouble])}
+					{t(text === "" ? TROUBLE[trouble] : "tShort")}
 				</p>
 			)}
 		</li>

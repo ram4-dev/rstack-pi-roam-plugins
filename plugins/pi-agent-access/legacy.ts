@@ -32,7 +32,7 @@ export async function retire(desk: Desk, asServer: AsServer, ctx: Context): Prom
 			await (world().putAway ?? putAway)(session as WorkspaceId, asServer)
 				.then(() => desk.retired(id))
 				.catch((error: unknown) => {
-					// Said once: until it is done it has no tools (`former.ts`).
+					// Said once.
 					if (tries === 0) reportError("agent-access: a reader of 0.1 is not archived yet", error, ctx);
 				});
 		if (desk.unretired().length === 0) return;
