@@ -49,7 +49,7 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 
 Lo sirve el servicio, y no Inbox, porque contribuir a algo que nadie sirve deja un error en la página de quien no tiene Inbox. Los archivos se copian porque un plugin instalado solo no puede importar de otro.
 
-**Correo** sirve `ram4.mail.source` desde 0.5.0, con una copia igual de este archivo (`test/services.test.ts`). `answers: false` dice que desde ahí no se contesta todavía.
+**Correo** sirve `ram4.mail.source` desde 0.5.0, con una copia igual de este archivo (`test/services.test.ts`). `answers: false` dice que desde ahí no se contesta todavía. Sin eso, Inbox no dice de dónde sale ni para quién: lo dice el editor de Correo, porque al reenviar o al cambiarlo no es quien está en la fila.
 
 **WhatsApp** publicó el suyo en 0.2.0, más angosto y con la misma forma. No se tocó: `test/services.test.ts` comprueba que entra.
 
@@ -61,6 +61,5 @@ El botón de Pi se oculta solo con `data-inbox-rail="whole"`, que exige que los 
 
 ## Falta
 
-- Contestar un mail, cuando Correo envíe.
 - Marcar en su fila el borrador de un agente (`draft`): hoy hace volver la entrada de Correo.
 - Filtrar por persona, y unir a mano a la misma persona en dos servicios. `person` y `people` ya están en el contrato.

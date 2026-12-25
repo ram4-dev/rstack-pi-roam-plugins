@@ -12,8 +12,8 @@ Una sola lista con lo que necesita tu atención: tu correo, tus chats de WhatsAp
 - **Filtros:** Todo, Necesitan tu atención o Sin leer, y por servicio. La próxima vez está el último que usaste, en cualquier equipo.
 - **Buscar:** en todos los servicios a la vez.
 - **Abrir:** al lado, en una pestaña, y la lista se angosta. La flecha junto a **Inbox** la devuelve a todo el ancho; en el celular, a pantalla completa. Mirar un chat no avisa que lo leíste.
-- **Un mail** se abre como en Correo: queda leído, con sus imágenes y sus enlaces. Correo todavía no envía: contestá desde tu app de siempre.
-- **Contestar un chat:** ahí mismo. Al pie dice por dónde sale, desde qué cuenta y para quién. A un agente se le contesta con el formulario de Pi.
+- **Un mail** se abre como en Correo: queda leído, con sus imágenes y sus enlaces. Si tu versión de Correo todavía no envía, lo dice al pie.
+- **Contestar:** ahí mismo. En un chat, al pie dice por dónde sale, desde qué cuenta y para quién; en un mail lo dice su editor. A un agente se le contesta con el formulario de Pi.
 - **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Necesitan tu atención**.
 - **Al acercarte a una fila:** listo, leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos. Después de **Listo** en un mail podés elegir **Siempre** o **Nunca de este remitente**.
 - **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
