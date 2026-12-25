@@ -498,13 +498,14 @@ function Item({
 					</Button>
 					{others.length < 2 ? null : (
 						<Button
+							aria-label={t("answerAll")}
 							data-mail-answer="all"
 							density="compact"
 							disabled={starting}
 							hierarchy="tertiary"
 							onClick={() => onAnswer("all")}
 						>
-							{t("answerAll")}
+							{t("toAll")}
 						</Button>
 					)}
 					<Button

@@ -16,7 +16,7 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Lee, ordena, contesta y e
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.
 - **Desde la lista:** al acercarte a una fila, archivar y borrar aparecen donde estaba la hora.
 - **Acciones:** archivar, mover a la papelera, no leído, destacar, etiquetar (Gmail) o mover (iCloud). Archivar, borrar y mover se deshacen por unos segundos. Nada se borra para siempre desde acá.
-- **Contestar:** **Responder**, **Responder a todos** y **Reenviar** están debajo de cada mensaje abierto. Se escribe ahí mismo. Sale desde la dirección a la que te escribieron, y se puede cambiar por otra tuya en **Desde**. **Escribir**, arriba de la bandeja, empieza uno nuevo; con varias cuentas y sin una elegida, hay que decir desde cuál.
+- **Contestar:** **Responder**, **A todos** y **Reenviar** están debajo de cada mensaje abierto. Se escribe ahí mismo. Sale desde la dirección a la que te escribieron, y se puede cambiar por otra tuya en **Desde**. **Escribir**, arriba de la bandeja, empieza uno nuevo; con varias cuentas y sin una elegida, hay que decir desde cuál.
 - **Enviar:** solo cuando tocás **Enviar**. Espera 10 segundos, con **Deshacer** a la vista. Si cerrás la página, sale igual; si Pi se reinicia en ese rato, no sale y lo dice.
 - **Desde un alias o tu dominio:** la primera vez pregunta, porque recién al enviar se sabe si Gmail o Apple lo respetan. Si salió desde otra dirección, te avisa y no la vuelve a elegir sola.
 - **Borradores:** se guardan solos en Pi mientras escribís. Siguen en su conversación y en **Borradores**, también desde otro equipo. Los de Pi no se ven en Gmail ni en Mail de Apple.
