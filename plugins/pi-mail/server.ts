@@ -107,6 +107,8 @@ export default defineFacet((host) => {
 	});
 
 	thingServer(host, DeskKind, {
+		// A page of before, not loaded again: nothing it knows changed.
+		accepts: { 1: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const pulse = self.get(Pulse, {});
 			const me = (): PersonId => personOf(caller);
@@ -127,6 +129,16 @@ export default defineFacet((host) => {
 						elsewhere: caller.kind === "person" ? (hub?.elsewhere(caller.person, workspace) ?? []) : [],
 					})),
 				list: async (args) => running().list(me(), workspace, args),
+				waiting: () =>
+					self.derive([pulse.beat], () =>
+						caller.kind === "person" ? (hub?.waiting(caller.person, workspace) ?? 0) : 0,
+					),
+				rows: async (args) => running().rows(me(), workspace, args),
+				isWaiting: async ({ account, thread }) => running().isWaiting(me(), account, thread),
+				settle: async ({ account, thread, done }) => {
+					running().settle(me(), account, thread, done);
+					return null;
+				},
 				older: async (args) => {
 					running().older(me(), workspace, args);
 					return null;

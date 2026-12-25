@@ -294,7 +294,12 @@ function Conversation({
 					<source.View id={id} {...(reach === undefined ? {} : { reach })} workspace={workspace} />
 				</Guard>
 			</div>
-			{name === AGENTS || row === undefined || from === undefined ? null : (
+			{source.answers === false ? (
+				<p className={styles.via} data-inbox-via={name}>
+					<source.Icon />
+					<span>{t("cantAnswer", title)}</span>
+				</p>
+			) : name === AGENTS || row === undefined || from === undefined ? null : (
 				<p className={styles.via} data-inbox-via={name}>
 					<source.Icon />
 					<span>

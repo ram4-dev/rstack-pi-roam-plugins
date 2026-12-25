@@ -9,6 +9,7 @@ import {
 	int,
 	lit,
 	method,
+	nul,
 	obj,
 	oneOf,
 	opt,
@@ -132,7 +133,7 @@ const Id = int({ min: 1 });
 const Person = { name: Name, address: Address, others: arr(Address) };
 const Done = union([obj({ kind: lit("done"), account: AccountId }), Failed]);
 
-export const DeskKind = mailPlugin.thing("desk", {
+export const DeskKindV1 = mailPlugin.thing("desk", {
 	version: 1,
 	state: {
 		/** The person's accounts, as seen from the workspace asked; `beat` goes up when there is something to read again. */
@@ -223,3 +224,42 @@ export const DeskKind = mailPlugin.thing("desk", {
 	seed: { name: "Mail", input: {} },
 	input: obj({}),
 });
+
+// Version 2, of 0.5.0. It only adds: whoever has the first one goes on as before.
+
+export const VIEWS = ["all", "waits", "unread"] as const;
+export type View = (typeof VIEWS)[number];
+export const RowsAsk = obj({
+	account: Where.account,
+	view: oneOf(...VIEWS),
+	words: str({ max: 200 }),
+	/** Only from these addresses; none: from anybody. */
+	people: arr(str({ min: 1, max: 320 })),
+	limit: int({ min: 1, max: 1_000 }),
+});
+export type RowsAsk = Static<typeof RowsAsk>;
+/** `waits`: somebody waits for the person there (`waiting`, index-db.ts). `address`: who it is from. */
+export const WaitRow = obj({
+	...{ account: AccountId, thread: str(), who: str(), subject: str(), start: str(), at: int(), count: int() },
+	...{ unread: bool(), starred: bool(), files: bool(), labels: arr(str()), got: str() },
+	...{ waits: bool(), address: str() },
+});
+export type WaitRow = Static<typeof WaitRow>;
+
+export const DeskKind = DeskKindV1.evolve((e) =>
+	e
+		/** How many conversations wait for the person, of the accounts of `mine`. */
+		.addState("waiting", int())
+		/** Of the inbox. */
+		.addMethod("rows", RowsAsk, obj({ rows: arr(WaitRow), more: bool() }))
+		.addMethod("isWaiting", obj(One), bool())
+		/** Nobody waits there, until something else comes; `done: false` takes it back. Only here: the server isn't told. */
+		.addMethod("settle", obj({ ...One, done: bool() }), nul())
+		.changeTick("read", {
+			gives: [
+				...(["mine", "list", "older", "find", "refresh", "thread", "body", "file", "act", "undo"] as const),
+				...(["change", "show", "remove", "noted"] as const),
+				...(["waiting", "rows", "isWaiting", "settle"] as const),
+			],
+		}),
+);

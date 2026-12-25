@@ -68,6 +68,26 @@ El servidor de correo tiene siempre la razón. Lo que hace la persona se ve al i
 
 Mover a la papelera es lo más que hace: no hay borrado definitivo.
 
+## Quién te espera
+
+`signs.ts` decide de quién es un mail por sus encabezados (`List-Id`, `List-Unsubscribe`, `Auto-Submitted`, `Precedence`, `Reply-To`) y su remitente. `waiting` (`index-db.ts`) busca, en la bandeja de los últimos 30 días, lo último de una persona sin nada tuyo después: en Enviados, o desde una dirección tuya. Un borrador no es una respuesta.
+
+- **Se cuenta una vez** por cambio, para la barra y para todas las páginas.
+- **Lo leído antes** de conectar la cuenta o de actualizar no cuenta.
+- **Enviados se mira** al abrir Correo o Inbox y cuando cambia una marca en la bandeja, no más de una vez por minuto; si no, en la vuelta de cada 15.
+
+## Cambiar la copia sin volver a bajarla
+
+0.4.1 tira la copia si su versión no es la suya. Por eso 0.5.0 no la cambia: suma tres tablas al lado (`sign`, `calm`, `since`), en una transacción, y no toca una fila de lo que había. Un `trigger` las limpia aunque quien borre sea 0.4.1. Sin lugar en el disco, van en memoria y se reintenta.
+
+**Lo que falta** de los mails que ya estaban son esos encabezados. Se piden con `BODY.PEEK`, que no los marca como leídos, de a 200 y con pausas; solo los de la bandeja del último mes. Hasta saberlo, un mail no cuenta como que te espera.
+
+`test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
+
+## Para el Inbox
+
+`source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 2, que solo suma; la 1 se sigue aceptando. Lo que usan los agentes no cambió.
+
 ## Servidor chico
 
 - Una conexión por cuenta, esperando en la bandeja. Todo se repasa cada 15 minutos.
@@ -84,6 +104,16 @@ Medido con 30.000 mails en tres cuentas contra Dovecot, en un servidor ARM con S
 | En reposo, un minuto | Nada escrito, 0,2 s de CPU |
 | Mayor pausa de Pi | 0,12 s |
 | Abrir la bandeja / buscar | 2 ms / 12 ms |
+
+Lo de 0.5.0, con 30.000 mails inventados en tres cuentas (`npm run bench`, servidor x86_64):
+
+| | Repartidos en un año | Todos en un mes |
+| --- | --- | --- |
+| Te esperan | 99 | 1.101 |
+| El número de la barra, después de un cambio | 10 ms | 71 ms |
+| Sin cambios | menos de 0,1 ms | menos de 0,1 ms |
+| La lista, 50 filas, con quién espera | 10 ms | 74 ms |
+| Solo sin leer | 1 ms | 1 ms |
 
 En la notebook va a tardar más: no se midió ahí.
 

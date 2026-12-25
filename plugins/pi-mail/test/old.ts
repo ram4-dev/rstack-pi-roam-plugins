@@ -1,0 +1,19 @@
+// Mail 0.4.1 as it was published, from this repository's history: what makes the copies that the tests of the update open.
+import { execSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { ROOT } from "./world.ts";
+
+export const OLD = "967d526";
+export function oldPlugin(): { readonly work: string; readonly folder: string } {
+	const work = mkdtempSync(join(tmpdir(), "mail-041-"));
+	const folder = join(work, "pi-mail");
+	mkdirSync(folder);
+	execSync(`git -C "${ROOT}" archive ${OLD} | tar x -C "${folder}"`);
+	symlinkSync(join(ROOT, "node_modules"), join(work, "node_modules"));
+	return { work, folder };
+}
+export const fromOld = async <T>(folder: string, file: string): Promise<T> =>
+	(await import(pathToFileURL(join(folder, file)).href)) as T;

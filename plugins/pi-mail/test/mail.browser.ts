@@ -264,7 +264,15 @@ for (const language of ["es", "en"] as const)
 			gmail.state.signIn = undefined;
 			await browser.click("[data-mail-connect]");
 			await rows(6);
-			await browser.wait(`${q("[data-mail-unread]")}?.innerText === "3"`);
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "3"`);
+			// Who waits, and what isn't read: of the inbox.
+			await browser.click("[data-mail-view=waits]");
+			await rows(3);
+			await shot("06b-te-esperan");
+			await browser.click("[data-mail-view=unread]");
+			await rows(3);
+			await browser.click("[data-mail-view=all]");
+			await rows(6);
 			await gone("[data-mail-filling]");
 			await browser.wait(`document.body.innerText.includes("Pasó todos los checks")`);
 			assert.equal(
@@ -393,7 +401,11 @@ for (const language of ["es", "en"] as const)
 			for (let tries = 0; tries < 100 && (await readdir(saved)).length === 0; tries += 1)
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			assert.deepEqual(await readdir(saved), ["contrato-2027.pdf"]);
-			await browser.wait(`${q("[data-mail-unread]")}?.innerText === "1"`);
+			// Read isn't answered: it waits until the person says otherwise.
+			assert.equal(await browser.evaluate(`${q("[data-mail-waits]")}?.innerText`), "3");
+			await browser.click("[data-mail-act=done]");
+			await browser.wait(`${q("[data-mail-waits]")}?.innerText === "2"`);
+			await gone("[data-mail-act=done]");
 
 			// Archived by the key and undone; to the trash for good; a label.
 			await browser.click("[data-mail-act=archive]");

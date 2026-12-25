@@ -20,6 +20,7 @@ import {
 } from "./index-db.ts";
 import { placeOf, world } from "./network.ts";
 import { PORT } from "./providers.ts";
+import { SIGNS, type Signs, signsIn } from "./signs.ts";
 import {
 	codeOf,
 	MailError,
@@ -57,6 +58,7 @@ export type Status = {
 
 const BATCH = 200;
 const STARTS = 300;
+const SENT_MS = 60_000;
 /** How many of the newest have their flags compared one by one, where the server can't say what changed. */
 const COMPARED = 1_000;
 const PACE = {
@@ -198,6 +200,11 @@ export class Mailbox {
 		this.#wanted.set(folder, { deep: deep || this.#wanted.get(folder)?.deep === true });
 		this.poke();
 	}
+	/** Whether the person answered from another program: not oftener than each minute. */
+	lookAtSent(): void {
+		const sent = this.#parts.index.folders(this.#parts.acc).find(({ role }) => role === "sent");
+		if (sent !== undefined && Date.now() - sent.synced > SENT_MS) this.want(sent.id);
+	}
 	seenRefusals(): void {
 		if (this.#status.refused > 0) this.#say({ refused: 0 });
 	}
@@ -265,7 +272,11 @@ export class Mailbox {
 		};
 		client.on("exists", told);
 		client.on("expunge", told);
-		client.on("flags", told);
+		client.on("flags", (event: { path: string }) => {
+			told(event);
+			// Answered from elsewhere, the mail's marks change here first: the answer is among the sent.
+			this.lookAtSent();
+		});
 		this.#say({ state: "on", trouble: undefined, tries: [] });
 		let round = 0;
 		let next = 0;
@@ -314,6 +325,14 @@ export class Mailbox {
 			this.#wanted.delete(id);
 			if (index.folder(id) !== undefined) await this.#sync(client, id, deep);
 			this.#say({ synced: Date.now() });
+			return true;
+		}
+		// Mails from before this was asked: a few at a time, and before the older ones of the first copy.
+		const unsigned = index.unsigned(inbox, BATCH);
+		if (unsigned.length > 0) {
+			await this.#sign(client, inbox, unsigned);
+			this.#parts.changed();
+			await new Promise((resolve) => setTimeout(resolve, this.#pace.rest));
 			return true;
 		}
 		const short = index
@@ -475,12 +494,39 @@ export class Mailbox {
 	async #fetch(client: ImapFlow, range: string): Promise<Seen[]> {
 		const asked: FetchQueryObject = {
 			...{ uid: true, flags: true, envelope: true, bodyStructure: true, internalDate: true, threadId: true },
-			headers: ["references", "delivered-to", "x-original-to", "envelope-to"],
+			headers: ["references", "delivered-to", "x-original-to", "envelope-to", ...SIGNS],
 			...(client.capabilities.has("X-GM-EXT-1") ? { labels: true } : {}),
 		};
 		const read: Seen[] = [];
 		for await (const each of client.fetch(range, asked, { uid: true })) read.push(seenOf(each));
 		return read;
+	}
+	/** Only their headers, which leaves them as they are there. */
+	async #sign(
+		client: ImapFlow,
+		id: number,
+		rows: readonly { id: number; uid: number; addr: string }[],
+	): Promise<void> {
+		const { index, acc } = this.#parts;
+		await this.#in(client, index.folder(id)!.path, async (box) => {
+			// Another folder than the one copied: `#sync` starts it over.
+			if (String(box.uidValidity) !== index.folder(id)!.validity) {
+				this.want(id);
+				await this.#sync(client, id, false);
+				return;
+			}
+			const byUid = new Map(rows.map((each) => [each.uid, each]));
+			const read = new Map<number, Signs | undefined>(rows.map((each) => [each.id, undefined]));
+			for await (const { uid, headers } of client.fetch(
+				rangeOf([...byUid.keys()]),
+				{ uid: true, headers: SIGNS },
+				{ uid: true },
+			)) {
+				const row = byUid.get(uid);
+				if (row !== undefined) read.set(row.id, signsIn(unfolded(headers), row.addr));
+			}
+			index.signed(acc, read);
+		});
 	}
 	/** The first words of the newest. */
 	async #starts(client: ImapFlow, id: number): Promise<void> {
@@ -733,10 +779,13 @@ const person = ({ name, address }: MessageAddressObject): Person => ({
 	address: line(address ?? "", 320),
 });
 
+const unfolded = (headers: Buffer | undefined): string =>
+	headers?.toString("latin1").replace(/\r?\n[ \t]+/g, " ") ?? "";
+
 function seenOf(each: FetchMessageObject): Seen {
 	const { uid, envelope = {}, internalDate, headers, threadId, emailId, labels, bodyStructure } = each;
 	const msgid = idOf(envelope.messageId);
-	const head = headers?.toString("latin1").replace(/\r?\n[ \t]+/g, " ") ?? "";
+	const head = unfolded(headers);
 	const refs = /^references:(.*)$/im.exec(head)?.[1]?.match(/<[^<>\s]+>/g) ?? [];
 	const delivered = [...head.matchAll(/^(?:delivered-to|x-original-to|envelope-to):(.*)$/gim)].flatMap(
 		([, value = ""]) => value.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? [],
@@ -764,6 +813,7 @@ function seenOf(each: FetchMessageObject): Seen {
 			.filter((address) => address.includes("@"))
 			.slice(0, 30),
 		subject: line(envelope.subject ?? "", 500),
+		signs: signsIn(head, sender.address),
 		shape: shapeOf(bodyStructure),
 	};
 }

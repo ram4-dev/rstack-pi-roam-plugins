@@ -1,6 +1,6 @@
 {
 	"name": "ram4-mail",
-	"version": "0.4.1",
+	"version": "0.5.0",
 	"private": true,
 	"type": "module",
 	"engines": {
@@ -14,6 +14,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=240000 \"test/*.browser.ts\"",
+		"bench": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register scripts/bench.ts",
 		"vendor": "node scripts/vendor.mjs"
 	},
 	"exports": {
