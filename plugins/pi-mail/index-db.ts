@@ -831,6 +831,31 @@ export class Index {
 			)!.n;
 		return count;
 	}
+	/** How the person last signed what they sent from `address`, or from any other of the account; `""`: never. */
+	signedAs(acc: number, address: string): string {
+		return (
+			this.#get<{ who: string }>(
+				"select who from msg where place = (select id from folder where acc = ?1 and role = 'sent') and deleted = 0 and who <> '' and lower(who) <> lower(addr) order by lower(addr) = lower(?2) desc, at desc limit 1",
+				acc,
+				address,
+			)?.who ?? ""
+		);
+	}
+	/** To whom the last thousand were, newest first: whom the person chose, never who wrote to them. */
+	writtenTo(accs: readonly number[]): Person[] {
+		return accs.flatMap((acc) =>
+			this.#all<{ dest: string }>(
+				"select dest from msg where place = (select id from folder where acc = ? and role = 'sent') and deleted = 0 order by at desc limit 1000",
+				acc,
+			).flatMap(({ dest }) => (JSON.parse(dest) as Person[][]).flat()),
+		);
+	}
+	/** The addresses mail of this account came to. */
+	gotOf(acc: number): string[] {
+		return this.#all<{ got: string }>("select distinct got from msg where acc = ? and got <> ''", acc).map(
+			({ got }) => got,
+		);
+	}
 	/** The newest row of each conversation in `places`, newest first; reads no more than it shows. `got`: by address. */
 	list(places: readonly number[], limit: number, got = ""): Row[] {
 		return this.#merge(

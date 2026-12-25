@@ -1,6 +1,6 @@
 # Correo en Pi: diseño
 
-Estado: entrega 1 (leer) implementada. La 3 (agentes) está en [Agent access](../pi-agent-access/DESIGN.md). Falta la 2 (enviar). El uso está en el [README](README.md). Documentación oficial consultada el 23/12/2026.
+Estado: leer y enviar implementados. Lo de los agentes está en [Agent access](../pi-agent-access/DESIGN.md). El uso está en el [README](README.md). Documentación oficial consultada el 23/12/2026.
 
 ## Alcance
 
@@ -18,6 +18,10 @@ Estado: entrega 1 (leer) implementada. La 3 (agentes) está en [Agent access](..
 | De quién es cada cuenta, y todo lo que pide la página | `hub.ts` |
 | Contrato, permisos y rutas | `contract.ts`, `server.ts` |
 | Ingreso con Google | `google.ts` |
+| Lo que se escribe y se envía: reglas y estados | `letters.ts`, `letters-store.ts` |
+| El protocolo de envío, y cómo queda escrito un mail | `smtp.ts`, `mime.ts` |
+| A quién va, y qué es una dirección | `people.ts`, `answer.ts` |
+| La pantalla para escribir | `composer.tsx`, `editor.tsx`, `rich.ts` |
 | Única salida a la red | `network.ts` |
 | Limpieza del HTML e imágenes remotas | `safe-html.ts`, `pictures.ts` |
 
@@ -121,6 +125,60 @@ Lo de 0.5.1, con 30.000 mails inventados en tres cuentas (`npm run bench`, servi
 
 En la notebook va a tardar más: no se midió ahí.
 
+## Enviar
+
+### Sale una sola vez
+
+SMTP no puede prometerlo: si la conexión se corta después de entregar el mensaje y antes de la respuesta, nadie sabe si salió. La regla es **ante la duda, no se envía de nuevo**: se dice, y decide la persona.
+
+Cada mail es una fila en el almacén de Pi con un estado. Cada paso cambia la fila solo si estaba en el estado anterior, en una transacción: quien llega segundo no hace nada.
+
+| Estado | Qué quiere decir | Si Pi se corta ahí |
+| --- | --- | --- |
+| `draft` | Se escribe | Sigue ahí |
+| `queued` | Tocó Enviar; hay 10 segundos para deshacer | No sale. Al volver dice «no salió» |
+| `sending` | Hablando con el servidor, sin entregarle el mensaje | No salió, seguro |
+| `handed` | Se guarda **antes** de entregar el primer byte del mensaje | No se sabe |
+| `sent` | El servidor contestó que lo aceptó | Salió |
+| `failed` | El servidor dijo que no, o no se llegó a entregar | Se puede reintentar |
+| `unknown` | Se entregó y no hubo respuesta | Se pregunta a Enviados por su `Message-ID`. Si está, salió. Si no está, sigue sin saberse: solo la persona puede reenviarlo, y se le avisa que puede llegar dos veces |
+
+- **Al arrancar no se envía nada.** Ni lo que estaba en cola. Vale también para una copia de Pi restaurada en otra máquina: si siguiera sola, mandaría de nuevo lo que ya mandó la original.
+- **Doble toque, dos pestañas, dos equipos:** el pedido lleva el número de revisión que la persona veía. El primero pasa a `queued`; el otro recibe «ya estaba». Si el texto cambió en otro lado, no sale: se muestra lo nuevo.
+- **Todos o ninguno:** si el servidor rechaza a un destinatario, no se entrega el mensaje a nadie. Así reintentar no le llega dos veces a los demás.
+- **El `Message-ID` es el mismo en todos los intentos** de un mail: es lo que permite buscarlo, y muchos servidores descartan el repetido.
+
+### Solo una persona envía
+
+- El método que envía está en un permiso propio, «solo personas»: un agente no recibe ni el método.
+- El servidor comprueba además que quien llama sea la persona dueña de la cuenta **y venga con su ingreso** (`signIn`): lo que un plugin o una tarea hace a nombre de alguien no lo trae, y se rechaza.
+- **A Agent access no se le da `send`.** Su contrato lo prevé, pero ahí quien llama es otro plugin y Correo no puede comprobar que haya una persona. El borrador pasa por la página al editor, y desde ahí es un mail como cualquier otro.
+- El pedido lleva lo que la pantalla mostraba (desde, para, Cc, Cco, asunto y revisión). Si no es igual a lo guardado, no sale.
+- **Límite:** otro plugin instalado corre dentro del servidor de Pi con todos sus permisos. Contra eso no hay defensa posible desde acá.
+
+### A quién va
+
+- Las direcciones salen de lo que entendió el servidor de correo y se comprueban de nuevo: una sola forma, sin espacios, comas, saltos ni caracteres invisibles. Un dominio con letras de otro alfabeto se muestra y se envía como `xn--…`, y se avisa.
+- Se muestra siempre la dirección. El nombre va al lado, y se descarta si trae una `@`: es la forma de imitar otra.
+- Si `Reply-To` lleva a otra dirección que la del remitente, y no es de su mismo dominio, se avisa y se ofrece contestar al remitente.
+- Sale desde la dirección que recibió. El servidor solo acepta las de la cuenta, las que la persona anotó, y las de su propio dominio a las que ya le llegó correo.
+
+### Qué se escribe
+
+- Texto con negrita, cursiva y listas. Se guarda como un HTML mínimo que el servidor vuelve a limpiar, y se manda en dos versiones, con y sin formato. Lo pegado entra como texto.
+- **La cita es texto.** Se saca del original en el servidor (`plain-text.ts`): sin imágenes, estilos ni nada que cargue o se ejecute, ni acá ni en quien lo recibe.
+- Los encabezados los arma `mime.ts`, que codifica todo lo que no sea ASCII y no deja pasar un salto de línea. El cuerpo va siempre en base64.
+
+### Por dónde sale
+
+- **Gmail:** `smtp.gmail.com:465`. Sirve la misma contraseña de aplicación, y también el permiso de la app propia: `mail.google.com` cubre [IMAP y SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). Gmail guarda solo la copia en Enviados.
+- **iCloud:** `smtp.mail.me.com:587`, con cifrado obligatorio (`STARTTLS`) y [la dirección completa como usuario](https://support.apple.com/en-us/102525). La misma contraseña específica. Apple no dice si guarda la copia: se la busca por su `Message-ID` y, si no está, la pone el plugin. Antes de cada intento se vuelve a buscar.
+- **No hay que volver a conectar ninguna cuenta.**
+
+### Qué se guarda
+
+En el almacén de Pi, y por eso en su copia de seguridad: los borradores enteros, hasta que salen. Enviado un mail y puesta su copia, se borran su texto y su cita; queda por 30 días a quién fue, el asunto y su estado, para que un pedido repetido no lo mande de nuevo. Son tablas nuevas: 0.5.1 no las ve y sigue andando.
+
 ## Dirección de llegada
 
 Sale de `Delivered-To` y, si no está, de `To` y `Cc`. Gana una dirección que la persona anotó; si no, otra de su mismo dominio, porque iCloud puede [recibir todo lo del dominio](https://support.apple.com/guide/icloud/mm9e3ee0680f/icloud). Queda guardada en cada mensaje (`got`) para responder desde ella.
@@ -139,7 +197,7 @@ Sale de `Delivered-To` y, si no está, de `To` y `Cc`. Gana una dirección que l
 - **Cómo ingresa:** anuncia `AUTH=PLAIN` y no `LOGIN`; el plugin usa `AUTHENTICATE PLAIN`. Su «seguí» es un `+` sin espacio, e imapflow lo entiende (visto en el servidor real, sin mandar usuario ni clave).
 - **Nombre corto y después la dirección completa:** se prueba la segunda aunque a la primera la rechacen, la corten o falle el servicio. Con «demasiados intentos» no, porque lo empeora.
 - **Dominio propio:** exige tener una [dirección principal de iCloud](https://support.apple.com/guide/icloud/mm11db96ba8e/icloud). Apple documenta un solo ingreso por IMAP, con esa.
-- **Enviar desde el dominio por SMTP:** Apple dice que se puede [desde iCloud.com y sus dispositivos](https://support.apple.com/guide/icloud/mma473945269/icloud). De otros programas no dice nada. Se prueba en la entrega 2.
+- **Enviar desde el dominio por SMTP:** Apple dice que se puede [desde iCloud.com y sus dispositivos](https://support.apple.com/guide/icloud/mma473945269/icloud). De otros programas no dice nada. Si lo rechaza, se ve el motivo y no sale.
 - Antes de ingresar, su servidor anuncia `IMAP4rev1`, `SASL-IR` y métodos de ingreso; ni `IDLE`, ni `MOVE`, ni carpetas especiales. Qué agrega después solo se sabe con una cuenta. Sin `IDLE`, pregunta cada dos minutos; sin lo demás, vale la tabla de arriba.
 
 ## Dependencias
@@ -154,6 +212,4 @@ SQLite es el que trae Node.
 
 ## Entregas que faltan
 
-**2, enviar:** la respuesta sale de la dirección que recibió. Un mensaje nuevo desde «Todas» no se envía hasta elegir cuenta. El botón nombra desde dónde sale, y pregunta si no es la de siempre.
-
-**3, agentes:** hecha en Agent access. De acá salen tres cosas, solo de lectura: qué carpetas hay, cómo se llama una conversación y qué dicen sus mensajes (`hub.ts`, `plain-text.ts`). El HTML se pasa a texto sin lo que el mail oculta con sus propios estilos; lo oculto desde una hoja de estilos no se detecta. Cuando exista enviar, se suma `send` en `agents.ts`.
+**3, agentes:** hecha en Agent access. De acá salen tres cosas, solo de lectura: qué carpetas hay, cómo se llama una conversación y qué dicen sus mensajes (`hub.ts`, `plain-text.ts`). El HTML se pasa a texto sin lo que el mail oculta con sus propios estilos; lo oculto desde una hoja de estilos no se detecta.

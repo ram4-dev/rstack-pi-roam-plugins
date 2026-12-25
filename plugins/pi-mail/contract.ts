@@ -22,6 +22,7 @@ import {
 import { messages } from "./messages.ts";
 import { mailPlugin } from "./plugin.ts";
 import { KINDS } from "./provider-kinds.ts";
+import { SEND_TROUBLES } from "./send-troubles.ts";
 import { CODES, TRIED_AS, TROUBLES } from "./trouble.ts";
 
 export const DeskView = mailPlugin.view("desk");
@@ -265,7 +266,7 @@ export const DeskKindV2 = DeskKindV1.evolve((e) =>
 );
 
 /** Version 3, of 0.5.1. It only adds, too. */
-export const DeskKind = DeskKindV2.evolve((e) =>
+export const DeskKindV3 = DeskKindV2.evolve((e) =>
 	e
 		/** How many first contacts there are in doubt: in no number of who waits. */
 		.addState("firsts", int())
@@ -281,4 +282,129 @@ export const DeskKind = DeskKindV2.evolve((e) =>
 				...(["firsts", "firstRows", "standing", "quiet"] as const),
 			],
 		}),
+);
+
+// Version 4, of 0.6.0: writing and sending. A tick of its own, for people only: an agent has none of it.
+
+export const HOWS = ["new", "answer", "all", "forward"] as const;
+export const LETTER_STATES = ["draft", "queued", "sending", "sent", "failed", "unknown"] as const;
+const LetterId = str({ min: 1, max: 60 });
+const SendTrouble = oneOf(...SEND_TROUBLES);
+const NoLetter = obj({ kind: lit("trouble"), trouble: SendTrouble });
+const Whom = arr(obj({ name: str({ max: 200 }), address: str({ max: 320 }) }));
+/** Those of one mail together, to all of `To`, `Cc` and `Bcc`. */
+export const MOST_PEOPLE = 100;
+/** What its files weigh together: with it, both providers take the mail. */
+export const MOST_BYTES = 18 * 1024 * 1024;
+const Fate = {
+	state: oneOf(...LETTER_STATES),
+	/** Queued: when it goes, and until when it can be taken back. Sent: when it went. */
+	at: int(),
+	trouble: opt(SendTrouble),
+	/** The server's numbers. */
+	code: str(),
+	/** Those it was refused for. */
+	people: arr(str()),
+};
+export const Letter = obj({
+	...{ id: LetterId, rev: int(), account: str(), thread: str(), how: oneOf(...HOWS) },
+	/** `address` `""`: the person hasn't chosen yet. */
+	from: Someone,
+	...{ to: arr(Someone), cc: arr(Someone), bcc: arr(Someone), subject: str() },
+	/** The least HTML (`rich.ts`). */
+	body: str(),
+	/** What it answers, in words; `quoted`: it goes with it. */
+	quote: union([nul(), obj({ head: str(), text: str() })]),
+	quoted: bool(),
+	files: arr(obj({ id: str(), name: str(), size: int() })),
+	/** Its answer was asked for at another domain than the sender's. */
+	instead: union([nul(), obj({ asked: arr(Someone), sender: Someone })]),
+	...Fate,
+});
+export type Letter = Static<typeof Letter>;
+export const LetterLine = obj({
+	...{ id: LetterId, rev: int(), files: int(), account: str(), thread: str() },
+	/** Whom to, in one line. */
+	to: str(),
+	...{ subject: str(), start: str(), changed: int() },
+	/** Its copy is among the sent. */
+	copied: bool(),
+	...Fate,
+});
+export type LetterLine = Static<typeof LetterLine>;
+export const Sender = obj({ account: AccountId, address: str(), name: str() });
+export type Sender = Static<typeof Sender>;
+/** What the person sees when they send it: any other thing doesn't go. */
+const Seen = {
+	...{ id: LetterId, rev: int(), account: str({ max: 60 }), from: str({ max: 320 }) },
+	...{ to: Whom, cc: Whom, bcc: Whom, subject: str({ max: 500 }) },
+};
+const Gone = obj({ kind: lit("gone") });
+const Changed = obj({ kind: lit("changed"), letter: Letter });
+
+export const DeskKind = DeskKindV3.evolve(
+	(e) =>
+		e
+			/** Those begun and those that went a moment ago; one nobody wrote in isn't told. */
+			.addState("letters", arr(LetterLine))
+			/** What the person may write from. */
+			.addMethod("senders", obj({}), arr(Sender))
+			/** Whom they wrote to before. */
+			.addMethod("known", obj({ words: str({ max: 200 }) }), arr(Someone))
+			/** Begins one, or goes on with the one there is for that message. `text`: words to begin with, at the top. */
+			.addMethod(
+				"begin",
+				obj({
+					...{ account: str({ max: 60 }), message: opt(Id), how: oneOf(...HOWS) },
+					...{ text: opt(str({ max: 200_000 })), lang: oneOf("es", "en"), zone: str({ max: 60 }) },
+				}),
+				union([Letter, NoLetter]),
+			)
+			.addMethod("letter", obj({ id: LetterId }), union([Letter, Gone]))
+			/** `changed`: it was written in elsewhere, and this kept nothing. */
+			.addMethod(
+				"keep",
+				obj({ ...Seen, body: str({ max: 400_000 }), quoted: bool() }),
+				union([obj({ kind: lit("kept"), rev: int() }), Changed, Gone]),
+			)
+			.addMethod("discard", obj({ id: LetterId }), nul())
+			/** Where to `PUT` a file for it, once. */
+			.addMethod(
+				"attach",
+				obj({ id: LetterId, name: str({ min: 1, max: 255 }), size: int({ min: 0 }) }),
+				union([obj({ kind: lit("url"), url: str() }), NoLetter]),
+			)
+			/** A file of a message received, for it. */
+			.addMethod(
+				"bring",
+				obj({ id: LetterId, message: Id, part: str({ max: 40 }) }),
+				union([obj({ kind: lit("done") }), NoLetter]),
+			)
+			.addMethod("detach", obj({ id: LetterId, file: str({ max: 60 }) }), nul())
+			/**
+			 * Only ever by a person's own hand. `again`: they know that it may arrive twice. `already`: it had gone, or was
+			 * about to: nothing was done.
+			 */
+			.addMethod(
+				"send",
+				obj({ ...Seen, files: arr(str({ max: 60 })), again: bool() }),
+				union([
+					obj({ kind: lit("queued"), until: int() }),
+					obj({ kind: lit("already"), state: Fate.state }),
+					Changed,
+					Gone,
+					NoLetter,
+				]),
+			)
+			/** Takes it back while it waits; `false`: it went. */
+			.addMethod("unsend", obj({ id: LetterId }), bool())
+			.addTick("write", {
+				label: messages.message("tickWrite"),
+				gives: [
+					...(["read", "letters", "senders", "known", "begin", "letter", "keep", "discard"] as const),
+					...(["attach", "bring", "detach", "send", "unsend"] as const),
+				],
+			}),
+	// Said here, as an edit can't: left out, it would be agents' too.
+	{ for: { write: "people" }, atLeast: { write: viewer } },
 );

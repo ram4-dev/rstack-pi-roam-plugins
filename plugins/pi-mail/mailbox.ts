@@ -746,6 +746,67 @@ export class Mailbox {
 			}),
 		);
 	}
+	/** What an answer to it needs, and the copy here doesn't have. */
+	origin(row: Row): Promise<{ readonly refs: string[]; readonly replyTo: Person[] }> {
+		return this.#asked((client) =>
+			this.#in(client, this.#parts.index.folder(row.folder)!.path, async () => {
+				const read = await client.fetchOne(
+					String(row.uid),
+					{ uid: true, envelope: true, headers: ["references", "in-reply-to"] },
+					{ uid: true },
+				);
+				// Another one by that number, or none: an answer to it could go to anybody.
+				if (read === false || read === undefined || idOf(read.envelope?.messageId) !== row.msgid)
+					throw new MailError(client.usable ? "server" : "network");
+				const head = unfolded(read.headers);
+				const ids = (name: string) =>
+					new RegExp(`^${name}:(.*)$`, "im").exec(head)?.[1]?.match(/<[^<>\s]{1,400}>/g) ?? [];
+				const refs = ids("references");
+				return {
+					refs: (refs.length > 0 ? refs : ids("in-reply-to").slice(0, 1)).filter((id) =>
+						/^[\x21-\x7e]+$/.test(id),
+					),
+					replyTo: (read.envelope?.replyTo ?? []).slice(0, 100).map(person),
+				};
+			}),
+		);
+	}
+	/** Whether what was sent under `msgid` is among the sent. */
+	isSent(msgid: string): Promise<boolean> {
+		return this.#asked((client) => this.#sentHas(client, msgid));
+	}
+	async #sentHas(client: ImapFlow, msgid: string): Promise<boolean> {
+		const { index, acc } = this.#parts;
+		const sent = index.folders(acc).find(({ role }) => role === "sent");
+		if (sent === undefined) return false;
+		return this.#in(client, sent.path, async () => {
+			const found = await client.search({ header: { "message-id": msgid } }, { uid: true });
+			if (!found) throw new MailError(client.usable ? "server" : "network");
+			if (found.length > 0) this.want(sent.id);
+			return found.length > 0;
+		});
+	}
+	/** Puts what went out among the sent, unless it is there. */
+	keepSent(msgid: string, mail: Buffer, at: number): Promise<void> {
+		return this.#asked(async (client) => {
+			const { index, acc } = this.#parts;
+			const folder = () => index.folders(acc).find(({ role }) => role === "sent");
+			if (folder() === undefined) {
+				await client.mailboxCreate("Sent");
+				await this.#list(client);
+			}
+			if (await this.#sentHas(client, msgid)) return;
+			const sent = folder();
+			if (sent === undefined) throw new MailError("server");
+			if (!(await client.append(sent.path, mail, ["\\Seen"], new Date(at)))) throw new MailError("server");
+			this.want(sent.id);
+		});
+	}
+	/** What went out from its server is there now: looked for. */
+	wantSent(): void {
+		for (const { id, role } of this.#parts.index.folders(this.#parts.acc))
+			if (role === "sent" || role === "all") this.want(id);
+	}
 	/** Brings a file whole to `path`; answers its size. */
 	file(row: Row, { part, size }: Part, path: string): Promise<number> {
 		// In base64 it is a third longer than what it holds.
