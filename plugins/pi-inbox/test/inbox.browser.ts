@@ -557,6 +557,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.gone("[data-inbox-row^='Contrato'][data-unread]");
 		await key("s");
 		await p.has("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
+		await p.has("[data-mail-act=star] svg[data-on]");
 		await key("s");
 		await p.gone("[data-inbox-row^='Contrato'] [aria-label=Destacado]");
 		await key("u");
