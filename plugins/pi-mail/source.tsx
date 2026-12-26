@@ -74,6 +74,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			...(waits ? { why: "direct" as const } : {}),
 			...(waits && why !== undefined ? { reason: t(REASON_WORDS[why]) } : {}),
 			...(first ? { first } : {}),
+			// Of a person, each conversation is one; a program repeats itself.
+			...(waits && why !== "gmail" ? {} : { origin: address }),
 			...{ count, starred, files, labels, got },
 			account: { name: account?.name ?? "", address: got === "" ? (account?.address ?? "") : got },
 			acts: [...(waits || first ? (["done", "quiet"] as const) : []), "archive", "trash"],
@@ -92,9 +94,18 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			const one = threadOf(id);
 			if (read === undefined || one === undefined) return async () => undefined;
 			const asPerson = <T,>(fn: Parameters<typeof host.root<T>>[0]) => host.root(fn, BACKGROUND_CONTEXT);
+			const mark = async (act: "read" | "unread") => {
+				const marked = await asPerson((ctx) => read.act({ ...one, place: "inbox", act }, ctx));
+				if (marked.kind === "trouble") throw new Error(say(marked.trouble, byId.get(one.account)?.kind));
+			};
 			if (what === "done") {
 				await asPerson((ctx) => read.settle({ ...one, done: true }, ctx));
-				return async () => void (await asPerson((ctx) => read.settle({ ...one, done: false }, ctx)));
+				// Done with is read too, there as well; taken back, it isn't, and needs attention again.
+				await mark("read");
+				return async () => {
+					await mark("unread");
+					await asPerson((ctx) => read.settle({ ...one, done: false }, ctx));
+				};
 			}
 			if (what === "quiet" || what === "always") {
 				const { from, said } = await asPerson((ctx) => read.sender(one, ctx));
@@ -104,10 +115,6 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 				return async () => void (await tell(said));
 			}
 			if (what === "read" || what === "unread") {
-				const mark = async (act: "read" | "unread") => {
-					const marked = await asPerson((ctx) => read.act({ ...one, place: "inbox", act }, ctx));
-					if (marked.kind === "trouble") throw new Error(say(marked.trouble, byId.get(one.account)?.kind));
-				};
 				await mark(what);
 				return () => mark(what === "read" ? "unread" : "read");
 			}

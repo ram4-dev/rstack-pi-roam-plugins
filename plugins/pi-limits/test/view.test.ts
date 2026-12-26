@@ -4,7 +4,7 @@ import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import type { LimitWindow, ProviderLimits } from "../contract.ts";
 import { reportOf } from "../report.ts";
 import type { Hour } from "../store.ts";
-import { type Chip, chipsOf, fit, levelOf, STALE_MS, startsOf, topOf } from "../view.ts";
+import { type Chip, chipsOf, fit, levelOf, runningOut, STALE_MS, startsOf, topOf } from "../view.ts";
 
 const NOW = 1_800_000_000_000;
 const win = (minutes: number, percent: number, more: Partial<LimitWindow> = {}): LimitWindow => ({
@@ -107,4 +107,21 @@ it("hours fall into the reader's days and hours, and the axis begins at zero", (
 	);
 	assert.equal(models[0]!.totals.input, 13);
 	assert.deepEqual([0, 3, 10, 51_000].map(topOf), [1, 5, 10, 100_000]);
+});
+
+it("is news from 90 on, once for each time it is renewed, and never by an old figure", () => {
+	const lines = [
+		line("a", [win(300, 91, { resetsAt: NOW + 3_600_000 }), win(10_080, 89)], { at: NOW }),
+		line("b", [win(300, 99, { resetsAt: NOW - 1 }), win(10_080, 97, { resetsAt: 0 })], { at: NOW }),
+		line("c", [win(300, 99)], { at: NOW - STALE_MS - 1 }),
+		line("d", [win(300, 99)], { at: 0, state: "waiting" }),
+	];
+	assert.deepEqual(
+		runningOut(lines, NOW).map(({ line, window }) => `${line.id} ${window.minutes}`),
+		["a 300", "b 10080"],
+	);
+	const markOf = (resetsAt: number) =>
+		runningOut([line("a", [win(300, 95, { resetsAt })], { at: NOW })], NOW)[0]!.mark;
+	assert.equal(markOf(NOW + 7_200_000), markOf(NOW + 7_200_000 + 1_500), "told a little differently");
+	assert.ok(markOf(NOW + 7_200_000 + 18_000_000) > markOf(NOW + 7_200_000));
 });

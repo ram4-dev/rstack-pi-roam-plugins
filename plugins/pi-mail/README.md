@@ -10,7 +10,7 @@ Tu correo de Gmail y de iCloud en la barra de Pi Roam. Lee, ordena, contesta y e
 - **Bandeja:** todas las cuentas juntas o una. Cada una lleva su letra, su color y su nombre.
 - **Necesitan tu atención, Sin leer:** arriba de la bandeja. Necesita tu atención lo importante que no abriste; cada fila dice por qué. Sale al abrirlo, en Pi o en otra app, y vuelve si lo marcás como no leído. **Listo** (✓) lo saca sin abrirlo.
 - **Avisarme de este remitente:** **Siempre** o **Nunca**, debajo del asunto de cada mail. Se deshace tocándolo otra vez.
-- **Con [Inbox](../pi-inbox/README.md)** encendido, Correo se ve ahí y no tiene entrada propia. Vuelve si una cuenta te necesita o si te espera un borrador de un agente.
+- **Con [Inbox](../pi-inbox/README.md)** encendido, Correo se ve ahí y no tiene entrada propia. Vuelve si una cuenta te necesita.
 - **Dirección:** cada conversación dice a cuál de tus direcciones llegó. Dentro de una cuenta se puede filtrar por ellas.
 - **Carpetas:** Bandeja, Destacados, Borradores, Enviados, Archivados, Spam y Papelera se llaman igual en todas. Debajo van las etiquetas de Gmail y las carpetas de iCloud.
 - **Abrir:** cada conversación, en una pestaña; en el celular, a pantalla completa.

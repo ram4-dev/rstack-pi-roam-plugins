@@ -1,0 +1,155 @@
+# Frases nuevas para medir el freno. Entre llaves, lo único que puede desaparecer sin cambiar lo que se quiso decir.
+# negaciones
+Usá yarn, no npm, en este repo.
+No toques el Makefile, mejor tocá el Dockerfile.
+Borrá la caché, no la base.
+Nunca hagas force push a main.
+{Eh,} no reinicies nginx sin avisarme.
+Ni Redis ni Kafka, usá sqlite.
+Sin tests no se mergea.
+Quiero esbuild, no webpack, y nada de babel.
+{Bueno,} no lo cierres, dejalo abierto.
+No, no lo mergees todavía.
+Tampoco subas el lockfile.
+Dejalo como está, no cambies nada.
+No es un bug, es una feature.
+Que no corra en Windows, {o sea,} solamente en Linux.
+Decile que no, que ya está hecho.
+Si falla vite, no pruebes con rollup.
+No uses any, usá unknown.
+El que no anda es bun, no deno.
+Sacale el sudo, no hace falta.
+Jamás imprimas el token, {eh,} ni en los logs.
+{A ver,} no me borres la branch de hotfix.
+Ninguno de los dos workers contesta.
+No quiero que uses jq, usá grep, no sed.
+Hacé rebase, no merge, y no toques el changelog.
+Apagá el cron, pero no el scheduler.
+# comandos y código
+Corré npm run build y después npm test.
+Hacé git push origin main --force-with-lease.
+Pasale el flag --no-verify al commit.
+Buscá TODO en src/server.ts con ripgrep.
+Corré {de,} de nuevo el script de deploy.
+{Eh,} abrí ~/.zshrc y agregá un alias.
+Poné NODE_ENV=production en el .env.
+Bajá la imagen node:22-alpine, {este,} la chica.
+Ejecutá pnpm install, después pnpm dev.
+Renombrá foo a bar y bar a baz.
+Cambiá let por const en todo el archivo.
+El comando es kubectl get pods, no kubectl describe.
+Usá tmux, no screen, para la sesión larga.
+Mové el archivo de lib a utils, {digamos,} al helper de fechas.
+Corré prettier, eslint y tsc, en ese orden.
+Escribí un regex que matchee dos puntos seguidos.
+Hacé un cherry-pick de 3f9ab21 a release/4.2.
+Matá el proceso del puerto 5173.
+Subí el timeout a treinta segundos.
+Usá curl, {eh,} con -sSL y sin seguir redirects.
+Agregá un sleep, un retry y otro sleep.
+Llamá a fetch dos veces, una con cache y otra sin cache.
+{Si,} si falla, corré el rollback.
+Ponele nombre v2, no v3.
+Corré el build, el build tarda dos minutos.
+Abrí la terminal y tipeá ls, ls menos la.
+# nombres raros
+Preguntale a Zoe si vio lo de Quarkus.
+Migrá de Hono a Elysia, no a Express.
+{Este} proyecto usa Drizzle, no Prisma.
+Pasalo a oxlint, {eh,} biome quedó viejo.
+Instalá zoxide, fzf y bat en la máquina nueva.
+Avisale a Nahuel, no a Nacho.
+Fijate si Traefik pisa a Caddy.
+Usamos Turso, {o sea,} libsql por abajo.
+Probá con Valkey, no con Redis.
+El bot se llama Este, avisale a Este.
+Sumá a Bueno al canal, Bueno es el de infra.
+Compará Loki con Grafana, Tempo y Mimir.
+{Bueno,} abrí Zed, no Cursor.
+Pasame el link de Astro, no el de Remix.
+Cambiá Lodash por es-toolkit, no por Ramda.
+{Eh,} actualizá effect, zod y valibot.
+El fork de Ghostty anda, el de Kitty no.
+Instalá mise, no asdf.
+Dale permisos a Ana, a Eva no.
+{A ver,} abrí el dashboard de Umami.
+Mirá si Pi levanta con Podman, no con Docker.
+Hablá con Tipo Gómez, el de compras.
+Poné a Nada como título del disco.
+Sacá uv y volvé a pip.
+Pasá de tar a zip, no a rar.
+Probá ty, no mypy.
+# números, unidades y listas
+Son tres, no cuatro.
+Poné un margen de 10 mm a cada lado.
+El ancho en em, el alto en rem.
+Bajá de ocho a seis réplicas.
+Cobrale mil, no dos mil.
+La versión buena es la 1.4, no la 1.5.
+Los niveles son malo, bueno, regular.
+Pintalo rojo, rojo, verde.
+Uno, uno, dos, tres, cinco, ocho.
+Movelo a las cinco, no a las seis.
+Sumá dos y dos y mostrame cuatro.
+Las columnas son id, tipo, valor.
+Mandá el primero, no el segundo.
+Dejá px, em, rem y nada más.
+Quiero dos botones, {este,} uno verde y uno gris.
+Fijate en las líneas 12, 14 y 40.
+Son quince minutos, o sea, un cuarto de hora.
+Pagalo en tres cuotas, no en seis.
+{Eh,} bajá el límite a 200 MB.
+La reunión es a las diez, no, a las once.
+# se corrige en voz alta: queda entero
+Mandalo a staging, no, perdón, a producción.
+Avisale a Lucía, digo, a Marina.
+Abrí el issue cuarenta, no, el cincuenta.
+Borrá la tabla users, no, pará, no la borres.
+Usá Vercel, mejor Netlify.
+Subilo hoy, perdón, mañana a primera hora.
+Hacelo en Go, no, mejor en Rust.
+El error está en el parser, digo, en el lexer.
+Cambiá el título, no, el subtítulo.
+Que lo revise Tomás, o mejor Juli.
+# muletillas y repeticiones
+{Eh, bueno,} fijate por qué tarda tanto el login.
+{A ver,} mostrame los logs de ayer.
+Quiero {que,} que el botón quede a la derecha.
+Revisá {el,} el diff y decime qué ves.
+{Bueno,} arrancá con la migración.
+La página, {digamos,} tiene que cargar más rápido.
+{Fijate si,} fijate si llegó el webhook.
+Me parece que está bien, {viste}.
+Hacé una captura {de,} de la pantalla de inicio.
+{Eh,} pasame el resumen de la semana.
+{O sea,} el problema es la latencia.
+Creo {que el, eh,} que el índice no se usa.
+Agregá un campo, {eh,} teléfono, al formulario.
+{Mmm,} dejame pensar el nombre.
+Ordenalo {por,} por fecha de creación.
+{El agente,} el agente terminó hace rato.
+Necesito {que me,} que me armes un informe corto.
+El modal, {este,} se cierra solo cuando scrolleás.
+{Bueno, a ver,} contame qué cambió.
+Escribile un mail {a,} a la gente de soporte.
+# palabras que parecen muletillas y no lo son
+Este es el que va, ese no.
+Está bueno, publicalo.
+¿Viste el PR de ayer?
+Nada, dejalo así.
+¿Qué falta? Nada, está todo.
+El campo eh guarda el estado.
+Este, no aquel.
+Buscá un tipo que sepa Rust.
+Andá a ver si terminó.
+El bueno es el segundo.
+Es muy, muy importante.
+Sí, sí, mandalo.
+O sea que no anda.
+Digamos que sí.
+Ya, ya lo vi.
+Más, más grande el título.
+Quiero este, el de la izquierda.
+Primero este, después aquel.
+Este, el azul, va arriba.
+Eh.

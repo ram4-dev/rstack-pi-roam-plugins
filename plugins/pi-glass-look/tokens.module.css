@@ -1,0 +1,179 @@
+/*
+ * Glass's colors, on Elanor's tokens: all of Pi and its plugins take them from there. Each is a `light-dark()`, so they
+ * follow the person's Theme. Blue is where you are and what you press; red is what waits for you, and nothing else.
+ *
+ * The root is written five times to win over RAM4's look wherever its sheet lands: with this plugin on, this look is the
+ * page's; off, nothing of it stays.
+ */
+@font-face {
+	font-family: "Inter Glass";
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("./assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+:root:root:root:root:root {
+	/* A Mac and an iPhone have their own. */
+	--glass-type: -apple-system, "Inter Glass", system-ui, sans-serif;
+	--primitive-font-family-sans-serif: var(--glass-type);
+	--primitive-font-family-serif: var(--glass-type);
+
+	--glass-ground: light-dark(#e7e7f0, #0c0d13);
+	--glass-firm: light-dark(#f6f6fb, #15161e);
+	--glass-raised: light-dark(#d6d6e6, #262833);
+	--glass-line: light-dark(#c6c6d8, #2b2d39);
+	--glass-edge-line: light-dark(#7c7d95, #74778c);
+	--glass-text: light-dark(#101018, #ffffff);
+	--glass-quiet: light-dark(#434556, #cdcfda);
+	--glass-blue: light-dark(#2413f0, #a9a4ff);
+	--glass-block: #2e1ff5;
+	--glass-block-lit: #4537ff;
+	--glass-waits: light-dark(#c4170f, #ff6b5e);
+	--glass-on-waits: light-dark(#ffffff, #1b0705);
+
+	/* A row not read yet, and one that waits: two steps of the same contrast. */
+	--glass-new: light-dark(#d9d6f5, #20212f);
+	--glass-needs: light-dark(#c9c5f6, #302f4d);
+
+	/* The piece itself: what tints it, how much, and the firm color of the same glass with nothing behind. */
+	--glass-tint: light-dark(rgb(252 252 255 / 0.8), rgb(21 22 31 / 0.74));
+	--glass-panel: light-dark(#fafafe, #14151d);
+	--glass-fill: light-dark(rgb(24 20 80 / 0.07), rgb(255 255 255 / 0.1));
+	--glass-fill-more: light-dark(rgb(24 20 80 / 0.12), rgb(255 255 255 / 0.17));
+	--glass-seat: light-dark(#ffffff, rgb(255 255 255 / 0.18));
+	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.5));
+	--glass-side: light-dark(rgb(58 50 140 / 0.16), rgb(255 255 255 / 0.09));
+	--glass-back: light-dark(rgb(58 50 140 / 0.34), rgb(255 255 255 / 0.24));
+	--glass-shadow:
+		0 1px 2px light-dark(rgb(40 34 110 / 0.13), rgb(0 0 0 / 0.4)), 0 14px 40px -12px
+		light-dark(rgb(40 34 110 / 0.3), rgb(0 0 0 / 0.8));
+	--glass-shadow-high:
+		0 2px 6px light-dark(rgb(40 34 110 / 0.15), rgb(0 0 0 / 0.4)), 0 30px 80px -16px
+		light-dark(rgb(40 34 110 / 0.5), rgb(0 0 0 / 0.95));
+
+	/* RAM4's look, where it is on too: its corners and the colors it keeps for its own pieces. */
+	--ram4-corner: 14px;
+	--ram4-canvas: var(--glass-ground);
+	--ram4-panel: var(--glass-firm);
+	--ram4-raised: var(--glass-raised);
+	--ram4-side: var(--glass-panel);
+	--ram4-text: var(--glass-text);
+	--ram4-quiet: var(--glass-quiet);
+	--ram4-line: var(--glass-line);
+	--ram4-edge: var(--glass-edge-line);
+	--ram4-block: var(--glass-block);
+	--ram4-onBlock: #ffffff;
+	--ram4-action: var(--glass-blue);
+	--ram4-onAction: light-dark(#ffffff, #101018);
+	--ram4-detail: var(--glass-blue);
+	--ram4-accent: var(--glass-waits);
+	--ram4-on-accent: var(--glass-on-waits);
+	--ram4-string: var(--semantic-color-text-code-string);
+	--ram4-number: var(--semantic-color-text-code-number);
+	--ram4-type: var(--semantic-color-text-code-type);
+
+	--primitive-dimension-radius-100: 10px;
+	--primitive-dimension-radius-200: 14px;
+	--primitive-dimension-radius-300: 18px;
+
+	--semantic-color-background-canvas: var(--glass-ground);
+	--semantic-color-background-surface: var(--glass-firm);
+	--semantic-color-background-skeleton: var(--glass-raised);
+	--semantic-color-background-activity: var(--glass-fill);
+	--semantic-color-background-backdrop: light-dark(rgb(20 18 50 / 0.3), rgb(5 6 10 / 0.5));
+	--semantic-color-text-primary: var(--glass-text);
+	--semantic-color-text-secondary: var(--glass-quiet);
+	--semantic-color-border-primary: var(--glass-edge-line);
+	--semantic-color-border-secondary: var(--glass-line);
+	--semantic-color-border-edge: var(--glass-side);
+
+	--semantic-color-background-fill-primary: var(--glass-block);
+	--semantic-color-background-fill-primary-hover: var(--glass-block-lit);
+	--semantic-color-background-fill-primary-active: #2212d8;
+	--semantic-color-background-fill-primary-information: var(--glass-block);
+	--semantic-color-background-fill-primary-information-hover: var(--glass-block-lit);
+	--semantic-color-background-fill-primary-information-active: #2212d8;
+	--semantic-color-background-fill-selected: var(--glass-block);
+	--semantic-color-background-fill-selected-hover: var(--glass-block-lit);
+	--semantic-color-background-fill-selected-active: #2212d8;
+	--semantic-color-background-switch: var(--glass-edge-line);
+	--semantic-color-background-switch-selected: var(--glass-block);
+	--semantic-color-text-on-primary-fill: #ffffff;
+	--semantic-color-icon-on-selected-fill: #ffffff;
+	--semantic-color-text-link: var(--glass-blue);
+	--semantic-color-text-information: var(--glass-blue);
+	--semantic-color-icon-information: var(--glass-blue);
+	--semantic-color-border-information: var(--glass-blue);
+	--semantic-color-focus-ring: var(--glass-blue);
+	--semantic-color-focus-halo: color-mix(in srgb, var(--glass-blue) 55%, transparent);
+
+	/* The other full fills carry the same white words. */
+	--semantic-color-background-fill-primary-negative: #b4231c;
+	--semantic-color-background-fill-primary-negative-hover: #c92d25;
+	--semantic-color-background-fill-primary-negative-active: #9a1b15;
+	--semantic-color-background-fill-primary-positive: #0f6a37;
+	--semantic-color-background-fill-primary-positive-hover: #127c41;
+	--semantic-color-background-fill-primary-positive-active: #0c582d;
+	--semantic-color-background-fill-primary-warning: #7a4b00;
+	--semantic-color-background-fill-primary-warning-hover: #8a5600;
+	--semantic-color-background-fill-primary-warning-active: #683f00;
+	--semantic-color-background-fill-primary-neutral: #55576a;
+	--semantic-color-background-fill-primary-neutral-hover: #63657a;
+	--semantic-color-background-fill-primary-neutral-active: #494b5c;
+
+	--semantic-color-background-fill-secondary: var(--glass-raised);
+	--semantic-color-background-fill-secondary-hover: color-mix(in srgb, var(--glass-raised) 90%, var(--glass-text));
+	--semantic-color-background-fill-secondary-active: color-mix(in srgb, var(--glass-raised) 84%, var(--glass-text));
+	--semantic-color-text-on-secondary-fill: var(--glass-text);
+	--semantic-color-background-fill-secondary-information: light-dark(#d9d6f5, #26253f);
+	--semantic-color-background-fill-secondary-information-hover: light-dark(#cfcbf3, #2d2b4a);
+	--semantic-color-background-fill-secondary-information-active: light-dark(#c9c5f6, #343256);
+	--semantic-color-text-on-secondary-fill-information: var(--glass-text);
+	--semantic-color-background-fill-ghost-hover: var(--glass-fill);
+	--semantic-color-background-fill-ghost-active: var(--glass-fill-more);
+	--semantic-color-background-fill-ghost-neutral-hover: var(--glass-fill);
+	--semantic-color-background-fill-ghost-neutral-active: var(--glass-fill-more);
+	--semantic-color-background-fill-ghost-information-hover: var(--glass-fill);
+	--semantic-color-background-fill-ghost-information-active: var(--glass-fill-more);
+	--semantic-color-background-fill-inverse: var(--glass-text);
+	--semantic-color-text-on-inverse-fill: var(--glass-ground);
+
+	--semantic-color-text-positive: light-dark(#0b5c2f, #7fdca2);
+	--semantic-color-text-warning: light-dark(#6b4200, #f6cf7a);
+	--semantic-color-text-negative: light-dark(#a3130c, #ff9d93);
+
+	--semantic-color-text-code: var(--glass-text);
+	--semantic-color-text-code-comment: var(--glass-quiet);
+	--semantic-color-text-code-punctuation: var(--glass-quiet);
+	--semantic-color-text-code-variable: var(--glass-text);
+	--semantic-color-text-code-keyword: light-dark(#3a20c9, #b9b4ff);
+	--semantic-color-text-code-function: light-dark(#0a5188, #93d2ff);
+	--semantic-color-text-code-string: light-dark(#0b5c2f, #a5e3bd);
+	--semantic-color-text-code-number: light-dark(#6b4200, #f6cf7a);
+	--semantic-color-text-code-type: light-dark(#961650, #ffc3dc);
+
+	--semantic-shadow-popup: var(--glass-shadow-high);
+	--semantic-shadow-sticky: var(--glass-shadow);
+
+	accent-color: var(--glass-block);
+	background: var(--glass-ground);
+}
+
+@media (prefers-contrast: more) {
+	:root:root:root:root:root {
+		--glass-quiet: var(--glass-text);
+		--glass-line: var(--glass-edge-line);
+		--glass-side: var(--glass-edge-line);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Springs: what is small answers at once, what is large takes a little longer to settle. */
+	:root:root:root:root:root {
+		--glass-touch: 260ms linear(0, 0.35, 0.78, 1.02, 1.06, 1.03, 1, 1);
+		--glass-drop: 380ms linear(0, 0.18, 0.5, 0.78, 0.95, 1.02, 1.03, 1.01, 1, 1);
+		--semantic-transition-movement-popup-duration: 300ms;
+		--semantic-transition-movement-popup-timing-function: linear(0, 0.22, 0.58, 0.86, 1, 1.03, 1.02, 1.01, 1);
+		--semantic-number-scale-popup: 0.94;
+	}
+}

@@ -27,7 +27,7 @@ import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, us
 import { PiInboxLink } from "./agents.tsx";
 import { requestsBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
-import { type Service, useAnswers, useServices } from "./feeds.tsx";
+import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
 import styles from "./inbox.module.css";
 import { type Act, type Filter, List, NO_FILTER, PAGE } from "./list.tsx";
@@ -177,10 +177,11 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
+	const doIt = useDo(services, answers);
 	const failed = (act: Act | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
 	const act = (row: Row, what: Act) =>
-		void answers[row.source]?.act(row.id, what).then(
+		void doIt(row, what).then(
 			(undo) =>
 				setDid({
 					...{ act: what, says: t(DID[what]), undo },
@@ -196,9 +197,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		);
 	/** Each is one of its own: what one refuses is said, and the others go. */
 	const all = async (rows: readonly Row[]) => {
-		const undos = await Promise.allSettled(
-			rows.map((row) => answers[row.source]?.act(row.id, "done") ?? Promise.reject(new Error())),
-		);
+		const undos = await Promise.allSettled(rows.map((row) => doIt(row, "done")));
 		const done = undos.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
 		setDid({
 			act: "done",
@@ -238,7 +237,10 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			onAct={act}
 			onAll={(rows) => void all(rows)}
 			onFilter={narrowTo}
-			onOpen={({ source, id, reach }) => {
+			onOpen={(row) => {
+				const { source, id, reach, href } = row;
+				// Gone to, it was seen: the link itself takes one there.
+				if (href !== undefined) return void doIt(row, "done").catch(() => undefined);
 				place.current = scrollerOf(whole.current)?.scrollTop ?? 0;
 				setLook((before) => before + 1);
 				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) });
@@ -409,7 +411,7 @@ function Conversation({
 					<source.Icon />
 					<span>{t("cantAnswer", title)}</span>
 				</p>
-			) : name === AGENTS || name === MAIL.id || row === undefined || from === undefined ? null : (
+			) : source.asides === true || name === MAIL.id || row === undefined || from === undefined ? null : (
 				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>

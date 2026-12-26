@@ -20,7 +20,7 @@ export const DeskIcon = () => <InboxIcon data-inbox-icon="" />;
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const COUNT = { view: "waits", words: "", people: [], limit: 0 } as const;
 /** Requests are asked for whole, to see that each one counted can be shown. */
-const REQUESTS = 50;
+const REQUESTS = 100;
 
 /** Whether every request that waits is surely in the list: only then is Pi's own button left out of the bar. */
 export const hasAll = (requests: SourceAnswer | undefined): boolean =>
@@ -42,8 +42,9 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
 	const { answers, feeds } = useAnswers(root, services, (id, state) =>
-		id === AGENTS
-			? { ask: { ...COUNT, limit: REQUESTS } }
+		// What was put aside, or is said twice, is known by its rows.
+		services.find((each) => each.id === id)?.source.asides === true
+			? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
 			: // One that needs its person keeps its entry: that is where it is put right.
 				{ ask: COUNT, instead: state !== "off" && state !== "stopped" },
 	);

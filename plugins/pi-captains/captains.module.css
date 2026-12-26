@@ -18,6 +18,26 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
+/* As large as the button beside it: only its icon. */
+.head > .lobby {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: 0;
+	block-size: var(--semantic-dimension-size-medium);
+	padding: 0;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.head > .lobby[aria-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+/* The Lobby has its button there: its row is left out of the tree. */
+[data-coding-rail] [data-coding-places] li:has(> div [data-lobby-icon]) {
+	display: none;
+}
+
 .sectionChevron {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);

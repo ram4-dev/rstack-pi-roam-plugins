@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0]
+
+- **Pull requests que te necesitan,** con GitHub PRs 0.8.0: te pidieron una revisión, pidieron cambios, hay conflictos o fallaron los checks. Una fila por pull request, que se abre ahí mismo. **Listo** la saca hasta que le pase algo nuevo.
+- Un límite o un borrador abierto ya no dice al pie que tu respuesta sale por ahí.
+
+## [0.4.0]
+
+- **Todo en la misma lista:** además del correo, los chats y las preguntas de tus agentes, las sesiones que fallaron o te contestaron y no leíste, los avisos de tus collies y de las automatizaciones, los límites por agotarse y los borradores que te dejan los agentes. Cada plugin da lo suyo; si uno no está, no se nota.
+- **Una sola fila por cosa:** una sesión que te pregunta y además contestó aparece una vez.
+- **Lo repetido se agrupa:** tres o más avisos del mismo remitente se ven como uno, que se abre con un toque.
+- Tocar un aviso lleva al lugar exacto y lo saca de atención.
+- **Listo** en un mail también lo marca como leído, con Correo 0.6.2. **Deshacer** lo vuelve a no leído.
+
 ## [0.3.0]
 
 - **Listo, siempre a la vista:** cada fila que necesita tu atención tiene su botón, también en el celular. Un toque y sale, en Correo, WhatsApp y Agentes, con **Deshacer**.
