@@ -109,9 +109,7 @@ for (const [size, viewport] of [
 				await shot(`flock-${scheme}`, "[data-captain-logbook]");
 			}
 			await browser.click("[data-captain-tab=setup]");
-			await browser.wait(
-				`/10 (minutes|minutos)[\\s\\S]*1 (hour|hora)/.test(document.querySelector("[data-captain-logbook]").innerText)`,
-			);
+			await browser.wait(`/10 min[\\s\\S]*1 h/.test(document.querySelector("[data-captain-logbook]").innerText)`);
 			await shot("setup", "[data-captain-logbook]");
 			// Its owner is told of the one nobody saw to, in Pi's Inbox; and of the question, in the Inbox beside.
 			await asServer(async (ctx) =>

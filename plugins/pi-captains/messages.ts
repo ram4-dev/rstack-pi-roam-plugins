@@ -351,11 +351,10 @@ export const messages = captainsPlugin.messages({
 		owedEvery: "Send reports again",
 		owedEveryHint:
 			"What the collie hasn't attended to goes to it again, all in one message: after this long, then less often. Never while it works.",
-		owedLate: "Tell me if it doesn't attend to them",
-		owedLateHint: "Once, when a report has waited this long.",
+		owedLate: "Warn me",
+		owedLateHint: "Once, when the collie hasn't attended to a report for this long.",
 		owedNever: "Never",
-		owedMinutes: (count: number) =>
-			count < 60 ? `${count} minutes` : count === 60 ? "1 hour" : `${count / 60} hours`,
+		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "A collie isn't attending to its flock",
 		unattendedLine: (name: string, count: number) =>
 			count === 1 ? `${name}: 1 report waits` : `${name}: ${count} reports wait`,
@@ -684,11 +683,10 @@ export const messages = captainsPlugin.messages({
 		owedEvery: "Reenviar informes",
 		owedEveryHint:
 			"Lo que el collie no atendió le vuelve a llegar, todo en un mensaje: pasado este tiempo, y después más espaciado. Nunca mientras trabaja.",
-		owedLate: "Avisarme si no los atiende",
-		owedLateHint: "Una vez, cuando un informe lleva este tiempo esperando.",
+		owedLate: "Avisarme",
+		owedLateHint: "Una vez, si el collie no atendió un informe en este tiempo.",
 		owedNever: "Nunca",
-		owedMinutes: (count: number) =>
-			count < 60 ? `${count} minutos` : count === 60 ? "1 hora" : `${count / 60} horas`,
+		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "Un collie no está atendiendo a su rebaño",
 		unattendedLine: (name: string, count: number) =>
 			count === 1 ? `${name}: 1 informe espera` : `${name}: ${count} informes esperan`,
