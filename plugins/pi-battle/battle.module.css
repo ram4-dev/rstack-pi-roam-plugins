@@ -163,11 +163,15 @@
 }
 
 .asked {
+	position: sticky;
+	z-index: 1;
+	inset-block-start: 0.5rem;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.5rem 1rem;
 	align-items: center;
 	padding: 0.75rem;
+	background: var(--semantic-color-background-surface);
 	border: 2px solid var(--semantic-color-background-fill-primary);
 	border-radius: var(--semantic-dimension-radius-small);
 }
@@ -410,6 +414,11 @@
 	margin-inline: auto;
 }
 
+.fight:focus,
+.end:focus {
+	outline: none;
+}
+
 .stage {
 	--sky-high: light-dark(#8fc3ee, #1a2450);
 	--sky-low: light-dark(#e4f3fb, #3b4a86);
@@ -618,18 +627,18 @@
 	touch-action: manipulation;
 }
 
-.choice:disabled {
+.choice[aria-disabled="true"] {
 	opacity: 0.55;
 	cursor: default;
 }
 
 @media (hover: hover) {
-	.choice:not(:disabled):hover {
+	.choice:not([aria-disabled="true"]):hover {
 		background: color-mix(in oklab, var(--type) 14%, var(--semantic-color-background-surface));
 	}
 }
 
-.choice:not(:disabled):active {
+.choice:not([aria-disabled="true"]):active {
 	background: color-mix(in oklab, var(--type) 24%, var(--semantic-color-background-surface));
 }
 

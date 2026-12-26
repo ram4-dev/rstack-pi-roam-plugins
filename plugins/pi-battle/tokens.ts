@@ -16,6 +16,7 @@ import {
 	plugin,
 	SessionId,
 	ShareList,
+	type Static,
 	str,
 	type WorkspaceId,
 	withAbortSignal,
@@ -53,6 +54,15 @@ const AT_ONCE = 16;
 /** Who made a session doesn't change. */
 export type Makers = Map<SessionId, string>;
 
+function isHour(value: unknown): value is Static<typeof Hour> {
+	const hour = value as Partial<Static<typeof Hour>> | null;
+	return (
+		typeof hour?.session === "string" &&
+		[hour.input, hour.output, hour.cacheRead, hour.cacheWrite].every((each) => Number.isFinite(each) && each! >= 0)
+	);
+}
+
+/** Never rejects. */
 export async function allUsed(host: Host, makers: Makers, context: Context): Promise<AllUsed> {
 	const hours = await host
 		.root(
@@ -60,7 +70,8 @@ export async function allUsed(host: Host, makers: Makers, context: Context): Pro
 			withAbortSignal(AbortSignal.timeout(PATIENCE_MS), context),
 		)
 		.catch(() => undefined);
-	if (hours === undefined) return undefined;
+	// Another Limits may count in another way: then it isn't told, and everybody is at the lowest level.
+	if (!Array.isArray(hours) || !hours.every(isHour)) return undefined;
 	const sessions = new Map<SessionId, number>();
 	for (const { session, input, output, cacheRead, cacheWrite } of hours)
 		sessions.set(session, (sessions.get(session) ?? 0) + input + output + cacheRead + cacheWrite);

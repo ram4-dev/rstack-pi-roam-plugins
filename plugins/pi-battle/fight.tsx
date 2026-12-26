@@ -1,15 +1,16 @@
 // A battle: the scene, what is being told, and what to do next. It draws what the server says and asks for the rest.
 import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type CSSProperties, useEffect, useEffectEvent, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useNow } from "./clock.ts";
+import { colorOf } from "./colors.ts";
 import type { Event, FarView, Match, Pick, Shown, View, Who } from "./contract.ts";
 import { LASTS } from "./engine.ts";
 import { messages } from "./messages.ts";
 import { framesOf, type Scene, settled } from "./replay.ts";
-import { colorOf, type Language, TypeChip } from "./types.tsx";
+import { type Language, TypeChip } from "./types.tsx";
 
 const TURN_SECONDS = 30;
 
@@ -55,6 +56,14 @@ function useScene(match: Match): { readonly scene: Scene; readonly telling: bool
 	return { scene: scene ?? (telling ? last.scene : settled(match)), telling };
 }
 
+/** What just came in takes the focus, if what had it went away: the keyboard goes on from here. */
+function useFocusHere(ref: RefObject<HTMLElement | null>): void {
+	useEffect(() => {
+		if (document.activeElement === null || document.activeElement === document.body)
+			ref.current?.focus({ preventScroll: true });
+	}, [ref]);
+}
+
 export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
@@ -82,13 +91,30 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 		window.addEventListener("keydown", pressed);
 		return () => window.removeEventListener("keydown", pressed);
 	}, []);
+	const keepOn = useRef<HTMLButtonElement>(null);
+	const giveUp = useRef<HTMLButtonElement>(null);
+	// Each takes the place of the other: the focus goes with it.
+	const asked = useRef(sure);
+	useEffect(() => {
+		if (asked.current === sure) return;
+		asked.current = sure;
+		(sure ? keepOn : giveUp).current?.focus({ preventScroll: true });
+	}, [sure]);
+	const fight = useRef<HTMLElement>(null);
+	useFocusHere(fight);
 	const left = secondsTo(match.endsAt, now);
 	const goneIn = secondsTo(match.goneAt, now);
 	const said = telling ? (
 		<Said event={scene.event} lang={lang} match={match} rivalName={rivalName} scene={scene} />
 	) : null;
 	return (
-		<section className={styles.fight} data-battle-fight={end === null ? "on" : "over"} data-battle-turn={turn}>
+		<section
+			className={styles.fight}
+			data-battle-fight={end === null ? "on" : "over"}
+			data-battle-turn={turn}
+			ref={fight}
+			tabIndex={-1}
+		>
 			<Stage lang={lang} match={match} rivalName={rivalName} scene={scene} types={types} />
 			<div className={styles.say}>
 				<p aria-live="polite" data-battle-said="">
@@ -124,10 +150,12 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 							<button
 								className={styles.choice}
 								data-battle-move={at}
-								disabled={!choosing}
-								key={move.name.en}
+								// Never `disabled`: it would lose the focus, turn after turn.
+								aria-disabled={!choosing}
+								// biome-ignore lint/suspicious/noArrayIndexKey: its place is what it is, so the focus stays when another comes in.
+								key={at}
 								onClick={() => choose(`${at}` as Pick)}
-								style={{ "--type": colorOf(move.type) } as CSSProperties}
+								style={{ "--type": colorOf(move.type, types) } as CSSProperties}
 								type="button"
 							>
 								<span className={styles.moveName}>{move.name[lang]}</span>
@@ -146,6 +174,7 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 							data-battle-change=""
 							hierarchy="secondary"
 							disabled={!choosing || bench === null || bench.hp === 0}
+							focusableWhenDisabled
 							onClick={() => choose("change")}
 						>
 							{bench === null || bench.hp === 0 ? t("changeNo") : t("change", bench.name[lang])}
@@ -161,12 +190,12 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 								>
 									{t("giveUpYes")}
 								</Button>
-								<Button hierarchy="secondary" onClick={() => setSure(false)}>
+								<Button hierarchy="secondary" onClick={() => setSure(false)} ref={keepOn}>
 									{t("keepOn")}
 								</Button>
 							</span>
 						) : (
-							<Button data-battle-give-up="" hierarchy="tertiary" onClick={() => setSure(true)}>
+							<Button data-battle-give-up="" hierarchy="tertiary" onClick={() => setSure(true)} ref={giveUp}>
 								{t("giveUp")}
 							</Button>
 						)}
@@ -267,7 +296,7 @@ function Stage({ match, scene, types, lang, rivalName }: StageProps) {
 								<span
 									className={styles.burst}
 									data-strong={strike.effect > 1 || strike.critical ? "" : undefined}
-									style={{ "--type": colorOf(strike.type) } as CSSProperties}
+									style={{ "--type": colorOf(strike.type, types) } as CSSProperties}
 								/>
 							) : null}
 						</div>
@@ -374,9 +403,11 @@ function Result({
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	const { id, end, again } = match;
+	const result = useRef<HTMLOutputElement>(null);
+	useFocusHere(result);
 	if (end === null) return null;
 	return (
-		<output className={styles.end} data-battle-end={end.won ? "won" : "lost"}>
+		<output className={styles.end} data-battle-end={end.won ? "won" : "lost"} ref={result} tabIndex={-1}>
 			<strong>{end.won ? t("won") : t("lost")}</strong>
 			<span>{t(`why_${end.won ? "won" : "lost"}_${end.why}`)}</span>
 			{match.rival.machine ? null : !again.there ? (

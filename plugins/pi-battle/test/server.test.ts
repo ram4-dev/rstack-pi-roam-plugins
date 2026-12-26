@@ -1,6 +1,10 @@
 // On a real server of Pi, beside the real Limits: whose tokens are whose, who may do what, and what stays.
 import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -19,7 +23,9 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { ArenaKind, Here, type View } from "../contract.ts";
-import { arenaOf, BATTLE, LIMITS, piOf, session, used } from "./world.ts";
+import { Store } from "../store.ts";
+import { api } from "./api.ts";
+import { arenaOf, asServer, BATTLE, LIMITS, piOf, session, used } from "./world.ts";
 
 let t: TestServer;
 let pi: WorkspaceId;
@@ -40,9 +46,10 @@ type Arena = Reference<typeof ArenaKind.contract>;
 const playing = <T>(who: PagePerson, fn: (arena: Arena, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
 	t.host.root(
 		async (ctx) => {
-			const here = await ctx.get(Here, {});
+			const thing = await arenaOf(t);
+			const here = await ctx.get(Here, { workspace: pi, thing });
 			try {
-				return await fn(await ctx.get(ArenaKind.contract, { workspace: pi, thing: await arenaOf(t) }), ctx);
+				return await fn(await ctx.get(ArenaKind.contract, { workspace: pi, thing }), ctx);
 			} finally {
 				here.release();
 			}
@@ -128,7 +135,6 @@ it("without Limits, everybody is level 5 and plays", async () => {
 });
 
 it("a picture comes through Pi's own server, to who plays, and only with PokéAPI on", async () => {
-	const { api } = await import("./api.ts");
 	const fake = api();
 	const ask = { id: 7, kind: "front" } as const;
 	try {
@@ -147,4 +153,154 @@ it("a picture comes through Pi's own server, to who plays, and only with PokéAP
 	} finally {
 		fake.stop();
 	}
+});
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** What nobody caught while `fn` ran: in a real Pi, each of these stops it. */
+async function uncaught(fn: () => Promise<void>): Promise<unknown[]> {
+	const all: unknown[] = [];
+	const note = (error: unknown) => void all.push(error);
+	process.on("unhandledRejection", note);
+	process.on("uncaughtException", note);
+	try {
+		await fn();
+		await pause(300);
+	} finally {
+		process.off("unhandledRejection", note);
+		process.off("uncaughtException", note);
+	}
+	return all;
+}
+/** `fn` on a server of its own, with PokéAPI's stand-in. */
+async function apart(
+	plugins: readonly string[],
+	fn: (own: TestServer, net: ReturnType<typeof api>) => Promise<void>,
+): Promise<void> {
+	const kept = [t, pi, ana, beto] as const;
+	const net = api();
+	const own = await testServer({ plugins: [...plugins] }, context);
+	try {
+		[t, pi, ana] = [own, await piOf(own), await machineOwner(own, context)];
+		await fn(own, net);
+	} finally {
+		[t, pi, ana, beto] = kept;
+		net.stop();
+		await own.close(context);
+	}
+}
+const turnApi = (on: boolean) =>
+	playing(ana, async (arena, ctx) => {
+		await withTicks(arena, "configure")!.setApi({ on }, ctx);
+	});
+
+it("files that were cut in its cache don't stop Pi, nor the game", async () => {
+	const all = await uncaught(() =>
+		apart([BATTLE], async (own) => {
+			const folder = join(own.dataDir, "cache", "ram4.battle");
+			const cache = await own.host
+				.registry((await import("@earendil-works/pi-roam/v1/server")).ServerRuntime, context)
+				.then(
+					({ value }) => join(value.cacheDir, "ram4.battle"),
+					() => folder,
+				);
+			await mkdir(cache, { recursive: true });
+			for (const file of ["whole.json", "type-1.json", "pokemon-7.json"]) await writeFile(join(cache, file), "");
+			await playing(ana, async (arena, ctx) => {
+				await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
+				const { team } = await seen(arena, "a team", ({ ready, from }) => ready && from === "api", ctx);
+				assert.equal(team.length, 2);
+			});
+			assert.deepEqual(JSON.parse(await readFile(join(cache, "whole.json"), "utf8")).length >= 2, true);
+			assert.deepEqual(own.errors, []);
+		}),
+	);
+	assert.deepEqual(all, []);
+});
+
+it("somebody with no role isn't there: nothing is asked for them, nor kept", () =>
+	apart([BATTLE], async (own, net) => {
+		await turnApi(true);
+		await playing(ana, async (arena, ctx) => seen(arena, "a team", ({ ready }) => ready, ctx));
+		const nobody = await person(own, { name: "Nadie" }, context);
+		const viewer = await person(own, { name: "Mira", in: [pi], role: "viewer" }, context);
+		const count = net.asked.length;
+		const thing = await arenaOf(own);
+		for (const params of [
+			{ workspace: pi, thing },
+			{ workspace: "" as WorkspaceId, thing },
+			{ workspace: pi, thing: "constructor" as typeof thing },
+		])
+			await assert.rejects(
+				own.host.root(async (ctx) => (await ctx.get(Here, params)).release(), context, { principal: nobody }),
+			);
+		await pause(500);
+		assert.equal(net.asked.length, count);
+		const people = await asServer(own, async (ctx) =>
+			(await (await ctx.get(Store, {})).all({ kind: "person" }, ctx)).join(""),
+		);
+		assert.ok(!people.includes(nobody.person));
+		// Who only looks at Pi can play.
+		await playing(viewer, async (arena, ctx) => seen(arena, "a team", ({ ready }) => ready, ctx));
+	}));
+
+it("nothing more is asked for once the setting is off, the game closed, or the plugin gone", async () => {
+	const all = await uncaught(() =>
+		apart([LIMITS], async (own, net) => {
+			// As a person's own plugin: it can be taken away.
+			const mine = join(own.userRoot, "pi-battle");
+			await cp(BATTLE, mine, { recursive: true, filter: (path) => !/\/(test|node_modules)(\/|$)/.test(path) });
+			const manifest = join(mine, "plugin.json");
+			await writeFile(manifest, (await readFile(manifest, "utf8")).replace(/\s*"default": "off",/, ""));
+			await own.apply(context);
+			/** After what was already on its way, none. */
+			const quiet = async (what: string) => {
+				await pause(50);
+				const count = net.asked.length;
+				await pause(1500);
+				assert.equal(net.asked.length, count, what);
+			};
+			const loading = async () => {
+				const count = net.asked.length;
+				while (net.asked.length < count + 3) await pause(10);
+			};
+			await turnApi(true);
+			await playing(ana, async (arena, ctx) => {
+				await loading();
+				await withTicks(arena, "configure")!.setApi({ on: false }, ctx);
+				await quiet("the setting is off");
+				const { from } = await seen(arena, "a team", ({ ready }) => ready, ctx);
+				assert.equal(from, "own");
+				await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
+				await loading();
+			});
+			await quiet("the game is closed");
+			await playing(ana, async (arena, ctx) => {
+				await loading();
+				// Opened again, it goes on; and then the plugin is taken away with the game open.
+				await rm(mine, { recursive: true });
+				await own.apply(context).catch(() => undefined);
+				void [arena, ctx];
+			}).catch(() => undefined);
+			await quiet("the plugin is gone");
+		}),
+	);
+	assert.deepEqual(all, []);
+});
+
+it("a Limits that counts in another way: level 5, and it plays", async () => {
+	// No plugin may be inside another.
+	const folder = await mkdtemp(join(tmpdir(), "limits-"));
+	const elsewhere = join(folder, "limits");
+	await cp(fileURLToPath(new URL("./limits/", import.meta.url)), elsewhere, { recursive: true });
+	await symlink(join(BATTLE, "node_modules"), join(elsewhere, "node_modules"));
+	const all = await uncaught(() =>
+		apart([BATTLE, elsewhere], async (own) => {
+			const made = await session(own, pi, { kind: "person", person: ana.person }, "De Ana");
+			(globalThis as { SESSION?: string }).SESSION = made;
+			const view = await playing(ana, (arena, ctx) => seen(arena, "a team", ({ ready }) => ready, ctx));
+			assert.deepEqual([view.level, view.counts, view.tokens], [5, false, 0]);
+		}),
+	);
+	await rm(folder, { recursive: true });
+	assert.deepEqual(all, []);
 });

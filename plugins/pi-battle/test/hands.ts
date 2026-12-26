@@ -13,7 +13,9 @@ export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 export function hands(browser: Browser) {
 	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
 	const press = async (selector: string) => {
-		await browser.wait(`${q(selector)} !== null && !${q(selector)}.disabled`);
+		await browser.wait(
+			`${q(selector)} !== null && !${q(selector)}.disabled && ${q(selector)}.ariaDisabled !== 'true'`,
+		);
 		await browser.evaluate(`${q(selector)}.click()`);
 	};
 	return {

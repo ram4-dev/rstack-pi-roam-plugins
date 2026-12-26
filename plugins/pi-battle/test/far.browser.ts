@@ -118,9 +118,11 @@ async function road(to: number) {
 /** Attacks until it ends, or `turns` times. */
 async function attack({ browser }: Hands, turns = 100): Promise<void> {
 	for (let times = 0; times < turns; times++) {
-		await browser.wait(`${q("[data-battle-move]:not(:disabled)")} !== null || ${q("[data-battle-end]")} !== null`);
+		await browser.wait(
+			`${q("[data-battle-move]:not([aria-disabled=true])")} !== null || ${q("[data-battle-end]")} !== null`,
+		);
 		if (await browser.evaluate(`${q("[data-battle-end]")} !== null`)) return;
-		await browser.evaluate(`${q("[data-battle-move]:not(:disabled)")}?.click()`);
+		await browser.evaluate(`${q("[data-battle-move]:not([aria-disabled=true])")}?.click()`);
 		await pause(50);
 	}
 }
@@ -229,7 +231,7 @@ it(
 			await Promise.all([attack(one, 1), attack(two, 1)]);
 			for (const hand of all) {
 				await hand.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
-				await hand.has("[data-battle-move]:not(:disabled)");
+				await hand.has("[data-battle-move]:not([aria-disabled=true])");
 			}
 			const health = ({ browser }: Hands, who: string) =>
 				browser.evaluate<string>(`${q(`[data-battle-box=${who}] [data-battle-hp]`)}.dataset.battleHp`);
@@ -244,7 +246,10 @@ it(
 			way.close(true);
 			await one.has("[data-battle-lost]");
 			await one.shot("lejos-sin-linea");
-			assert.equal(await one.browser.evaluate(`${q("[data-battle-move]:not(:disabled)")} === null`), true);
+			assert.equal(
+				await one.browser.evaluate(`${q("[data-battle-move]:not([aria-disabled=true])")} === null`),
+				true,
+			);
 			way.close(false);
 			await one.gone("[data-battle-lost]");
 			await two.gone("[data-battle-lost]");

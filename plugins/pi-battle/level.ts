@@ -7,6 +7,8 @@ const FROM = 1_000_000;
 const TIMES_TEN = 11;
 
 export const levelFor = (tokens: number): number =>
-	Math.min(HIGHEST, LOWEST + Math.floor(TIMES_TEN * Math.log10(1 + Math.max(0, tokens) / FROM)));
+	Number.isFinite(tokens)
+		? Math.min(HIGHEST, LOWEST + Math.floor(TIMES_TEN * Math.log10(1 + Math.max(0, tokens) / FROM)))
+		: LOWEST;
 /** With how many tokens `level` is reached. */
 export const tokensFor = (level: number): number => Math.ceil(FROM * (10 ** ((level - LOWEST) / TIMES_TEN) - 1));

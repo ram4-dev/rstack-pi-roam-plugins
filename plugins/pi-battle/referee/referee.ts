@@ -140,6 +140,8 @@ export class Referee {
 			drop: (kind, id) => kind === "battle" && out.drop(id),
 			pair: (first, second) => this.#pair(first, second),
 			changed: () => this.#tell(),
+			// Nothing is written down: whoever it happened to is let go where it happened.
+			failed: () => undefined,
 		});
 		const battles: Playing[] = [];
 		for (const body of kept) {
@@ -190,7 +192,9 @@ export class Referee {
 					this.#close(player, CLOSED.bad, "not understood");
 					return;
 				}
-				player.line = player.line.then(() => (player.open ? this.#heard(player, said) : undefined));
+				player.line = player.line
+					.then(() => (player.open ? this.#heard(player, said) : undefined))
+					.catch(() => this.#close(player, CLOSED.bad, "something went wrong"));
 			},
 			closed: () => this.#gone(player),
 		};
@@ -356,23 +360,29 @@ export class Referee {
 		queueMicrotask(() => {
 			this.#telling = false;
 			const now = this.#out.now();
-			for (const player of [...this.#byKey.values()]) {
-				const state = this.#stateOf(player.key);
-				const busy = state.seeking !== 0 || state.match?.end === null || state.prepare !== null;
-				if (busy) player.busyAt = now;
-				clearTimeout(player.timer);
-				if (!busy) {
-					const left = Math.max(0, player.busyAt + IDLE_MS - now);
-					player.timer = setTimeout(() => this.#close(player, CLOSED.idle, "idle"), left);
+			for (const player of [...this.#byKey.values()])
+				try {
+					this.#tellOne(player, now);
+				} catch {
+					this.#close(player, CLOSED.bad, "something went wrong");
 				}
-				const { now: _now, ...rest } = state;
-				const text = JSON.stringify(rest);
-				if (text === player.last) continue;
-				player.last = text;
-				this.#send(player, state);
-			}
 			this.#forget();
 		});
+	}
+	#tellOne(player: Player, now: number): void {
+		const state = this.#stateOf(player.key);
+		const busy = state.seeking !== 0 || state.match?.end === null || state.prepare !== null;
+		if (busy) player.busyAt = now;
+		clearTimeout(player.timer);
+		if (!busy) {
+			const left = Math.max(0, player.busyAt + IDLE_MS - now);
+			player.timer = setTimeout(() => this.#close(player, CLOSED.idle, "idle"), left);
+		}
+		const { now: _now, ...rest } = state;
+		const text = JSON.stringify(rest);
+		if (text === player.last) return;
+		player.last = text;
+		this.#send(player, state);
 	}
 	readonly #known = new Set<string>();
 	#forget(): void {

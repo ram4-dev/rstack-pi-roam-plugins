@@ -165,6 +165,7 @@ it("gone or given up: the other wins, once", () => {
 
 it("the level: 5 with nothing, up to 60, and a hundred times more is 22 levels", () => {
 	assert.deepEqual([0, 1e6, 1e7, 1e8, 1e9, 1e10, 1e12].map(levelFor), [5, 8, 16, 27, 38, 49, 60]);
+	assert.deepEqual([Number.NaN, Number.POSITIVE_INFINITY, -5].map(levelFor), [5, 5, 5]);
 	for (let level = 6; level <= 60; level++) {
 		assert.equal(levelFor(tokensFor(level)), level);
 		assert.equal(levelFor(tokensFor(level) - 2), level - 1);

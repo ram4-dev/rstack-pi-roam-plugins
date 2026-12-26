@@ -32,9 +32,11 @@ async function toTheEnd(one: Hands, two: Hands): Promise<number> {
 	const act = async ({ browser }: Hands) => {
 		let turns = 0;
 		for (;;) {
-			await browser.wait(`${q("[data-battle-move]:not(:disabled)")} !== null || ${q("[data-battle-end]")} !== null`);
+			await browser.wait(
+				`${q("[data-battle-move]:not([aria-disabled=true])")} !== null || ${q("[data-battle-end]")} !== null`,
+			);
 			if (await browser.evaluate(`${q("[data-battle-end]")} !== null`)) return turns;
-			await browser.evaluate(`${q("[data-battle-move]:not(:disabled)")}?.click()`);
+			await browser.evaluate(`${q("[data-battle-move]:not([aria-disabled=true])")}?.click()`);
 			turns++;
 		}
 	};
@@ -95,6 +97,17 @@ it(
 			await two.press("[data-battle-seeker] button");
 			await one.has("[data-battle-asked=Beto]");
 			await one.shot("desafio");
+			// Wherever the page is at, and on a phone too: it is in sight.
+			await one.browser.size(PHONE);
+			await one.browser.evaluate(`${q("[data-battle-page]")}.scrollTo(0, 1e6)`);
+			await one.browser.wait(`(() => {
+				const accept = ${q("[data-battle-accept]")};
+				const { top, bottom, left, right } = accept.getBoundingClientRect();
+				const over = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+				return ${q("[data-battle-page]")}.scrollTop > 300 && top >= 0 && bottom <= innerHeight && accept.contains(over);
+			})()`);
+			await one.shot("desafio-celular");
+			await one.browser.size(DESKTOP);
 			await one.press("[data-battle-accept]");
 			await one.has("[data-battle-fight=on]");
 			await two.has("[data-battle-fight=on]");
@@ -102,13 +115,14 @@ it(
 			assert.match(await one.text("[data-battle-box=rival]"), /Beto/);
 
 			// One chose: it waits, and the other isn't told what.
+			await one.browser.evaluate(`${q("[data-battle-move='0']")}.focus()`);
 			await one.press("[data-battle-move='0']");
 			await one.browser.wait(`${q("[data-battle-said]")}.innerText.startsWith("Esperando a Beto")`);
 			assert.equal(await second.evaluate(`${q("[data-battle-fight]")}.dataset.battleTurn`), "1");
 			await two.press("[data-battle-move='1']");
 			await one.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
-			await one.browser.wait(`${q("[data-battle-move]:not(:disabled)")} !== null`);
-			await two.browser.wait(`${q("[data-battle-move]:not(:disabled)")} !== null`);
+			await one.browser.wait(`${q("[data-battle-move]:not([aria-disabled=true])")} !== null`);
+			await two.browser.wait(`${q("[data-battle-move]:not([aria-disabled=true])")} !== null`);
 			const health = ({ browser }: Hands, who: string) =>
 				browser.evaluate<string>(`${q(`[data-battle-box=${who}] [data-battle-hp]`)}.dataset.battleHp`);
 			assert.deepEqual(
@@ -117,10 +131,16 @@ it(
 				"both see the same",
 			);
 
+			assert.equal(
+				await one.browser.evaluate(`document.activeElement?.dataset.battleMove`),
+				"0",
+				"the keyboard stays where it was, turn after turn",
+			);
+
 			// Reloaded, it is where it was, and nothing is told again.
 			const mine = await health(two, "you");
 			await second.reload();
-			await two.has("[data-battle-fight=on] [data-battle-move]:not(:disabled)");
+			await two.has("[data-battle-fight=on] [data-battle-move]:not([aria-disabled=true])");
 			assert.equal(await health(two, "you"), mine);
 			await one.shot("dos-personas-a");
 			await two.shot("dos-personas-b");
@@ -188,8 +208,10 @@ it(
 			await page.browser.call("Emulation.setEmulatedMedia", {
 				features: [{ name: "prefers-reduced-motion", value: "reduce" }],
 			});
+			await speak(page.server, page.as, "es");
 			await page.open(path(await piOf(page.server)));
 			await one.open();
+			await page.browser.wait(`${q("[data-title-bar-title]")}?.innerText.trim() === "Batalla"`);
 			await one.press("[data-battle-machine]");
 			await one.press("[data-battle-move='0']");
 			let moving = 0;
@@ -202,11 +224,13 @@ it(
 			}
 			assert.equal(moving, 0);
 			await page.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
-			await one.press("[data-battle-move]:not(:disabled)");
+			await one.press("[data-battle-move]:not([aria-disabled=true])");
 			await page.browser.wait(`${q("[data-battle-give-up]")} !== null`);
 			await one.press("[data-battle-give-up]");
+			await page.browser.wait(`document.activeElement?.closest("[data-battle-fight] button") != null`);
 			await one.press("[data-battle-give-up-yes]");
 			await one.has("[data-battle-end=lost]");
+			await page.browser.wait(`document.activeElement?.closest("[data-battle-end]") != null`);
 			await one.shot("propias-final-claro");
 			assert.deepEqual(page.browser.errors, []);
 		} finally {

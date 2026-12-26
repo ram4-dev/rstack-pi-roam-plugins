@@ -38,8 +38,11 @@ const KEPT_MS = 10 * 60_000;
 export type Outside = {
 	readonly now: () => number;
 	readonly random: () => number;
-	/** Two creatures: PokéAPI's, or the plugin's with `api` off or when they can't be had. */
-	readonly draw: (api: boolean) => Promise<{ readonly team: Team; readonly api: boolean }>;
+	/**
+	 * Two creatures: PokéAPI's, or the plugin's with `api` off or when they can't be had. `undefined`: it was called off,
+	 * as when nobody is here or `wanted` says no more.
+	 */
+	readonly draw: (api: boolean, wanted: () => boolean) => Promise<Drawn | undefined>;
 	readonly put: (rows: readonly { kind: Kind; id: string; body: string }[]) => void;
 	readonly drop: (kind: Kind, id: string) => void;
 	/**
@@ -49,10 +52,13 @@ export type Outside = {
 	readonly pair?: (first: string, second: string) => Promise<Paired>;
 	readonly today: () => string;
 	readonly changed: () => void;
+	/** Something went wrong where nobody waits for it: it is told, and the game goes on. */
+	readonly failed: (error: unknown) => void;
 };
 export type Paired =
 	| { readonly kind: "ready"; readonly teams: readonly [Team, Team]; readonly drawn: NonNullable<Playing["drawn"]> }
 	| { readonly kind: "off"; readonly by: readonly string[] };
+type Drawn = { readonly team: Team; readonly api: boolean };
 type Level = { level: number; used: Used; counts: boolean };
 type Asked = { from: string; to: string; until: number };
 
@@ -72,10 +78,12 @@ export class Arena {
 	readonly #refused = new Map<string, string>();
 	readonly #playing = new Map<string, Playing>();
 	readonly #drawing = new Set<string>();
+	/** Asked for again while it was on its way, as after another choice of creatures. */
+	readonly #redraw = new Set<string>();
 	/** Whose draw couldn't reach PokéAPI: they play with the plugin's until it can. */
 	readonly #offline = new Set<string>();
 	/** The machine's next team, asked for before it is needed. */
-	#spare: Promise<{ team: Team; api: boolean }> | undefined;
+	#spare: Promise<Drawn | undefined> | undefined;
 	/** Those whose battle is being got ready. */
 	readonly #pairing = new Set<string>();
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -130,16 +138,17 @@ export class Arena {
 				if (playing.battle.end === null) seated.goneAt = at;
 			});
 		}
+		// What was being drawn for whoever comes next was called off with the last one.
+		if (this.#here.size === 0) this.#spare = undefined;
 		this.#told();
 	}
 	/** Somebody opened the game: their team, if they have none. */
 	enter(person: string, name: string): Promise<unknown> {
 		this.#names.set(person, name);
 		if (!this.#people.has(person)) this.#people.set(person, { person, ...structuredClone(NOBODY) });
-		const set = this.#api ? "api" : "own";
-		// Where people are paired nobody plays against the machine.
-		if (this.#out.pair === undefined) this.#spare ??= this.#out.draw(this.#api);
-		return this.#people.get(person)![set] === null ? this.#draw(person) : Promise.resolve();
+		if (this.#needsTeam(person)) return this.#getTeam(person);
+		void this.#getSpare();
+		return Promise.resolve();
 	}
 	/** Nothing more is known of somebody who left, unless a battle still needs them. */
 	forget(person: string): boolean {
@@ -178,6 +187,27 @@ export class Arena {
 		this.#putPerson(row);
 		this.#told();
 	}
+	#needsTeam = (person: string): boolean => this.#people.get(person)?.[this.#api ? "api" : "own"] === null;
+	#getTeam(person: string): Promise<unknown> {
+		if (!this.#drawing.has(person)) return this.#draw(person).catch(this.#out.failed);
+		this.#redraw.add(person);
+		return Promise.resolve();
+	}
+	/** Two creatures; never rejects. */
+	async #creatures(wanted: () => boolean): Promise<Drawn | undefined> {
+		try {
+			return await this.#out.draw(this.#api, wanted);
+		} catch (error) {
+			this.#out.failed(error);
+			return undefined;
+		}
+	}
+	#getSpare(): Promise<Drawn | undefined> {
+		// Where people are paired nobody plays against the machine.
+		if (this.#out.pair !== undefined) return Promise.resolve(undefined);
+		this.#spare ??= this.#creatures(() => this.#here.size > 0);
+		return this.#spare;
+	}
 	levels(used: ReadonlyMap<string, Used> | undefined, levelFor: (tokens: number) => number): void {
 		for (const person of this.#people.keys()) {
 			const mine = used?.get(person) ?? { tokens: 0, sessions: 0 };
@@ -190,17 +220,24 @@ export class Arena {
 		if (this.#drawing.has(person)) return false;
 		this.#drawing.add(person);
 		this.#told();
+		let drawn: Drawn | undefined;
 		try {
-			const { team, api } = await this.#out.draw(this.#api);
-			const row = this.#people.get(person)!;
+			drawn = await this.#creatures(() => this.#here.has(person));
+			const row = this.#people.get(person);
+			if (drawn === undefined || row === undefined) return false;
+			const { team, api } = drawn;
 			if (this.#api && !api) this.#offline.add(person);
 			else this.#offline.delete(person);
 			// Without internet, the plugin's own are played with, and the next time it is tried again.
 			if (api || row.own === null || !this.#api) row[api ? "api" : "own"] = team;
 			this.#putPerson(row);
+			if (this.#here.has(person)) void this.#getSpare();
 			return api === this.#api;
 		} finally {
 			this.#drawing.delete(person);
+			// Called off, or of the other set: whoever is still here needs theirs.
+			const again = this.#redraw.delete(person);
+			if (again && this.#here.has(person) && this.#needsTeam(person) && !this.#closed) void this.#getTeam(person);
 			this.#told();
 		}
 	}
@@ -221,6 +258,7 @@ export class Arena {
 		this.#out.put([{ kind: "setting", id: "api", body: JSON.stringify({ api: on }) }]);
 		this.#spare = undefined;
 		this.#offline.clear();
+		// Those that were on their way are of the other set.
 		for (const person of this.#here) void this.enter(person, this.#names.get(person) ?? "");
 		this.#told();
 	}
@@ -228,7 +266,12 @@ export class Arena {
 	seek(person: string, on: boolean): void {
 		this.#refused.delete(person);
 		if (!on) this.#seeking.delete(person);
-		else if (this.#isFree(person) && this.#teamOf(person) !== undefined && !this.#seeking.has(person)) {
+		else if (
+			this.#here.has(person) &&
+			this.#isFree(person) &&
+			this.#teamOf(person) !== undefined &&
+			!this.#seeking.has(person)
+		) {
 			this.#dropAsks(person);
 			// Both asked for a battle: there it is. Not with who just said no to them.
 			const [rival] = [...this.#seeking].filter(([, { no, goneAt }]) => goneAt === 0 && !no.has(person));
@@ -242,7 +285,8 @@ export class Arena {
 	}
 	ask(person: string, to: string): void {
 		const theirs = this.#seeking.get(to);
-		if (person === to || !this.#isFree(person) || this.#teamOf(person) === undefined) return;
+		const canPlay = this.#here.has(person) && this.#isFree(person) && this.#teamOf(person) !== undefined;
+		if (person === to || !canPlay) return;
 		if (theirs === undefined || theirs.goneAt !== 0) {
 			this.#refused.set(person, "gone");
 			this.#told();
@@ -271,16 +315,20 @@ export class Arena {
 		this.#told();
 	}
 	async machine(person: string): Promise<void> {
-		if (!this.#isFree(person) || this.#teamOf(person) === undefined) return;
-		this.#spare ??= this.#out.draw(this.#api);
-		const { team } = await this.#spare;
+		const canPlay = () => this.#here.has(person) && this.#isFree(person) && this.#teamOf(person) !== undefined;
+		if (!canPlay()) return;
+		// One that was called off with somebody who left is asked for again, once.
+		let drawn = await this.#getSpare();
 		this.#spare = undefined;
-		// It took a moment: they may have found somebody.
-		if (this.#closed || !this.#isFree(person)) return;
+		if (drawn === undefined && canPlay()) drawn = await this.#getSpare();
+		this.#spare = undefined;
+		// It took a moment: they may have found somebody, or gone.
+		if (drawn === undefined || this.#closed || !canPlay()) return;
 		const near = this.#levelOf(person) + Math.floor(this.#out.random() * 5) - 2;
 		const level = Math.min(HIGHEST, Math.max(LOWEST, near));
-		this.#start([this.#seat(person), { person: "", name: "", level, goneAt: 0, again: true, left: false }], team);
-		this.#spare = this.#out.draw(this.#api);
+		const theirs: Seated = { person: "", name: "", level, goneAt: 0, again: true, left: false };
+		this.#start([this.#seat(person), theirs], [undefined, drawn.team]);
+		void this.#getSpare();
 	}
 
 	choose(person: string, id: string, turn: number, pick: Pick): void {
@@ -313,8 +361,20 @@ export class Arena {
 		playing.seats[seat].again = true;
 		if (rival.person === "") {
 			this.#drop(playing);
-			void this.machine(person);
-		} else if (rival.again) this.#begin(rival.person, person);
+			this.machine(person).catch(this.#out.failed);
+		} else if (rival.again && this.#out.pair !== undefined) this.#begin(rival.person, person);
+		else if (rival.again) {
+			// Who has no other yet (theirs may be on its way) goes on with the same.
+			const before = (seat: Seat): Team => ({
+				creatures: playing.battle.sides[seat].team.map(({ creature }) => creature),
+				...{ types: playing.types, chart: playing.battle.chart },
+			});
+			const seats = [this.#seat(playing.seats[0].person), this.#seat(playing.seats[1].person)] as const;
+			this.#start(
+				[...seats],
+				[this.#teamOf(seats[0].person) ?? before(0), this.#teamOf(seats[1].person) ?? before(1)],
+			);
+		}
 		this.#told();
 	}
 	/** The result was seen. */
@@ -364,7 +424,7 @@ export class Arena {
 	}
 
 	#begin(first: string, second: string): void {
-		if (this.#out.pair !== undefined) void this.#pair(first, second, this.#out.pair);
+		if (this.#out.pair !== undefined) this.#pair(first, second, this.#out.pair).catch(this.#out.failed);
 		else this.#start([this.#seat(first), this.#seat(second)]);
 	}
 	async #pair(first: string, second: string, pair: NonNullable<Outside["pair"]>): Promise<void> {
@@ -379,11 +439,16 @@ export class Arena {
 			this.#asks = this.#asks.filter(({ from, to }) => from !== person && to !== person);
 		}
 		this.#told();
-		const paired = await pair(first, second);
+		let paired: Paired = { kind: "off", by: both };
+		try {
+			paired = await pair(first, second);
+		} catch (error) {
+			this.#out.failed(error);
+		}
 		for (const person of both) this.#pairing.delete(person);
 		if (this.#closed) return;
 		if (paired.kind === "ready") {
-			this.#start([this.#seat(first), this.#seat(second)], undefined, paired);
+			this.#start([this.#seat(first), this.#seat(second)], paired.teams, paired.drawn);
 			return;
 		}
 		// Who was looking still is, but for who called it off.
@@ -395,8 +460,13 @@ export class Arena {
 		}
 		this.#told();
 	}
-	#start(seats: [Seated, Seated], theMachines?: Team, paired?: Paired & { kind: "ready" }): void {
-		const teams = paired?.teams ?? seats.map(({ person }) => (person === "" ? theMachines : this.#teamOf(person)));
+	/** `given`: the teams of those who don't bring theirs. */
+	#start(
+		seats: [Seated, Seated],
+		given: readonly [Team | undefined, Team | undefined] = [undefined, undefined],
+		drawn?: Playing["drawn"],
+	): void {
+		const teams = seats.map(({ person }, seat) => given[seat] ?? this.#teamOf(person));
 		const [one, two] = teams;
 		if (one === undefined || two === undefined) return;
 		for (const { person } of seats) {
@@ -421,7 +491,7 @@ export class Arena {
 			...{ id: `${now.toString(36)}-${dice.toString(36)}`, seats, types: { ...one.types, ...two.types } },
 			battle: begin([entry(0), entry(1)], { ...one.chart, ...two.chart }, dice),
 			...{ choices: [null, null], at: now, endsAt: now + TURN_MS },
-			...(paired === undefined ? {} : { drawn: paired.drawn }),
+			...(drawn === undefined ? {} : { drawn }),
 		};
 		this.#playing.set(playing.id, playing);
 		this.#putPlaying(playing);
@@ -477,6 +547,22 @@ export class Arena {
 	#putPlaying = (playing: Playing) =>
 		this.#out.put([{ kind: "battle", id: playing.id, body: JSON.stringify(playing) }]);
 
+	/** What the time that went by does to a battle. */
+	#pass(playing: Playing, now: number): void {
+		if (playing.battle.end !== null) {
+			if (playing.endsAt <= now) this.#drop(playing);
+			return;
+		}
+		// Both gone: whoever went first.
+		const gone = ([0, 1] as const)
+			.filter((seat) => playing.seats[seat].goneAt !== 0 && playing.seats[seat].goneAt + GONE_MS <= now)
+			.sort((a, b) => playing.seats[a].goneAt - playing.seats[b].goneAt)[0];
+		if (gone !== undefined) {
+			playing.battle = endFor(playing.battle, gone, "left");
+			this.#finish(playing);
+		} else if (playing.endsAt <= now) this.#play(playing);
+	}
+
 	/** What time alone changes, and when it next will: with nobody playing there is no timer. */
 	#told(): void {
 		if (this.#closed) return;
@@ -485,20 +571,15 @@ export class Arena {
 		this.#asks = this.#asks.filter(({ until }) => until > now);
 		for (const [person, { goneAt }] of [...this.#seeking])
 			if (goneAt !== 0 && goneAt + BLINK_MS <= now) this.#seeking.delete(person);
-		for (const playing of [...this.#playing.values()]) {
-			if (playing.battle.end !== null) {
-				if (playing.endsAt <= now) this.#drop(playing);
-				continue;
+		for (const playing of [...this.#playing.values()])
+			try {
+				this.#pass(playing, now);
+			} catch (error) {
+				// One that can't be played on is dropped, and the others go on.
+				this.#playing.delete(playing.id);
+				this.#out.failed(error);
+				this.#out.drop("battle", playing.id);
 			}
-			// Both gone: whoever went first.
-			const gone = ([0, 1] as const)
-				.filter((seat) => playing.seats[seat].goneAt !== 0 && playing.seats[seat].goneAt + GONE_MS <= now)
-				.sort((a, b) => playing.seats[a].goneAt - playing.seats[b].goneAt)[0];
-			if (gone !== undefined) {
-				playing.battle = endFor(playing.battle, gone, "left");
-				this.#finish(playing);
-			} else if (playing.endsAt <= now) this.#play(playing);
-		}
 		const next = [
 			...this.#asks.map(({ until }) => until),
 			...[...this.#seeking.values()].flatMap(({ goneAt }) => (goneAt === 0 ? [] : [goneAt + BLINK_MS])),
@@ -509,7 +590,18 @@ export class Arena {
 		];
 		clearTimeout(this.#timer);
 		this.#timer =
-			next.length === 0 ? undefined : setTimeout(() => this.#told(), Math.max(20, Math.min(...next) - now));
+			next.length === 0
+				? undefined
+				: setTimeout(
+						() => {
+							try {
+								this.#told();
+							} catch (error) {
+								this.#out.failed(error);
+							}
+						},
+						Math.max(20, Math.min(...next) - now),
+					);
 		// Node's; elsewhere it is a number.
 		if (typeof this.#timer === "object") this.#timer.unref();
 		this.#out.changed();
@@ -529,7 +621,7 @@ export class Arena {
 			...{ level, tokens: used.tokens, sessions: used.sessions, counts },
 			team: (team?.creatures ?? []).map((creature) => ({ creature, health: healthOf(creature.stats, level) })),
 			from: !this.#api ? "own" : this.#offline.has(person) && row?.api == null ? "offline" : "api",
-			types: Object.entries({ ...team?.types, ...playing?.types }).map(([type, name]) => ({ type, name })),
+			types: Object.entries(playing?.types ?? team?.types ?? {}).map(([type, name]) => ({ type, name })),
 			canDraw: row !== undefined && row.drawnOn !== this.#out.today(),
 			drawing: this.#drawing.has(person),
 			...{ won: row?.won ?? 0, lost: row?.lost ?? 0, past: row?.past ?? [] },

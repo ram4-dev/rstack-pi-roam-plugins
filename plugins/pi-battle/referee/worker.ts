@@ -67,7 +67,7 @@ export class BattleReferee extends DurableObject<Env> {
 				random: () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32,
 				put: (id, body) => {
 					sql.exec("INSERT OR REPLACE INTO battles VALUES (?, ?)", id, body);
-					void this.#cleanLater();
+					this.#cleanLater().catch(() => undefined);
 				},
 				drop: (id) => void sql.exec("DELETE FROM battles WHERE id = ?", id),
 				battles: today,

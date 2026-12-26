@@ -17,12 +17,21 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 	const random = dicer(5);
 	const kept = new Map<string, string>();
 	const people = new Map<string, string>();
-	const state = { day: "2026-01-01", reachable: false, draws: 0 };
+	const failed: unknown[] = [];
+	const state = {
+		day: "2026-01-01",
+		reachable: false,
+		draws: 0,
+		breaks: false,
+		holds: undefined as Promise<void> | undefined,
+	};
 	const out: Outside = {
 		now: Date.now,
 		random,
 		draw: async (api) => {
 			state.draws++;
+			await state.holds;
+			if (state.breaks) throw new SyntaxError("Unexpected end of JSON input");
 			const team = { creatures: ownTeam(state.draws), types: { ...OWN_TYPES }, chart: OWN_CHART };
 			return { team, api: api && state.reachable };
 		},
@@ -32,6 +41,7 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 		drop: (kind, id) => void kept.delete(`${kind}/${id}`),
 		today: () => state.day,
 		changed: () => undefined,
+		failed: (error) => void failed.push(error),
 	};
 	const arena = new Arena(out);
 	arena.restore(before?.people ?? [], before?.battles ?? [], false);
@@ -56,7 +66,7 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 		const { id, turn } = match(person);
 		arena.choose(person, id, turn, "0");
 	};
-	return { arena, state, kept, come, go, view, match, attack };
+	return { arena, state, kept, come, go, view, match, attack, failed };
 }
 
 beforeEach(async () => {
@@ -97,9 +107,6 @@ it("asked: yes, no, or no answer; and a no isn't a battle a moment later", () =>
 	w.arena.seek("beto", true);
 	assert.equal(w.view("beto").match, null);
 	w.arena.seek("beto", false);
-	// Nor by asking again while she looks; when she looks anew, yes.
-	w.arena.ask("beto", "ana");
-	assert.deepEqual([w.view("beto").refused, w.view("ana").asked.length], ["no", 0]);
 	w.arena.seek("ana", false);
 	w.arena.seek("ana", true);
 	w.arena.ask("beto", "ana");
@@ -276,4 +283,106 @@ it("who closes the page stops looking, and a reload doesn't", async () => {
 	mock.timers.tick(5000);
 	await w.come("ana");
 	assert.equal(w.view("ana").seeking, 0);
+});
+
+/** Every draw waits until it is let go. */
+function hold(): () => void {
+	let go = () => {};
+	w.state.holds = new Promise((done) => {
+		go = done;
+	});
+	return () => {
+		w.state.holds = undefined;
+		go();
+	};
+}
+
+it("a draw that breaks is told, and nobody is left without an answer", async () => {
+	const unhandled: unknown[] = [];
+	const note = (error: unknown) => void unhandled.push(error);
+	process.on("unhandledRejection", note);
+	w.state.breaks = true;
+	w.arena.setApi(true);
+	await w.come("carla");
+	await w.arena.machine("ana");
+	await w.arena.redraw("ana");
+	await new Promise((done) => setImmediate(done));
+	process.off("unhandledRejection", note);
+	assert.deepEqual(unhandled, []);
+	assert.ok(w.failed.length > 0);
+	w.state.breaks = false;
+	w.arena.setApi(false);
+	await settle();
+	assert.equal(w.view("carla").ready, true);
+});
+
+it("the set is changed while somebody's team is on its way: they get one of the other", async () => {
+	w.state.reachable = true;
+	w.arena.setApi(true);
+	await settle();
+	const go = hold();
+	await w.come("carla");
+	assert.equal(w.view("carla").ready, false);
+	w.arena.setApi(false);
+	go();
+	await settle();
+	assert.deepEqual([w.view("carla").ready, w.view("carla").from, w.view("carla").team.length], [true, "own", 2]);
+});
+
+it("a no stands while they look, however many times they are asked", () => {
+	w.arena.seek("ana", true);
+	let shown = 0;
+	for (let times = 0; times < 20; times++) {
+		w.arena.ask("beto", "ana");
+		shown += w.view("ana").asked.length;
+		w.arena.answer("ana", "beto", false);
+	}
+	assert.deepEqual([shown, w.view("beto").refused], [1, "no"]);
+	w.arena.seek("ana", false);
+	w.arena.seek("ana", true);
+	w.arena.ask("beto", "ana");
+	assert.equal(w.view("ana").asked.length, 1);
+});
+
+it("nobody plays who isn't there: neither on the list, nor asked, nor against the machine", async () => {
+	w.go("ana");
+	w.arena.seek("ana", true);
+	assert.deepEqual([w.view("beto").seekers, w.view("ana").seeking], [[], 0]);
+	w.arena.seek("beto", true);
+	w.arena.ask("ana", "beto");
+	assert.deepEqual([w.view("beto").match, w.view("beto").asked], [null, []]);
+	await w.come("ana");
+	w.arena.ask("ana", "beto");
+	assert.equal(w.view("beto").asked.length, 1);
+	w.go("ana");
+	assert.equal(w.view("beto").asked.length, 0, "who asked and went");
+	await w.come("ana");
+	await w.arena.machine("beto");
+	await settle();
+	w.arena.giveUp("beto", w.match("beto").id);
+	const go = hold();
+	w.arena.setApi(true);
+	w.arena.setApi(false);
+	const waiting = w.arena.machine("ana");
+	w.go("ana");
+	go();
+	await waiting;
+	assert.equal(w.view("ana").match, null);
+});
+
+it("a rematch while the other set is on its way: with the same creatures", () => {
+	w.arena.seek("ana", true);
+	w.arena.seek("beto", true);
+	const { id, you } = w.match("ana");
+	w.arena.giveUp("ana", id);
+	const go = hold();
+	w.arena.setApi(true);
+	w.arena.again("ana", id);
+	w.arena.again("beto", id);
+	assert.deepEqual([w.match("ana").id === id, w.match("ana").end], [false, null]);
+	assert.deepEqual(
+		w.match("ana").you.team.map((each) => each?.name),
+		you.team.map((each) => each?.name),
+	);
+	go();
 });

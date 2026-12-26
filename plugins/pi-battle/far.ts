@@ -4,7 +4,7 @@
 import { webcrypto } from "node:crypto";
 import { WebSocket } from "@earendil-works/pi-roam/v1/server";
 import type { FarView, Match, Shown } from "./contract.ts";
-import type { Team } from "./dex.ts";
+import { Cancelled, type Team } from "./dex.ts";
 import { type Creature, effectOn, movesOf } from "./engine.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "./own.ts";
 import type { Person } from "./store.ts";
@@ -107,6 +107,8 @@ export type Outside = {
 		how: { rival: string; won: boolean; why: NonNullable<FarMatch["end"]>["why"] },
 	) => void;
 	readonly changed: () => void;
+	/** Something went wrong where nobody waits for it: it is told, and Pi goes on. */
+	readonly failed: (error: unknown) => void;
 };
 type Line = "off" | "connecting" | "on" | "down" | "old" | "full" | "crowded";
 type Teams = readonly [Team, Team];
@@ -136,15 +138,31 @@ class Link {
 		this.#out = out;
 	}
 
+	/** `act`, whose failure ends the line and not Pi: what comes on it is a stranger's. */
+	#safely(act: () => unknown): void {
+		try {
+			act();
+		} catch (error) {
+			this.#broke(error);
+		}
+	}
+	#broke(error: unknown): void {
+		this.#out.failed(error);
+		this.#socket?.terminate();
+	}
 	/** Opens or closes the line, by what there is now. */
 	settle(): void {
 		clearTimeout(this.#leaving);
 		const wanted = this.far.on && this.#out.referee() !== "";
 		if (wanted && this.here) {
-			if (this.#socket === undefined && this.#timer === undefined && this.line !== "old") void this.#open();
+			if (this.#socket === undefined && this.#timer === undefined && this.line !== "old")
+				this.#safely(() => this.#open());
+			// What was being looked up was called off when the page went.
+			const prepare = this.state?.prepare;
+			if (prepare?.sheet === true) this.#lookUp(prepare.id, prepare.seeds).catch((error) => this.#broke(error));
 		} else if (!wanted) this.stop();
 		else if (this.#socket !== undefined || this.#timer !== undefined)
-			this.#leaving = setTimeout(() => this.stop(), BLINK_MS);
+			this.#leaving = setTimeout(() => this.#safely(() => this.stop()), BLINK_MS);
 	}
 	/** Another address, name or set: a new line, unless a battle is going on. */
 	renew(): void {
@@ -193,7 +211,7 @@ class Link {
 		this.#out.save(this.person, this.far);
 	}
 
-	async #open(): Promise<void> {
+	#open(): void {
 		this.line = this.#tries === 0 ? "connecting" : "down";
 		const address = this.#out.referee();
 		const socket = new WebSocket(`${address}/v1`, {
@@ -214,34 +232,44 @@ class Link {
 			clearInterval(this.#ping);
 			// A line that was cut says nothing: without an answer it is closed, and opened again.
 			this.#ping = setInterval(() => {
-				if (!alive) socket.terminate();
+				if (!alive || socket.readyState !== WebSocket.OPEN) {
+					socket.terminate();
+					return;
+				}
 				alive = false;
-				socket.ping();
+				this.#safely(() => socket.ping());
 			}, PING_MS);
 		});
 		// What went wrong comes with the close; it is told there.
 		socket.on("error", () => undefined);
 		socket.on("message", (data: Buffer, isBinary: boolean) => {
 			if (!isOurs()) return;
-			const said = isBinary ? undefined : readToPi(data.toString());
-			if (said === undefined) socket.close(CLOSED.bad);
-			else if (said.t === "nonce") {
-				if (said.v === PROTOCOL) void this.#prove(socket, new URL(address).host, said.nonce);
-				else socket.close(CLOSED.old);
-			} else this.#told(said);
+			this.#safely(() => {
+				const said = isBinary ? undefined : readToPi(data.toString());
+				if (said === undefined) socket.close(CLOSED.bad);
+				else if (said.t === "nonce") {
+					if (said.v === PROTOCOL)
+						this.#prove(socket, new URL(address).host, said.nonce).catch((error) => this.#broke(error));
+					else socket.close(CLOSED.old);
+				} else this.#told(said);
+			});
 		});
 		socket.on("close", (code: number) => {
 			if (!isOurs()) return;
 			clearInterval(this.#ping);
 			this.#socket = undefined;
-			this.#closed(code);
+			this.#safely(() => this.#closed(code));
 		});
 		this.#out.changed();
 	}
 	async #prove(socket: WebSocket, host: string, nonce: string): Promise<void> {
 		// A new one each time, so nobody can tell who comes back; the same while a battle needs it.
 		const match = this.far.match;
-		this.#key ??= await keyOf(match?.secret);
+		this.#key ??= await keyOf(match?.secret).catch(() => {
+			// The one kept can't be read: that battle is lost, and nothing else.
+			this.#keep(undefined);
+			return keyOf();
+		});
 		const { name: key, prove } = this.#key;
 		const proof = await prove(proofText(host, nonce, key));
 		if (this.#socket !== socket || socket.readyState !== WebSocket.OPEN) return;
@@ -269,7 +297,7 @@ class Link {
 			const later = this.line === "full" ? FULL_MS : wait * (0.8 + Math.random() * 0.4);
 			this.#timer = setTimeout(() => {
 				this.#timer = undefined;
-				this.settle();
+				this.#safely(() => this.settle());
 			}, later);
 		}
 		this.#out.changed();
@@ -281,7 +309,7 @@ class Link {
 		const { prepare, match } = state;
 		if (prepare !== null || match !== null) this.#seeks = false;
 		if (prepare !== null || match?.end === null) this.#out.paired(this.person);
-		if (prepare?.sheet === true) void this.#lookUp(prepare.id, prepare.seeds);
+		if (prepare?.sheet === true) this.#lookUp(prepare.id, prepare.seeds).catch((error) => this.#broke(error));
 		if (match === null) this.#keep(undefined);
 		else if (match.end === null) this.#keep({ id: match.id, secret: this.#key!.secret });
 		else if (this.far.match?.id === match.id) {
@@ -302,13 +330,22 @@ class Link {
 		if (this.#teams.has(`${id} asked`)) return;
 		this.#teams.set(`${id} asked`, { teams: undefined });
 		let timer: NodeJS.Timeout | undefined;
+		let isOff = false;
 		const teams = await Promise.race([
-			Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
+			Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch((error: unknown) => {
+				isOff = error instanceof Cancelled;
+				return undefined;
+			}),
 			new Promise<undefined>((done) => {
 				timer = setTimeout(() => done(undefined), LOOKUP_MS);
 			}),
 		]);
 		clearTimeout(timer);
+		// The page was closed, or reloaded: whoever comes back in time has them looked up again.
+		if (isOff && this.#out.api()) {
+			this.#teams.delete(`${id} asked`);
+			return;
+		}
 		if (teams !== undefined) this.#teams.set(key, { teams });
 		this.say({ t: "sheet", id, sheet: teams === undefined ? null : sheetOf(teams) });
 	}
@@ -323,13 +360,15 @@ class Link {
 		const teams: Teams | undefined = set === "own" ? [own(seeds[0]), own(seeds[1])] : undefined;
 		this.#teams.set(key, { teams });
 		if (teams === undefined)
-			void Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).then(
-				(found) => {
-					this.#teams.set(key, { teams: found });
-					this.#out.changed();
-				},
-				() => this.#teams.delete(key),
-			);
+			Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])])
+				.then(
+					(found) => {
+						this.#teams.set(key, { teams: found });
+						this.#out.changed();
+					},
+					() => this.#teams.delete(key),
+				)
+				.catch(this.#out.failed);
 		return teams;
 	}
 

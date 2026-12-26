@@ -10,8 +10,10 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
+	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useMemo, useState } from "react";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useAhead, useNow } from "./clock.ts";
@@ -20,6 +22,7 @@ import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
 import { Pictures, usePictures } from "./pictures.ts";
+import { BattleIcon } from "./rail.tsx";
 import { type Language, TypeChip } from "./types.tsx";
 import { cleanName } from "./wire.ts";
 
@@ -28,9 +31,13 @@ const NOTHING = [] as const;
 const LONELY_MS = 20_000;
 
 type Props = ThingViewProps<typeof ArenaKind, readonly ["view", "far"]>;
-export function Game({ held }: Props) {
+export function Game({ held, workspace, thing }: Props) {
 	// Held while this is on screen: that is being here.
-	useHeld(Here, {}, NOTHING);
+	useHeld(
+		Here,
+		useMemo(() => ({ workspace, thing }), [workspace, thing]),
+		NOTHING,
+	);
 	const play = held.can.play;
 	const pictures = usePictures(play);
 	return play === undefined ? null : (
@@ -50,8 +57,10 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 	const match = isFar ? far.match : view.match;
 	const types = isFar ? far.types : view.types;
 	const settings = match === null ? <Settings held={held} /> : null;
+	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.page} data-battle-page="">
+			{narrow ? <TitleBarTitle icon={<BattleIcon />} title={t("title")} /> : null}
 			<div className={styles.inside}>
 				{match !== null ? (
 					<Fight
@@ -88,6 +97,7 @@ type HomeProps = {
 function Home({ view, far, play, ahead, lang }: HomeProps) {
 	return (
 		<>
+			<Asked ahead={ahead} far={far} play={play} view={view} />
 			<Level view={view} />
 			<Rivals ahead={ahead} far={far} play={play} view={view} />
 			<Team lang={lang} play={play} view={view} />
@@ -121,15 +131,48 @@ function Level({ view: { level, tokens, sessions, counts } }: { readonly view: V
 	);
 }
 
+/** Who challenges you: over everything else wherever the page is at, as it stands only for a while. */
+function Asked({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
+	const { t } = useMessages(messages);
+	const action = useAction(play);
+	const asked = [...view.asked, ...far.asked];
+	const now = useNow(ahead, asked.length > 0);
+	return (
+		<>
+			{asked.map(({ person, name, level, until }) => (
+				<div className={styles.asked} data-battle-asked={name} key={person} role="alert">
+					<strong>{person.startsWith("far:") ? t("askedFar", name) : t("asked", name, level)}</strong>
+					<span className={styles.quiet}>{secondsTo(until, now)} s</span>
+					<span className={styles.buttons}>
+						<Button
+							data-battle-accept=""
+							hierarchy="primary"
+							onClick={() => action.run((ctx) => play.answer({ person, yes: true }, ctx))}
+						>
+							{t("accept")}
+						</Button>
+						<Button
+							hierarchy="secondary"
+							onClick={() => action.run((ctx) => play.answer({ person, yes: false }, ctx))}
+						>
+							{t("decline")}
+						</Button>
+					</span>
+				</div>
+			))}
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+
 function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	const seeking = view.seeking || far.seeking;
 	const seekers = [...view.seekers, ...far.seekers];
-	const asked = [...view.asked, ...far.asked];
 	const asking = view.asking ?? far.asking;
 	const refused = view.refused || far.refused;
-	const now = useNow(ahead, seeking !== 0 || asking !== null || asked.length > 0);
+	const now = useNow(ahead, seeking !== 0 || asking !== null);
 	const lonely = seeking !== 0 && now - seeking >= LONELY_MS;
 	const machine = (
 		<Button
@@ -158,27 +201,6 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 	return (
 		<section className={styles.panel} data-battle-rivals="">
 			<h2>{t("rivals")}</h2>
-			{asked.map(({ person, name, level, until }) => (
-				<div className={styles.asked} data-battle-asked={name} key={person} role="alert">
-					<strong>{person.startsWith("far:") ? t("askedFar", name) : t("asked", name, level)}</strong>
-					<span className={styles.quiet}>{secondsTo(until, now)} s</span>
-					<span className={styles.buttons}>
-						<Button
-							data-battle-accept=""
-							hierarchy="primary"
-							onClick={() => action.run((ctx) => play.answer({ person, yes: true }, ctx))}
-						>
-							{t("accept")}
-						</Button>
-						<Button
-							hierarchy="secondary"
-							onClick={() => action.run((ctx) => play.answer({ person, yes: false }, ctx))}
-						>
-							{t("decline")}
-						</Button>
-					</span>
-				</div>
-			))}
 			{seeking === 0 ? (
 				<div className={styles.buttons}>
 					<Button
