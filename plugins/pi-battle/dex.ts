@@ -1,4 +1,4 @@
-// The creatures of PokéAPI, for who turns them on: asked for by Pi's server while somebody plays, one request at a time
+// The creatures of PokéAPI: asked for by Pi's server while somebody plays, one request at a time
 // and each only once, and kept in Pi's cache folder, never here. https://pokeapi.co/docs/v2#fairuse
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,6 +17,8 @@ const REST_MS = 60_000;
 /** The biggest answer there is today is under a quarter of it. */
 const MOST_JSON = 3_000_000;
 const MOST_PICTURE = 500_000;
+/** The longest that is told of an ability or an attack; there is none over half of it today. */
+const MOST_ABOUT = 300;
 /** So many answers in a row that say nothing, and it isn't PokéAPI who answers. */
 const MOST_WRONG = 3;
 /** Those that cost what this game doesn't charge for (falling with it, a turn to rest) are left out by their power. */
@@ -40,8 +42,13 @@ type Species = {
 	pictures: Partial<Record<PictureKind, string>>;
 };
 type Type = { id: string; name: Words; double: string[]; half: string[]; none: string[]; moves: string[] };
-type Attack = Move & { damages: boolean };
+/** What it is, in words; `""`, not told in that language. Left out: kept before these were. */
+type Told = { about?: Words };
+type Named = Words & Told;
+type Attack = Move & Told & { damages: boolean };
 type Raw = Record<string, unknown>;
+
+const NO_WORDS: Words = { es: "", en: "" };
 
 /** Something can't be had now, for whatever reason. */
 export class Unreachable extends Error {}
@@ -93,6 +100,34 @@ function wordsOf(answer: Raw): Words {
 	const en = inLanguage("en") ?? spelled(slug(answer.name));
 	return { es: inLanguage("es", "es-419") ?? en, en };
 }
+/** A description in one line, without the breaks of the screens it was written for. One too long is none. */
+function line(value: unknown): string {
+	if (typeof value !== "string") throw new Wrong("not a text");
+	const said = value
+		.replace(/\u00ad\s*/g, "")
+		.replace(/[\s\p{Cc}]+/gu, " ")
+		.trim();
+	return said.length > MOST_ABOUT ? "" : said;
+}
+/**
+ * What it is told to be, that many times over the years. The one told most times, and of those the last: a last one alone
+ * may only say that it isn't used any more.
+ */
+function aboutOf(answer: Raw): Words {
+	const all = list(answer.flavor_text_entries ?? []).map(raw);
+	const inLanguage = (language: string): string => {
+		const times = new Map<string, number>();
+		for (const each of all) {
+			if (under(each.language, "name") !== language) continue;
+			const said = line(each.flavor_text);
+			if (said !== "") times.set(said, (times.get(said) ?? 0) + 1);
+		}
+		const most = Math.max(0, ...times.values());
+		return [...times].findLast(([, count]) => count === most)?.[0] ?? "";
+	};
+	return { es: inLanguage("es") || inLanguage("es-419"), en: inLanguage("en") };
+}
+const namedOf = (answer: Raw): Named => ({ ...wordsOf(answer), about: aboutOf(answer) });
 const STAT_NAMES: Readonly<Record<string, keyof Stats>> = {
 	...{ hp: "hp", attack: "atk", defense: "def", speed: "spe" },
 	...{ "special-attack": "spa", "special-defense": "spd" },
@@ -146,6 +181,7 @@ function attackOf(answer: Raw): Attack {
 		priority: whole(answer.priority ?? 0, -10, 10),
 		drain: whole(under(answer, "meta", "drain") ?? 0, -100, 100),
 		damages: power > 0 && power <= MOST_POWER,
+		about: aboutOf(answer),
 	};
 }
 
@@ -156,6 +192,12 @@ function isWords(value: unknown): Words {
 	const { es, en } = raw(value);
 	return { es: text(es), en: text(en) };
 }
+function isTold(value: Raw): Told {
+	if (value.about === undefined) return {};
+	const { es, en } = raw(value.about);
+	return { about: { es: line(es), en: line(en) } };
+}
+const isNamed = (value: unknown): Named => ({ ...isWords(value), ...isTold(raw(value)) });
 function isSpecies(value: unknown): Species {
 	const { name, types, stats, ability, moves, pictures } = raw(value);
 	const stat = (key: keyof Stats) => whole(raw(stats)[key], 1, 255);
@@ -190,6 +232,7 @@ function isAttack(value: unknown): Attack {
 	return {
 		...{ name: isWords(name), type: slug(type), power: whole(power, 0, 1000), accuracy: whole(accuracy, 1, 100) },
 		...{ special, damages, priority: whole(priority, -10, 10), drain: whole(drain, -100, 100) },
+		...isTold(raw(value)),
 	};
 }
 /** Only a GIF or a PNG is shown. */
@@ -262,6 +305,11 @@ export class Dex {
 		this.#stop.abort();
 	}
 
+	/** Somebody asks for it themselves: it is tried now, though it was out of reach a moment ago. */
+	wake(): void {
+		this.#restUntil = 0;
+	}
+
 	/** One request after another, with a pause between them, each read to its end before the next. */
 	#request<T>(signal: AbortSignal, url: string, most: number, read: (body: Buffer) => T): Promise<T> {
 		const check = () => {
@@ -327,11 +375,12 @@ export class Dex {
 		file: string,
 		read: (kept: Buffer) => T,
 		get: () => Promise<{ value: T; body: Buffer | string }>,
+		isAnew = false,
 	): Promise<T> {
 		const before = this.#asked.get(file) as Promise<T> | undefined;
 		if (before !== undefined) return before;
 		const now = (async () => {
-			const kept = await this.#read(file, read);
+			const kept = isAnew ? undefined : await this.#read(file, read);
 			if (kept !== undefined) return kept;
 			const { value, body } = await get();
 			await this.#keep(file, body);
@@ -350,7 +399,14 @@ export class Dex {
 		);
 		return now;
 	}
-	#data<T>(what: string, id: string, trim: (answer: Raw) => T, check: (kept: unknown) => T): Promise<T> {
+	/** `isAnew`: what is kept won't do. */
+	#data<T>(
+		what: string,
+		id: string,
+		trim: (answer: Raw) => T,
+		check: (kept: unknown) => T,
+		isAnew = false,
+	): Promise<T> {
 		// Of when it was asked for: looking in the cache takes a moment.
 		const { signal } = this.#stop;
 		return this.#once(
@@ -362,12 +418,58 @@ export class Dex {
 				);
 				return { value, body: JSON.stringify(value) };
 			},
+			isAnew,
 		);
 	}
 
 	#species = (id: number) => this.#data("pokemon", `${id}`, speciesOf, isSpecies);
 	#types = () =>
 		Promise.all(Array.from({ length: TYPES }, (_each, at) => this.#data("type", `${at + 1}`, typeOf, isType)));
+
+	#ability = (id: string, isAnew = false) => this.#data("ability", id, namedOf, isNamed, isAnew);
+	#move = (id: string, isAnew = false) => this.#data("move", id, attackOf, isAttack, isAnew);
+
+	/**
+	 * What the ability of `id` is, or the attack it knows by that name in English: what came with it when it was drawn, so
+	 * nothing is asked for but what was kept before descriptions were. `Unreachable`: it can't be had.
+	 */
+	async about(id: number, attack?: string): Promise<{ name: Words; about: Words }> {
+		const species = await this.#species(id);
+		if (attack === undefined) {
+			if (species.ability === "") return { name: NO_WORDS, about: NO_WORDS };
+			const kept = await this.#ability(species.ability);
+			const {
+				es,
+				en,
+				about = NO_WORDS,
+			} = kept.about !== undefined ? kept : await this.#anew("ability", species.ability, this.#ability);
+			return { name: { es, en }, about };
+		}
+		const move = await this.#called(species, attack);
+		if (move === undefined) return { name: NO_WORDS, about: NO_WORDS };
+		const kept = await this.#move(move);
+		const { name, about = NO_WORDS } = kept.about !== undefined ? kept : await this.#anew("move", move, this.#move);
+		return { name, about };
+	}
+	#anew<T>(what: string, id: string, get: (id: string, isAnew: boolean) => Promise<T>): Promise<T> {
+		const file = `${what}-${id}.json`;
+		// Whoever is asking for it already, does for all.
+		if (!this.#pending.has(file)) this.#asked.delete(file);
+		return get(id, true);
+	}
+	/** Which of its attacks has this name: by how it is spelled, or else among those that are kept. */
+	async #called(species: Species, name: string): Promise<string | undefined> {
+		const spelt = name
+			.toLowerCase()
+			.replace(/['’.,]/g, "")
+			.replace(/[^a-z0-9]+/g, "-");
+		if (species.moves.includes(spelt)) return spelt;
+		for (const id of species.moves) {
+			const kept = await this.#read(`move-${id}.json`, (body) => isAttack(JSON.parse(body.toString())));
+			if (kept?.name.en === name) return id;
+		}
+		return undefined;
+	}
 
 	/** One of its pictures; `undefined`: it has none, or it could not be had. */
 	async picture(id: number, kind: PictureKind): Promise<Uint8Array | undefined> {
@@ -456,8 +558,7 @@ export class Dex {
 		if (!species.types.every((type) => types.some((each) => each.id === type)))
 			throw new Unreachable("a type unknown");
 		const name = await this.#data("pokemon-species", `${id}`, wordsOf, isWords);
-		const ability =
-			species.ability === "" ? { es: "", en: "" } : await this.#data("ability", species.ability, wordsOf, isWords);
+		const { es, en } = species.ability === "" ? NO_WORDS : await this.#ability(species.ability);
 		const moves = await this.#moves(species, types, random, check);
 		let isWhole = moves.length > 0;
 		for (const kind of PICTURE_KINDS) {
@@ -465,7 +566,15 @@ export class Dex {
 			isWhole = (await this.picture(id, kind)) !== undefined && isWhole;
 		}
 		if (isWhole) await this.#isWhole(id);
-		return { id: `${id}`, name, types: species.types, stats: species.stats, moves, ability, art: `${id}` };
+		return {
+			id: `${id}`,
+			name,
+			types: species.types,
+			stats: species.stats,
+			moves,
+			ability: { es, en },
+			art: `${id}`,
+		};
 	}
 
 	/**
@@ -493,7 +602,7 @@ export class Dex {
 			for (let id = from.pop(); id !== undefined; id = from.pop()) {
 				// One that can't be had is left out: another that is kept will do.
 				check();
-				const attack = await this.#data("move", id, attackOf, isAttack).catch((error: unknown) => {
+				const attack = await this.#move(id).catch((error: unknown) => {
 					if (error instanceof Cancelled) throw error;
 					return undefined;
 				});
@@ -516,6 +625,6 @@ export class Dex {
 		for (const type of others) if (chosen.length < MOVES) await take(type);
 		// One that knows few: more of the same types.
 		for (const type of [...own, ...others]) while (chosen.length < MOVES && (await take(type)));
-		return [...chosen, ...weak].slice(0, MOVES).map(({ damages: _damages, ...move }) => move);
+		return [...chosen, ...weak].slice(0, MOVES).map(({ damages: _damages, about: _about, ...move }) => move);
 	}
 }
