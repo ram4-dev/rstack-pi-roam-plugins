@@ -40,8 +40,6 @@ const Paused = plugin(captainsPlugin.name).pageSlot<boolean>("lobby-paused", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
-/** The field waits so long for a flock that doesn't answer: then it opens with the others. */
-const PATIENCE_MS = 2_500;
 const NO_ROWS: readonly SessionRow[] = [];
 
 export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind, readonly [], LobbyRoute>) {
@@ -62,7 +60,9 @@ export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind,
 	const made = useMade(listed ? rows : undefined, more !== undefined);
 	const now = useNow(flocks);
 	const told = useMemo(() => fieldOf(flocks, made, now), [flocks, made, now]);
-	const ready = useReady(listed, rows.length - flocks.length);
+	// Once all of them are known, so it opens with each one at its place. Who comes later doesn't close it.
+	const [ready, setReady] = useState(false);
+	if (listed && flocks.length === rows.length && !ready) setReady(true);
 
 	const { chosen } = route.value;
 	const found = useMemo(() => find(flocks, chosen), [flocks, chosen]);
@@ -114,7 +114,11 @@ export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind,
 				</header>
 			)}
 			<div className={styles.stage}>
-				{captains.kind === "failed" ? <ErrorLine text={captains.error} /> : null}
+				{captains.kind === "failed" ? (
+					<div className={styles.notice}>
+						<ErrorLine text={captains.error} />
+					</div>
+				) : null}
 				{listed && rows.length === 0 ? <NoCollies root={workspace} /> : null}
 				{ready && flocks.length > 0 ? (
 					<LobbyField
@@ -139,7 +143,9 @@ export function LobbyPage({ workspace, route }: ThingViewProps<typeof LobbyKind,
 						side={side === "left" ? "right" : "left"}
 					/>
 				)}
-				<LobbyStrip chosen={found?.flock.id} flocks={flocks} more={more} onChoose={choose} ref={setStrip} />
+				{flocks.length === 0 ? null : (
+					<LobbyStrip chosen={found?.flock.id} flocks={flocks} more={more} onChoose={choose} ref={setStrip} />
+				)}
 			</div>
 		</section>
 	);
@@ -151,7 +157,7 @@ function NoCollies({ root }: { readonly root: WorkspaceId }) {
 	const place = useWorkspace(root, MAKES);
 	const [adding, setAdding] = useState(false);
 	return (
-		<div className={styles.empty}>
+		<div className={styles.notice}>
 			<EmptyState.Root>
 				<EmptyState.Body>
 					<EmptyState.Copy>
@@ -253,29 +259,16 @@ function useMade(rows: readonly SessionRow[] | undefined, more: boolean): Readon
 }
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** The time, told again as the next collie is to fall asleep: nothing else goes by it. */
+/** The time, told again as each collie is to fall asleep: nothing else goes by it. */
 function useNow(flocks: readonly LobbyFlock[]): number {
 	const [now, setNow] = useState(Date.now);
+	const next = Math.min(...flocks.map(({ changedAt }) => changedAt + SLEEPS_AFTER).filter((at) => at > now));
 	useEffect(() => {
-		const current = Date.now();
-		const next = Math.min(...flocks.map(({ changedAt }) => changedAt + SLEEPS_AFTER).filter((at) => at > current));
 		if (!Number.isFinite(next)) return;
-		const timer = setTimeout(() => setNow(Date.now()), next - current + 50);
+		const timer = setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()) + 50);
 		return () => clearTimeout(timer);
-	}, [flocks]);
+	}, [next]);
 	return now;
-}
-
-/** Whether the field may open: every flock is known, or was waited for long enough. */
-function useReady(listed: boolean, missing: number): boolean {
-	const [ready, setReady] = useState(false);
-	if (listed && missing === 0 && !ready) setReady(true);
-	useEffect(() => {
-		if (!listed || ready) return;
-		const timer = setTimeout(() => setReady(true), PATIENCE_MS);
-		return () => clearTimeout(timer);
-	}, [listed, ready]);
-	return ready;
 }
 
 /** The height of a part of the page, 0 while it isn't there. */

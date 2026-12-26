@@ -96,5 +96,5 @@ export async function makeCollie(
 	};
 	const all: SessionId[] = [];
 	for (const each of sessions) all.push(await start(each));
-	return { name, home, captain, sessions: all, lead, start };
+	return { name, home, logbook, captain, sessions: all, lead, start };
 }

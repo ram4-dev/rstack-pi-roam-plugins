@@ -382,6 +382,7 @@ it("shows nobody a collie they can't see, nor how many sheep it has", { skip: BR
 	const { browser, server } = page;
 	try {
 		await makeCollie(page, { name: "Correo", sessions: [{ name: "Rebotes", does: "asks" }] });
+		const shut = await makeCollie(page, { name: "Cerrado", sessions: [{ name: "Tarea", does: "works" }] });
 		const secret = await makeCollie(page, {
 			name: "Secreto",
 			sessions: [
@@ -393,6 +394,11 @@ it("shows nobody a collie they can't see, nor how many sheep it has", { skip: BR
 		const store = await thingsStore(server.host, context);
 		await store.setPrivate({ workspace: secret.home, private: true }, context);
 		const ana = await person(server, { name: "Ana", in: [pi], role: "viewer" }, context);
+		// Of this one she sees the sessions, and may not read the logbook: what each one does isn't known.
+		const party = { kind: "person", person: ana.person } as const;
+		const [source, by] = [{ kind: "manual" }, { kind: "person", person: page.as.person }] as const;
+		const none = { workspace: shut.home, thing: shut.logbook, party, role: "none", source, by } as const;
+		await store.setRole(none, context);
 		const seen = async (who: typeof ana) => {
 			const { person, name } = who;
 			const asked = {
@@ -420,13 +426,20 @@ it("shows nobody a collie they can't see, nor how many sheep it has", { skip: BR
 			})`);
 		};
 		const hers = await seen(ana);
-		assert.deepEqual(hers.collies, ["Correo", "Mobile"]);
-		assert.match(hers.field, /2 collies/);
-		assert.match(hers.field, /one sheep|una oveja/);
+		assert.deepEqual(hers.collies, ["Cerrado", "Correo", "Mobile"]);
+		assert.match(hers.field, /3 collies/);
+		assert.match(hers.field, /2 (sheep|ovejas)/);
+		const chip = `[...document.querySelectorAll("[data-lobby-collie]")].find((each) => each.innerText.startsWith("Cerrado"))`;
+		assert.match(await browser.evaluate<string>(`${chip}.innerText`), /State not available|Estado no disponible/);
+		await browser.evaluate(`${chip}.click()`);
+		await browser.wait(`document.querySelector("${CARD}") !== null`);
+		const [task, ...others] = await browser.evaluate<[string, string, string][]>(LISTED);
+		assert.deepEqual([task!.slice(0, 2), others], [["Tarea", "unknown"], []]);
+		assert.match(task![2], /^(State not available|Estado no disponible)$/);
 		for (const name of ["Secreto", "Escondida", "Tapada", secret.home]) assert.ok(!hers.page.includes(name), name);
 		const own = await seen(page.as);
-		assert.deepEqual(own.collies, ["Correo", "Mobile", "Secreto"]);
-		assert.match(own.field, /3 (sheep|ovejas)/);
+		assert.deepEqual(own.collies, ["Cerrado", "Correo", "Mobile", "Secreto"]);
+		assert.match(own.field, /4 (sheep|ovejas)/);
 	} finally {
 		await page.close(context);
 	}

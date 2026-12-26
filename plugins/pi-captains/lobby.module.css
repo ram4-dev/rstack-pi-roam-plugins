@@ -122,8 +122,7 @@
 	background: #8ccbff;
 }
 
-.broke,
-.empty {
+.notice {
 	position: absolute;
 	inset: 0;
 	display: grid;
@@ -131,8 +130,7 @@
 	padding: var(--semantic-dimension-space-padding-large);
 }
 
-.broke > *,
-.empty > * {
+.notice > * {
 	padding: var(--semantic-dimension-space-padding-large);
 	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-canvas);

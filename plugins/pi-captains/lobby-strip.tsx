@@ -4,7 +4,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { RefCallback } from "react";
+import { type RefCallback, useEffect, useRef } from "react";
 import { collieOf } from "./avatar.ts";
 import { CollieFace, Face } from "./icon.tsx";
 import styles from "./lobby.module.css";
@@ -23,9 +23,17 @@ type Props = {
 export function LobbyStrip({ flocks, chosen, onChoose, more, ref }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction();
+	const list = useRef<HTMLUListElement>(null);
+	// Chosen in the field, its button may be past the row's end.
+	useEffect(() => {
+		if (chosen === undefined) return;
+		list.current
+			?.querySelector(`[data-lobby-collie="${CSS.escape(chosen)}"]`)
+			?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [chosen]);
 	return (
 		<div className={styles.strip} ref={ref}>
-			<ul aria-label={t("captains")} className={styles.collies}>
+			<ul aria-label={t("captains")} className={styles.collies} ref={list}>
 				{flocks.map((flock) => {
 					const is = flock.id === chosen;
 					return (

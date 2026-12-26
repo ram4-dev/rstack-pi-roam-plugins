@@ -4,7 +4,7 @@
 import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { markOf, reasonOf, type SessionStatus } from "@earendil-works/pi-roam/v1/web/sessions";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { CrewRole, Icon } from "./contract.ts";
 import { type SheepMove, sheepMove } from "./lobby-moves.ts";
 import { messages } from "./messages.ts";
@@ -61,11 +61,21 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 	const { sessions, logbook, captain, own, crew, facts } = useFlock(row.row, SCREEN);
 	const book = useLogbook(row.row, ICON);
 	const icon = book.kind === "ready" ? book.held.data.icon : null;
-	const known = sessions.kind !== "loading" && logbook !== "loading" && facts !== "loading";
+	const late = useLate();
+	const known = late || (sessions.kind !== "loading" && logbook !== "loading" && facts !== "loading");
 	const more = sessions.kind === "ready" && sessions.moreAfter ? sessions.more : undefined;
+	// Where its logbook can't be read they are there all the same, their state not known. Which one is the collie's own
+	// only the logbook says: it is made with its name.
+	const all = useMemo(
+		() =>
+			logbook === "ready" || sessions.kind !== "ready"
+				? crew
+				: sessions.rows.filter(({ name }) => name !== row.name),
+		[logbook, sessions, crew, row.name],
+	);
 	const sheep = useMemo(
 		() =>
-			crew.map((each): LobbySheep => {
+			all.map((each): LobbySheep => {
 				const seen = seenOf(each, asking, facts);
 				return {
 					id: each.row,
@@ -76,13 +86,13 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 					unread: markOf(each) === "unread",
 				};
 			}),
-		[crew, asking, facts, t],
+		[all, asking, facts, t],
 	);
 	// Made just now, it has no session yet: nothing is wrong with it.
 	const status = captain === null ? "idle" : own === undefined ? undefined : markOf(own);
 	const asks = own !== undefined && asking.has(own.row);
 	const reason = status === "failed" && own !== undefined ? reasonOf(own) : undefined;
-	const newest = Math.max(row.touchedAt, own?.touchedAt ?? 0, ...crew.map(({ touchedAt }) => touchedAt));
+	const newest = Math.max(row.touchedAt, own?.touchedAt ?? 0, ...all.map(({ touchedAt }) => touchedAt));
 	// A failure and a stop are no message, nor is an issue that closes: those count from when they are seen here.
 	const now = JSON.stringify([status, asks, sheep.map(({ id, look }) => [id, look])]);
 	const last = useRef<{ readonly now: string; readonly at: number }>(undefined);
@@ -95,3 +105,14 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 	useEffect(() => () => onFlock(row.row, undefined), [row.row, onFlock]);
 	return null;
 });
+
+/** So long a flock is waited for: what isn't in by then may never be, as a logbook one isn't let in on. */
+const PATIENCE_MS = 2_500;
+function useLate(): boolean {
+	const [late, setLate] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setLate(true), PATIENCE_MS);
+		return () => clearTimeout(timer);
+	}, []);
+	return late;
+}

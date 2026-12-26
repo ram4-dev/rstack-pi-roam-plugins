@@ -87,7 +87,7 @@ export function LobbyField({ flocks, told, paused, still, chosen, foot, covered,
 				</div>
 			</div>
 			{sheets === "broke" ? (
-				<div className={styles.broke}>
+				<div className={styles.notice}>
 					<ErrorLine text={t("lobbyBroke")} />
 				</div>
 			) : null}
