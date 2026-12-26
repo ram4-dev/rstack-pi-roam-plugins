@@ -4,6 +4,8 @@ export type World = {
 	readonly every?: number;
 	/** How long one just said waits. */
 	readonly settle?: number;
+	/** Why nothing can be given to an agent now; it can change meanwhile. */
+	readonly refuse?: () => string;
 	/** Hears what went wrong, whole: outside tests only the word for it is kept. */
 	readonly heard?: (error: unknown) => void;
 };

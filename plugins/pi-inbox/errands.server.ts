@@ -140,6 +140,8 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				session: (by, asked) =>
 					asServer(async (root) => {
+						const no = world().refuse?.() ?? "";
+						if (no !== "") throw refused(messages.message("askNoRoom", no));
 						const { to, id, name } = asked.whom;
 						if (to === "new") return make(by, asked, root);
 						const place = id as WorkspaceId;

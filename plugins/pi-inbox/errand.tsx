@@ -7,6 +7,7 @@ import {
 	CloseIcon,
 	ErrorLine,
 	SheetFrame,
+	useErrorText,
 	useMessages,
 	useMessageText,
 	useSelection,
@@ -70,6 +71,7 @@ function useWhom(): readonly Who[] {
 export function ErrandSheet({ about, ideas, give, whole: more = false, onClose, onSent }: AskerProps) {
 	const { t } = useMessages(messages);
 	const say = useMessageText();
+	const why = useErrorText();
 	const errands = useErrands();
 	const last = errands.last(about.source) ?? NEW;
 	/** The same for as long as the sheet is open: pressed twice, it is one. */
@@ -123,7 +125,7 @@ export function ErrandSheet({ about, ideas, give, whole: more = false, onClose, 
 			onClose();
 		} catch (failed) {
 			// All that was written stays as it was, to press again.
-			setError(failed instanceof Error ? failed.message : String(failed));
+			setError(why(failed));
 			setSending(false);
 		}
 	};
