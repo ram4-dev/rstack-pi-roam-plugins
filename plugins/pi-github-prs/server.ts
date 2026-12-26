@@ -1,13 +1,26 @@
-import { BACKGROUND_CONTEXT, type Ctx, defineFacet, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Ctx,
+	contribute,
+	defineFacet,
+	epochNow,
+	forbidden,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { serveReviewTools } from "./agent-review.ts";
 import { askForChanges } from "./ask.ts";
-import { PrRemote, PrReview, PrSessions, type Recent, type Snapshot, type Who } from "./contract.ts";
+import { CrewListeners } from "./captains.contract.ts";
+import { PrNeeds, PrRemote, PrReview, PrSessions, type Recent, type Snapshot, type Who } from "./contract.ts";
 import { github, requestGithub } from "./github.ts";
 import { merging } from "./merge.ts";
+import { keyOf } from "./needs.ts";
+import { githubPrsPlugin } from "./plugin.ts";
+import { prsIn } from "./pr-route.ts";
 import { prKey, reviews } from "./reviews.ts";
 import { safely } from "./safely.ts";
-import { ReviewStore, serveStore } from "./store.ts";
+import { ConflictStore, FlockStore, ReviewStore, serveStore } from "./store.ts";
+import { watching } from "./watch.ts";
 
 /** How many pull requests' last snapshots are kept in memory. */
 const LAST = 20;
@@ -46,6 +59,34 @@ export default defineFacet((host) => {
 			lastLoad: async (ref) => last.get(prKey(ref)) ?? null,
 			publish: (args, ctx) => safely(() => api.publish(args, ctx.abortSignal)),
 		}),
+		{ admit: admitOwner, untraced: true },
+	);
+	// Which pull requests the agents of a collie opened: those the reports of its flock name, as it hears them.
+	contribute(host, githubPrsPlugin.id("flocks"), (self) => {
+		self.contribute(CrewListeners, {
+			ended: async ({ text }, root) => {
+				const prs = [...new Set(prsIn(text).map(({ ref }) => keyOf(ref)))];
+				if (prs.length > 0) await (await root.get(FlockStore, {})).heard({ prs, at: epochNow() }, root);
+				return undefined;
+			},
+		});
+	});
+	/** One for every page that asks. */
+	const needs = watching({
+		request: requestGithub,
+		flock: async (root) => new Set(await (await root.get(FlockStore, {})).all({}, root)),
+		conflicts: async (seen, root) => {
+			const asked = { ...seen, yes: [...seen.yes], unknown: [...seen.unknown] };
+			const rows = await (await root.get(ConflictStore, {})).keep(asked, root);
+			return new Map(rows.map(({ pr, since }) => [pr, since]));
+		},
+	});
+	host.serve(
+		PrNeeds,
+		(_params, _principal, _admitted, self) => {
+			const runtime = self.registry(ServerRuntime);
+			return { now: () => needs((run) => runtime.value.host.root(run, BACKGROUND_CONTEXT)) };
+		},
 		{ admit: admitOwner, untraced: true },
 	);
 	host.serve(
