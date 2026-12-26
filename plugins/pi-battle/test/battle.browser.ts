@@ -4,7 +4,13 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, LocaleChoice, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	until,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	BROWSER_SKIP,
@@ -18,10 +24,10 @@ import {
 	SHOTS,
 	type TestServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Here } from "../contract.ts";
+import { ArenaKind, Here } from "../contract.ts";
 import { api } from "./api.ts";
 import { another, fits, type Hands, hands, pause, q } from "./hands.ts";
-import { BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
+import { arenaOf, BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
 
 const speak = async (t: TestServer, who: PagePerson, language: string) =>
 	(await t.client(who, context)).root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context);
@@ -88,6 +94,30 @@ it(
 			await two.gone("[data-battle-api]");
 			assert.ok(await second.evaluate(fits), "the team fits on a phone");
 
+			// A name as long and as wide as Pi lets one be: the page stays as it was.
+			const wide = await person(t, { name: "𒐫".repeat(60), in: [pi], role: "viewer" }, context);
+			await t.host.root(
+				async (ctx) => {
+					const params = { workspace: pi, thing: await arenaOf(t) };
+					const there = await ctx.get(Here, params);
+					const arena = withTicks(await ctx.get(ArenaKind.contract, params), "play")!;
+					await until(arena.view, ({ ready }) => ready, ctx);
+					await arena.seek({ on: true }, ctx);
+					await two.has("[data-battle-seeker]");
+					const isInside = `(() => {
+						const page = ${q("[data-battle-page]")};
+						return page.scrollWidth <= page.clientWidth && ${fits};
+					})()`;
+					assert.ok(await second!.evaluate(isInside), "the widest name fits");
+					await two.shot("nombre-ancho");
+					await arena.seek({ on: false }, ctx);
+					there.release();
+				},
+				context,
+				{ principal: wide },
+			);
+			await two.gone("[data-battle-seeker]");
+
 			// Ana looks; Beto sees her with her level, never her tokens, and asks.
 			await one.press("[data-battle-seek]");
 			await one.has("[data-battle-seeking]");
@@ -117,7 +147,9 @@ it(
 			// One chose: it waits, and the other isn't told what.
 			await one.browser.evaluate(`${q("[data-battle-move='0']")}.focus()`);
 			await one.press("[data-battle-move='0']");
-			await one.browser.wait(`${q("[data-battle-said]")}.innerText.startsWith("Esperando a Beto")`);
+			await one.browser.wait(
+				`${q("[data-battle-said]")}.innerText.replace(/[\\u2068\\u2069]/g, "").startsWith("Esperando a Beto")`,
+			);
 			assert.equal(await second.evaluate(`${q("[data-battle-fight]")}.dataset.battleTurn`), "1");
 			await two.press("[data-battle-move='1']");
 			await one.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
@@ -161,7 +193,7 @@ it(
 			// Beto goes to something else: Ana is told, and in a minute she won.
 			await second.open("about:blank");
 			await one.has("[data-battle-gone]");
-			assert.match(await one.text("[data-battle-gone]"), /Beto se fue/);
+			assert.match(await one.text("[data-battle-gone]"), /Beto\u2069 se fue/);
 			await one.shot("se-fue");
 			await one.browser.wait(`${q("[data-battle-end=won]")} !== null`);
 			assert.match(await one.text("[data-battle-end]"), /Se fue por más de un minuto/);

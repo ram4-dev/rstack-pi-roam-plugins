@@ -11,5 +11,5 @@
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true
 	},
-	"include": ["worker.ts"]
+	"include": ["worker.ts", "gone.ts"]
 }

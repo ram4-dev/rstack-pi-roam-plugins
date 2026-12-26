@@ -1,200 +1,355 @@
-// A referee is somebody else's: whatever it says, or doesn't, Pi goes on.
+// A referee is somebody else's: whatever it says, or doesn't, Pi goes on, is out when it wants to, and believes only
+// what the rules allow.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { type AddressInfo, createServer, type Socket } from "node:net";
 import { afterEach, beforeEach, it } from "node:test";
-import { Cancelled, Unreachable } from "../dex.ts";
-import { dicer } from "../engine.ts";
-import { Far, refereeAddress } from "../far.ts";
+import type { FarView } from "../contract.ts";
+import { Unreachable } from "../dex.ts";
+import { dicer, healthOf } from "../engine.ts";
+import { Far, isOutside, refereeAddress } from "../far.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
-import { type FarEvent, type FarMatch, type FarState, MOST_TO_PI } from "../wire.ts";
+import { EVEN_LEVEL, type FarMatch, type FarState, MOST_TO_PI } from "../wire.ts";
+import { type End, otherEnd, realReferee } from "./line.ts";
 
+process.env.PI_BATTLE_LOCAL_REFEREE = "1";
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-/** A WebSocket server that says what it is told to, whatever it is (RFC 6455, a frame for each). */
-async function liar() {
-	const lines: Socket[] = [];
-	const server = createServer((line) => {
-		line.on("error", () => undefined);
-		line.once("data", (data) => {
-			const key = /sec-websocket-key: (.+)\r\n/i.exec(data.toString())?.[1];
-			const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-			line.write(
-				`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-			);
-			lines.push(line);
-		});
-	}).listen(0, "127.0.0.1");
-	await new Promise((done) => server.once("listening", done));
-	const say = (what: string | Buffer, opcode = 1) => {
-		const body = Buffer.from(what);
-		const head = body.length < 126 ? Buffer.from([0x80 | opcode, body.length]) : Buffer.alloc(4);
-		if (body.length >= 126) {
-			head.writeUInt8(0x80 | opcode, 0);
-			head.writeUInt8(126, 1);
-			head.writeUInt16BE(body.length, 2);
-		}
-		lines.at(-1)?.write(Buffer.concat([head, body]));
-	};
-	return {
-		address: `ws://127.0.0.1:${(server.address() as AddressInfo).port}`,
-		lines,
-		say,
-		stop: () => {
-			for (const line of lines) line.destroy();
-			server.close();
-		},
-	};
-}
+const until = async (is: () => boolean, what: string, ms = 5_000) => {
+	for (const from = Date.now(); !is(); await pause(3)) assert.ok(Date.now() - from < ms, `waited for ${what}`);
+};
 
-let them: Awaited<ReturnType<typeof liar>>;
-let far: Far;
-let failed: unknown[];
-let draws: (seed: number) => Promise<never>;
+type Ended = { rival: string; won: boolean; why: string };
+/** What the server of a Pi gives to its lines, with all of it noted. */
+function pi(address: string, api = false) {
+	const notes = { drawn: [] as number[], saved: 0, ended: [] as Ended[], failed: [] as unknown[], api, address };
+	const far = new Far({
+		draw: async (seed) => {
+			notes.drawn.push(seed);
+			if (!notes.api) throw new Unreachable("the setting is off");
+			return { creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART };
+		},
+		api: () => notes.api,
+		referee: () => notes.address,
+		save: () => void notes.saved++,
+		paired: () => undefined,
+		ended: (_person, how) => void notes.ended.push(how),
+		changed: () => undefined,
+		failed: (error) => void notes.failed.push(error),
+	});
+	const come = () => far.here(new Map([["ana", { on: true, name: "Ana" }]]));
+	const go = () => far.here(new Map());
+	const link = () => far.of("ana")!;
+	return { ...{ far, notes, come, go, link }, view: (): FarView => link().view() };
+}
+type Pi = ReturnType<typeof pi>;
+
 const uncaught: unknown[] = [];
 const note = (error: unknown) => void uncaught.push(error);
-beforeEach(async () => {
+const open: { stop(): void }[] = [];
+beforeEach(() => {
 	process.on("unhandledRejection", note);
 	process.on("uncaughtException", note);
 	uncaught.length = 0;
-	failed = [];
-	draws = async () => {
-		throw new Unreachable("no");
-	};
-	them = await liar();
-	far = new Far({
-		draw: (seed) => draws(seed),
-		api: () => true,
-		referee: () => them.address,
-		save: () => undefined,
-		paired: () => undefined,
-		ended: () => undefined,
-		changed: () => undefined,
-		failed: (error) => void failed.push(error),
-	});
 });
 afterEach(async () => {
-	far.stop();
-	them.stop();
-	await pause(50);
+	for (const each of open.splice(0)) each.stop();
+	await pause(40);
 	process.off("unhandledRejection", note);
 	process.off("uncaughtException", note);
 	assert.deepEqual(uncaught, []);
 });
+
 const NONCE = JSON.stringify({ t: "nonce", v: 1, nonce: "abc" });
-const join = async (kept?: { id: string; secret: string }) => {
-	far.here(new Map([["ana", { on: true, name: "Ana", ...(kept === undefined ? {} : { match: kept }) }]]));
-	const before = them.lines.length;
-	while (them.lines.length === before) await pause(5);
-	them.say(NONCE);
-	while (far.of("ana")!.line !== "on") await pause(5);
-};
 const state = (more: Partial<FarState> = {}): string =>
 	JSON.stringify({
 		...{ t: "state", now: Date.now(), seeking: 0, seekers: [], asked: [], asking: null, refused: "" },
 		...{ prepare: null, match: null, ...more },
 	});
-const match = (more: Partial<FarMatch> = {}): FarMatch => {
-	const side = (name: string) => ({ name, active: 0, hp: [10, 10], most: [10, 10] });
+/** One that begins as it should. */
+const match = (id = "m", more: Partial<FarMatch> = {}): FarMatch => {
+	const side = (name: string, seed: number) => {
+		const most = ownTeam(seed).map((creature) => healthOf(creature.stats, EVEN_LEVEL));
+		return { name, active: 0, hp: most, most };
+	};
 	return {
-		...{ id: "m", seat: 0, set: "own", seeds: [1, 2], turn: 1, sides: [side("Ana"), side("Otro")], happened: [] },
-		...{ at: 1, endsAt: 2, chose: false, goneAt: 0, end: null, again: { you: false, rival: false, there: true } },
-		...more,
+		...{ id, seat: 0, set: "own", seeds: [1, 2], turn: 1, sides: [side("Ana", 1), side("Otro", 2)], happened: [] },
+		...{ at: 1, endsAt: Date.now() + 30_000, chose: false, goneAt: 0, end: null },
+		...{ again: { you: false, rival: false, there: true }, ...more },
 	};
 };
+/** Somebody who lets this Pi in, and then says what a test wants. */
+async function stranger(api = false): Promise<Pi & { end: () => End; ends: End[] }> {
+	const line = await otherEnd((end) => end.say(NONCE));
+	const mine = pi(line.address, api);
+	open.push(mine.far, line);
+	mine.come();
+	await until(() => mine.view().line === "on", "being let in");
+	return { ...mine, ends: line.ends, end: () => line.ends.at(-1)! };
+}
+/** Out, not for a moment but until somebody asks. */
+async function isCut({ view, ends }: Awaited<ReturnType<typeof stranger>>, what: string): Promise<void> {
+	await until(() => view().line === "rude", what);
+	await until(() => ends.every(({ isOpen }) => !isOpen), "the line to be closed");
+	const count = ends.length;
+	await pause(1_500);
+	assert.equal(ends.length, count, `${what}: it isn't called again by itself`);
+}
 
-it("whatever it says, and however it hangs up", async () => {
-	const random = dicer(8);
-	const any = [
-		NONCE,
-		"",
-		"{",
-		"null",
-		'{"t":"state"}',
-		state({ seekers: [{ key: "x", name: "y" }] }),
-		"x".repeat(5000),
-	];
-	for (let times = 0; times < 12; times++) {
-		await join();
-		them.say(any[Math.floor(random() * any.length)]!, random() < 0.3 ? 2 : 1);
-		await pause(10);
-		if (random() < 0.5) them.lines.at(-1)!.destroy();
-		else them.lines.at(-1)!.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));
-		await pause(10);
-		far.of("ana")!.view();
-		far.of("ana")!.stop();
-		far.here(new Map());
-	}
-	await join();
-	them.say(Buffer.alloc(MOST_TO_PI + 1, 97));
-	while (far.of("ana")!.line === "on") await pause(5);
-	assert.equal(far.of("ana")!.line, "down");
-});
-
-it("a battle whose creatures can't be had, or is told in absurd numbers, is shown or not, and nothing breaks", async () => {
-	await join();
-	const event = {
-		kind: "attack",
-		seat: 1,
-		slot: 1,
-		move: 3,
-		hit: true,
-		effect: 4,
-		critical: true,
-		hp: [0, 2000],
-	} satisfies FarEvent;
-	for (const each of [
-		match({ set: "api" }),
-		match({ happened: [event, { ...event, kind: "in" }, { ...event, kind: "faint" }, event] }),
-		match({ turn: 900, end: { winner: 1, why: "left" } }),
+it("a word out of turn ends the line, and nothing else: before the greeting, or a second greeting", async () => {
+	for (const words of [
+		[state({ match: match() })],
+		[state()],
+		[NONCE, state({ match: match() })],
+		[NONCE, NONCE],
+		["{"],
+		[JSON.stringify({ t: "nonce", v: 1 })],
 	]) {
-		them.say(state({ match: each }));
-		while (JSON.stringify(far.of("ana")!.state?.match) !== JSON.stringify(each)) await pause(5);
-		const view = far.of("ana")!.view();
-		assert.equal(view.match === null, each.set === "api");
-		await pause(20);
-		far.of("ana")!.view();
+		const line = await otherEnd((end) => {
+			for (const word of words) end.say(word);
+		});
+		const mine = pi(line.address);
+		open.push(mine.far, line);
+		mine.come();
+		await until(() => mine.view().line === "rude", words.join().slice(0, 60));
+		await until(() => line.ends.every(({ isOpen }) => !isOpen), "the line to be closed");
+		assert.equal(mine.view().match, null);
+		assert.deepEqual([mine.notes.ended, mine.notes.saved], [[], 0]);
 	}
-	assert.deepEqual(failed, []);
 });
 
-it("creatures that were being looked up when the page went are looked up again when it is back", async () => {
-	let asked = 0;
-	let isOff = true;
-	draws = async (seed) => {
-		asked++;
-		if (isOff) throw new Cancelled("nobody wants it");
-		return { creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART } as never;
-	};
-	await join();
-	them.say(state({ prepare: { id: "p", name: "Otro", seeds: [1, 2], sheet: true } }));
-	while (asked < 2) await pause(5);
-	far.here(new Map());
-	isOff = false;
-	const line = them.lines.at(-1)!;
-	const said = new Promise<Buffer>((done) => line.once("data", done));
-	far.here(new Map([["ana", undefined]]));
-	assert.ok((await said).length > 100, "what they are, and not that they can't be had");
-	assert.equal(asked, 4);
-});
-
-it("a key that was kept and can't be read loses that battle, and nothing else", async () => {
-	await join({ id: "m", secret: "{" });
-	assert.equal(far.of("ana")!.far.match, undefined);
-	assert.equal(far.of("ana")!.line, "on");
-});
-
-it("a referee's address: with a lock, or on this machine", () => {
-	assert.deepEqual(
+it("whatever else it says: noise, a battle nobody asked for, two at once, one that doesn't begin", async () => {
+	const big = match("m", { sides: [match().sides[0], { ...match().sides[1], hp: [1, 1] }] });
+	for (const [what, isAsked, words] of [
+		["noise", true, ["noise"]],
+		["bytes", true, [Buffer.from([1, 2, 3])]],
+		["a battle nobody asked for", false, [state({ match: match() })]],
 		[
-			"https://a.example/",
-			" https://a.example/x ",
-			"http://a.example",
-			"http://localhost:8787",
-			"ftp://a",
-			"x",
-			"",
-		].map(refereeAddress),
-		["wss://a.example", "wss://a.example", undefined, "ws://localhost:8787", undefined, undefined, undefined],
-	);
-	for (const bad of ["https://u:p@a.example", "https://a.example/?x=1"]) assert.equal(refereeAddress(bad), undefined);
+			"one got ready that nobody asked for",
+			false,
+			[state({ prepare: { id: "p", name: "X", seeds: [1, 2], sheet: true } })],
+		],
+		["one that doesn't begin", true, [state({ match: big })]],
+		["one that is over", true, [state({ match: match("m", { end: { winner: 0, why: "gaveUp" } }) })]],
+		["creatures never told", true, [state({ match: match("m", { set: "api" }) })]],
+		["two at once", true, [state({ match: match("m") }), state({ match: match("n") })]],
+	] as const) {
+		const each = await stranger();
+		if (isAsked) each.link().seek(true);
+		for (const word of words) each.end().say(word, typeof word === "string" ? 1 : 2);
+		await isCut(each, what);
+		assert.deepEqual(each.notes.ended, []);
+	}
+});
+
+it("too much of it: words, or one too long", async () => {
+	const each = await stranger();
+	let said = 0;
+	while (each.view().line === "on" && said < 5_000) {
+		each.end().say(state({ refused: said % 2 === 0 ? "no" : "" }));
+		if (said++ % 20 === 0) await pause(1);
+	}
+	await isCut(each, "a flood");
+	assert.ok(said < 1_000, `${said}`);
+	assert.equal(each.notes.saved, 0);
+	const long = await stranger();
+	long.end().say(Buffer.alloc(MOST_TO_PI + 1, 97));
+	await isCut(long, "one too long");
+	const pings = await stranger();
+	for (let times = 0; times < 200; times++) pings.end().say("", 9);
+	await isCut(pings, "a flood of pings");
+});
+
+it("victories that were never won aren't counted, however many it tells", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	const first = match("m");
+	each.end().say(state({ match: first }));
+	await until(() => each.view().match !== null, "a battle");
+	each.end().say(state({ match: { ...first, end: { winner: 0, why: "gaveUp" } } }));
+	await until(() => each.view().match?.end !== null, "its end");
+	assert.deepEqual(each.view().match?.end, { won: true, why: "gaveUp" });
+	// Nothing was played: it says nothing of anybody.
+	assert.deepEqual([each.notes.ended, each.notes.saved], [[], 0]);
+	each.end().say(state({ match: match("n") }));
+	await isCut(each, "another, that nobody asked for");
+	const liar = await stranger();
+	liar.link().seek(true);
+	liar.end().say(state({ match: first }));
+	await until(() => liar.view().match !== null, "a battle");
+	const [mine, theirs] = first.sides;
+	liar
+		.end()
+		.say(
+			state({ match: { ...first, sides: [mine, { ...theirs, hp: [0, 0] }], end: { winner: 0, why: "fainted" } } }),
+		);
+	await isCut(liar, "a victory out of nothing");
+	assert.deepEqual(liar.notes.ended, []);
+});
+
+it("off is off, in the middle of a battle: the setting, the address and the page, at once", async () => {
+	for (const [what, act] of [
+		["the setting", (each: Pi) => void each.far.set("ana", false, "")],
+		[
+			"the address",
+			(each: Pi) => {
+				each.notes.address = "";
+				each.far.refereeChanged();
+			},
+		],
+		["the page", (each: Pi) => each.go()],
+		["Pi", (each: Pi) => each.far.stop()],
+	] as const) {
+		const each = await stranger();
+		each.link().seek(true);
+		each.end().say(state({ match: match() }));
+		await until(() => each.view().match !== null, "a battle");
+		act(each);
+		const from = Date.now();
+		await until(() => !each.end().isOpen, `${what} to cut it`, 500);
+		assert.ok(Date.now() - from < 500);
+		await pause(1_500);
+		assert.equal(each.ends.length, 1, `${what}: nobody is called again`);
+		if (what !== "the page") assert.equal(each.view().match, null);
+	}
+});
+
+it("whoever gives up is out, though the referee never answers; and what it says of it later is nothing", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ match: match() }));
+	await until(() => each.view().match !== null, "a battle");
+	each.far.act("ana", "m", "quit");
+	assert.deepEqual(each.view().match?.end, { won: false, why: "gaveUp" });
+	assert.equal(each.link().busy, false);
+	each.end().say(state({ match: match() }));
+	await pause(50);
+	assert.equal(each.view().match?.end?.won, false);
+	each.far.act("ana", "m", "leave");
+	assert.equal(each.view().match, null);
+	each.end().say(state({ match: match() }));
+	await pause(50);
+	assert.equal(each.view().match, null);
+	assert.equal(each.view().line, "on");
+});
+
+it("with PokéAPI off nobody makes this Pi ask for anything; on, two for each battle that was asked for", async () => {
+	const off = await stranger(false);
+	off.link().seek(true);
+	off.end().say(state({ prepare: { id: "p", name: "Otro", seeds: [5, 6], sheet: true } }));
+	await until(() => off.end().said.some((text) => text.includes('"sheet"')), "an answer");
+	assert.deepEqual(off.notes.drawn, []);
+	assert.match(off.end().said.at(-1)!, /"sheet":null/);
+	const on = await stranger(true);
+	on.link().seek(true);
+	const prepare = { id: "p", name: "Otro", seeds: [5, 6] as [number, number], sheet: true };
+	for (let times = 0; times < 5; times++) on.end().say(state({ prepare }));
+	await until(() => on.end().said.some((text) => text.includes('"sheet"')), "an answer");
+	assert.deepEqual(on.notes.drawn, [5, 6]);
+	on.end().say(state({ prepare: { ...prepare, id: "q", seeds: [7, 8] } }));
+	await isCut(on, "another one on top");
+	assert.deepEqual(on.notes.drawn, [5, 6]);
+});
+
+it("one that lets in and hangs up is called less and less, and then not at all until somebody asks", async () => {
+	const line = await otherEnd((end) => end.drop());
+	const mine = pi(line.address);
+	open.push(mine.far, line);
+	mine.come();
+	await pause(6_000);
+	assert.ok(line.ends.length <= 4, `${line.ends.length} in six seconds`);
+	assert.ok(["down", "stopped"].includes(mine.view().line));
+});
+
+it("two Pis and the real referee: whole battles by the rules, cut and gone on with, each counted once", async () => {
+	const line = await realReferee();
+	const [one, two] = [pi(line.address), pi(line.address)];
+	open.push(one.far, two.far, line);
+	const random = dicer(4);
+	for (const each of [one, two]) {
+		each.come();
+		await until(() => each.view().line === "on", "being let in");
+	}
+	for (let battles = 1; battles <= 4; battles++) {
+		if (battles === 1) {
+			one.link().seek(true);
+			await until(() => two.view().seekers.length === 1, "somebody to play with");
+			two.link().ask(two.view().seekers[0]!.person.slice(4));
+			await until(() => one.view().asked.length === 1, "being asked");
+			one.link().answer(one.view().asked[0]!.person.slice(4), true);
+		} else for (const each of [one, two]) each.far.act("ana", each.view().match!.id, "again");
+		for (const each of [one, two])
+			await until(() => each.view().match?.end === null && each.view().match?.turn === 1, "a battle");
+		const { id } = one.view().match!;
+		while (one.view().match!.end === null) {
+			const { turn } = one.view().match!;
+			for (const each of [one, two]) {
+				const view = each.view().match!;
+				const mine = view.you.team;
+				const canChange = mine.some((shown) => shown !== null && !shown.active && shown.hp > 0);
+				const moves = mine.find((shown) => shown?.active)!.moves.length;
+				const pick = canChange && random() < 0.2 ? "change" : (`${Math.floor(random() * moves)}` as "0");
+				each.far.act("ana", id, { turn, pick });
+			}
+			const isOver = () => one.view().match!.end !== null || one.view().match!.turn > turn;
+			await until(isOver, `turn ${turn} to be played`);
+			await until(() => two.view().match!.turn === one.view().match!.turn, "both to know");
+			// In the third, the line is cut between turns.
+			if (battles === 3 && turn === 2) {
+				for (const end of line.ends) end.drop();
+				await until(() => [one, two].every((each) => each.view().line !== "on"), "the line to be missed");
+				await until(
+					() => [one, two].every((each) => each.view().line === "on" && each.view().match?.again.there),
+					"both back",
+					9_000,
+				);
+			}
+			// As fast as a line may be, and no more.
+			await pause(250);
+		}
+		await until(() => two.view().match!.end !== null, "both to know the end");
+		assert.deepEqual([one.notes.ended.length, two.notes.ended.length], [battles, battles]);
+		const [a, b] = [one.notes.ended.at(-1)!, two.notes.ended.at(-1)!];
+		assert.notEqual(a.won, b.won);
+	}
+	for (const each of [one, two]) {
+		assert.deepEqual([each.notes.failed, each.notes.saved, each.notes.drawn], [[], 0, []]);
+		assert.equal(each.view().line, "on");
+	}
+});
+
+it("a referee's address: a name on the internet and a lock; what is in here, only when it is said", () => {
+	const inside = [
+		...["https://10.0.0.5", "wss://169.254.169.254", "https://8.8.8.8", "https://[::1]", "https://[2606:4700::1]"],
+		...[
+			"https://intranet",
+			"https://nas.local",
+			"https://pi.tail1234.ts.net",
+			"https://x.internal",
+			"https://a.home.arpa",
+		],
+		...["http://a.example.com", "https://u:p@a.example.com", "https://a.example.com/x", "https://a.example.com/?x"],
+		...["file:///etc", "ftp://a.example.com", "x", "", "https://127.1", "https://localhost.", "http://0.0.0.0"],
+	];
+	delete process.env.PI_BATTLE_LOCAL_REFEREE;
+	for (const address of [...inside, "http://localhost:8787", "http://127.0.0.1:22", "https://localhost"])
+		assert.equal(refereeAddress(address), undefined, address);
+	assert.equal(refereeAddress(" https://a.example.com/ "), "wss://a.example.com");
+	assert.equal(refereeAddress("https://a-b.workers.dev:8443"), "wss://a-b.workers.dev:8443");
+	process.env.PI_BATTLE_LOCAL_REFEREE = "1";
+	assert.equal(refereeAddress("http://localhost:8787"), "ws://localhost:8787");
+	// And a name that leads in here isn't followed.
+	for (const address of [
+		"10.1.2.3",
+		"127.0.0.1",
+		"172.20.0.1",
+		"100.100.1.1",
+		"::1",
+		"fd00::1",
+		"fe80::1",
+		"::ffff:10.0.0.1",
+		"2002:a00::1",
+		"0.0.0.0",
+		"x",
+	])
+		assert.equal(isOutside(address), false, address);
+	for (const address of ["1.1.1.1", "104.16.0.1", "2606:4700::6810:1", "::ffff:1.1.1.1"])
+		assert.equal(isOutside(address), true, address);
 });

@@ -41,7 +41,7 @@ Nada de eso viene en este repo.
 2. Un Admin de Pi escribe la dirección al pie del juego.
 3. Cada persona enciende **Jugar también con gente de otros Pis** y elige con qué nombre la ven.
 
-Apagado, no hay ninguna conexión. Encendido:
+Apagado, no hay ninguna conexión. Se puede apagar también durante la partida: corta en el momento, y la perdés. Encendido:
 
 - Los dos pelean en nivel 30, y las criaturas se sortean para cada partida. El nivel de cada Pi no se puede comprobar.
 - Si los dos Pis usan PokéAPI, juegan con esas. Si no, con las del plugin.
@@ -63,6 +63,6 @@ Qué viaja, qué ve Cloudflare y cómo se evitan las trampas: [docs/entre-pis.md
 - `arena.ts` es quién está, quién busca, quién desafía y las partidas. Conoce a cada uno por un nombre y un nivel que le dan.
 - `dex.ts` pide y guarda lo de PokéAPI. `own.ts` y `pixels.ts` tienen las criaturas propias.
 - `tokens.ts` lee la cuenta de Limits por el nombre de su contrato. Si Limits lo cambia, `test/server.test.ts` lo dice.
-- `far.ts` es la conexión con el árbitro, `wire.ts` lo que se dicen, y `referee/` el árbitro, que usa `arena.ts` y `engine.ts` tal como están.
-- `npm run test:browser` prueba también dos Pis con el simulador local de Cloudflare, si antes corriste `npm install` en `referee/`.
+- `far.ts` es la conexión con el árbitro, `wire.ts` lo que se dicen, `obeys.ts` comprueba que el árbitro siga las reglas, y `referee/` el árbitro, que usa `arena.ts` y `engine.ts` tal como están.
+- `npm run test:browser` prueba también dos Pis con el simulador local de Cloudflare, si antes corriste `npm ci` en `referee/`.
 - Las pruebas usan una API falsa, con criaturas inventadas (`test/api.ts`): no salen a internet.

@@ -9,6 +9,8 @@ import { colorOf } from "./colors.ts";
 import type { Event, FarView, Match, Pick, Shown, View, Who } from "./contract.ts";
 import { LASTS } from "./engine.ts";
 import { messages } from "./messages.ts";
+import { shown } from "./names.ts";
+import { FarSwitch } from "./other-pis.tsx";
 import { framesOf, type Scene, settled } from "./replay.ts";
 import { type Language, TypeChip } from "./types.tsx";
 
@@ -73,7 +75,7 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 	const cut = far !== undefined && far.line !== "on";
 	const choosing = !telling && end === null && !match.chose && !action.pending && !cut;
 	const now = useNow(ahead, end === null);
-	const rivalName = rival.machine ? t("machine") : rival.name;
+	const rivalName = rival.machine ? t("machine") : shown(rival.name);
 	const mine = you.team[scene.active.you] ?? null;
 	const bench = you.team.find((each) => each !== null && !each.active) ?? null;
 	const choose = (pick: Pick) => {
@@ -202,6 +204,7 @@ export function Fight({ match, play, types, ahead, lang, far, wantedApi }: Props
 					</div>
 				</>
 			)}
+			{far !== undefined && end === null ? <FarSwitch far={far} play={play} /> : null}
 			<ErrorLine text={action.error} />
 		</section>
 	);
@@ -231,7 +234,7 @@ function OfFar(props: {
 	if (match.end !== null) return null;
 	return (
 		<p className={styles.quiet} data-battle-theirs={far.set}>
-			{one === undefined || two === undefined ? null : t("farTheirs", match.rival.name, one[lang], two[lang])}
+			{one === undefined || two === undefined ? null : t("farTheirs", shown(match.rival.name), one[lang], two[lang])}
 			{wantedApi && far.set === "own" ? ` ${t("farOwn")}` : null}
 		</p>
 	);
@@ -303,7 +306,7 @@ function Stage({ match, scene, types, lang, rivalName }: StageProps) {
 						<Box
 							hp={hp}
 							lang={lang}
-							name={who === "you" ? match.you.name : rivalName}
+							name={who === "you" ? shown(match.you.name) : rivalName}
 							one={one}
 							player={match[who]}
 							scene={scene}

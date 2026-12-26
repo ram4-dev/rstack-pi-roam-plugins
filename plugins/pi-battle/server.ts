@@ -66,7 +66,11 @@ class Running {
 			failed: (error) => this.#failed("something went wrong", error),
 		});
 		this.far = new Far({
-			draw: (seed) => this.dex.team(seed),
+			// Whoever asks, only with the setting on.
+			draw: (seed) =>
+				this.arena.api
+					? this.dex.team(seed, undefined, () => this.arena.api)
+					: Promise.reject(new Cancelled("the setting is off")),
 			api: () => this.arena.api,
 			referee: () => this.referee,
 			save: (person, far) => this.arena.keepFar(person, far),
@@ -100,7 +104,7 @@ class Running {
 		this.#write(async (store, ctx) =>
 			store.put({ rows: [{ kind: "setting", id: "referee", body: JSON.stringify({ referee: address }) }] }, ctx),
 		);
-		this.far.renew();
+		this.far.refereeChanged();
 	}
 	/** Looks for a battle here, and in other Pis if they want to: the first one found stops the other. */
 	seek(person: string, on: boolean): void {
@@ -113,8 +117,8 @@ class Running {
 	#found(person: string): void {
 		const link = this.far.of(person);
 		if (link === undefined || !this.arena.isPlaying(person)) return;
-		if (link.state?.prepare != null) this.far.act(person, link.state.prepare.id, "quit");
-		else if (link.state !== undefined && link.state.seeking !== 0) link.seek(false);
+		if (link.busy) link.quit();
+		if (link.seeking) link.seek(false);
 	}
 	/** What nobody waits for ends here: nothing of this plugin may stop Pi. */
 	#failed(what: string, error: unknown): void {
@@ -150,7 +154,7 @@ class Running {
 	setApi(on: boolean): void {
 		if (!on) this.dex.cancel();
 		this.arena.setApi(on);
-		this.far.renew();
+		this.far.apiChanged();
 	}
 	listen(listener: () => void): () => void {
 		this.#listeners.add(listener);
@@ -286,14 +290,14 @@ export default defineFacet((host) => {
 					const link = far.of(person);
 					if (link?.busy === true) return;
 					if (to.startsWith(FAR)) {
-						if (!arena.isPlaying(person)) link?.say({ t: "ask", to: to.slice(FAR.length) });
+						if (!arena.isPlaying(person)) link?.ask(to.slice(FAR.length));
 					} else arena.ask(person, to);
 				}),
 				answer: doing<{ person: string; yes: boolean }>(({ arena, far }, { person: from, yes }) => {
 					const link = far.of(person);
 					if (link?.busy === true) return;
 					if (from.startsWith(FAR)) {
-						if (!yes || !arena.isPlaying(person)) link?.say({ t: "answer", to: from.slice(FAR.length), yes });
+						if (!yes || !arena.isPlaying(person)) link?.answer(from.slice(FAR.length), yes);
 					} else arena.answer(person, from, yes);
 				}),
 				machine: async () => {

@@ -1,0 +1,13 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The same Worker, without its class: https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/
+	"name": "pi-battle-referee",
+	"main": "gone.ts",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": { "enabled": false },
+	"send_metrics": false,
+	// Deletes the class and all that it kept, for good.
+	"exports": { "BattleReferee": { "type": "durable-object", "state": "deleted" } }
+}

@@ -101,6 +101,7 @@ export const healthOf = (stats: Stats, level: number): number =>
 	Math.round(2.7 * ((2 * even(stats.hp) * soft(level)) / 100 + soft(level) + 10));
 const statOf = (stat: number, level: number): number => (2 * even(stat) * soft(level)) / 100 + 5;
 
+export const speedOf = ({ creature }: Fighter, level: number): number => statOf(creature.stats.spe, level);
 export const effectOn = (chart: Chart, type: string, types: readonly string[]): number =>
 	types.reduce((all, each) => all * (chart[type]?.[each] ?? 1), 1);
 
@@ -161,7 +162,7 @@ export function play(before: Battle, choices: readonly [Choice, Choice], late: r
 		const moves = movesOf(fighter.creature);
 		const at = moves[choice.move] === undefined ? 0 : choice.move;
 		const move = moves[at]!;
-		const speed = statOf(fighter.creature.stats.spe, sides[seat].level);
+		const speed = speedOf(fighter, sides[seat].level);
 		return [{ seat, fighter, move, at, speed, luck: next() }];
 	});
 	attacks.sort((a, b) => b.move.priority - a.move.priority || b.speed - a.speed || b.luck - a.luck);

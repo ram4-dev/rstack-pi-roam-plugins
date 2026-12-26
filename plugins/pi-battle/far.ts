@@ -2,10 +2,14 @@
 // only while they have the game open. It sends the name they chose, whether they play with PokéAPI's, and what they
 // play; and shows what comes back with this Pi's own creatures, by their numbers.
 import { webcrypto } from "node:crypto";
+import { lookup } from "node:dns";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { WebSocket } from "@earendil-works/pi-roam/v1/server";
+import { ASK_MS } from "./arena.ts";
 import type { FarView, Match, Shown } from "./contract.ts";
-import { Cancelled, type Team } from "./dex.ts";
+import type { Team } from "./dex.ts";
 import { type Creature, effectOn, movesOf } from "./engine.ts";
+import { begins, follows, type Known } from "./obeys.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "./own.ts";
 import type { Person } from "./store.ts";
 import {
@@ -24,49 +28,97 @@ import {
 	type ToReferee,
 } from "./wire.ts";
 
-/** A reload of the page takes less. */
-const BLINK_MS = 5_000;
 const HANDSHAKE_MS = 10_000;
+/** From the first word to being let in. */
+const HELLO_MS = 15_000;
 /** The referee waits a little more than this. */
 const LOOKUP_MS = 40_000;
 const PING_MS = 25_000;
-const AGAIN_MS = [1_000, 2_000, 5_000, 10_000, 20_000] as const;
-const FULL_MS = 15 * 60_000;
+/** Between a try and the next; after the last, it waits for the person to ask. */
+const AGAIN_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 40_000, 60_000, 60_000] as const;
+/** A line that held for this long wasn't a bad one: the next tries begin anew. */
+const HELD_MS = 60_000;
+/** What a referee may say: so many at once, and so many a second after. One that follows the rules says far fewer. */
+const BURST = 60;
+const PER_SECOND = 10;
+/** A page that was closed or reloaded: for how long its battle, and its looking, are still wanted. */
+const BATTLE_WAITS_MS = 60_000;
+const SEEK_WAITS_MS = 10_000;
+/** A battle may still come of what was just called off. */
+const LATE_MS = 10_000;
+/** From here on it was played: before, it says nothing of anybody. */
+const PLAYED_TURNS = 2;
 
 /** Names to begin with: nobody's own. */
 const NAMES = ["Ovillo", "Bichito", "Pibot", "Nubarron"] as const;
 export const anyName = (random: () => number): string =>
 	`${NAMES[Math.floor(random() * NAMES.length)]} ${100 + Math.floor(random() * 9900)}`;
 
-/** Where a referee is, as the owner writes it; `undefined`: it is no address of one. Never without a lock but here. */
+/** Only for this plugin's tests, and for who runs a referee on this machine to try it: said when Pi is started. */
+const mayBeHere = () => process.env.PI_BATTLE_LOCAL_REFEREE === "1";
+/** Names that mean something only inside a network. */
+const INSIDE = /(^|\.)(local|localhost|internal|intranet|lan|home|corp|private|test|invalid|arpa|ts\.net)$/;
+/**
+ * Where a referee is, as an Admin writes it; `undefined`: it is no address of one. On the internet, by its name and with
+ * a lock: neither a number nor a name of this network, so nobody is sent to knock at what is in here.
+ */
 export function refereeAddress(text: string): string | undefined {
-	try {
-		const url = new URL(text.trim().replace(/^http/, "ws"));
-		const here = url.hostname === "127.0.0.1" || url.hostname === "localhost";
-		if (url.protocol !== "wss:" && !(url.protocol === "ws:" && here)) return undefined;
-		if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") return undefined;
-		return `${url.protocol}//${url.host}`;
-	} catch {
-		return undefined;
-	}
+	const written = text.trim().replace(/^http(s?):/i, "ws$1:");
+	if (!URL.canParse(written)) return undefined;
+	const { protocol, hostname, host, pathname, username, password, search, hash } = new URL(written);
+	if (username + password + search + hash !== "" || pathname !== "/") return undefined;
+	const isHere = hostname === "127.0.0.1" || hostname === "localhost";
+	if (isHere) return mayBeHere() && /^wss?:$/.test(protocol) ? `${protocol}//${host}` : undefined;
+	const name = hostname.replace(/\.$/, "");
+	const isPublic = /^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(name) && !INSIDE.test(name);
+	return protocol === "wss:" && isPublic ? `wss://${host}` : undefined;
 }
+const PRIVATE = new BlockList();
+for (const [net, bits] of [
+	...([
+		["0.0.0.0", 8],
+		["10.0.0.0", 8],
+		["100.64.0.0", 10],
+		["127.0.0.0", 8],
+		["169.254.0.0", 16],
+	] as const),
+	...([
+		["172.16.0.0", 12],
+		["192.0.0.0", 24],
+		["192.168.0.0", 16],
+		["198.18.0.0", 15],
+		["224.0.0.0", 3],
+	] as const),
+])
+	PRIVATE.addSubnet(net, bits, "ipv4");
+/** A public name may still lead inside: whatever it leads to has to be outside too. */
+export function isOutside(address: string): boolean {
+	const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+	if (v4 !== undefined) return isIP(v4) === 4 && !PRIVATE.check(v4);
+	// What is given out of IPv6 begins with 2 or 3; the ways into IPv4 are left out.
+	return isIP(address) === 6 && /^[23]/.test(address) && !/^(2002|2001:0?:|64:)/i.test(address);
+}
+const lookOutside: LookupFunction = (hostname, options, done) => {
+	lookup(hostname, { ...options, all: true }, (error, found) => {
+		const [first] = found ?? [];
+		if (error !== null || first === undefined) done(error ?? new Error("nowhere"), "", 4);
+		else if (!found.every(({ address }) => isOutside(address))) done(new Error("not on the internet"), "", 4);
+		else if (options.all === true) done(null, found);
+		else done(null, first.address, first.family);
+	});
+};
 
 const { subtle } = webcrypto;
-/** A pair of keys as one text, to keep it while a battle lasts. */
-type Key = { readonly name: string; readonly secret: string; prove(text: string): Promise<string> };
-async function keyOf(kept?: string): Promise<Key> {
-	const jwk =
-		kept === undefined
-			? await subtle.exportKey(
-					"jwk",
-					((await subtle.generateKey("Ed25519", true, ["sign", "verify"])) as webcrypto.CryptoKeyPair).privateKey,
-				)
-			: (JSON.parse(kept) as webcrypto.JsonWebKey);
-	const secret = await subtle.importKey("jwk", jwk, "Ed25519", false, ["sign"]);
+/** A pair of keys: made for a line, and kept nowhere. */
+type Key = { readonly name: string; prove(text: string): Promise<string> };
+async function newKey(): Promise<Key> {
+	const pair = (await subtle.generateKey("Ed25519", false, ["sign", "verify"])) as webcrypto.CryptoKeyPair;
 	return {
-		...{ name: jwk.x!, secret: JSON.stringify(jwk) },
+		name: Buffer.from(await subtle.exportKey("raw", pair.publicKey)).toString("base64url"),
 		prove: async (text) =>
-			Buffer.from(await subtle.sign("Ed25519", secret, new TextEncoder().encode(text))).toString("base64url"),
+			Buffer.from(await subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(text))).toString(
+				"base64url",
+			),
 	};
 }
 
@@ -94,24 +146,40 @@ export function sheetOf(teams: readonly [Team, Team]): Sheet {
 	return { teams: [teams[0].creatures.map(creature), teams[1].creatures.map(creature)], chart };
 }
 
+type End = NonNullable<FarMatch["end"]>;
 export type Outside = {
-	/** Two of PokéAPI's by a seed; rejects when they can't be had whole. */
+	/** Two of PokéAPI's by a seed; rejects when they can't be had whole, or the setting is off. */
 	readonly draw: (seed: number) => Promise<Team>;
 	readonly api: () => boolean;
 	readonly referee: () => string;
 	readonly save: (person: string, far: NonNullable<Person["far"]>) => void;
 	/** They were paired: they look for nobody here any more. */
 	readonly paired: (person: string) => void;
-	readonly ended: (
-		person: string,
-		how: { rival: string; won: boolean; why: NonNullable<FarMatch["end"]>["why"] },
-	) => void;
+	/** One that was played by the rules, once. */
+	readonly ended: (person: string, how: { rival: string; won: boolean; why: End["why"] }) => void;
 	readonly changed: () => void;
 	/** Something went wrong where nobody waits for it: it is told, and Pi goes on. */
 	readonly failed: (error: unknown) => void;
 };
-type Line = "off" | "connecting" | "on" | "down" | "old" | "full" | "crowded";
+type Line = FarView["line"];
 type Teams = readonly [Team, Team];
+/** What a line is at: who speaks out of turn isn't a referee. */
+type Stage = "nonce" | "proving" | "in";
+/** A battle as this Pi takes it, after comparing what it is told with the rules. */
+type Battle = {
+	match: FarMatch;
+	readonly teams: Teams;
+	/** What was chosen, and in which turn. */
+	pick: { turn: number; pick: Pick } | undefined;
+	/** Since when the rival is said to be gone, by this Pi's clock; 0: they are there. */
+	goneSince: number;
+	/** The line was cut since it was last told. */
+	wasCut: boolean;
+	/** Some of it went by unseen: it counts for nothing. */
+	isLoose: boolean;
+};
+/** Why a line is ended by this Pi. */
+class Rude extends Error {}
 
 class Link {
 	readonly person: string;
@@ -119,18 +187,33 @@ class Link {
 	far: NonNullable<Person["far"]>;
 	line: Line = "off";
 	here = false;
-	state: FarState | undefined;
+	/** Of the lobby; what it says of battles is taken apart. */
+	#lobby: FarState | undefined;
+	#preparing: { id: string; name: string } | undefined;
+	#battle: Battle | undefined;
 	/** The server's clock less the referee's. */
 	#behind = 0;
-	/** What the person wants, for when the line comes back. */
+	/** The person looks for a battle, also when the line comes back. */
 	#seeks = false;
+	/** They were looking when what is being got ready began. */
+	#wasSeeking = false;
+	/** Until when a battle may begin: only of something the person did, and one for each. */
+	#mayBegin = 0;
+	/** Those they went out of: whatever is said of them comes late. */
+	readonly #over = new Set<string>();
+	/** The creatures that were looked up for a battle, by their seeds. */
+	#looked: { seeds: string; teams: Teams } | undefined;
 	#socket: WebSocket | undefined;
+	#stage: Stage = "nonce";
 	#key: Key | undefined;
+	#allowance = { left: BURST, at: 0 };
 	#tries = 0;
-	#timer: NodeJS.Timeout | undefined;
-	#leaving: NodeJS.Timeout | undefined;
+	#openedAt = 0;
+	#again: NodeJS.Timeout | undefined;
+	#wait: NodeJS.Timeout | undefined;
 	#ping: NodeJS.Timeout | undefined;
-	readonly #teams = new Map<string, { teams: Teams | undefined }>();
+	#away: NodeJS.Timeout | undefined;
+	#awayAt = 0;
 
 	constructor(person: string, far: NonNullable<Person["far"]>, out: Outside) {
 		this.person = person;
@@ -146,74 +229,154 @@ class Link {
 			this.#broke(error);
 		}
 	}
+	/** One that breaks the rules isn't called again by itself. */
 	#broke(error: unknown): void {
-		this.#out.failed(error);
-		this.#socket?.terminate();
+		if (!(error instanceof Rude)) this.#out.failed(error);
+		this.stop();
+		this.line = "rude";
+		this.#out.changed();
+	}
+
+	get #isWanted(): boolean {
+		return this.far.on && this.#out.referee() !== "";
 	}
 	/** Opens or closes the line, by what there is now. */
 	settle(): void {
-		clearTimeout(this.#leaving);
-		const wanted = this.far.on && this.#out.referee() !== "";
-		if (wanted && this.here) {
-			if (this.#socket === undefined && this.#timer === undefined && this.line !== "old")
+		if (!this.#isWanted) this.stop();
+		else if (this.here) {
+			clearTimeout(this.#away);
+			// Whoever comes back later than this isn't looking any more.
+			if (this.#awayAt !== 0 && Date.now() - this.#awayAt > SEEK_WAITS_MS) this.#seeks = false;
+			this.#awayAt = 0;
+			if (this.#socket === undefined && this.#again === undefined && (this.line === "off" || this.line === "down"))
 				this.#safely(() => this.#open());
-			// What was being looked up was called off when the page went.
-			const prepare = this.state?.prepare;
-			if (prepare?.sheet === true) this.#lookUp(prepare.id, prepare.seeds).catch((error) => this.#broke(error));
-		} else if (!wanted) this.stop();
-		else if (this.#socket !== undefined || this.#timer !== undefined)
-			this.#leaving = setTimeout(() => this.#safely(() => this.stop()), BLINK_MS);
+		} else if (this.#awayAt === 0) {
+			// The page went: the line is cut now, and the battle waits here as long as it does there.
+			this.#cut();
+			this.line = "off";
+			this.#awayAt = Date.now();
+			if (this.#battle !== undefined)
+				this.#away = setTimeout(() => this.#safely(() => this.stop()), BATTLE_WAITS_MS);
+		}
 	}
-	/** Another address, name or set: a new line, unless a battle is going on. */
+	/** The person asks for it again, or something of it changed. */
 	renew(): void {
-		if (this.busy) return;
+		if (this.busy && this.line === "on") return;
 		const seeks = this.#seeks;
+		const battle = this.#battle;
+		const key = this.#key;
 		this.stop();
+		if (battle !== undefined && this.#isWanted) [this.#battle, this.#key] = [battle, key];
 		this.#seeks = seeks;
 		this.settle();
 	}
-	stop(): void {
-		for (const timer of [this.#timer, this.#leaving, this.#ping]) clearTimeout(timer);
-		this.#timer = undefined;
+	/** Ends the line at once, without waiting for whoever is at the other end. */
+	#cut(): void {
+		for (const timer of [this.#again, this.#wait, this.#ping]) clearTimeout(timer);
+		this.#again = undefined;
 		const socket = this.#socket;
 		this.#socket = undefined;
-		socket?.close(1000);
+		this.#stage = "nonce";
+		this.#lobby = undefined;
+		this.#preparing = undefined;
+		if (this.#battle !== undefined) this.#battle.wasCut = true;
+		socket?.terminate();
+	}
+	/** All of it: nothing is left open, nor waited for. */
+	stop(): void {
+		this.#cut();
+		clearTimeout(this.#away);
 		this.line = "off";
-		this.state = undefined;
-		this.#seeks = false;
-		this.#tries = 0;
+		this.#battle = undefined;
+		this.#looked = undefined;
 		this.#key = undefined;
+		this.#seeks = false;
+		this.#mayBegin = 0;
+		this.#tries = 0;
+		this.#awayAt = 0;
+		this.#over.clear();
 	}
 	/** A battle, or one being got ready. */
 	get busy(): boolean {
-		return this.state?.prepare != null || this.state?.match?.end === null;
+		return this.#preparing !== undefined || this.#battle?.match.end === null;
+	}
+	get seeking(): boolean {
+		return this.#seeks || (this.#lobby?.seeking ?? 0) !== 0;
+	}
+	/** Whether `id` is of a battle, or of one being got ready, of this line. */
+	has(id: string): boolean {
+		return this.#battle?.match.id === id || this.#preparing?.id === id;
 	}
 
-	say(said: ToReferee): void {
-		if (this.#socket?.readyState === WebSocket.OPEN && this.line === "on") this.#socket.send(JSON.stringify(said));
+	#say(said: ToReferee): void {
+		if (this.#socket?.readyState === WebSocket.OPEN && this.#stage === "in") this.#socket.send(JSON.stringify(said));
+	}
+	/** The person did something that a battle may come of. */
+	#wants(forMs: number): void {
+		this.#mayBegin = Math.max(this.#mayBegin, Date.now() + forMs);
 	}
 	seek(on: boolean): void {
+		if (this.#seeks && !on) this.#mayBegin = Date.now() + LATE_MS;
 		this.#seeks = on;
-		this.say({ t: "seek", on });
+		this.#say({ t: "seek", on });
 		// It was closed for being idle: there is a reason now.
 		if (on && this.line === "off") this.settle();
 	}
-	/** Out of a battle whose referee can't be reached: here it is over; there, whoever goes loses. */
-	forget(): void {
-		this.#keep(undefined);
-		this.stop();
-		this.settle();
+	ask(to: string): void {
+		this.#wants(ASK_MS + LATE_MS);
+		this.#say({ t: "ask", to });
 	}
-	#keep(match: NonNullable<Person["far"]>["match"]): void {
-		if (match?.id === this.far.match?.id) return;
-		const { on, name } = this.far;
-		this.far = { on, name, ...(match === undefined ? {} : { match }) };
-		this.#out.save(this.person, this.far);
+	answer(to: string, yes: boolean): void {
+		if (yes) this.#wants(LATE_MS);
+		this.#say({ t: "answer", to, yes });
+	}
+	choose(turn: number, pick: Pick): void {
+		const battle = this.#battle;
+		if (battle === undefined || battle.match.end !== null || battle.match.turn !== turn || battle.match.chose) return;
+		if (battle.pick?.turn === turn || this.#stage !== "in") return;
+		battle.pick = { turn, pick };
+		battle.match = { ...battle.match, chose: true };
+		this.#say({ t: "pick", id: battle.match.id, turn, pick });
+		this.#out.changed();
+	}
+	again(): void {
+		const battle = this.#battle;
+		if (battle === undefined || battle.match.end === null) return;
+		this.#wants(10 * 60_000);
+		battle.match = { ...battle.match, again: { ...battle.match.again, you: true } };
+		this.#say({ t: "again", id: battle.match.id });
+	}
+	/** Out of it, here and now: the referee is told, and isn't waited for. */
+	quit(): void {
+		const battle = this.#battle;
+		if (this.#preparing !== undefined) {
+			this.#say({ t: "quit", id: this.#preparing.id });
+			this.#over.add(this.#preparing.id);
+			this.#preparing = undefined;
+			this.#mayBegin = 0;
+		} else if (battle !== undefined && battle.match.end === null) {
+			const { id, seat } = battle.match;
+			this.#say({ t: "quit", id });
+			this.#ended(battle, { ...battle.match, happened: [], end: { winner: seat === 0 ? 1 : 0, why: "gaveUp" } });
+		}
+	}
+	leave(): void {
+		const battle = this.#battle;
+		if (battle === undefined) return;
+		if (battle.match.end === null) this.quit();
+		this.#say({ t: "leave", id: battle.match.id });
+		this.#over.add(battle.match.id);
+		this.#battle = undefined;
+		this.#mayBegin = 0;
 	}
 
 	#open(): void {
 		this.line = this.#tries === 0 ? "connecting" : "down";
-		const address = this.#out.referee();
+		// Kept from before, it may be one that isn't taken any more.
+		const address = refereeAddress(this.#out.referee());
+		if (address === undefined) throw new Rude("not an address of a referee");
+		const { host, hostname } = new URL(address);
+		const isHere = hostname === "127.0.0.1" || hostname === "localhost";
 		const socket = new WebSocket(`${address}/v1`, {
 			...{
 				handshakeTimeout: HANDSHAKE_MS,
@@ -221,191 +384,250 @@ class Link {
 				perMessageDeflate: false,
 				followRedirects: false,
 			},
+			...(isHere ? {} : { lookup: lookOutside }),
 		});
 		this.#socket = socket;
-		const isOurs = () => this.#socket === socket;
+		this.#stage = "nonce";
+		this.#openedAt = Date.now();
+		this.#allowance = { left: BURST, at: Date.now() };
+		/** Of this line and no other; whatever goes wrong in it ends here. */
+		const on = (act: () => unknown) => {
+			if (this.#socket === socket) this.#safely(act);
+		};
 		let alive = true;
 		socket.on("pong", () => {
 			alive = true;
 		});
-		socket.on("open", () => {
-			clearInterval(this.#ping);
-			// A line that was cut says nothing: without an answer it is closed, and opened again.
-			this.#ping = setInterval(() => {
-				if (!alive || socket.readyState !== WebSocket.OPEN) {
-					socket.terminate();
-					return;
-				}
-				alive = false;
-				this.#safely(() => socket.ping());
-			}, PING_MS);
-		});
-		// What went wrong comes with the close; it is told there.
-		socket.on("error", () => undefined);
-		socket.on("message", (data: Buffer, isBinary: boolean) => {
-			if (!isOurs()) return;
-			this.#safely(() => {
-				const said = isBinary ? undefined : readToPi(data.toString());
-				if (said === undefined) socket.close(CLOSED.bad);
-				else if (said.t === "nonce") {
-					if (said.v === PROTOCOL)
-						this.#prove(socket, new URL(address).host, said.nonce).catch((error) => this.#broke(error));
-					else socket.close(CLOSED.old);
-				} else this.#told(said);
-			});
-		});
-		socket.on("close", (code: number) => {
-			if (!isOurs()) return;
-			clearInterval(this.#ping);
-			this.#socket = undefined;
-			this.#safely(() => this.#closed(code));
-		});
+		socket.on("open", () =>
+			on(() => {
+				this.#wait = setTimeout(() => on(() => this.#closed(0)), HELLO_MS);
+				// A line that was cut says nothing: without an answer it is closed, and opened again.
+				this.#ping = setInterval(
+					() =>
+						on(() => {
+							if (!alive || socket.readyState !== WebSocket.OPEN) this.#closed(0);
+							else {
+								alive = false;
+								socket.ping();
+							}
+						}),
+					PING_MS,
+				);
+			}),
+		);
+		// What went wrong comes with the close, and is told there; but for what no WebSocket says, as one too long.
+		socket.on("error", (error: Error & { code?: string }) =>
+			on(() => {
+				if (error.code?.startsWith("WS_ERR_") === true) throw new Rude(error.code);
+			}),
+		);
+		socket.on("ping", () => on(() => this.#count()));
+		socket.on("message", (data: Buffer, isBinary: boolean) =>
+			on(() => this.#heard(socket, host, isBinary ? "" : data.toString())),
+		);
+		socket.on("close", (code: number) => on(() => this.#closed(code)));
 		this.#out.changed();
+	}
+	/** One more thing it says. */
+	#count(): void {
+		const now = Date.now();
+		const { left, at } = this.#allowance;
+		this.#allowance = { left: Math.min(BURST, left + ((now - at) / 1000) * PER_SECOND) - 1, at: now };
+		if (this.#allowance.left < 0) throw new Rude("it says too much");
+	}
+	#heard(socket: WebSocket, host: string, text: string): void {
+		this.#count();
+		const said = readToPi(text);
+		if (said === undefined) throw new Rude("not understood");
+		if (said.t === "nonce") {
+			if (this.#stage !== "nonce") throw new Rude("a nonce out of turn");
+			this.#stage = "proving";
+			if (said.v !== PROTOCOL) this.#closed(CLOSED.old);
+			else
+				this.#prove(socket, host, said.nonce).catch((error) => {
+					if (this.#socket === socket) this.#broke(error);
+				});
+		} else if (this.#stage !== "in") throw new Rude("a state out of turn");
+		else this.#told(said);
 	}
 	async #prove(socket: WebSocket, host: string, nonce: string): Promise<void> {
 		// A new one each time, so nobody can tell who comes back; the same while a battle needs it.
-		const match = this.far.match;
-		this.#key ??= await keyOf(match?.secret).catch(() => {
-			// The one kept can't be read: that battle is lost, and nothing else.
-			this.#keep(undefined);
-			return keyOf();
-		});
+		if (this.#battle === undefined) this.#key = undefined;
+		this.#key ??= await newKey();
 		const { name: key, prove } = this.#key;
 		const proof = await prove(proofText(host, nonce, key));
 		if (this.#socket !== socket || socket.readyState !== WebSocket.OPEN) return;
 		socket.send(JSON.stringify({ t: "hello", v: PROTOCOL, key, proof, name: this.far.name, api: this.#out.api() }));
+		clearTimeout(this.#wait);
+		this.#stage = "in";
 		this.line = "on";
-		this.#tries = 0;
 		if (this.#seeks) this.seek(true);
+		this.#out.changed();
 	}
 	#closed(code: number): void {
-		const playing = this.state?.match?.end === null;
-		if (!playing) this.state = undefined;
-		const wait = AGAIN_MS[Math.min(this.#tries, AGAIN_MS.length - 1)]!;
+		if (Date.now() - this.#openedAt > HELD_MS) this.#tries = 0;
+		this.#cut();
+		const wait = AGAIN_MS[this.#tries];
 		this.#tries++;
-		this.line =
-			code === CLOSED.old ? "old" : code === CLOSED.full ? "full" : code === CLOSED.crowded ? "crowded" : "down";
-		if (this.line === "full") this.#seeks = false;
-		if (code === CLOSED.idle) {
-			this.line = "off";
-			this.#tries = 0;
+		if (code === CLOSED.old) this.line = "old";
+		else if (code === CLOSED.full) this.line = "full";
+		else if (code === CLOSED.idle) this.line = "off";
+		else if (wait === undefined) this.line = "stopped";
+		else {
+			this.line = code === CLOSED.crowded ? "crowded" : "down";
+			this.#again = setTimeout(
+				() => {
+					this.#again = undefined;
+					this.#safely(() => this.#isWanted && this.here && this.#open());
+				},
+				wait * (0.8 + Math.random() * 0.4),
+			);
 			this.#out.changed();
 			return;
 		}
-		// Another version won't be this one by asking again; nor idle, until the person does something.
-		if (this.line !== "old") {
-			const later = this.line === "full" ? FULL_MS : wait * (0.8 + Math.random() * 0.4);
-			this.#timer = setTimeout(() => {
-				this.#timer = undefined;
-				this.#safely(() => this.settle());
-			}, later);
-		}
+		// The rest waits for the person.
+		this.#seeks = false;
+		this.#tries = 0;
 		this.#out.changed();
 	}
 
 	#told(state: FarState): void {
-		this.state = state;
+		this.#lobby = state;
 		this.#behind = Date.now() - state.now;
 		const { prepare, match } = state;
-		if (prepare !== null || match !== null) this.#seeks = false;
-		if (prepare !== null || match?.end === null) this.#out.paired(this.person);
-		if (prepare?.sheet === true) this.#lookUp(prepare.id, prepare.seeds).catch((error) => this.#broke(error));
-		if (match === null) this.#keep(undefined);
-		else if (match.end === null) this.#keep({ id: match.id, secret: this.#key!.secret });
-		else if (this.far.match?.id === match.id) {
-			const { end, seat, sides } = match;
-			this.#keep(undefined);
-			this.#out.ended(this.person, {
-				rival: sides[seat === 0 ? 1 : 0].name,
-				won: end.winner === seat,
-				why: end.why,
-			});
+		if (prepare === null && this.#preparing !== undefined && match?.end !== null) {
+			this.#preparing = undefined;
+			// Called off by the other one: it goes on looking for whoever was.
+			if (match === null && this.#wasSeeking && state.seeking !== 0) this.#seeks = true;
+		} else if (prepare === null) this.#preparing = undefined;
+		else if (!this.#over.has(prepare.id)) this.#prepares(prepare);
+		if (match !== null && !this.#over.has(match.id)) this.#plays(match);
+		else if (match === null && this.#battle !== undefined) {
+			// It knows nothing of it any more: nor does anybody.
+			if (this.#battle.match.end === null) this.#battle = undefined;
+			else this.#battle.match = { ...this.#battle.match, again: { you: false, rival: false, there: false } };
 		}
-		if (match !== null) this.#teamsOf(match.set, match.seeds);
 		this.#out.changed();
 	}
+	/** Of what the person did, one battle. */
+	#begins(): void {
+		if (!this.#seeks && Date.now() > this.#mayBegin) throw new Rude("nobody asked for a battle");
+		this.#seeks = false;
+		this.#mayBegin = 0;
+		this.#out.paired(this.person);
+	}
+	#prepares({ id, name, seeds, sheet }: NonNullable<FarState["prepare"]>): void {
+		if (this.#preparing?.id === id) return;
+		if (this.#battle?.match.end === null || this.#preparing !== undefined) throw new Rude("two battles at once");
+		this.#wasSeeking = this.#seeks;
+		this.#begins();
+		this.#preparing = { id, name };
+		// It comes of this, when it is ready.
+		this.#mayBegin = Date.now() + LOOKUP_MS + 2 * LATE_MS;
+		if (sheet) this.#lookUp(id, seeds).catch((error) => this.#broke(error));
+	}
+	/** What the creatures of `seeds` are. Once for each battle, and only with the setting on. */
 	async #lookUp(id: string, seeds: readonly [number, number]): Promise<void> {
-		const key = `api ${seeds.join()}`;
-		// Told again of the same one, it is on its way.
-		if (this.#teams.has(`${id} asked`)) return;
-		this.#teams.set(`${id} asked`, { teams: undefined });
+		const isStill = () => this.#preparing?.id === id;
 		let timer: NodeJS.Timeout | undefined;
-		let isOff = false;
-		const teams = await Promise.race([
-			Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch((error: unknown) => {
-				isOff = error instanceof Cancelled;
-				return undefined;
-			}),
-			new Promise<undefined>((done) => {
-				timer = setTimeout(() => done(undefined), LOOKUP_MS);
-			}),
-		]);
+		const teams = !this.#out.api()
+			? undefined
+			: await Promise.race([
+					Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
+					new Promise<undefined>((done) => {
+						timer = setTimeout(() => done(undefined), LOOKUP_MS);
+					}),
+				]);
 		clearTimeout(timer);
-		// The page was closed, or reloaded: whoever comes back in time has them looked up again.
-		if (isOff && this.#out.api()) {
-			this.#teams.delete(`${id} asked`);
+		if (!isStill()) return;
+		if (teams !== undefined) this.#looked = { seeds: seeds.join(), teams };
+		this.#say({ t: "sheet", id, sheet: teams === undefined ? null : sheetOf(teams) });
+	}
+	#plays(match: FarMatch): void {
+		const battle = this.#battle;
+		if (battle?.match.id !== match.id) {
+			if (battle?.match.end === null) throw new Rude("two battles at once");
+			const teams = this.#teamsOf(match);
+			if (!begins(match, knownOf(teams))) throw new Rude("a battle that doesn't begin");
+			this.#begins();
+			this.#preparing = undefined;
+			this.#battle = { match, teams, pick: undefined, goneSince: 0, wasCut: false, isLoose: false };
 			return;
 		}
-		if (teams !== undefined) this.#teams.set(key, { teams });
-		this.say({ t: "sheet", id, sheet: teams === undefined ? null : sheetOf(teams) });
+		// Ended here: only whether there will be another is news.
+		if (battle.match.end !== null) {
+			battle.match = { ...battle.match, again: { ...match.again, you: match.again.you || battle.match.again.you } };
+			return;
+		}
+		const { turn, pick } = battle.pick ?? { turn: 0, pick: undefined };
+		const verdict = follows(battle.match, match, knownOf(battle.teams), {
+			pick: turn === battle.match.turn ? pick : undefined,
+			goneFor: battle.goneSince === 0 ? 0 : Date.now() - battle.goneSince,
+			wasCut: battle.wasCut,
+		});
+		if (verdict === "wrong") throw new Rude("not by the rules");
+		if (verdict === "unseen") battle.isLoose = true;
+		// Chosen as the line was cut, it may never have got there.
+		if (battle.wasCut && match.end === null && !match.chose && match.turn === turn && pick !== undefined)
+			this.#say({ t: "pick", id: match.id, turn, pick });
+		battle.wasCut = false;
+		battle.goneSince = match.goneAt === 0 ? 0 : battle.goneSince || Date.now();
+		if (match.end !== null) this.#ended(battle, match);
+		else battle.match = { ...match, chose: match.chose || (match.turn === turn && pick !== undefined) };
 	}
-	/** The creatures of a battle, known by its seeds; `undefined` while they are looked up again. */
-	#teamsOf(set: FarMatch["set"], seeds: readonly [number, number]): Teams | undefined {
-		const key = `${set} ${seeds.join()}`;
-		const before = this.#teams.get(key);
-		if (before !== undefined) return before.teams;
-		// The last ones are enough.
-		if (this.#teams.size > 6) this.#teams.clear();
-		const own = (seed: number): Team => ({ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART });
-		const teams: Teams | undefined = set === "own" ? [own(seeds[0]), own(seeds[1])] : undefined;
-		this.#teams.set(key, { teams });
-		if (teams === undefined)
-			Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])])
-				.then(
-					(found) => {
-						this.#teams.set(key, { teams: found });
-						this.#out.changed();
-					},
-					() => this.#teams.delete(key),
-				)
-				.catch(this.#out.failed);
-		return teams;
+	/** The end of it, told once; and it counts if it was played, and seen from the beginning. */
+	#ended(battle: Battle, match: FarMatch): void {
+		battle.match = match;
+		const { end, seat, sides, turn } = match;
+		if (end === null || battle.isLoose || turn < PLAYED_TURNS) return;
+		this.#out.ended(this.person, {
+			...{ rival: sides[seat === 0 ? 1 : 0].name, won: end.winner === seat, why: end.why },
+		});
+	}
+	#teamsOf({ set, seeds }: FarMatch): Teams {
+		if (set === "own") {
+			const own = (seed: number): Team => ({
+				...{ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART },
+			});
+			return [own(seeds[0]), own(seeds[1])];
+		}
+		// Only those that this Pi looked up and told: nobody makes it look for others.
+		if (this.#looked?.seeds !== seeds.join()) throw new Rude("creatures that were never told");
+		return this.#looked.teams;
 	}
 
 	view(): FarView {
 		const { on, name } = this.far;
-		const state = this.state;
+		const lobby = this.#lobby;
 		const at = (time: number) => (time === 0 ? 0 : Math.round(time + this.#behind));
-		const match = state?.match ?? null;
-		const teams = match === null ? undefined : this.#teamsOf(match.set, match.seeds);
+		const { match, teams } = this.#battle ?? {};
 		return {
 			...{ on, name, referee: this.#out.referee(), line: this.line },
-			seeking: at(state?.seeking ?? 0),
-			seekers: (state?.seekers ?? []).map(({ key, name }) => ({ person: `${FAR}${key}`, name, level: EVEN_LEVEL })),
-			asked: (state?.asked ?? []).map(({ key, name, until }) => ({
+			seeking: at(lobby?.seeking ?? 0),
+			seekers: (lobby?.seekers ?? []).map(({ key, name }) => ({ person: `${FAR}${key}`, name, level: EVEN_LEVEL })),
+			asked: (lobby?.asked ?? []).map(({ key, name, until }) => ({
 				...{ person: `${FAR}${key}`, name, level: EVEN_LEVEL, until: at(until) },
 			})),
-			asking: state?.asking == null ? null : { name: state.asking.name, until: at(state.asking.until) },
-			refused: state?.refused ?? "",
-			preparing:
-				state?.prepare != null
-					? { id: state.prepare.id, name: state.prepare.name }
-					: match !== null && teams === undefined
-						? { id: match.id, name: match.sides[match.seat === 0 ? 1 : 0].name }
-						: null,
-			match: match === null || teams === undefined ? null : matchOf(match, teams, at),
+			asking: lobby?.asking == null ? null : { name: lobby.asking.name, until: at(lobby.asking.until) },
+			refused: lobby?.refused ?? "",
+			preparing: this.#preparing ?? null,
+			match: match === undefined || teams === undefined ? null : matchOf(match, teams, at),
 			set: match?.set ?? "",
 			types:
 				teams === undefined
 					? []
 					: Object.entries({ ...teams[0].types, ...teams[1].types }).map(([type, name]) => ({ type, name })),
 			theirs:
-				match === null || teams === undefined
+				match === undefined || teams === undefined
 					? []
 					: teams[match.seat === 0 ? 1 : 0].creatures.map(({ name }) => name),
 		};
 	}
 }
+const knownOf = (teams: Teams): Known => ({
+	creatures: [teams[0].creatures, teams[1].creatures],
+	chart: teams[0].chart,
+});
 
 /** What marks somebody of another Pi among those who look for a battle. */
 export const FAR = "far:";
@@ -479,9 +701,17 @@ export class Far {
 			link.settle();
 		}
 	}
-	/** Another referee, or other creatures. */
-	renew(): void {
-		for (const link of this.#links.values()) link.renew();
+	/** Another referee: whatever there was with the one before is over. */
+	refereeChanged(): void {
+		for (const link of this.#links.values()) {
+			link.stop();
+			link.settle();
+		}
+		this.#out.changed();
+	}
+	/** Other creatures from now on; a battle goes on with those it has. */
+	apiChanged(): void {
+		for (const link of this.#links.values()) if (link.far.on) link.renew();
 		this.#out.changed();
 	}
 	stop(): void {
@@ -490,10 +720,12 @@ export class Far {
 	set(person: string, on: boolean, name: string): boolean {
 		const link = this.#links.get(person);
 		const clean = cleanName(name);
-		if (link === undefined || clean === "") return false;
-		link.far = { ...link.far, on, name: clean };
+		// Off is off, whatever is written as a name.
+		if (link === undefined || (on && clean === "")) return false;
+		link.far = { on, name: clean === "" ? link.far.name : clean };
+		if (on) link.renew();
+		else link.stop();
 		this.#out.save(person, link.far);
-		link.renew();
 		this.#out.changed();
 		return true;
 	}
@@ -503,10 +735,9 @@ export class Far {
 	/** What is done in a battle, when it is one of these. */
 	act(person: string, id: string, act: "quit" | "again" | "leave" | { turn: number; pick: Pick }): boolean {
 		const link = this.#links.get(person);
-		if (link?.state === undefined || (link.state.match?.id !== id && link.state.prepare?.id !== id)) return false;
-		if (typeof act === "object") link.say({ t: "pick", id, ...act });
-		else if (link.line !== "on" && act !== "again") link.forget();
-		else link.say({ t: act, id });
+		if (link === undefined || !link.has(id)) return false;
+		if (typeof act === "object") link.choose(act.turn, act.pick);
+		else link[act]();
 		this.#out.changed();
 		return true;
 	}

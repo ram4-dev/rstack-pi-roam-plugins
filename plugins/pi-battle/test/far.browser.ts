@@ -16,6 +16,8 @@ import { api } from "./api.ts";
 import { fits, type Hands, hands, pause, q } from "./hands.ts";
 import { BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
 
+// Said when Pi is started: a referee on this machine is only for trying it.
+process.env.PI_BATTLE_LOCAL_REFEREE = "1";
 const REFEREE = fileURLToPath(new URL("../referee/", import.meta.url));
 const WRANGLER = join(REFEREE, "node_modules/wrangler/bin/wrangler.js");
 const SKIP = BROWSER_SKIP || (existsSync(WRANGLER) ? false : "npm install in referee/ first");
@@ -266,6 +268,9 @@ it(
 			await two.press("[data-battle-again]");
 			await one.has("[data-battle-fight=on]");
 			await two.has("[data-battle-fight=on]");
+			// Of one in which nothing was played, nothing is told.
+			await Promise.all([attack(one, 1), attack(two, 1)]);
+			for (const hand of all) await hand.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
 			await two.press("[data-battle-give-up]");
 			await two.press("[data-battle-give-up-yes]");
 			await one.has("[data-battle-end=won]");
@@ -294,11 +299,22 @@ it(
 			assert.equal(way.lines(), lines, "a quiet line stays: the referee answers that it is there");
 			await one.press("[data-battle-back]");
 
-			// Off again: the line is closed.
-			await one.press("[data-battle-far] [role=switch]");
+			// Off in the middle of another: out at once, and the rival is told.
+			await two.browser.open(`${pis[1]!.origin}/at/w/${await piOf(pis[1]!.server)}?app=${CodingApp}`);
+			await two.open();
+			await two.has("[data-battle-far=on]");
+			await one.press("[data-battle-seek]");
+			await two.press("[data-battle-seek]");
+			await one.has("[data-battle-fight=on]");
+			await two.has("[data-battle-fight=on]");
+			await one.shot("lejos-interruptor");
+			await one.press("[data-battle-far-switch] [role=switch]");
 			await one.has("[data-battle-far=no]");
-			await pause(500);
-			assert.equal(way.open(), 0);
+			assert.equal(way.open(), 1);
+			await two.has("[data-battle-gone]");
+			await two.press("[data-battle-give-up]");
+			await two.press("[data-battle-give-up-yes]");
+			await two.has("[data-battle-end=lost]");
 
 			// All that ever left both Pis.
 			const said = way.said().join("\n");

@@ -29,7 +29,7 @@ export type Person = {
 	/** The last ones, the newest first. */
 	past: Past[];
 	/** Playing with other Pis; left out: never turned on. */
-	far?: { on: boolean; name: string; match?: { id: string; secret: string } };
+	far?: { on: boolean; name: string };
 };
 /** `person` is `""` for the machine. */
 export type Seated = { person: string; name: string; level: number; goneAt: number; again: boolean; left: boolean };

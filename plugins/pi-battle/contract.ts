@@ -169,7 +169,8 @@ export const FarView = obj({
 	name: str(),
 	/** Where the referee is; `""`: nowhere, so there is nobody to play with. */
 	referee: str(),
-	line: oneOf("off", "connecting", "on", "down", "old", "full", "crowded"),
+	/** `stopped`, `old`, `full`, `rude`: it isn't tried again until the person asks. */
+	line: oneOf("off", "connecting", "on", "down", "crowded", "stopped", "old", "full", "rude"),
 	seeking: int(),
 	seekers: arr(Rival),
 	asked: arr(obj({ ...{ person: str(), name: str(), level: int() }, until: int() })),

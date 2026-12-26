@@ -16,7 +16,7 @@ export const CLOSED = {
 	bad: 4001,
 	fast: 4002,
 	replaced: 4003,
-	/** For today. */
+	/** For today: everybody, or whoever comes from there. */
 	full: 4004,
 	crowded: 4005,
 	unproven: 4006,
@@ -24,18 +24,23 @@ export const CLOSED = {
 } as const;
 
 export const MOST_NAME = 20;
+/** Who plays against you when nobody does: nobody else is called so. */
+const RESERVED = /^(la )?m[aá]quina$|^(the )?machine$/i;
 /**
- * A name as it is shown: letters, digits, spaces and little else, so it is no link, no order and no drawing. `""`: there
- * is none left of it.
+ * A name as it is shown: Latin letters with their accents, digits, spaces and `-`, `_`, `.`, each as wide as one, none
+ * out of sight. `""`: there is none left of it.
  */
 export function cleanName(text: unknown): string {
 	if (typeof text !== "string") return "";
-	const kept = text
+	const name = text
 		.slice(0, 200)
-		.normalize("NFKC")
-		.replace(/[^\p{L}\p{N} '_-]/gu, " ")
-		.replace(/\s+/g, " ");
-	return [...kept].slice(0, MOST_NAME).join("").trim();
+		.normalize("NFC")
+		.replace(/[^A-Za-z0-9 _.\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f\u1e00-\u1eff-]/g, " ")
+		.replace(/ +/g, " ")
+		.trim()
+		.slice(0, MOST_NAME)
+		.trim();
+	return /[A-Za-z0-9\u00c0-\u017f\u1e00-\u1eff]/.test(name) && !RESERVED.test(name) ? name : "";
 }
 
 export type Pick = "0" | "1" | "2" | "3" | "change";

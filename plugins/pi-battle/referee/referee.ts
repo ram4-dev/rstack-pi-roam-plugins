@@ -25,6 +25,22 @@ export type Limits = {
 	/** At once, all of them, and from one address. */
 	readonly connections: number;
 	readonly perAddress: number;
+	/** Battles in a day from one address: one alone can't take everybody's. */
+	readonly battlesPerAddress: number;
+	/** What a connection may say, of messages: a person needs far fewer. Left out: two, and twenty at once. */
+	readonly perSecond?: number;
+};
+/**
+ * What is counted of a day. An address is only here as a print of it, made with a salt that is new each day and goes
+ * with it: tomorrow nobody can tell whose any of them was.
+ */
+export type Day = { day: string; salt: string; battles: number };
+/** `spent`: battles that were begun or called off by whoever comes from there. `begun`: what their next creatures go by. */
+export type Counted = { spent: number; begun: number };
+export type Kept = {
+	readonly battles: readonly string[];
+	readonly day: Day | undefined;
+	readonly addresses: readonly (Counted & { readonly print: string })[];
 };
 export type Outside = {
 	readonly now: () => number;
@@ -32,21 +48,29 @@ export type Outside = {
 	readonly random: () => number;
 	readonly put: (id: string, body: string) => void;
 	readonly drop: (id: string) => void;
-	/** Battles begun on `day`, counted where a restart doesn't lose it. */
-	readonly battles: (day: string) => number;
-	readonly begun: (day: string) => void;
+	/** Keeps the day; a new one begins with no addresses. */
+	readonly putDay: (day: Day, isNew: boolean) => void;
+	readonly putAddress: (print: string, counted: Counted) => void;
 	readonly limits: Limits;
 };
 
 const HELLO_MS = 8_000;
 /** Both have to look their creatures up, the first time in somebody else's service. */
 const SHEET_MS = 45_000;
-/** Without looking for a battle nor playing one. */
+/** Without a word, but in a battle: looking for one doesn't keep a place for ever. */
 const IDLE_MS = 15 * 60_000;
+/** With everything taken, whoever has said nothing for this long leaves their place. */
+const YIELDS_MS = 2 * 60_000;
 /** Messages: so many at once, and so many a second after. A person needs far fewer. */
 const BURST = 20;
 const PER_SECOND = 2;
+/** And so many in all, for each connection: a hundred battles take fewer. */
+const MOST_MESSAGES = 5_000;
+/** An address that breaks the rules isn't let in for a while. */
+const OUT_MS = 10 * 60_000;
 const SHOWN = 20;
+/** What changes only for who looks around is told once a second. */
+const LOBBY_MS = 1_000;
 /** Under this, a battle always ended: what is older was left by a stop. */
 export const OLDEST_MS = 60 * 60_000;
 
@@ -62,7 +86,12 @@ type Player = {
 	tokens: number;
 	at: number;
 	busyAt: number;
+	said: number;
 	last: string;
+	/** What was told of them alone, and when anything was. */
+	lastOwn: string;
+	toldAt: number;
+	soon: ReturnType<typeof setTimeout> | undefined;
 	open: boolean;
 	timer: ReturnType<typeof setTimeout> | undefined;
 	/** One message after another. */
@@ -75,8 +104,6 @@ type Preparing = {
 	readonly sheets: Map<string, string>;
 	readonly done: (how: Paired) => void;
 	readonly own: () => Paired;
-	/** Whether what the creatures are is asked for. */
-	readonly asks: boolean;
 };
 
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> =>
@@ -93,6 +120,17 @@ async function proven(key: string, proof: string, text: string): Promise<boolean
 	} catch {
 		return false;
 	}
+}
+
+async function printOf(salt: string, text: string): Promise<Uint8Array> {
+	const bytes = new TextEncoder().encode(`${salt}\n${text}`);
+	return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+/** Each one's own order of the others: nobody is under all the rest for everybody. */
+export function shuffled(own: string, key: string): number {
+	let hash = 2_166_136_261;
+	for (const letter of own + key) hash = Math.imul(hash ^ letter.charCodeAt(0), 16_777_619);
+	return hash >>> 0;
 }
 
 const NO_WORDS = { es: "", en: "" };
@@ -123,9 +161,17 @@ export class Referee {
 	readonly #byKey = new Map<string, Player>();
 	readonly #preparing = new Set<Preparing>();
 	#telling = false;
+	#day: Day;
+	readonly #counted = new Map<string, Counted>();
+	/** Until when an address isn't let in. Only here, and never kept. */
+	readonly #outUntil = new Map<string, number>();
+	/** Battles that are being got ready; those that wait for an answer are in `#preparing`. */
+	#pairing = 0;
 
-	constructor(out: Outside, kept: readonly string[]) {
+	constructor(out: Outside, kept: Kept) {
 		this.#out = out;
+		this.#day = kept.day ?? { day: "", salt: "", battles: 0 };
+		for (const { print, spent, begun } of kept.addresses) this.#counted.set(print, { spent, begun });
 		this.#arena = new Arena({
 			...{ now: out.now, random: out.random, today: () => "" },
 			draw: async () => ({ team: { creatures: ownTeam(0), types: {}, chart: {} }, api: false }),
@@ -144,7 +190,7 @@ export class Referee {
 			failed: () => undefined,
 		});
 		const battles: Playing[] = [];
-		for (const body of kept) {
+		for (const body of kept.battles) {
 			const playing = JSON.parse(body) as Playing;
 			if (playing.at + OLDEST_MS > out.now()) battles.push(playing);
 			else out.drop(playing.id);
@@ -163,6 +209,11 @@ export class Referee {
 		host: string,
 	): { message(text: unknown): void; closed(): void } | undefined {
 		const { connections, perAddress } = this.#out.limits;
+		if ((this.#outUntil.get(address) ?? 0) > this.#out.now()) {
+			socket.close(CLOSED.fast, "come back later");
+			return undefined;
+		}
+		if (this.#players.size >= connections) this.#makeRoom();
 		const theirs = [...this.#players].filter((each) => each.address === address).length;
 		if (this.#players.size >= connections || theirs >= perAddress) {
 			socket.close(CLOSED.crowded, "crowded");
@@ -172,7 +223,8 @@ export class Referee {
 		const nonce = textOf(crypto.getRandomValues(new Uint8Array(24)));
 		const player: Player = {
 			...{ socket, address, host, nonce, key: "", name: "", api: false, tokens: BURST, at: now, busyAt: now },
-			...{ last: "", open: true, timer: undefined, line: Promise.resolve() },
+			...{ last: "", lastOwn: "", toldAt: 0, soon: undefined, said: 0, open: true, timer: undefined },
+			line: Promise.resolve(),
 		};
 		player.timer = setTimeout(() => this.#close(player, CLOSED.bad, "no hello"), HELLO_MS);
 		this.#players.add(player);
@@ -181,15 +233,24 @@ export class Referee {
 			message: (text) => {
 				if (!player.open) return;
 				const now = this.#out.now();
-				player.tokens = Math.min(BURST, player.tokens + ((now - player.at) / 1000) * PER_SECOND) - 1;
+				player.tokens =
+					Math.min(
+						BURST,
+						player.tokens + ((now - player.at) / 1000) * (this.#out.limits.perSecond ?? PER_SECOND),
+					) - 1;
 				player.at = now;
+				player.busyAt = now;
 				if (player.tokens < 0) {
-					this.#close(player, CLOSED.fast, "too fast");
+					this.#throwOut(player, CLOSED.fast, "too fast");
+					return;
+				}
+				if (++player.said > MOST_MESSAGES) {
+					this.#close(player, CLOSED.idle, "that is all for one connection");
 					return;
 				}
 				const said = readToReferee(text);
 				if (said === undefined) {
-					this.#close(player, CLOSED.bad, "not understood");
+					this.#throwOut(player, CLOSED.bad, "not understood");
 					return;
 				}
 				player.line = player.line
@@ -213,15 +274,15 @@ export class Referee {
 		const arena = this.#arena;
 		switch (said.t) {
 			case "seek":
-				if (said.on && this.#isFull(player)) return;
+				if (said.on && (await this.#isFull(player))) return;
 				arena.seek(key, said.on);
 				break;
 			case "ask":
-				if (this.#isFull(player)) return;
+				if (await this.#isFull(player)) return;
 				arena.ask(key, said.to);
 				break;
 			case "answer":
-				if (said.yes && this.#isFull(player)) return;
+				if (said.yes && (await this.#isFull(player))) return;
 				arena.answer(key, said.to, said.yes);
 				break;
 			case "pick":
@@ -234,7 +295,7 @@ export class Referee {
 				break;
 			}
 			case "again":
-				if (this.#isFull(player)) return;
+				if (await this.#isFull(player)) return;
 				arena.again(key, said.id);
 				break;
 			case "leave":
@@ -262,13 +323,63 @@ export class Referee {
 		this.#arena.levels(undefined, () => EVEN_LEVEL);
 		this.#here();
 	}
-	#isFull(player: Player): boolean {
-		const { battles, limits } = this.#out;
-		if (battles(this.#day()) < limits.battles) return false;
+	/** Whoever breaks the rules, with all that comes from there. */
+	#throwOut(player: Player, code: number, reason: string): void {
+		const now = this.#out.now();
+		for (const [address, until] of this.#outUntil) if (until <= now) this.#outUntil.delete(address);
+		if (this.#outUntil.size < 10_000) this.#outUntil.set(player.address, now + OUT_MS);
+		this.#close(player, code, reason);
+	}
+	/** Whoever has said nothing for the longest, and isn't playing, gives their place. */
+	#makeRoom(): void {
+		const now = this.#out.now();
+		const [quiet] = [...this.#players]
+			.filter(({ key, busyAt }) => now - busyAt >= YIELDS_MS && !this.#isPlaying(key))
+			.sort((a, b) => a.busyAt - b.busyAt);
+		if (quiet !== undefined) this.#close(quiet, CLOSED.idle, "somebody else needs the place");
+	}
+	readonly #isPlaying = (key: string): boolean =>
+		this.#preparingOf(key) !== undefined || this.#arena.playingOf(key)?.[0].battle.end === null;
+
+	async #isFull(player: Player): Promise<boolean> {
+		const { battles, battlesPerAddress } = this.#out.limits;
+		const { counted } = await this.#countOf(player.address);
+		if (this.#day.battles < battles && counted.spent < battlesPerAddress) return false;
 		this.#close(player, CLOSED.full, "full for today");
 		return true;
 	}
-	#day = () => new Date(this.#out.now()).toISOString().slice(0, 10);
+	/** Today, which begins with the first one who needs it. */
+	#today(): Day {
+		const day = new Date(this.#out.now()).toISOString().slice(0, 10);
+		if (this.#day.day !== day) {
+			this.#day = { day, salt: textOf(crypto.getRandomValues(new Uint8Array(24))), battles: 0 };
+			this.#counted.clear();
+			this.#out.putDay(this.#day, true);
+		}
+		return this.#day;
+	}
+	async #countOf(address: string): Promise<{ print: string; counted: Counted }> {
+		const { salt } = this.#today();
+		const print = textOf((await printOf(salt, address)).slice(0, 12));
+		return { print, counted: this.#counted.get(print) ?? { spent: 0, begun: 0 } };
+	}
+	#count(print: string, more: Partial<Counted>, isKept = true): void {
+		const { spent, begun } = this.#counted.get(print) ?? { spent: 0, begun: 0 };
+		const counted = { spent: spent + (more.spent ?? 0), begun: begun + (more.begun ?? 0) };
+		this.#counted.set(print, counted);
+		if (isKept) this.#out.putAddress(print, counted);
+	}
+	/** Every word that was heard has been dealt with, but for what somebody has to answer. */
+	async settled(): Promise<void> {
+		for (let quiet = 0; quiet < 3; ) {
+			const lines = [...this.#players].map(({ line }) => line);
+			await Promise.all(lines);
+			// As long as a print takes: that is all there is to wait for.
+			await printOf("", "");
+			const isQuiet = [...this.#players].every(({ line }) => lines.includes(line));
+			quiet = isQuiet && !this.#telling && this.#pairing === this.#preparing.size ? quiet + 1 : 0;
+		}
+	}
 
 	#here(): void {
 		this.#arena.here(new Map([...this.#byKey].map(([key, { name }]) => [key, name])));
@@ -286,6 +397,7 @@ export class Referee {
 		if (!player.open) return;
 		player.open = false;
 		clearTimeout(player.timer);
+		clearTimeout(player.soon);
 		this.#players.delete(player);
 		const { key } = player;
 		if (key === "" || this.#byKey.get(key) !== player) return;
@@ -294,11 +406,40 @@ export class Referee {
 		this.#here();
 	}
 
-	#preparingOf = (key: string): Preparing | undefined => [...this.#preparing].find(({ keys }) => keys.includes(key));
-	/** The creatures of a battle: PokéAPI's if both play with them and say the same of each, or else the plugin's own. */
+	readonly #preparingOf = (key: string): Preparing | undefined =>
+		[...this.#preparing].find(({ keys }) => keys.includes(key));
+	/**
+	 * The creatures of a battle: PokéAPI's if both play with them and say the same of each, or else the plugin's own.
+	 * It counts from here, before anything is got ready. Each one's creatures go by where they come from and how many
+	 * battles were begun from there today: called off, the next ones are the same.
+	 */
 	async #pair(first: string, second: string): Promise<Paired> {
-		const seed = () => Math.floor(this.#out.random() * 2 ** 31);
-		const seeds: [number, number] = [seed(), seed()];
+		this.#pairing++;
+		try {
+			return await this.#pairNow([first, second]);
+		} finally {
+			this.#pairing--;
+		}
+	}
+	async #pairNow(keys: readonly [string, string]): Promise<Paired> {
+		const players = keys.map((key) => this.#byKey.get(key));
+		const [one, two] = players;
+		const { battles, battlesPerAddress } = this.#out.limits;
+		if (one === undefined || two === undefined)
+			return { kind: "off", by: keys.filter((key) => !this.#byKey.has(key)) };
+		const [a, b] = [await this.#countOf(one.address), await this.#countOf(two.address)];
+		const day = this.#today();
+		if (day.battles >= battles) return { kind: "off", by: keys };
+		const spent = [a, b].map(({ counted }) => counted.spent >= battlesPerAddress);
+		if (spent.includes(true)) return { kind: "off", by: keys.filter((_key, at) => spent[at]) };
+		day.battles += 1;
+		this.#out.putDay(day, false);
+		for (const { print } of [a, b]) this.#count(print, { spent: 1 }, false);
+		const seedOf = async ({ print, counted }: typeof a, which: number) => {
+			const hash = await printOf(day.salt, `${print} ${counted.begun} ${a.print === b.print ? which : 0}`);
+			return new DataView(hash.buffer).getUint32(0) >>> 1;
+		};
+		const seeds: [number, number] = [await seedOf(a, 0), await seedOf(b, 1)];
 		const own = (): Paired => ({
 			kind: "ready",
 			teams: [
@@ -307,20 +448,36 @@ export class Referee {
 			],
 			drawn: { set: "own", seeds },
 		});
-		const asks = [first, second].every((key) => this.#byKey.get(key)?.api === true);
+		const areHere = keys.every((key) => this.#byKey.has(key));
+		const how = !areHere
+			? ({ kind: "off", by: keys.filter((key) => !this.#byKey.has(key)) } as const)
+			: one.api && two.api
+				? await this.#ask(keys, seeds, own)
+				: own();
+		if (how.kind === "ready") {
+			for (const { print } of [a, b]) this.#count(print, { begun: 1 });
+		} else {
+			// Whoever called it off spent it, and the other one didn't.
+			day.battles = Math.max(0, day.battles - 1);
+			this.#out.putDay(day, false);
+			for (const [at, { print }] of [a, b].entries())
+				this.#count(print, { spent: how.by.includes(keys[at]!) ? 0 : -1 });
+		}
+		return how;
+	}
+	/** Asks both what the creatures of `seeds` are. */
+	async #ask(keys: readonly [string, string], seeds: [number, number], own: () => Paired): Promise<Paired> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let preparing: Preparing | undefined;
-		const how = !asks
-			? own()
-			: await new Promise<Paired>((done) => {
-					const id = `${this.#out.now().toString(36)}-${seeds[0].toString(36)}`;
-					preparing = { id, keys: [first, second], seeds, sheets: new Map(), done, own, asks };
-					this.#preparing.add(preparing);
-					timer = setTimeout(() => done(own()), SHEET_MS);
-				});
+		const how = await new Promise<Paired>((done) => {
+			const id = `p${textOf(crypto.getRandomValues(new Uint8Array(12)))}`;
+			preparing = { id, keys, seeds, sheets: new Map(), done, own };
+			this.#preparing.add(preparing);
+			timer = setTimeout(() => done(own()), SHEET_MS);
+			this.#tell();
+		});
 		clearTimeout(timer);
 		if (preparing !== undefined) this.#preparing.delete(preparing);
-		if (how.kind === "ready") this.#out.begun(this.#day());
 		return how;
 	}
 	#sheet(key: string, id: string, sheet: Sheet | null): void {
@@ -371,17 +528,26 @@ export class Referee {
 	}
 	#tellOne(player: Player, now: number): void {
 		const state = this.#stateOf(player.key);
-		const busy = state.seeking !== 0 || state.match?.end === null || state.prepare !== null;
-		if (busy) player.busyAt = now;
 		clearTimeout(player.timer);
-		if (!busy) {
+		if (state.match?.end !== null || state.match === null) {
 			const left = Math.max(0, player.busyAt + IDLE_MS - now);
 			player.timer = setTimeout(() => this.#close(player, CLOSED.idle, "idle"), left);
+		} else player.busyAt = now;
+		const { now: _now, seekers, ...own } = state;
+		const [mine, all] = [JSON.stringify(own), JSON.stringify([own, seekers])];
+		if (all === player.last) return;
+		// Who else is looking can wait a moment, as many come and go.
+		if (mine === player.lastOwn && now - player.toldAt < LOBBY_MS) {
+			player.soon ??= setTimeout(
+				() => {
+					player.soon = undefined;
+					this.#tell();
+				},
+				LOBBY_MS - (now - player.toldAt),
+			);
+			return;
 		}
-		const { now: _now, ...rest } = state;
-		const text = JSON.stringify(rest);
-		if (text === player.last) return;
-		player.last = text;
+		Object.assign(player, { last: all, lastOwn: mine, toldAt: now });
 		this.#send(player, state);
 	}
 	readonly #known = new Set<string>();
@@ -402,10 +568,15 @@ export class Referee {
 		const preparing = this.#preparingOf(key);
 		const playing = this.#arena.playingOf(key);
 		const rival = preparing?.keys.find((each) => each !== key) ?? "";
+		const nonce = this.#byKey.get(key)?.nonce ?? "";
 		const { seeking, asking, refused } = view;
 		return {
 			...{ t: "state", now: this.#out.now(), seeking, asking, refused: refused as FarState["refused"] },
-			seekers: view.seekers.slice(0, SHOWN).map(({ person, name }) => ({ key: person, name })),
+			seekers: view.seekers
+				.map(({ person, name }) => ({ key: person, name, place: shuffled(nonce, person) }))
+				.sort((a, b) => a.place - b.place)
+				.slice(0, SHOWN)
+				.map(({ key, name }) => ({ key, name })),
 			asked: view.asked.slice(0, SHOWN).map(({ person, name, until }) => ({ key: person, name, until })),
 			prepare:
 				preparing === undefined

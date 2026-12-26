@@ -20,9 +20,10 @@ import { movesOf } from "./engine.ts";
 import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
+import { shown } from "./names.ts";
+import { OtherPis } from "./other-pis.tsx";
 import { Pictures, usePictures } from "./pictures.ts";
 import { type Language, TypeChip } from "./types.tsx";
-import { cleanName } from "./wire.ts";
 
 const NOTHING = [] as const;
 /** Without anybody, how long until the machine is offered. */
@@ -137,7 +138,9 @@ function Asked({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 		<>
 			{asked.map(({ person, name, level, until }) => (
 				<div className={styles.asked} data-battle-asked={name} key={person} role="alert">
-					<strong>{person.startsWith("far:") ? t("askedFar", name) : t("asked", name, level)}</strong>
+					<strong>
+						{person.startsWith("far:") ? t("askedFar", shown(name)) : t("asked", shown(name), level)}
+					</strong>
 					<span className={styles.quiet}>{secondsTo(until, now)} s</span>
 					<span className={styles.buttons}>
 						<Button
@@ -186,7 +189,7 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 			<section className={styles.panel} data-battle-rivals="">
 				<h2>{t("rivals")}</h2>
 				<div className={styles.seeking} data-battle-preparing="">
-					<output>{t("farPreparing", name)}</output>
+					<output>{t("farPreparing", shown(name))}</output>
 					<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.giveUp({ match: id }, ctx))}>
 						{t("farCancel")}
 					</Button>
@@ -228,13 +231,13 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 				{seekers.map(({ person, name, level }) => (
 					<li data-battle-seeker={name} key={person}>
 						<span className={styles.seeker}>
-							<span className={styles.rivalName}>{name}</span>
+							<span className={styles.rivalName}>{shown(name)}</span>
 							<span className={styles.quiet}>
 								{person.startsWith("far:") ? t("farEven") : t("levelShort", level)}
 							</span>
 						</span>
 						<Button
-							aria-label={t("challengeOne", name)}
+							aria-label={t("challengeOne", shown(name))}
 							density="compact"
 							hierarchy="secondary"
 							disabled={action.pending || asking !== null}
@@ -246,69 +249,13 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 				))}
 			</ul>
 			{asking !== null ? (
-				<output data-battle-asking="">{t("asking", asking.name, secondsTo(asking.until, now))}</output>
+				<output data-battle-asking="">{t("asking", shown(asking.name), secondsTo(asking.until, now))}</output>
 			) : refused === "no" || refused === "silent" || refused === "gone" ? (
 				<output data-battle-refused={refused}>{t(`refused_${refused}`)}</output>
 			) : null}
 			<ErrorLine text={action.error} />
 			{far.referee === "" ? null : <OtherPis far={far} play={play} />}
 		</section>
-	);
-}
-
-const LINES = {
-	connecting: "farConnecting",
-	on: "farOn",
-	down: "farDown",
-	old: "farOld",
-	full: "farFull",
-	crowded: "farCrowded",
-	off: "farIdle",
-} as const;
-/** The way to people of other Pis: what is told of you, before you turn it on, and by which name. */
-function OtherPis({ far, play }: { readonly far: FarView; readonly play: Play }) {
-	const { t } = useMessages(messages);
-	const action = useAction(play);
-	const [name, setName] = useState(far.name);
-	const save = async (on: boolean) => {
-		const { kind } = await action.run((ctx) => play.setFar({ on, name }, ctx));
-		// As the others will read it.
-		if (kind === "done") setName(cleanName(name));
-	};
-	const changed = name.trim() !== far.name;
-	return (
-		<div className={styles.far} data-battle-far={far.on ? far.line : "no"}>
-			<RowList>
-				<SwitchRow
-					checked={far.on}
-					description={t("farAbout")}
-					disabled={action.pending}
-					label={t("far")}
-					onChange={(on) => void save(on)}
-				/>
-				<InputRow
-					data={{ "data-battle-far-name": "" }}
-					end={
-						far.on && changed ? (
-							<Button
-								data-battle-far-save=""
-								density="compact"
-								hierarchy="secondary"
-								onClick={() => void save(true)}
-							>
-								{t("farSave")}
-							</Button>
-						) : undefined
-					}
-					label={t("farName")}
-					onChange={setName}
-					onSubmit={() => void save(far.on)}
-					value={name}
-				/>
-			</RowList>
-			{far.on ? <output className={styles.quiet}>{t(LINES[far.line])}</output> : null}
-			<ErrorLine text={action.error} />
-		</div>
 	);
 }
 
@@ -414,7 +361,7 @@ function Past({ view: { past, won, lost } }: { readonly view: View }) {
 						<span className={styles.result} data-won={each.won ? "" : undefined}>
 							{each.won ? t("wonOne") : t("lostOne")}
 						</span>
-						<span className={styles.rivalName}>{each.machine ? t("machine") : each.rival}</span>
+						<span className={styles.rivalName}>{each.machine ? t("machine") : shown(each.rival)}</span>
 						<time className={styles.quiet} dateTime={new Date(each.at).toISOString()}>
 							{new Date(each.at).toLocaleDateString(t("lang"), { day: "numeric", month: "short" })}
 						</time>

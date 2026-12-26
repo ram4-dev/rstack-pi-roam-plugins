@@ -6,7 +6,7 @@ import { GONE_MS, TURN_MS } from "../arena.ts";
 import { dicer } from "../engine.ts";
 import { sheetOf } from "../far.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
-import { Referee } from "../referee/referee.ts";
+import { type Counted, type Day, type Kept, Referee, shuffled } from "../referee/referee.ts";
 import {
 	CLOSED,
 	cleanName,
@@ -23,9 +23,8 @@ import {
 } from "../wire.ts";
 
 const HOST = "referee.example";
-/** Node's own, before the test's clock takes its place: keys are checked in another thread. */
-const wait = setTimeout;
-const settle = () => new Promise<void>((done) => void wait(done, 12));
+/** Keys and prints are made in another thread: it is over when it is, and not after so many milliseconds. */
+const settle = () => w.referee.settled();
 
 async function keys() {
 	const { publicKey, privateKey } = (await webcrypto.subtle.generateKey("Ed25519", true, [
@@ -39,9 +38,11 @@ async function keys() {
 }
 type Keys = Awaited<ReturnType<typeof keys>>;
 
-function world(limits = {}, kept: readonly string[] = []) {
+let comers = 0;
+function world(limits = {}, kept: Partial<Kept> = {}) {
 	const stored = new Map<string, string>();
-	const days = new Map<string, number>();
+	const addresses = new Map<string, Counted>(kept.addresses?.map(({ print, ...counted }) => [print, counted]));
+	const days: Day[] = [];
 	let writes = 0;
 	const referee = new Referee(
 		{
@@ -53,16 +54,20 @@ function world(limits = {}, kept: readonly string[] = []) {
 			drop: (id) => {
 				if (stored.delete(id)) writes++;
 			},
-			battles: (day) => days.get(day) ?? 0,
-			begun: (day) => {
+			putDay: (day, isNew) => {
 				writes++;
-				days.set(day, (days.get(day) ?? 0) + 1);
+				if (isNew) addresses.clear();
+				days.push({ ...day });
 			},
-			limits: { battles: 50, connections: 20, perAddress: 20, ...limits },
+			putAddress: (print, counted) => {
+				writes++;
+				addresses.set(print, counted);
+			},
+			limits: { battles: 50, connections: 20, perAddress: 20, battlesPerAddress: 50, ...limits },
 		},
-		kept,
+		{ battles: [], day: undefined, addresses: [], ...kept },
 	);
-	const connect = (address = "somewhere") => {
+	const connect = (address = `somewhere-${++comers}`) => {
 		const got: string[] = [];
 		let closed = 0;
 		const line = referee.connect(
@@ -101,15 +106,15 @@ function world(limits = {}, kept: readonly string[] = []) {
 	};
 	const join = async (
 		name: string,
-		{ api = false, as, host = HOST }: { api?: boolean; as?: Keys; host?: string } = {},
+		{ api = false, as, host = HOST, from }: { api?: boolean; as?: Keys; host?: string; from?: string } = {},
 	) => {
 		const who = as ?? (await keys());
-		const line = connect();
+		const line = connect(from);
 		const proof = await who.sign(proofText(host, line.nonce(), who.key));
 		await line.say({ t: "hello", v: PROTOCOL, key: who.key, proof, name, api });
 		return { ...line, ...who };
 	};
-	return { referee, stored, connect, join, writes: () => writes };
+	return { referee, stored, addresses, days, connect, join, writes: () => writes };
 }
 let w: ReturnType<typeof world>;
 beforeEach(() => {
@@ -133,6 +138,9 @@ it("who looks is seen by a name and a key, and nothing else; asked and accepted,
 	const one = await w.join("Uno");
 	const two = await w.join("Dos");
 	await one.say({ t: "seek", on: true });
+	// Who comes and goes is told once a second.
+	mock.timers.tick(1_000);
+	await settle();
 	assert.deepEqual(two.state().seekers, [{ key: one.key, name: "Uno" }]);
 	await two.say({ t: "ask", to: one.key });
 	assert.deepEqual(
@@ -292,7 +300,7 @@ it("who doesn't choose attacks anyway, and a battle outlives the referee's resta
 	const { id } = one.match();
 	const kept = [...w.stored.values()];
 	w.referee.close();
-	w = world({}, kept);
+	w = world({}, { battles: kept });
 	const back = await w.join("Uno", { as: { key: one.key, sign: one.sign } });
 	assert.deepEqual([back.match().id, back.match().turn], [id, 2]);
 	const other = await w.join("Dos", { as: { key: two.key, sign: two.sign } });
@@ -300,9 +308,9 @@ it("who doesn't choose attacks anyway, and a battle outlives the referee's resta
 	// What was left for an hour is dropped.
 	mock.timers.tick(1);
 	const old = JSON.parse(kept[0]!) as { at: number };
-	const later = world({}, [JSON.stringify({ ...old, at: Date.now() - 2 * 3_600_000 })]);
-	assert.equal((await later.join("Uno", { as: { key: one.key, sign: one.sign } })).state().match, null);
-	later.referee.close();
+	w.referee.close();
+	w = world({}, { battles: [JSON.stringify({ ...old, at: Date.now() - 2 * 3_600_000 })] });
+	assert.equal((await w.join("Uno", { as: { key: one.key, sign: one.sign } })).state().match, null);
 });
 
 it("a no stands: whoever got it can't ask again and again", async () => {
@@ -355,6 +363,121 @@ it("limits: too long, too many, not understood, crowded, another version, and th
 	assert.equal(tomorrow.closed(), 0);
 });
 
+it("one address alone can't take everybody's battles; of it only a print is kept, with a salt of the day", async () => {
+	w.referee.close();
+	w = world({ battles: 100, battlesPerAddress: 3 });
+	const [a, b] = [await w.join("Uno", { from: "9.9.9.9" }), await w.join("Dos", { from: "8.8.8.8" })];
+	await a.say({ t: "seek", on: true });
+	await b.say({ t: "ask", to: a.key });
+	await a.say({ t: "answer", to: b.key, yes: true });
+	for (let times = 0; times < 2; times++) {
+		await a.say({ t: "quit", id: a.match().id });
+		await a.say({ t: "again", id: a.match().id });
+		await b.say({ t: "again", id: a.match().id });
+		mock.timers.tick(5_000);
+	}
+	await a.say({ t: "quit", id: a.match().id });
+	await a.say({ t: "again", id: a.match().id });
+	assert.equal(a.closed(), CLOSED.full);
+	// Another connection of the same, with another key: the same.
+	const same = await w.join("Tres", { from: "9.9.9.9" });
+	await same.say({ t: "seek", on: true });
+	assert.equal(same.closed(), CLOSED.full);
+	const other = await w.join("Cuatro", { from: "7.7.7.7" });
+	await other.say({ t: "seek", on: true });
+	assert.equal(other.closed(), 0);
+	const kept = JSON.stringify([[...w.addresses], w.days, [...w.stored]]);
+	assert.doesNotMatch(kept, /9\.9\.9\.9|8\.8\.8\.8/);
+	assert.equal(w.addresses.size, 2);
+	const [print] = [...w.addresses.keys()];
+	assert.equal(w.days.at(-1)?.battles, 3);
+	// A restart forgets nothing of it.
+	const day = w.days.at(-1);
+	const addresses = [...w.addresses].map(([print, counted]) => ({ print, ...counted }));
+	w.referee.close();
+	w = world({ battles: 100, battlesPerAddress: 3 }, { day, addresses });
+	const again = await w.join("Uno", { from: "9.9.9.9" });
+	await again.say({ t: "seek", on: true });
+	assert.equal(again.closed(), CLOSED.full);
+	// The next day, all of it is new.
+	mock.timers.tick(13 * 3_600_000);
+	const next = await w.join("Uno", { from: "9.9.9.9" });
+	await next.say({ t: "seek", on: true });
+	assert.equal(next.closed(), 0);
+	assert.notEqual(w.days.at(-1)?.salt, day?.salt);
+	assert.ok(!w.addresses.has(print!));
+});
+
+it("a day's last battle is taken before it is got ready; called off, it is given back but to whoever did", async () => {
+	w.referee.close();
+	w = world({ battles: 1 });
+	const { one, two } = await paired([true, true]);
+	assert.equal(w.days.at(-1)?.battles, 1);
+	const more = await w.join("Tres");
+	await more.say({ t: "seek", on: true });
+	assert.equal(more.closed(), CLOSED.full);
+	await two.say({ t: "quit", id: two.state().prepare!.id });
+	assert.equal(w.days.at(-1)?.battles, 0);
+	assert.deepEqual([...w.addresses.values()].map(({ spent }) => spent).sort(), [0, 1]);
+	assert.ok(one.state().seeking > 0);
+});
+
+it("calling off doesn't draw others: the same creatures come, with anybody and with another key", async () => {
+	const seen = new Set<string>();
+	for (let times = 0; times < 6; times++) {
+		const cheat = await w.join(`Vivo ${times}`, { api: true, from: "6.6.6.6" });
+		const other = await w.join(`Otro ${times}`, { api: true });
+		await other.say({ t: "seek", on: true });
+		await cheat.say({ t: "ask", to: other.key });
+		await other.say({ t: "answer", to: cheat.key, yes: true });
+		const { seeds, id } = cheat.state().prepare!;
+		// They were the one who asked: the first of the two.
+		seen.add(`${seeds[0]}`);
+		await cheat.say({ t: "quit", id });
+		cheat.cut();
+		other.cut();
+	}
+	assert.equal(seen.size, 1);
+});
+
+it("everybody sees others first, so nobody is under all the rest", () => {
+	const names = Array.from({ length: 16 }, (_each, at) => `N${at}`);
+	const firsts = new Set<string>();
+	for (let viewer = 0; viewer < 200; viewer++) {
+		const [first] = names.sort((a, b) => shuffled(`v${viewer}`, a) - shuffled(`v${viewer}`, b));
+		firsts.add(first!);
+	}
+	assert.ok(firsts.size > 10, `${firsts.size}`);
+});
+
+it("a full house: whoever says nothing gives their place; whoever breaks the rules isn't let in for a while", async () => {
+	w.referee.close();
+	w = world({ connections: 2 });
+	const quiet = await w.join("Uno");
+	mock.timers.tick(3 * 60_000);
+	const two = await w.join("Dos");
+	const three = await w.join("Tres");
+	assert.deepEqual([quiet.closed(), two.closed(), three.closed()], [CLOSED.idle, 0, 0]);
+	assert.equal(w.connect().closed(), CLOSED.crowded, "nobody has been quiet for long");
+	const rude = await w.join("Malo", { from: "5.5.5.5" }).catch(() => undefined);
+	assert.equal(rude, undefined);
+	two.cut();
+	const now = w.connect("5.5.5.5");
+	now.raw("{");
+	assert.equal(now.closed(), CLOSED.bad);
+	assert.equal(w.connect("5.5.5.5").closed(), CLOSED.fast);
+	assert.equal(w.connect("5.5.5.6").closed(), 0);
+	mock.timers.tick(11 * 60_000);
+	assert.equal(w.connect("5.5.5.5").closed(), 0);
+});
+
+it("looking for a battle doesn't keep a place for ever", async () => {
+	const one = await w.join("Uno");
+	await one.say({ t: "seek", on: true });
+	mock.timers.tick(16 * 60_000);
+	assert.equal(one.closed(), CLOSED.idle);
+});
+
 it("a whole battle, a rematch, and how much of the free plan it takes", async () => {
 	const { one, two } = await paired();
 	const { id } = one.match();
@@ -385,8 +508,16 @@ it("a name is only a name", () => {
 	for (const [text, clean] of [
 		["  Ana   Paz ", "Ana Paz"],
 		["<b>hola</b>", "b hola b"],
-		["https://malo.example/x", "https malo example x".slice(0, 20)],
+		["https://malo.example/x", "https malo.example x"],
 		["a\u202eb\u200b\u0000c", "a b c"],
+		["\u3164\uffa0\u115f\u17b4", ""],
+		["𒐫𒈙".repeat(9), ""],
+		["\uff21\ufb00ncho", "ncho"],
+		["\ufdfa ابجد Ñu", "Ñu"],
+		["n\u0303andu", "ñandu"],
+		["La máquina", ""],
+		["the MACHINE", ""],
+		["...", ""],
 		["Z\u0351\u0352\u0353algo", "Z algo"],
 		["Ñandú_7", "Ñandú_7"],
 		["🐑", ""],
