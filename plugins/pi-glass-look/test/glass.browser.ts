@@ -131,6 +131,7 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 	const p = await dressed({ plugins: [GLASS], post: false, flock: [] });
 	const { browser } = p;
 	const behind = `getComputedStyle(document.querySelector("[data-composer]")).backdropFilter`;
+	const window = `getComputedStyle(document.querySelector("[role=dialog]")).backdropFilter`;
 	try {
 		await p.talk(1);
 		// Automatic may have gone down a step already: the machine that tests is a slow one.
@@ -145,7 +146,9 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 			await asks(browser, {});
 			await browser.wait(`${WORN} === "lens"`);
 		}
+		await browser.wait(`${window}.includes("url(")`);
 		await p.glass(2);
+		await browser.wait(`${window} === "none"`);
 		await browser.wait(`${WORN} === "solid"`);
 	} finally {
 		await p.end();

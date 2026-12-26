@@ -13,13 +13,15 @@ export type Lens = {
 	readonly bend: number;
 	/** How much the middle is frosted, in px. */
 	readonly frost: number;
+	/** How much of the middle's frost and tint there is at the very edge, 0 to 1: less is a clearer rim. */
+	readonly veil: number;
 };
 
 /** Three thicknesses: the larger the piece, the more it bends and frosts. `radius` is also in `pieces.module.css`. */
 export const LENSES = {
-	field: { radius: 26, bezel: 18, bend: 34, frost: 10 },
-	menu: { radius: 20, bezel: 16, bend: 38, frost: 16 },
-	dialog: { radius: 28, bezel: 22, bend: 44, frost: 22 },
+	field: { radius: 26, bezel: 18, bend: 34, frost: 10, veil: 0.3 },
+	menu: { radius: 20, bezel: 16, bend: 38, frost: 16, veil: 0.4 },
+	dialog: { radius: 28, bezel: 22, bend: 44, frost: 22, veil: 0.6 },
 } as const satisfies Record<string, Lens>;
 export type Thickness = keyof typeof LENSES;
 
@@ -28,6 +30,8 @@ const LIGHT = { x: -0.5, y: -0.866 };
 /** The light the rim adds of its own, and how much it lights up what is behind it. */
 const SHINE = 0.3;
 const GATHER = 1.6;
+/** How much the rim melts what it bends, in px: a letter seen backwards is noise, a stroke of light is not. */
+const SOFT = 2.6;
 
 function bent(t: number): number {
 	const x = 1 - Math.min(1, Math.max(0, t));
@@ -70,7 +74,7 @@ export function rimAt(x: number, y: number, w: number, h: number, radius: number
 }
 
 /** The map: red and green say how far the picture moves, blue how much light the rim has. And the middle, as a mask. */
-function draw(w: number, h: number, { radius, bezel }: Lens): { readonly map: string; readonly middle: string } {
+function draw(w: number, h: number, { radius, bezel, veil }: Lens): { readonly map: string; readonly middle: string } {
 	const canvas = document.createElement("canvas");
 	canvas.width = w;
 	canvas.height = h;
@@ -90,7 +94,7 @@ function draw(w: number, h: number, { radius, bezel }: Lens): { readonly map: st
 			map.data[at + 1] = 128 - ny * moved * 127;
 			map.data[at + 2] = Math.min(1, facing(nx, ny) * (line + glow)) * 255;
 			map.data[at + 3] = 255;
-			middle.data[at + 3] = (0.3 + 0.7 * part * part * (3 - 2 * part)) * 255;
+			middle.data[at + 3] = (veil + (1 - veil) * part * part * (3 - 2 * part)) * 255;
 		}
 	}
 	paint.putImageData(map, 0, 0);
@@ -112,7 +116,7 @@ export function lensFilter(id: string, width: number, height: number, lens: Lens
 	return `<filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" ${box} color-interpolation-filters="sRGB">
 <feImage href="${map}" ${box} preserveAspectRatio="none" result="map"/>
 <feImage href="${middle}" ${box} preserveAspectRatio="none" result="middle"/>
-<feGaussianBlur in="SourceGraphic" stdDeviation="1"/>
+<feGaussianBlur in="SourceGraphic" stdDeviation="${SOFT}"/>
 <feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 ${whole}" result="soft"/>
 <feDisplacementMap in="soft" in2="map" scale="${((lens.bend * 255) / 127).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="bent"/>
 <feColorMatrix in="map" values="0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 ${whole}" result="light"/>

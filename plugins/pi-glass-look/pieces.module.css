@@ -6,15 +6,18 @@
 
 /* ── Glass ── */
 
+/* What a piece is made of, before anything says otherwise: as weak as a rule can be, so every case below wins. */
+:where([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
+	--glass-face: var(--glass-tint);
+	--glass-behind: blur(18px) saturate(1.6);
+}
+
 :root:root:root:root {
 	/* What opens, and windows. In a page that hasn't measured them yet, or can't bend light, they frost. */
 	& [data-base-ui-portal] [data-side][data-open]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
 	& [data-base-ui-portal] [data-side][data-ending-style]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
 	& [data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side]),
 	& [data-composer] {
-		--glass-face: var(--glass-tint);
-		--glass-behind: blur(18px) saturate(1.6);
-
 		border: 0;
 		background: var(--glass-face);
 		-webkit-backdrop-filter: var(--glass-behind);
@@ -103,6 +106,7 @@
 
 	/* Where the reader is: the one full block of blue. */
 	& [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
+		--semantic-color-background-canvas: var(--glass-block);
 		--semantic-color-text-primary: #ffffff;
 		--semantic-color-text-secondary: #ffffff;
 		--semantic-color-text-link: #ffffff;
@@ -228,6 +232,15 @@
 		& > button {
 			border-radius: 99px;
 		}
+	}
+
+	/* The model picker's parts meet edge to edge: only its choices are round. */
+	& [data-providers-models] {
+		--ram4-corner: 0px;
+	}
+
+	& [data-providers-models] [role="option"] {
+		border-radius: 12px;
 	}
 
 	& [role="menu"] > :is([role^="menuitem"], [role="group"] > *) {
