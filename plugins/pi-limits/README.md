@@ -25,6 +25,8 @@ Los proveedores son los que funcionan en el lugar que estás viendo.
 
 ## Un límite por cuenta
 
+![Antes, la misma cuenta repetida, tres proveedores sin dato y el nombre del collie; después, una entrada por cuenta](docs/antes-despues.webp)
+
 La misma cuenta en varias máquinas, y en el proveedor de Pi, es una sola entrada: el panel dice dónde está. Se sabe que es la misma por los identificadores que informa cada uno, nunca porque los porcentajes se parezcan:
 
 | Cuenta | En Pi | En una máquina |

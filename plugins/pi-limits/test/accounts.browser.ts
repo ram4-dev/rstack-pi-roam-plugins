@@ -98,7 +98,9 @@ it("a desktop: a chip for each account, and the name once", { skip: BROWSER_SKIP
 	try {
 		await open(page.home);
 		const said = `document.querySelector("${BAR}").ariaLabel`;
-		await browser.wait(`${said}.split(". ").length === 4 && !${said}.includes("consultando")`);
+		await browser.wait(
+			`${said}.split(". ").length === 4 && ${said}.includes("Anthropic pe…: 5 h") && ${said}.includes("Codex: 5 h")`,
+		);
 		assert.match(
 			await browser.evaluate<string>(said),
 			/Anthropic pe…: 5 h: 42% usado.*Claude Code lu…: 5 h: 7% usado.*Codex: 5 h: 11% usado/,
@@ -119,7 +121,7 @@ it("a desktop: a chip for each account, and the name once", { skip: BROWSER_SKIP
 		await browser.evaluate(`document.querySelector("${BAR}").click()`);
 		await browser.wait(`document.querySelectorAll("${PANEL} [data-limits-apart] li").length === 2`);
 		const panel = await text(PANEL);
-		assert.match(panel, /Con la sesión iniciada en: Pi, taller, servidor, notebook|taller, servidor, notebook, Pi/);
+		assert.match(panel, /Anthropic pe….*?Con la sesión iniciada en: notebook, servidor, taller, Pi/);
 		assert.match(panel, /prestada, Codex: sin sesión iniciada/);
 		assert.match(panel, /vieja, Claude Code, Codex: no se llega/);
 		assert.doesNotMatch(panel, /example\.com/);

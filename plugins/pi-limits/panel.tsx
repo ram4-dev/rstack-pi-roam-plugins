@@ -108,7 +108,8 @@ function Account({
 			<div className={styles.head}>
 				<Mark kind={kind} />
 				<h3 className={styles.title}>{name}</h3>
-				{account === "asking" ? null : (
+				{/* What tells no limit is never in the bar: there is nothing to leave out of it. */}
+				{account === "asking" || account === "none" ? null : (
 					<>
 						<span aria-hidden className={styles.note}>
 							{t("shown")}

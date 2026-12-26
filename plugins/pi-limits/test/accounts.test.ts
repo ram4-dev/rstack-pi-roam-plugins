@@ -80,32 +80,29 @@ it("one entry for each account, asked on one machine alone", async () => {
 		return [all, await until(ref.apart, (lines) => lines.length === 2, within("those apart", ctx))] as const;
 	});
 	const known = all.filter(({ account }) => account === "known");
-	const placesOf = ({ places }: AccountLimits) => places.map(({ machine }) => machine).join();
-	const [ana, luz] = ["uno,dos", "tres"].map(
+	const placesOf = ({ places }: AccountLimits) =>
+		places
+			.map(({ machine }) => machine)
+			.sort()
+			.join();
+	const [ana, luz] = ["dos,uno", "tres"].map(
 		(places) => known.find((each) => each.family === "anthropic" && placesOf(each) === places)!,
 	);
 	assert.ok(ana!.windows[0]!.percent === 42 || ana!.windows[0]!.percent === 43);
 	assert.equal(luz!.windows[0]!.percent, 77);
 	assert.deepEqual([ana!.hint, luz!.hint], ["pe…", "lu…"]);
 	const chat = known.find(({ family }) => family === "chatgpt")!;
-	assert.deepEqual([placesOf(chat), chat.hint], ["uno,dos", ""]);
+	assert.deepEqual([placesOf(chat), chat.hint], ["dos,uno", ""]);
 	assert.deepEqual(all.filter(({ account }) => account === "unknown").map(placesOf), ["cuatro"]);
-	assert.deepEqual(
-		apart.map(({ machine, why }) => [machine, why]),
-		[
-			["tres", "signIn"],
-			["cinco", "offline"],
-		],
-	);
+	assert.deepEqual(apart.map(({ machine, why }) => `${machine} ${why}`).sort(), ["cinco offline", "tres signIn"]);
 	for (const name of ["claude", "codex"] as const)
 		assert.equal(timesAsked(boxes[0]!.home, name) + timesAsked(boxes[1]!.home, name), 1, `${name}, once for both`);
 	const said = JSON.stringify([all, apart, logged]);
 	assert.doesNotMatch(said, new RegExp(`example\\.com|${ORGANIZATION}|workspace-1|user-`));
 });
 
-it("Pi's own provider of that account joins it and is the one asked; refused, a machine is", async () => {
+it("Pi's own provider of that account joins it", async () => {
 	const provider = await signIn(t, owner, pi, "anthropic", { method: "oauth", name: "Anthropic", answers: ["code"] });
-	refuses = true;
 	const joined = await asPerson(t, owner, pi, async (ref, ctx) => {
 		const find = (all: readonly AccountLimits[]) => all.find(({ providers }) => providers.includes(provider));
 		const all = await until(
@@ -117,27 +114,27 @@ it("Pi's own provider of that account joins it and is the one asked; refused, a 
 	});
 	assert.equal(joined.name, "Anthropic");
 	assert.deepEqual(new Set(joined.places.map(({ machine }) => machine)), new Set(["uno", "dos", ""]));
-	assert.ok(joined.windows[0]!.percent >= 42, "what a machine said");
 });
 
-it("a machine that went off leaves its account to the other", async () => {
+it("one that is off, or Pi's own refused, leaves the account to another machine", async () => {
 	const busy = timesAsked(boxes[0]!.home, "codex") === 1 ? 0 : 1;
 	boxes[busy]!.off();
 	const other = boxes[1 - busy]!;
 	// As if its turn had come: by hand it is a minute from the last.
 	await new Promise((done) => setTimeout(done, 61_000));
-	await asPerson(t, owner, pi, async (ref, ctx) => {
+	refuses = true;
+	const told = await asPerson(t, owner, pi, async (ref, ctx) => {
 		const before = await until(ref.accounts, (all) => all.length > 0, within("the accounts", ctx));
-		const { at } = before.find(({ family }) => family === "chatgpt")!;
+		const shared = before.filter(({ account, places }) => account === "known" && places.length > 1);
 		await ref.refresh({}, ctx);
-		await until(
-			ref.accounts,
-			(all) => {
-				const chat = all.find(({ family }) => family === "chatgpt");
-				return chat !== undefined && chat.at > at && chat.state === "ok";
-			},
-			within("the other machine", ctx),
+		const again = (all: readonly AccountLimits[]) =>
+			shared.map(({ id, at }) => all.find((each) => each.id === id && each.at > at && each.state === "ok"));
+		return again(
+			await until(ref.accounts, (all) => !again(all).includes(undefined), within("the other machine", ctx)),
 		);
 	});
+	assert.equal(told.length, 2);
+	assert.equal(net.asked.filter(({ url }) => url.includes("/oauth/usage")).length, 1, "Pi's own was asked first");
+	assert.notEqual(told.find((each) => each!.family === "anthropic")!.windows[0]!.percent, 41);
 	assert.equal(timesAsked(other.home, "codex"), 1);
 });

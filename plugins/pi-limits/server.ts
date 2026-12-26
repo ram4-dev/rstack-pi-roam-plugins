@@ -217,6 +217,8 @@ export default defineFacet((host, facet) => {
 	const whoAsks = (sources: readonly Source[]): Ask<Account>[] =>
 		sources
 			.filter((source) => source.family !== null && reached(source))
+			// Pi's own first: it answers at once, and names the account.
+			.sort((a, b) => Number(a.machine !== null) - Number(b.machine !== null))
 			.map((source) => ({
 				...{ key: source.id, everyMs: WHO_MS, againMs: WHO_AGAIN_MS },
 				read: (context) => askWho(source, context),
