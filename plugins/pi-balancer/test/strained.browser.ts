@@ -51,7 +51,12 @@ for (const [language, size, viewport, colorScheme] of [
 				const pi = await things.pi({}, ctx);
 				const by = { kind: "plugin", plugin: balancerPlugin.name } as const;
 				const input = { machine: mini, name: "mini", why, sessions: 2, who };
-				await raiseAsServer(things, Strained, { workspace: pi, input, why: "mini", by, key: "k", to: [owner.person] }, ctx);
+				await raiseAsServer(
+					things,
+					Strained,
+					{ workspace: pi, input, why: "mini", by, key: "k", to: [owner.person] },
+					ctx,
+				);
 				return pi;
 			});
 			await open(`/at/w/${pi}?app=${CodingApp}`);
@@ -68,7 +73,11 @@ for (const [language, size, viewport, colorScheme] of [
 			const form = await browser.evaluate<string>(`document.querySelector("[data-balancer-strained]").innerText`);
 			assert.match(form, /cargo build/);
 			if (language === "es")
-				assert.equal(await browser.evaluate(`document.body.innerText.includes("GB of RAM")`), false, "all in Spanish");
+				assert.equal(
+					await browser.evaluate(`document.body.innerText.includes("GB of RAM")`),
+					false,
+					"all in Spanish",
+				);
 			assert.match(
 				form,
 				language === "es" ? /menos de los 1 que deben quedar libres[\s\S]*no se sabe de qué sesión/ : /under the 1/,
