@@ -82,9 +82,12 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 					asPerson(
 						by,
 						async (own) => {
-							const may = withTicks(await own.get(Workspace, { workspace: home }), "make");
+							const here = await own.get(Workspace, { workspace: home });
+							const may = withTicks(here, "make");
 							if (may === undefined) throw refused(messages.message("askCantMake"));
-							const input = location === undefined ? {} : { location };
+							// What it is given is the person's own mail: nobody else's to read, where Pi lets them say so.
+							const alone = withTicks(here, "share") === undefined ? {} : { shared: false };
+							const input = { ...alone, ...(location === undefined ? {} : { location }) };
 							const made = await may.makeWorkspace(
 								{ kind: SessionWorkspace.name, name: name || "Inbox", input },
 								own,

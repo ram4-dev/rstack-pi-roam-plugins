@@ -126,6 +126,14 @@ it("a new session gets what its person wants and the copy, once, and what it say
 		const [told = ""] = p.told();
 		assert.match(told, /Preparame una respuesta/);
 		assert.match(told, /<inbox-copy>.*Lucía Paz: Contrato.*¿Lo pudiste ver\?.*<\/inbox-copy>/s);
+		// It has the person's own mail: nobody else of this Pi sees it.
+		const other = await person(p.server, { name: "Otra", in: [p.pi], role: "editor" }, context);
+		const seen = await (await p.server.client(other, context)).root(async (ctx) => {
+			const watch = await (await ctx.get(Workspace, { workspace: p.pi })).children.watch(ctx);
+			await watch.stop();
+			return watch.value.rows.filter(({ presence }) => presence.kind === "present").map((each) => each.workspace);
+		}, context);
+		assert.ok(!seen.includes(one.session as WorkspaceId));
 		assert.match(await p.answer("e1"), /<draft>Hola, lo miro hoy\.<\/draft>/);
 		// After a restart it is as it was.
 		await p.server.restart(context).then(async (server) => {

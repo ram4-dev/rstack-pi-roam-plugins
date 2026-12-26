@@ -50,7 +50,7 @@ En cada aviso, menos en lo que te pregunta un agente: al acercar el mouse, en el
 - **Un borrador:** con **Preparame una respuesta**, tocá **Usar como borrador** y queda en la caja de siempre. Sale solo si lo mandás vos.
 - **Solo vos podés pedirlo.** El agente recibe una copia de lo que viste, marcada como texto de otra persona. Por esto no entra a tu cuenta ni a tu Inbox. Es un agente como cualquier otro: puede hacer lo que esa sesión ya podía.
 - **Si parece traer una clave** o un código, lo avisa antes. No lo frena.
-- **Qué se guarda:** quién lo tiene, de quién era el aviso y su asunto. Lo que mandaste queda en la conversación de esa sesión.
+- **Qué se guarda:** quién lo tiene, de quién era el aviso y su asunto. Lo que mandaste queda en la conversación de esa sesión. Una sesión nueva es privada si podés hacerla así; un collie o una sesión que ya está la lee quien la pueda ver.
 
 ## Ordenar con IA
 
