@@ -14,7 +14,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | --- | --- |
 | [Collies](plugins/pi-captains/README.md) | Agentes de larga vida que dirigen un rebaño de sesiones y siguen el trabajo como issues |
 | [Verdicts](plugins/pi-verdicts/README.md) | El veredicto del verifier, como check obligatorio en GitHub |
-| [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión. Lee la config de rstack |
+| [Balancer](plugins/pi-balancer/README.md) | Elige en qué máquina se abre cada sesión, y si ninguna tiene lugar la deja en cola. Lee la config de rstack |
 | [Automations](plugins/pi-automations/README.md) | Mensajes y sesiones que arrancan solos, a una hora o cada tanto |
 | [GitHub PRs](plugins/pi-github-prs/README.md) | Leer, revisar y mergear una PR al lado del chat |
 | [Harnesses](plugins/pi-antigravity/README.md) | Usar Claude Code, Codex, OpenCode o Antigravity en una sesión de Pi |

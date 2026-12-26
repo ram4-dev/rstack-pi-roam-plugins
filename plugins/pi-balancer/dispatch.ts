@@ -4,7 +4,8 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { DispatchView } from "./contract.ts";
+import type { DispatchView, Most } from "./contract.ts";
+import { MIN_FREE, MOST, QUEUE } from "./limits.ts";
 import { OTHER_REPOS } from "./repos.ts";
 
 export const ROLES = ["captain", "worker", "verifier", "validation"] as const;
@@ -22,10 +23,16 @@ export type DispatchMachine = {
 	readonly roles: readonly Role[];
 	/** Workers and verifiers at once, together; `null`: no cap. */
 	readonly maxSessions: number | null;
+	/** Its own, else the file's. */
+	readonly minFree: Free;
+	readonly max: Most;
 };
+/** `ramGb`: `null`, by the machine's size. */
+type Free = { readonly ramGb: number | null; readonly diskGb: number };
 export type Dispatch = {
 	readonly machines: readonly DispatchMachine[];
-	readonly minFree: { readonly ramGb: number | null; readonly diskGb: number | null };
+	readonly minFree: Free;
+	readonly queue: { readonly hours: number; readonly pauseSeconds: number };
 	readonly separateMachine: boolean;
 	/** The only machines a repo (lower case) uses, each with the highest complexity it takes. */
 	readonly repos: ReadonlyMap<string, ReadonlyMap<string, Complexity>>;
@@ -58,9 +65,17 @@ export async function readDispatch(path: string): Promise<DispatchRead> {
 
 /** The config in `text` as the Settings and the choice read it. */
 export function viewOf(text: string): DispatchView {
-	const { machines, minFree, separateMachine, repos } = parseDispatch(text);
+	const { machines, minFree, queue, separateMachine, repos } = parseDispatch(text);
 	return {
-		machines: machines.map(({ name, roles, maxSessions }) => ({ name, roles: [...roles], maxSessions })),
+		machines: machines.map(({ name, roles, maxSessions, minFree, max }) => ({
+			name,
+			roles: [...roles],
+			maxSessions,
+			minRamGb: minFree.ramGb,
+			minDiskGb: minFree.diskGb,
+			most: { ...max },
+		})),
+		queue: { ...queue },
 		minRamGb: minFree.ramGb,
 		minDiskGb: minFree.diskGb,
 		separateMachine,
@@ -93,18 +108,34 @@ export function parseDispatch(text: string): Dispatch {
 				problems.push(`${where}: unknown key "${key}" (known: ${known.join(", ")})`);
 		return value;
 	};
-	const atLeastZero = (value: unknown, where: string): number | null => {
-		if (value === undefined) return null;
-		if (typeof value === "number" && value >= 0) return value;
-		problems.push(`${where}: must be a number, 0 or more`);
-		return null;
+	/** The numbers of an optional object; what it doesn't say is `base`'s. */
+	const numbers = <B extends Readonly<Record<string, number | null>>>(
+		value: unknown,
+		where: string,
+		base: B,
+		most = Number.POSITIVE_INFINITY,
+	): { [Key in keyof B]: B[Key] | number } => {
+		const given = object(value ?? {}, where, Object.keys(base));
+		const read = Object.entries(base).map(([key, usual]) => {
+			const number = given[key];
+			if (number === undefined) return [key, usual];
+			if (typeof number === "number" && number >= 0 && number <= most) return [key, number];
+			problems.push(`${where}.${key}: must be a number, ${Number.isFinite(most) ? `0 to ${most}` : "0 or more"}`);
+			return [key, usual];
+		});
+		return Object.fromEntries(read) as { [Key in keyof B]: B[Key] | number };
 	};
 
-	const config = object(raw, "config", ["machines", "minFree", "verifier", "repos"]);
-	const { machines: named, minFree: minimums, verifier, repos: exceptions } = config;
+	const config = object(raw, "config", ["machines", "minFree", "max", "queue", "verifier", "repos"]);
+	const { machines: named, verifier, repos: exceptions } = config;
+	const minFree = numbers(config.minFree, "minFree", MIN_FREE);
+	const max = numbers(config.max, "max", MOST, 100);
+	const queue = numbers(config.queue, "queue", QUEUE);
+	if (queue.hours === 0) problems.push("queue.hours: must be above 0");
 	const machines = Object.entries(object(named, "machines")).map(([name, value]): DispatchMachine => {
 		const where = `machines.${name}`;
-		const { roles, maxSessions } = object(value, where, ["roles", "maxSessions"]);
+		const given = object(value, where, ["roles", "maxSessions", "minFree", "max"]);
+		const { roles, maxSessions } = given;
 		if (!MACHINE.test(name)) problems.push(`${where}: a name has lower case letters, digits and dashes`);
 		const valid = Array.isArray(roles) && roles.length > 0 && roles.every((role) => isOf(ROLES, role));
 		if (!valid) problems.push(`${where}.roles: must be a list of ${ROLES.join(", ")}`);
@@ -115,15 +146,16 @@ export function parseDispatch(text: string): Dispatch {
 			if (valid && !taken.some(takesPlace))
 				problems.push(`${where}.maxSessions: only for the roles ${SESSIONS.join(" and ")}`);
 		}
-		return { name, roles: taken, maxSessions: (maxSessions as number | undefined) ?? null };
+		return {
+			name,
+			roles: taken,
+			maxSessions: (maxSessions as number | undefined) ?? null,
+			minFree: numbers(given.minFree, `${where}.minFree`, minFree),
+			max: numbers(given.max, `${where}.max`, max, 100),
+		};
 	});
 	if (isObject(named) && machines.length === 0) problems.push("machines: needs at least one");
 
-	const { ramGb, diskGb } = object(minimums ?? {}, "minFree", ["ramGb", "diskGb"]);
-	const minFree = {
-		ramGb: atLeastZero(ramGb, "minFree.ramGb"),
-		diskGb: atLeastZero(diskGb, "minFree.diskGb"),
-	};
 	const { separateMachine = false } = object(verifier ?? {}, "verifier", ["separateMachine"]);
 	if (typeof separateMachine !== "boolean") problems.push("verifier.separateMachine: must be true or false");
 
@@ -148,5 +180,5 @@ export function parseDispatch(text: string): Dispatch {
 	}
 
 	if (problems.length > 0) throw new Error(problems.map((problem) => `  - ${problem}`).join("\n"));
-	return { machines, minFree, separateMachine: separateMachine as boolean, repos };
+	return { machines, minFree, queue, separateMachine: separateMachine as boolean, repos };
 }

@@ -20,9 +20,10 @@ import {
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, Started, TEXT_MAX } from "./contract.ts";
+import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, TEXT_MAX } from "./contract.ts";
 import { GithubStatus, IssueAnswer, IssueRef, NOTICE, Repo } from "./github-contract.ts";
 import { IssueLists, issueLists } from "./issue-lists.ts";
+import { ROOM_ASKED, StartedOrWaits, WaitingId, Waitings } from "./waiting-contract.ts";
 
 const DONE = obj({ done: lit(true) });
 const done = () => answered({ done: true });
@@ -48,20 +49,53 @@ export function captainTools(
 				"made, when the flock is full or the machine or folder can't be used. Its final answer comes to you as a " +
 				"message. Answers `{ session }`. With the Balancer plugin set up, it chooses the machine: leave `machine` out and " +
 				"give `role`, `repo` (`owner/name`), `complexity` and, for a verifier, `workerMachine` (where its worker ran, " +
-				"from `list_crew`); the answer's `placed` says where, why and what was left out. It is refused with why when " +
-				"no machine has room: go on with other work and try again when a flock session ends.",
+				"from `list_crew`), and `ramGb`, what its work will need, when that is much (a big build); the answer's `placed` " +
+				"says where, why and what was left out. When no machine has room now it waits in a queue: the answer is " +
+				"`{ queued: { id, place, why } }`, with no `session`. Go on with other work: it opens by itself, with its brief, " +
+				'and you get a message when it does, or when it can\'t any more. Never start it again meanwhile. `priority: "high"` ' +
+				"goes before the others, only for what your owner said is urgent. Refused with why when no machine may ever take it.",
 			parameters: obj({
 				name: str({ min: 1, max: 200 }),
 				brief: str({ min: 1, max: TEXT_MAX }),
 				model: opt(ModelChoice),
 				issue: opt(union([int({ min: 1 }), IssueRef])),
 				...PLACE_ASKED,
+				...ROOM_ASKED,
 			}),
-			structuredOutputSchema: Started,
+			structuredOutputSchema: StartedOrWaits,
 			execute: async (args, api, context) =>
 				answered(
-					await chord(async (ctx) => (await open(ctx)).start({ ...args, call: String(api.taskId) }, ctx), context),
+					await chord(
+						async (ctx) => (await open(ctx)).startOrWait({ ...args, call: String(api.taskId) }, ctx),
+						context,
+					),
 				),
+		}),
+		defineTool({
+			name: named("list-waiting"),
+			scope: "main",
+			description:
+				"Lists your sessions that wait for a machine: `place` among all that wait, `why`, and since when (`at`). " +
+				"Each opens by itself; you are told.",
+			parameters: obj({}),
+			structuredOutputSchema: Waitings,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(
+					await chord(async (ctx) => [...(await until((await open(ctx)).waiting, () => true, ctx))], context),
+				),
+		}),
+		defineTool({
+			name: named("cancel-waiting"),
+			scope: "main",
+			description:
+				"Takes one of your sessions out of the queue (`id` from `start` or `list_waiting`): it isn't opened.",
+			parameters: obj({ id: WaitingId }),
+			structuredOutputSchema: DONE,
+			execute: async (args, _api, context) => {
+				await chord(async (ctx) => (await open(ctx)).cancelWaiting(args, ctx), context);
+				return done();
+			},
 		}),
 		defineTool({
 			name: named("list-crew"),

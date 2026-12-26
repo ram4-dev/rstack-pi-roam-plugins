@@ -1,4 +1,5 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
+import { inSpanish } from "./balancer-reasons.ts";
 import { inboxPlugin } from "./plugin.ts";
 
 const same = (one: Date, other: Date) => one.toDateString() === other.toDateString();
@@ -57,6 +58,8 @@ export const messages = inboxPlugin.messages({
 		whyDirect: "Waits for your answer",
 		whyMention: "They named you",
 		whyAgent: "Stopped until you answer",
+		whyTold: "Tells you",
+		machineSays: (text: string) => text,
 		notRead: "Not read",
 		attention: "Needs your attention",
 		files: "Has files",
@@ -151,6 +154,8 @@ export const messages = inboxPlugin.messages({
 		whyDirect: "Espera tu respuesta",
 		whyMention: "Te nombraron",
 		whyAgent: "Frenó hasta que contestes",
+		whyTold: "Te avisa",
+		machineSays: inSpanish,
 		notRead: "Sin leer",
 		attention: "Necesita tu atención",
 		files: "Tiene adjuntos",

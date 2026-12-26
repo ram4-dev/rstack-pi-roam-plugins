@@ -133,7 +133,7 @@ function Panel({
 					view={view}
 				/>
 			) : tab === "crew" ? (
-				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} />
+				<CrewList book={book} crew={crew} home={home} open={open} tracker={held.data.tracker} />
 			) : tab === "memory" ? (
 				<Memory home={home}>
 					{(memory) => (
