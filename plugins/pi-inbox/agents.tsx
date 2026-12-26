@@ -16,14 +16,15 @@ import {
 	useHost,
 	useLinks,
 	useMessages,
+	useRegistry,
 	useRequest,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
-import { useAside } from "./aside.ts";
 import styles from "./inbox.module.css";
+import { EVER } from "./kept.ts";
 import { messages } from "./messages.ts";
-import { AGENTS } from "./services.ts";
-import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk, SourceRow } from "./source.web.ts";
+import { AGENTS, AUTOMATIONS } from "./services.ts";
+import type { Source, SourceAnswer, SourceAsk, SourceRow } from "./source.web.ts";
 
 const REVISION = ["revision"] as const;
 /** The most Pi gives at once. */
@@ -37,14 +38,14 @@ const fold = (text: string) =>
 /** A session's agent is asked for as "<session>'s agent": people know the session. */
 const askerOf = (view: RequestView) => view.asker.replace(/'s agent$/, "");
 
-const rowOf = (view: RequestView, aside: boolean, note: string): SourceRow => ({
+const rowOf = (view: RequestView): SourceRow => ({
 	...{ id: view.request, who: askerOf(view), person: "", group: false, subject: view.description, start: view.why },
-	...{ at: view.raisedAt, muted: false },
-	// Put aside it is still not answered, and says so.
-	...(aside
-		? { unread: 0, waits: false, note, acts: [], also: ["unread"] as const }
-		: { unread: 1, waits: true, why: "agent" as const, acts: ["done"] as const }),
+	...{ at: view.raisedAt, unread: 1, waits: true, why: "agent", muted: false, acts: ["done"], mark: EVER },
+	// Asked at the session, or from it about a place above.
+	about: `session:${view.conversation?.session ?? view.workspace}`,
 });
+/** What Automations tells its people by a request: where it gives a source, it tells it itself. */
+const TOLD = "ram4.automations.told";
 const fits = ({ who, subject = "", start }: SourceRow, { words, people }: SourceAsk): boolean => {
 	const text = fold(`${who} ${subject} ${start}`);
 	return (
@@ -59,13 +60,12 @@ const NONE = {
 	act: async () => async () => undefined,
 } satisfies Omit<SourceAnswer, "state">;
 
-/** Those there are, each with whether it was put aside; `count`: how many Pi says, which may be more than it gives. */
+/** Those there are; `count`: how many Pi says, which may be more than it gives. */
 type Open = { readonly rows: readonly RequestView[]; readonly count: number };
 
 const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
-	const { t } = useMessages(messages);
 	const host = useHost();
-	const { aside, put } = useAside();
+	const told = useRegistry(AUTOMATIONS.Registry) !== undefined;
 	const hold = useHeld(RequestInbox, {}, REVISION);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = JSON.stringify(held?.data.revision);
@@ -105,26 +105,21 @@ const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
 		if (held === undefined && open === undefined) return { ...NONE, state: kind === "loading" ? "starting" : "late" };
 		if (open === undefined) return { ...NONE, state: "starting" };
 		if (open === "late" || held === undefined) return { ...NONE, state: "late" };
-		const all = open.rows.map((view) => rowOf(view, aside.includes(view.request), t("notAnswered")));
-		const waiting = all.filter(({ waits }) => waits);
-		const rows = (ask.view === "all" ? all : waiting).filter((row) => fits(row, ask));
+		const all = open.rows.filter(({ type }) => !told || type !== TOLD);
+		const rows = all.map(rowOf).filter((row) => fits(row, ask));
 		return {
 			...{ state: "on", rows: rows.slice(0, ask.limit), more: rows.length > ask.limit },
-			waits: waiting.length + Math.max(0, open.count - all.length),
+			// What the person put aside is told apart by who draws this (`asides`), of the rows it has.
+			waits: open.count - (open.rows.length - all.length),
 			account: NONE.account,
-			act: async (id: string, what: SourceAct | LaterAct) => {
-				if (what !== "done" && what !== "unread") return async () => undefined;
-				const known = open.count > open.rows.length ? undefined : open.rows.map(({ request }) => request as string);
-				await put(id, what === "done", known);
-				return () => put(id, what !== "done");
-			},
+			act: NONE.act,
 		};
 	})();
 	const latest = useRef({ answer, onAnswer });
 	latest.current = { answer, onAnswer };
-	const told = JSON.stringify(answer);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `told`: what it says changed.
-	useEffect(() => latest.current.onAnswer(latest.current.answer), [told]);
+	const said = JSON.stringify(answer);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `said`: it changed.
+	useEffect(() => latest.current.onAnswer(latest.current.answer), [said]);
 	return null;
 };
 
@@ -158,5 +153,5 @@ const View: Source["View"] = ({ workspace, id }) => {
 	);
 };
 export const AGENTS_SOURCE: Source = {
-	...{ id: AGENTS, name: messages.message("agents"), Icon: SmartToyIcon, Feed, View },
+	...{ id: AGENTS, name: messages.message("agents"), Icon: SmartToyIcon, asides: true, Feed, View },
 };

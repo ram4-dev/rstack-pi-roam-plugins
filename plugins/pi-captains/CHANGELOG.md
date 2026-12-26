@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.1]
+
+- With the Inbox on, a collie whose own session failed or answered shows there; and a session of a flock that failed, once its collie hasn't looked at it for half an hour. Nothing else of a flock is told.
+
 ## [0.14.0]
 
 - When a pull request is merged, the issue it closes, or the one its session was on, is closed by itself. The collie gets one message for all that happened together: what was merged, what was closed, and which sessions it may release.

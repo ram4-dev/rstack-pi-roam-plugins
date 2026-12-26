@@ -12,8 +12,12 @@ import { AutomationIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { DeskSettings, RunBody, ToldForm, ToldLine } from "./page-parts.tsx";
 import { RAIL_SECTION } from "./rail-section.tsx";
+import { SOURCE } from "./source.tsx";
+import { AutomationsSource } from "./source.web.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(AutomationsSource, { compose: ([first]) => first?.value });
+	self.contribute(AutomationsSource, SOURCE);
 	thingPage(self, DeskKind, {
 		title: messages.message("automations"),
 		icon: AutomationIcon,

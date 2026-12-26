@@ -20,12 +20,18 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	LocaleChoice,
+	MyMarks,
 	type PiRoamPrincipal,
 	Question,
+	ThingsList,
+	until,
+	type Watchable,
+	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, raiseAsServer, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { makeWorkspace, raiseAsServer, ServerRuntime, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
+import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -117,7 +123,7 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 	const { browser, server } = page;
 	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 		source:
-			"const e=console.error;console.error=(...a)=>e(...a.map((x)=>x?.error?String(x.error.stack??x.error)+' '+String(x.error.cause??''):x))",
+			"const e=console.error;console.error=(...a)=>e(...a.map((x)=>x?.error?(x.error.stack??JSON.stringify(x.error))+' '+String(x.error.cause??''):x instanceof Error?x.stack+' '+String(x.cause??''):typeof x==='object'?JSON.stringify(x):x))",
 	});
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => server.host.root(fn, context);
 	const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
@@ -135,7 +141,7 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
 	const seen = (selector: string, is = true) => browser.wait(`(${q(selector)}?.checkVisibility() ?? false) === ${is}`);
 	return {
-		...{ out, letters, page, browser, server, pi, asServer, has, seen },
+		...{ out, letters, page, browser, server, pi, provider, asServer, has, seen },
 		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
 		press: async (selector: string) => {
 			await has(selector);
@@ -220,7 +226,7 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 			);
 			icloud.arrive(mail("Taller Paz <info@tallerpaz.example>", "¿Cuánto sale una página?", "Buenas.", to, ago(4)));
 			for (let n = 0; n < 3; n += 1)
-				icloud.arrive(mail("Acme <facturacion@acme.example>", `Tu factura ${n}`, "Adjunta.", to, ago(5 + n)));
+				icloud.arrive(mail("Acme <facturacion@acme.example>", `Tu factura ${n}`, "Adjunta.", to, ago(5 + n / 100)));
 			const w = await post.inside(server);
 			for (const [kind, name, address, password] of [
 				["icloud", "Estudio", "nadie.de.prueba@icloud.com", post.APP_PASSWORD],
@@ -395,7 +401,12 @@ type Started = Awaited<ReturnType<typeof start>>;
 async function during(p: Started, fn: () => Promise<void>): Promise<void> {
 	try {
 		await fn();
-		assert.deepEqual(p.browser.errors, []);
+		// Of a plugin that isn't installed, Chord says once in the console that nobody serves it: nothing else notices.
+		const known = /"unbound_long","waitingFor":"registry ram4\.(?:captains|automations|limits|agent-access)\.source"/;
+		assert.deepEqual(
+			p.browser.errors.filter((each) => !known.test(each)),
+			[],
+		);
 	} catch (error) {
 		await p.browser.screenshot(join(SHOTS, "fallo.png")).catch(() => undefined);
 		console.log(p.browser.errors, p.out.heard.slice(-2));
@@ -526,8 +537,13 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.waits(3);
 		await p.browser.wait(`${MAIL_IN_BAR} === false && ${WHATSAPP_IN_BAR} === false`);
 		await p.open();
-		await p.count(10);
+		await p.count(7);
 		await p.gone("[data-inbox-apart]");
+		// Three notices of one program are one, until they are asked for.
+		await p.press("[data-inbox-group='3'] [data-inbox-origin='Acme']");
+		await p.count(10);
+		await p.press("[data-inbox-group='3'] [data-inbox-origin='Acme']");
+		await p.count(7);
 		await p.gone("[data-inbox-off]");
 		await p.browser.wait(`document.body.innerText.includes("¿Lo pudiste ver?")`);
 		await p.shot("es-10-tres-juntos");
@@ -581,9 +597,9 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		// As in Mail: its tab closes, the list says it, and takes it back.
 		await p.has("[data-inbox-note=closed]");
 		await p.gone("[data-inbox-conversation]");
-		await p.count(9);
+		await p.count(6);
 		await p.press("[data-inbox-undo]");
-		await p.count(10);
+		await p.count(7);
 		await p.gone("[data-inbox-note]");
 		// Its keys, too: in the conversation, and in the row one is at. Marked as unread, it is let go and says no more.
 		const key = async (text: string) => {
@@ -625,18 +641,18 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.browser.evaluate(`${q("[data-inbox-row^='Contrato']")}.focus()`);
 		await key("e");
 		await p.has("[data-inbox-note=archive]");
-		await p.count(9);
+		await p.count(6);
 		await p.press("[data-inbox-undo]");
-		await p.count(10);
+		await p.count(7);
 		// From the list, too.
 		await p.browser.evaluate(
 			`${q("[data-inbox-row^='Tu resumen']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
 		);
 		await p.press("li:has(> [data-inbox-row^='Tu resumen']) [data-inbox-act=trash]");
 		await p.has("[data-inbox-note=trash]");
-		await p.count(9);
+		await p.count(6);
 		await p.press("[data-inbox-undo]");
-		await p.count(10);
+		await p.count(7);
 		// Never of a sender: said once, for all of theirs; and taken back.
 		await p.has("[data-inbox-row^='¿Cuánto'] [data-inbox-first]");
 		await p.browser.evaluate(
@@ -670,7 +686,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		// On a phone.
 		await p.browser.size(PHONE);
 		await p.open();
-		await p.count(11);
+		await p.count(8);
 		assert.ok(await p.browser.evaluate(fits), "the list fits");
 		await p.shot("es-13-celular-tres", "[data-inbox-search]");
 		await p.press("[data-inbox-row='Otra cosa']");
@@ -856,7 +872,7 @@ it("one press and it needs no more, in the three; with a finger, and all at once
 		};
 		const done = (row: string) => `li:has(> [data-inbox-row^='${row}']) > [data-inbox-act=done]`;
 		await p.open();
-		await p.count(10);
+		await p.count(7);
 		await same(3);
 		// In sight with nobody near, and gone with one press; and back.
 		for (const row of ["¿Publico", "Ana Ríos", "Contrato"]) {
@@ -974,6 +990,7 @@ it("one press and it needs no more, in the three; with a finger, and all at once
 		await same(1);
 
 		// Back from a conversation, the list is where it was.
+		await p.browser.size({ ...PHONE, height: 560 });
 		const scrolled = `(() => {
 			for (let at = ${q("[data-inbox-board]")}; at !== null; at = at.parentElement)
 				if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
@@ -985,6 +1002,147 @@ it("one press and it needs no more, in the three; with a finger, and all at once
 		await p.has("[data-mail-thread^='Para que sepas']");
 		await p.press("[data-inbox-back]");
 		await p.browser.wait(`${scrolled}.scrollTop === 40`);
+	});
+});
+
+const TELLERS = ["pi-automations", "pi-captains", "pi-limits", "pi-agent-access"].map(at);
+it("all that tells something is in the one list, once, and each goes where it is", { skip: BROWSER_SKIP }, async () => {
+	const p = await start([...ALL, ...TELLERS]);
+	await during(p, async () => {
+		const { Told } = await import(join(PLUGINS, "pi-automations/contract.ts"));
+		const { Captain, LogbookKind } = await import(join(PLUGINS, "pi-captains/contract.ts"));
+		const by = { kind: "person", person: p.page.as.person } as const;
+		const input = { model: { provider: p.provider, model: ids.model("faux-1"), thinking: "off" } } as const;
+		const session = (name: string, workspace = p.pi) =>
+			p.asServer(async (ctx) => {
+				const made = { workspace, name, input, by } as never;
+				return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace;
+			});
+		/** As its own worker says it: how it is now, and when it last answered; `read`: up to what its person has seen. */
+		const says = async (
+			row: WorkspaceId,
+			{
+				attention = "none",
+				ago = 0,
+				answered = 0,
+				read = 1,
+			}: Partial<Record<"attention", string>> & Partial<Record<"ago" | "answered" | "read", number>>,
+		) => {
+			await p.asServer(async (ctx) =>
+				setRowFacts(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{
+						...{ row, touchedAt: (Date.now() - ago) as never, attention: attention as never },
+						summary: {
+							run: attention === "failed" ? "failed" : "idle",
+							busy: 0,
+							answeredAt: answered,
+							main: "1",
+						} as never,
+					},
+					ctx,
+				),
+			);
+			await (await p.server.client(p.page.as, context)).root(
+				async (ctx) =>
+					(await ctx.get(MyMarks, {})).set({ workspace: row, row, mark: ReadAt.name, value: read } as never, ctx),
+				context,
+			);
+		};
+		const [failed, answered, seen] = [
+			await session("Migración"),
+			await session("Presupuestos"),
+			await session("Vieja"),
+		];
+		const place = await p.asServer(async (ctx) => {
+			const made = {
+				workspace: p.pi,
+				name: "Guardia",
+				input: { ...input, mission: "", folder: ids.folder(p.server.dataDir) },
+				by,
+			};
+			return (await makeWorkspace(await ctx.get(Things, {}), Captain, made as never, ctx)).workspace;
+		});
+		const collie = await p.asServer(async (ctx) => {
+			const { list } = await ctx.get(ThingsList, { workspace: place, kind: LogbookKind.name, from: "" });
+			const { rows } = await until(list, (all) => all.rows.length > 0, ctx);
+			const held = await ctx.get(LogbookKind.contract, { workspace: place, thing: rows[0]!.thing } as never);
+			const { book } = withTicks(held as never, "read" as never) as never as {
+				book: Watchable<{ captain: WorkspaceId | null }>;
+			};
+			return (await until(book, ({ captain }) => captain !== null, ctx)).captain!;
+		});
+		const flock = await session("Oveja", place);
+		await new Promise((resolve) => setTimeout(resolve, 2_000));
+		const now = Date.now();
+		await says(failed, { attention: "failed", ago: 60_000 });
+		await says(answered, { answered: now - 120_000 });
+		await says(seen, { answered: now - 120_000, read: now });
+		// Of a flock, only what its collie lets be for half an hour (heard.test.ts); of the collie itself, at once.
+		await says(flock, { attention: "failed" });
+		await says(collie, { attention: "failed", ago: 30_000 });
+		// The one that answered asks too: it is one row, its question. And an automation that paused by itself.
+		await p.asServer(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const agent = { kind: "agent", session: answered } as never;
+			const ask = {
+				workspace: answered,
+				input: { question: "¿Mando el presupuesto?" },
+				why: "Está listo",
+				by: agent,
+			};
+			await raiseAsServer(things, Question, ask as never, ctx);
+			const told = {
+				automation: failed,
+				place: p.pi,
+				name: "Respaldo diario",
+				what: "paused",
+				note: "failures",
+				text: "No hay lugar",
+				session: null,
+			};
+			const plugin = { kind: "plugin", plugin: "ram4.automations" } as never;
+			await raiseAsServer(
+				things,
+				Told,
+				{ workspace: p.pi, input: told, why: "No hay lugar", by: plugin, to: [p.page.as.person] } as never,
+				ctx,
+			);
+		});
+		await p.home();
+		await p.open();
+		await p.waits(4);
+		await p.count(4);
+		const rows = await p.browser.evaluate<string[]>(
+			`[...document.querySelectorAll("[data-inbox-row]")].map((each) => each.dataset.source + " " + each.querySelector("[class*=name]").innerText).sort()`,
+		);
+		assert.deepEqual(rows, [
+			"agents Presupuestos",
+			"automations Respaldo diario",
+			"captains Guardia",
+			"sessions Migración",
+		]);
+		await p.shot("es-30-todo-junto");
+		// Done with, each stays so on another page; the notice was taken note of, some seconds after.
+		await p.press("[data-source=automations] ~ [data-inbox-act=done]");
+		await p.waits(3);
+		await p.press("[data-inbox-undo]");
+		await p.waits(4);
+		await p.press("[data-source=automations] ~ [data-inbox-act=done]");
+		await p.press("[data-source=captains] ~ [data-inbox-act=done]");
+		await p.waits(2);
+		await p.open();
+		await p.waits(2);
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		// Its question done with, what it answered is too: it was the same.
+		await p.press("[data-source=agents] ~ [data-inbox-act=done]");
+		await p.waits(1);
+		await p.has("[data-source=agents]:not([data-waits])");
+		// Pressed, one goes there; and it was seen.
+		await p.press("[data-source=sessions][data-waits]");
+		await p.browser.wait(`location.pathname.includes(${JSON.stringify(failed)})`);
+		await p.waits(0);
 	});
 });
 

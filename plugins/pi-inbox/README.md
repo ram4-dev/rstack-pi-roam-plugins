@@ -1,6 +1,6 @@
 # Inbox
 
-Una sola lista con lo que necesita tu atención: tu correo, tus chats de WhatsApp y lo que te piden tus agentes. Cada persona ve solo lo suyo.
+Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te piden tus agentes y lo que avisan los demás plugins. Cada persona ve solo lo suyo.
 
 **Viene apagado.** Para usarlo, encendé **Inbox** en Plugins.
 
@@ -22,6 +22,21 @@ Una sola lista con lo que necesita tu atención: tu correo, tus chats de WhatsAp
 
 **Qué necesita tu atención:** un mail importante, [hasta que lo abrís](../pi-mail/README.md#qué-necesita-tu-atención); un [chat](../pi-whatsapp/README.md#uso), hasta que lo mirás; el pedido de un agente, hasta que contestás o lo pasás a **Listo**. Un pedido en **Listo** queda en la lista como **Sin contestar**. Si la sesión se archiva o el pedido vence, sale solo.
 
+## Qué avisa cada uno
+
+| De | Qué entra |
+| --- | --- |
+| Correo y WhatsApp | Todo; arriba, lo que necesita tu atención |
+| Agentes | Sus preguntas y permisos |
+| Sesiones | Las que fallaron, y las que te contestaron y no leíste |
+| Collies | El collie que falló. Una sesión de su rebaño, solo si falló y el collie no la miró en media hora. Que un collie contestó se ve sin leer, pero no suma: también contesta a su rebaño y a sus automatizaciones |
+| Automatizaciones | La que falló, se pausó sola o espera lugar, y los avisos que pediste |
+| Límites | Cuando uno pasa el 90 %, una vez por renovación |
+| Borradores de agentes | Cada borrador y cada respuesta de un lector |
+
+- **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.
+- **Lo mismo dicho dos veces** aparece una vez: la pregunta de una sesión gana a que haya contestado.
+
 ## Lo que piden los agentes no se pierde
 
 Sigue estando en la bandeja de Pi: acá solo se muestra. El botón de Pi se oculta mientras Inbox puede mostrar **todos** los pedidos. Si algo falla, vuelve solo. Los ya contestados están ahí: **Agentes** → **La bandeja de Pi**, o Cmd+K.
@@ -38,7 +53,7 @@ En el menú del celular compartido con Radius, la bandeja de Pi se ve siempre.
 
 ## Qué se guarda
 
-Qué pedidos de agentes pasaste a **Listo**, en tus preferencias. Ningún mensaje, ni lo que buscás. Los agentes no tienen ninguna herramienta de Inbox.
+Qué avisos pasaste a **Listo**, por su identificador, en tus preferencias. Ningún mensaje, ni lo que buscás. Los agentes no tienen ninguna herramienta de Inbox.
 
 **Si lo apagás,** todo vuelve a como estaba, sin recargar.
 
@@ -48,7 +63,7 @@ Qué pedidos de agentes pasaste a **Listo**, en tus preferencias. Ningún mensaj
 pi-roam plugin install ./pi-inbox
 ```
 
-Necesita Correo 0.5.0 (0.5.3 para que un mail salga al abrirlo) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
+Necesita Correo 0.5.0 (0.6.2 para que **Listo** también lo marque como leído) y WhatsApp 0.2.1 o posteriores. Si falta uno, muestra los demás; uno más viejo sigue en su propia entrada, y la lista lo dice.
 
 ## Desarrollo
 
