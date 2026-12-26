@@ -50,6 +50,8 @@ En tres casos mide mal, igual en B y en C: dos dicen «hoy es martes» o «miér
 
 ## Cuánto creerle
 
+- **Corrida con datos ajenos presentes en las tres variantes.** `claude` le agregaba a cada pedido el correo de la cuenta, la fecha y la carpeta. Haiku sacó de ahí un nombre y a veces trató a esa persona como quien aprueba, en lugar de la dueña del caso. Le llegó igual a A, B y C, pero ensucia. Las respuestas crudas no se publican por eso.
+
 - Son 32 casos. Alcanza para ver una diferencia de 5 a 10 puntos, no una de 2. Casi toda la desventaja de C sale de tres casos con la corrección en otra página: cuánto pesa en la vida real depende de cuán seguido pase.
 - **Un caso está mal hecho**, `escribir-dos-temas`: con Opus falla en todas las variantes. Sin él, C − B da −5,0 (−10,8 a −0,4), que cruza la raya de «peor». El resultado está sobre esa raya y así hay que leerlo.
 - Se leyeron a mano 50 respuestas acertadas o sin memoria al azar, y todas las fallas menos las del caso anterior. Aparecieron dos aciertos marcados como falla, en `seguir-lote-largo`: uno de C grande y uno de M grande. No se retocaron; con el primero corregido, C − B da −4,5.
