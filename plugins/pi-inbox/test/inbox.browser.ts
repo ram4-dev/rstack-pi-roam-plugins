@@ -1333,6 +1333,10 @@ it(
 				assert.equal(await p.browser.evaluate(`${q("[data-inbox-sort-line]")} === null`), true);
 				await p.press("[data-inbox-sort]");
 				await p.has(`[data-inbox-sort-to='${ai.host}']`);
+				// What can still go, before it is on.
+				const panel = await p.browser.evaluate<string>(`${q("[data-inbox-sorting]")}.innerText`);
+				for (const words of [/aunque el mensaje lo anuncie/, /una firma o un domicilio/, /direcciones de correo/])
+					assert.match(panel, words);
 				await p.shot("es-40-ia-apagada");
 				await p.press("[data-inbox-sort-switch]");
 				await p.has("[data-inbox-sorting=on]");
@@ -1418,7 +1422,7 @@ it(
 				await p.has("[data-inbox-row='+5491100000003']:not([data-waits])");
 				await p.has("[data-inbox-row^='40%']:not([data-waits])");
 				await p.browser.wait(
-					`document.querySelector("[data-inbox-row='La tienda está caída']").innerText.includes("Algo está fallando")`,
+					`document.querySelector("[data-inbox-row='La tienda está caída']").innerText.includes("fijate que sea real")`,
 				);
 				const inList = await p.browser.evaluate<number>(
 					`document.querySelectorAll("[data-inbox-row][data-waits]").length`,
