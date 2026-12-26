@@ -5,10 +5,11 @@ import type { ComponentProps } from "react";
 import { AccessSource } from "../../pi-agent-access/source.web.ts";
 import { AutomationsSource } from "../../pi-automations/source.web.ts";
 import { CaptainsSource } from "../../pi-captains/source.web.ts";
+import { PrsSource } from "../../pi-github-prs/source.web.ts";
 import { LimitsSource } from "../../pi-limits/source.web.ts";
 import { MailSource } from "../../pi-mail/source.web.ts";
 import { type Source as Published, WhatsappSource } from "../../pi-whatsapp/source.web.ts";
-import { ACCESS, AUTOMATIONS, CAPTAINS, LIMITS, MAIL, WHATSAPP } from "../services.ts";
+import { ACCESS, AUTOMATIONS, CAPTAINS, LIMITS, MAIL, PRS, WHATSAPP } from "../services.ts";
 import type { Source } from "../source.web.ts";
 
 // Checked by its types (npm run check): what WhatsApp serves since 0.2.0 is a service of the Inbox as it is. Piece by
@@ -34,6 +35,7 @@ const SOURCES = [
 	[AUTOMATIONS, AutomationsSource, "pi-automations"],
 	[LIMITS, LimitsSource, "pi-limits"],
 	[ACCESS, AccessSource, "pi-agent-access"],
+	[PRS, PrsSource, "pi-github-prs"],
 ] as const;
 for (const [known, served, folder] of SOURCES)
 	it(`the contract's copy in ${folder} is this one, and is looked for where it is`, () => {

@@ -32,6 +32,7 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 | Collies | El collie que falló. Una sesión de su rebaño, solo si falló y el collie no la miró en media hora. Que un collie contestó se ve sin leer, pero no suma: también contesta a su rebaño y a sus automatizaciones |
 | Automatizaciones | La que falló, se pausó sola o espera lugar, y los avisos que pediste |
 | Límites | Cuando uno pasa el 90 %, una vez por renovación |
+| Pull requests | Las tuyas abiertas con checks caídos, cambios pedidos o conflictos, y las que esperan tu revisión. Las que abrió el rebaño de un collie, solo si llevan más de un día trabadas |
 | Borradores de agentes | Cada borrador y cada respuesta de un lector |
 
 - **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.

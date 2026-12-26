@@ -76,5 +76,4 @@ El botón de Pi se oculta solo con `data-inbox-rail="whole"`, que exige que los 
 
 ## Falta
 
-- Las pull requests que esperan algo de vos: hoy nadie las mira en segundo plano.
 - Filtrar por persona, y unir a mano a la misma persona en dos servicios. `person` y `people` ya están en el contrato.
