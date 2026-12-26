@@ -1,0 +1,19 @@
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { command, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { ArenaKind, ArenaView } from "./contract.ts";
+import { Game, GameSettings } from "./game.tsx";
+import { messages } from "./messages.ts";
+import { BattleIcon, OpenBattle, RAIL_SECTION } from "./rail.tsx";
+
+export default defineFacet((_host, self) => {
+	thingPage(self, ArenaKind, {
+		title: messages.message("title"),
+		icon: BattleIcon,
+		views: [{ id: ArenaView, title: messages.message("title"), area: "main", component: Game, read: ["view"] }],
+		settings: { component: GameSettings, read: ["view"] },
+	});
+	command(self, OpenBattle);
+	self.contribute(CodingRailSections, [RAIL_SECTION]);
+	self.contribute(Translations, messages.translations);
+});
