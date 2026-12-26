@@ -60,3 +60,26 @@ node mirar-despertar.mjs <store.sqlite> <node_modules de Pi>
 
 Trabaja sobre una copia temporal, en pausa: no corre herramientas ni llama al modelo. Muestra cantidades, tamaños,
 tiempos y nombres de herramientas y conversaciones, nunca textos.
+
+## Si todas las sesiones se caen a la vez al actualizar un plugin
+
+El registro dice `PathError: unresolvable path` y después `lost its link (closed by the worker)`. Es una falla de Pi Roam
+1.10.0, no del plugin ni del tamaño:
+
+1. Se prende un plugin que trae una clase nueva mientras hay sesiones abiertas. El servidor falla al medir ese cambio
+   (`delivery_failed: Cannot convert undefined or null to object`) y las sesiones nunca se enteran de la clase.
+2. Más tarde, una actualización cambia la versión de esa clase. Las sesiones reciben un cambio sobre algo que no tienen
+   y cortan su enlace.
+
+Todas las sesiones siguen la lista de clases, usen o no el plugin. Las que se durmieron en el medio se salvan: al
+despertar reciben la lista entera.
+
+[`arreglar-altas.mjs`](arreglar-altas.mjs) cambia una comparación en `dist/main.js` y `dist/worker.js` de Pi. Guarda
+una copia, tiene `--deshacer`, y pide reiniciar Pi. Una actualización de Pi lo pisa.
+
+```sh
+node arreglar-altas.mjs <carpeta de pi-roam>
+```
+
+Sin el arreglo: si el registro dice `delivery_failed` después de prender un plugin, no lo actualices hasta que las
+sesiones abiertas se hayan dormido o Pi se haya reiniciado.
