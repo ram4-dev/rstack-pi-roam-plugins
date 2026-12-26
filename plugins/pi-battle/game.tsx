@@ -17,6 +17,7 @@ import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useAhead, useNow } from "./clock.ts";
 import { type ArenaKind, type Card, Here, type View } from "./contract.ts";
+import { movesOf } from "./engine.ts";
 import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
@@ -262,7 +263,7 @@ type CardProps = {
 };
 function CardView({ card: { creature, health }, level, types, lang }: CardProps) {
 	const { t } = useMessages(messages);
-	const { name, stats, moves, ability, art } = creature;
+	const { name, stats, ability, art } = creature;
 	return (
 		<article className={styles.card} data-battle-card={creature.id}>
 			<div className={styles.cardArt}>
@@ -295,7 +296,7 @@ function CardView({ card: { creature, health }, level, types, lang }: CardProps)
 				))}
 			</dl>
 			<ul className={styles.moves}>
-				{moves.map((move) => (
+				{movesOf(creature).map((move) => (
 					<li key={move.name.en}>
 						<TypeChip lang={lang} type={move.type} types={types} />
 						<span className={styles.moveName}>{move.name[lang]}</span>
