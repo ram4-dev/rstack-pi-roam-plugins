@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.eval-model",
+	"version": "0.1.0",
+	"title": "Eval model",
+	"description": "Only for the evals: hands each request of the collie to the evals' runner, which has a real model answer it."
+}
