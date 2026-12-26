@@ -874,6 +874,14 @@ it("one press and it needs no more, in the three; with a finger, and all at once
 		await p.open();
 		await p.count(7);
 		await same(3);
+		/** Whether the mail is read at its server. */
+		const read = async (is: boolean) => {
+			const { mails } = p.letters.icloud.box("INBOX");
+			const has = () => mails.some(({ flags }: { flags: Set<string> }) => flags.has("\\Seen"));
+			for (let tries = 0; tries < 200 && has() !== is; tries += 1)
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.equal(has(), is, "read at its server");
+		};
 		// In sight with nobody near, and gone with one press; and back.
 		for (const row of ["¿Publico", "Ana Ríos", "Contrato"]) {
 			assert.equal(await p.browser.evaluate(`${q(done(row))}.checkVisibility()`), true, row);
@@ -885,9 +893,11 @@ it("one press and it needs no more, in the three; with a finger, and all at once
 				await p.browser.wait(`${q("[data-inbox-row^='¿Publico']")}.innerText.includes("Sin contestar")`);
 				await p.shot("es-20-pedido-listo");
 			}
+			if (row === "Contrato") await read(true);
 			await p.press("[data-inbox-undo]");
 			await p.has(`[data-inbox-row^='${row}'][data-waits]`);
 			await same(3);
+			if (row === "Contrato") await read(false);
 		}
 		assert.deepEqual([p.out.read, p.out.sent], [[], []], "nobody was told");
 
