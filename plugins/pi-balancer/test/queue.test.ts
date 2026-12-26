@@ -4,9 +4,10 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { type EpochMs, epochNow, type SessionId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { isKeptFor } from "../queue.ts";
+import { Keeping } from "../queue.ts";
 import { BalancerStore, inOrder, type Kept } from "../store.ts";
 import { IDLE } from "./machines/contract.ts";
 import {
@@ -81,6 +82,17 @@ const heard = async (count: number) => {
 	await eventually(`${count} messages`, async () => (await answers()) >= count);
 	assert.equal(await answers(), count);
 };
+
+/** One in the queue that nobody ever comes for. */
+const enqueueIdle = (machine: MachineId) =>
+	asServer(async (ctx) => {
+		const principal = { kind: "person", person: owner.person, name: "" };
+		const row = {
+			...{ id: "idle", origin: IDLE, name: "Olvidada", by: "x", asked: "{}", extra: "", urgent: false, why: "" },
+			...{ asker: JSON.stringify({ principal, workspace: home }), fits: [machine] },
+		};
+		return (await ctx.get(BalancerStore, {})).enqueue({ row }, ctx);
+	});
 
 describe("a session with no room", () => {
 	it("waits, says its place and why, and opens by itself on the machine that gets room", async (test) => {
@@ -275,28 +287,54 @@ describe("a session with no room", () => {
 		assert.deepEqual(await names(), ["Grande"]);
 	});
 
+	it(
+		"that is small isn't held up by big ones that wait by turns, one after the other",
+		{ timeout: 100_000 },
+		async (test) => {
+			await machine("mini", FREE);
+			await file(["mini"]);
+			const forward = clock(test);
+			const go = async (minutes: number) => {
+				for (let gone = 0; gone < minutes; gone += 2) {
+					forward(2 * 60_000);
+					await new Promise((resolve) => setTimeout(resolve, 450));
+				}
+			};
+			for (let n = 0; n < 6; n++) {
+				await queued({ name: `Grande${n}`, ramGb: 14 });
+				await go(10);
+			}
+			await queued({ name: "Chica" });
+			// At worst it comes as the machine starts being kept.
+			await go(14);
+			await eventually("it is open", async () => (await sessions()).length === 1);
+			assert.equal((await names()).length, 6);
+		},
+	);
+
+	it(
+		"that nobody ever comes for ends after its few tries",
+		{ timeout: 100_000 },
+		async (test) => {
+			const mini = await machine("mini", FREE);
+			await file(["mini"]);
+			await enqueueIdle(mini);
+			const forward = clock(test);
+			let most = 0;
+			for (let look = 0; look < 40 && (await names()).includes("Olvidada"); look++) {
+				forward(61_000);
+				await new Promise((resolve) => setTimeout(resolve, 450));
+				most = Math.max(most, ...(await waiting()).map(({ tries }) => tries));
+			}
+			assert.deepEqual(await names(), []);
+			assert.ok(most <= 5, `${most} tries`);
+		},
+	);
+
 	it("nobody comes for loses its turn, and the machine goes on taking others", async (test) => {
 		const mini = await machine("mini", FREE);
 		await file(["mini"]);
-		const asker_ = { principal: { kind: "person", person: owner.person, name: "" }, workspace: home };
-		await asServer(async (ctx) =>
-			(await ctx.get(BalancerStore, {})).enqueue(
-				{
-					row: {
-						...{
-							id: "idle",
-							origin: IDLE,
-							name: "Olvidada",
-							by: "x",
-							asker: JSON.stringify(asker_),
-							asked: "{}",
-						},
-						...{ extra: "", urgent: false, why: "", fits: [mini] },
-					},
-				},
-				ctx,
-			),
-		);
+		await enqueueIdle(mini);
 		await eventually("it has its machine", async () => (await waiting())[0]!.machine !== "");
 		const forward = clock(test);
 		forward(2 * 60_000 + 1);
@@ -378,9 +416,15 @@ describe("a session with no room", () => {
 	});
 });
 
-it("keeps a machine for one that waits ten minutes of each hour, from the first half hour on", () => {
-	const minutes = [0, 29, 30, 39, 40, 89, 90, 99, 100].filter((each) => isKeptFor(each * 60_000));
-	assert.deepEqual(minutes, [30, 39, 90, 99]);
+it("keeps a machine ten minutes of each hour in all, whoever they are for, and each machine by itself", () => {
+	const keeping = new Keeping();
+	const at = (minute: number, ids = ["mini"]) => keeping.take(ids, minute * 60_000);
+	assert.deepEqual(
+		[30, 35, 39, 40, 50, 89, 90, 99, 100].map((minute) => at(minute)),
+		[...[true, true, true, false, false, false, true, true, false]],
+	);
+	assert.equal(at(100, ["oficina", "oficina by another way"]), true);
+	assert.equal(at(111, ["oficina by another way"]), false);
 });
 
 it("after two hours one is as urgent as those asked to be", () => {

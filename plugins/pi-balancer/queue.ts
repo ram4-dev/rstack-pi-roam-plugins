@@ -16,14 +16,25 @@ type Root = Ctx<PiRoamPrincipal>;
 /** How often it looks for room; the tests can't wait that long. */
 export const LOOK_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 10_000);
 /**
- * How long one waits before a machine is kept for it, how long that lasts, and how often it is done again: one that
- * needs more than there ever is free doesn't leave a machine idle for a day.
+ * How long one waits before a machine may be kept for it. And how long, of each hour, a machine is kept in all, for
+ * whichever they are: big ones that never find room would leave it idle by turns.
  */
 const PATIENCE_MS = 30 * 60_000;
 const KEPT_MS = 10 * 60_000;
 const AGAIN_MS = 60 * 60_000;
-/** Whether a machine is kept now for one that has waited `age`. */
-export const isKeptFor = (age: number): boolean => age >= PATIENCE_MS && (age - PATIENCE_MS) % AGAIN_MS < KEPT_MS;
+/** The machines kept, each since when it first was in its hour. */
+export class Keeping {
+	readonly #since = new Map<string, number>();
+	/** Whether the machine of those `ids` may be kept `now`; it counts from the first time that it is. */
+	take(ids: readonly string[], now: number): boolean {
+		const since = ids.map((id) => this.#since.get(id)).find((each) => each !== undefined);
+		if (since === undefined || Math.abs(now - since) >= AGAIN_MS) {
+			for (const id of ids) this.#since.set(id, now);
+			return true;
+		}
+		return Math.abs(now - since) < KEPT_MS;
+	}
+}
 /** How long a machine without the folder asked for is out for that one; then it is looked at again. */
 const WITHOUT_MS = 2 * 60_000;
 /** How long a machine is kept for whoever makes the session. */
@@ -40,6 +51,7 @@ export class Queue {
 	/** Those told they have a machine, by this server, and the ones of them being opened. */
 	readonly #told = new Set<string>();
 	readonly #opening = new Set<string>();
+	readonly #keeping = new Keeping();
 	/** Since when no machine may take one. */
 	readonly #refused = new Map<string, number>();
 	/** How often telling the end of one failed. */
@@ -61,9 +73,11 @@ export class Queue {
 		const store = await root.get(BalancerStore, {});
 		if ((await store.waiting({}, root)).length === 0) return;
 		const { hours, pauseSeconds } = (await settingsNow(root)).file?.dispatch?.queue ?? QUEUE;
+		for (const row of await store.waiting({}, root)) if (row.machine !== "") await this.#follow(row, root);
+		// After what `#follow` took back, and before any is given: one that is over isn't given a machine again.
 		for (const row of await store.waiting({}, root)) {
-			if (row.machine !== "") await this.#follow(row, root);
-			else if (epochNow() - row.at > hours * 3_600_000)
+			if (row.machine !== "") continue;
+			if (epochNow() - row.at > hours * 3_600_000)
 				await this.#ends(row, "expired", `no machine had room for it in ${hours} h. The last: ${row.why}`, root);
 			else if (row.tries >= MOST_TRIES)
 				await this.#ends(
@@ -73,7 +87,7 @@ export class Queue {
 					root,
 				);
 		}
-		if (Math.abs(epochNow() - this.#last) >= pauseSeconds * 1_000) await this.#giveNext(root);
+		if (Math.abs(epochNow() - this.#last) >= pauseSeconds * 1_000) await this.#giveNext(hours, root);
 		await this.#tellPlaces(root);
 	}
 
@@ -118,13 +132,15 @@ export class Queue {
 		this.#heard.delete(id);
 	}
 
-	async #giveNext(root: Root): Promise<void> {
+	async #giveNext(hours: number, root: Root): Promise<void> {
 		const store = await root.get(BalancerStore, {});
 		/** The machines kept for those that waited long, by id. */
 		const held = new Map<string, string>();
 		for (const row of await store.waiting({}, root)) {
 			// Whose plugin is off or still starting: it waits, in nobody's way.
 			if (row.machine !== "" || this.#waiterOf(row) === undefined) continue;
+			// Over, and who asked could not be told yet.
+			if (row.tries >= MOST_TRIES || epochNow() - row.at > hours * 3_600_000) continue;
 			const asker = JSON.parse(row.asker) as Asker;
 			const asked = JSON.parse(row.asked) as PlaceAsked;
 			let given = false;
@@ -168,8 +184,9 @@ export class Queue {
 				continue;
 			}
 			this.#refused.delete(row.id);
-			if (!isKeptFor(epochNow() - row.at)) continue;
+			if (epochNow() - row.at < PATIENCE_MS) continue;
 			const best = await this.#roomiest(later, held, root);
+			if (best.length === 0 || !this.#keeping.take(best, epochNow())) continue;
 			for (const id of best) held.set(id, "kept for one that has waited long");
 		}
 	}
