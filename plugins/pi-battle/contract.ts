@@ -107,6 +107,10 @@ export const View = obj({
 });
 export type View = Static<typeof View>;
 
+/** A picture's kind: moving or still, and from which side. */
+export const PICTURE_KINDS = ["front", "back", "front-still", "back-still"] as const;
+export type PictureKind = (typeof PICTURE_KINDS)[number];
+
 const Choice = oneOf("0", "1", "2", "3", "change");
 export type Pick = Static<typeof Choice>;
 
@@ -117,6 +121,8 @@ export const ArenaKind = battlePlugin.thing("arena", {
 	methods: {
 		/** The server's clock, that the page's countdown goes by. */
 		clock: method(obj({}), int()),
+		/** One of PokéAPI's, as Pi's server keeps it, in base 64; `""`: it isn't to be had. */
+		picture: method(obj({ id: int({ min: 1, max: 151 }), kind: oneOf(...PICTURE_KINDS) }), obj({ data: str() })),
 		draw: method(),
 		seek: method(obj({ on: bool() })),
 		ask: method(obj({ person: str() })),
@@ -126,16 +132,29 @@ export const ArenaKind = battlePlugin.thing("arena", {
 		giveUp: method(obj({ match: str() })),
 		again: method(obj({ match: str() })),
 		leave: method(obj({ match: str() })),
-		useApi: method(obj({ on: bool() })),
+		setApi: method(obj({ on: bool() })),
 	},
 	ticks: {
 		play: {
 			label: messages.message("tickPlay"),
 			for: "people",
-			gives: ["view", "clock", "draw", "seek", "ask", "answer", "machine", "choose", "giveUp", "again", "leave"],
+			gives: [
+				"view",
+				"clock",
+				"picture",
+				"draw",
+				"seek",
+				"ask",
+				"answer",
+				"machine",
+				"choose",
+				"giveUp",
+				"again",
+				"leave",
+			],
 			atLeast: viewer,
 		},
-		configure: { label: messages.message("tickConfigure"), for: "people", gives: ["useApi"], atLeast: admin },
+		configure: { label: messages.message("tickConfigure"), for: "people", gives: ["setApi"], atLeast: admin },
 	},
 	seed: { name: "Battle", input: {} },
 	input: obj({}),

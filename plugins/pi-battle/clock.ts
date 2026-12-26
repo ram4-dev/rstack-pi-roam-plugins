@@ -27,4 +27,4 @@ export function useNow(ahead: number, on: boolean): number {
 	}, [on]);
 	return now + ahead;
 }
-export const secondsTo = (at: number, now: number): number => Math.max(0, Math.ceil((at - now) / 1000));
+export const secondsTo = (at: number, now: number): number => Math.max(0, Math.round((at - now) / 1000));

@@ -197,6 +197,10 @@
 	border-block-end: 1px solid var(--semantic-color-border-secondary);
 }
 
+.teamHead > :last-child {
+	margin-inline-start: auto;
+}
+
 .list > li > :last-child {
 	margin-inline-start: auto;
 }
@@ -228,10 +232,6 @@
 	flex-wrap: wrap;
 	gap: 0.25rem 0.75rem;
 	align-items: center;
-}
-
-.teamHead > :last-child {
-	margin-inline-start: auto;
 }
 
 .cards {

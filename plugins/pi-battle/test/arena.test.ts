@@ -248,7 +248,7 @@ it("another draw, once a day; with PokéAPI out of reach, the plugin's own and t
 	w.state.day = "2026-01-02";
 	assert.equal(w.view("ana").canDraw, true);
 	const own = names("ana");
-	w.arena.useApi(true);
+	w.arena.setApi(true);
 	await settle();
 	assert.deepEqual([w.view("ana").from, names("ana"), w.view("ana").ready], ["offline", own, true]);
 	await w.arena.redraw("ana");
@@ -256,7 +256,7 @@ it("another draw, once a day; with PokéAPI out of reach, the plugin's own and t
 	w.state.reachable = true;
 	await w.arena.redraw("ana");
 	assert.deepEqual([w.view("ana").from, w.view("ana").canDraw], ["api", false]);
-	w.arena.useApi(false);
+	w.arena.setApi(false);
 	assert.deepEqual(names("ana"), own);
 });
 

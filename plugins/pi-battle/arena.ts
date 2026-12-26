@@ -166,7 +166,7 @@ export class Arena {
 			this.#told();
 		}
 	}
-	useApi(on: boolean): void {
+	setApi(on: boolean): void {
 		if (on === this.#api) return;
 		this.#api = on;
 		this.#out.put([{ kind: "setting", id: "api", body: JSON.stringify({ api: on }) }]);
@@ -183,7 +183,10 @@ export class Arena {
 			this.#dropAsks(person);
 			// Both asked for a battle: there it is. Not with who just said no to them.
 			const [rival] = [...this.#seeking].filter(([, { no, goneAt }]) => goneAt === 0 && !no.has(person));
-			if (rival !== undefined) return this.#begin(person, rival[0]);
+			if (rival !== undefined) {
+				this.#begin(person, rival[0]);
+				return;
+			}
 			this.#seeking.set(person, { since: this.#out.now(), no: new Set(), goneAt: 0 });
 		}
 		this.#told();
@@ -193,7 +196,8 @@ export class Arena {
 		if (person === to || !this.#isFree(person) || this.#teamOf(person) === undefined) return;
 		if (theirs === undefined || theirs.goneAt !== 0) {
 			this.#refused.set(person, "gone");
-			return this.#told();
+			this.#told();
+			return;
 		}
 		this.#refused.delete(person);
 		this.#asks = this.#asks.filter(({ from }) => from !== person);
@@ -202,7 +206,10 @@ export class Arena {
 	}
 	answer(person: string, from: string, yes: boolean): void {
 		if (!this.#asks.some((each) => each.from === from && each.to === person)) return;
-		if (yes && this.#isFree(from) && this.#isFree(person)) return this.#begin(from, person);
+		if (yes && this.#isFree(from) && this.#isFree(person)) {
+			this.#begin(from, person);
+			return;
+		}
 		this.#asks = this.#asks.filter((each) => each.from !== from || each.to !== person);
 		this.#seeking.get(person)?.no.add(from);
 		this.#refused.set(from, "no");

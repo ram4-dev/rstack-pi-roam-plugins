@@ -127,24 +127,23 @@ it("without Limits, everybody is level 5 and plays", async () => {
 	}
 });
 
-it("a picture is of Pi's own server, for people who are signed in, and only with PokéAPI on", async () => {
+it("a picture comes through Pi's own server, to who plays, and only with PokéAPI on", async () => {
 	const { api } = await import("./api.ts");
 	const fake = api();
+	const ask = { id: 7, kind: "front" } as const;
 	try {
-		const get = (token?: string) =>
-			fetch(`http://127.0.0.1:${t.port}/x/ram4.battle/picture/7/front`, {
-				headers: token === undefined ? {} : { Authorization: `Bearer ${token}` },
-			});
-		assert.equal((await get(t.token(beto))).status, 404);
+		await playing(beto, async (arena, ctx) =>
+			assert.deepEqual(await withTicks(arena, "play")!.picture(ask, ctx), { data: "" }),
+		);
 		await playing(ana, async (arena, ctx) => {
-			await withTicks(arena, "configure")!.useApi({ on: true }, ctx);
+			await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
 			const { team } = await seen(arena, "PokéAPI's", ({ from, ready }) => from === "api" && ready, ctx);
 			assert.match(team[0]!.creature.name.es, /^Criatura/);
 		});
-		const answer = await get(t.token(beto));
-		assert.deepEqual([answer.status, answer.headers.get("content-type")], [200, "image/png"]);
-		assert.ok((await answer.arrayBuffer()).byteLength > 100);
-		assert.notEqual((await get()).status, 200);
+		await playing(beto, async (arena, ctx) => {
+			const { data } = await withTicks(arena, "play")!.picture(ask, ctx);
+			assert.equal(Buffer.from(data, "base64").subarray(1, 4).toString(), "PNG");
+		});
 	} finally {
 		fake.stop();
 	}

@@ -105,9 +105,9 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 				) : null}
 			</div>
 			{match.goneAt !== 0 && !telling ? (
-				<p className={styles.gone} data-battle-gone="" role="status">
+				<output className={styles.gone} data-battle-gone="">
 					{t("gone", rivalName, goneIn)}
-				</p>
+				</output>
 			) : null}
 			{end !== null && !telling ? (
 				<Result match={match} play={play} rivalName={rivalName} />
@@ -284,15 +284,7 @@ function Box(props: {
 					<TypeChip key={type} lang={lang} type={type} types={types} />
 				))}
 			</div>
-			<div
-				aria-label={t("health")}
-				aria-valuemax={one?.most ?? 1}
-				aria-valuemin={0}
-				aria-valuenow={hp}
-				className={styles.life}
-				data-level={part > 0.5 ? "good" : part > 0.2 ? "low" : "bad"}
-				role="meter"
-			>
+			<div aria-hidden="true" className={styles.life} data-level={part > 0.5 ? "good" : part > 0.2 ? "low" : "bad"}>
 				<span style={{ inlineSize: `${part * 100}%` }} />
 			</div>
 			<span className={styles.hp} data-battle-hp={hp}>
@@ -348,7 +340,7 @@ function Result({
 	const { id, end, again } = match;
 	if (end === null) return null;
 	return (
-		<div className={styles.end} data-battle-end={end.won ? "won" : "lost"} role="status">
+		<output className={styles.end} data-battle-end={end.won ? "won" : "lost"}>
 			<strong>{end.won ? t("won") : t("lost")}</strong>
 			<span>{t(`why_${end.won ? "won" : "lost"}_${end.why}`)}</span>
 			{match.rival.machine ? null : !again.there ? (
@@ -375,6 +367,6 @@ function Result({
 					{t("back")}
 				</Button>
 			</span>
-		</div>
+		</output>
 	);
 }

@@ -17,6 +17,7 @@ import { type ArenaKind, type Card, Here, type View } from "./contract.ts";
 import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
+import { Pictures, usePictures } from "./pictures.ts";
 import { type Language, TypeChip } from "./types.tsx";
 
 const NOTHING = [] as const;
@@ -28,7 +29,12 @@ export function Game({ held }: Props) {
 	// Held while this is on screen: that is being here.
 	useHeld(Here, {}, NOTHING);
 	const play = held.can.play;
-	return play === undefined ? null : <Playing held={held} play={play} />;
+	const pictures = usePictures(play);
+	return play === undefined ? null : (
+		<Pictures.Provider value={pictures}>
+			<Playing held={held} play={play} />
+		</Pictures.Provider>
+	);
 }
 
 function Playing({ held, play }: { readonly held: Props["held"]; readonly play: Play }) {
@@ -42,10 +48,10 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 				{view.match !== null ? (
 					<Fight ahead={ahead} key={view.match.id} lang={lang} match={view.match} play={play} types={view.types} />
 				) : !view.ready ? (
-					<p className={styles.loading} data-battle-loading="" role="status">
+					<output className={styles.loading} data-battle-loading="">
 						<strong>{t("loading")}</strong>
 						{view.api ? <span>{t("firstTime")}</span> : null}
-					</p>
+					</output>
 				) : (
 					<Home ahead={ahead} lang={lang} play={play} view={view} />
 				)}
@@ -57,7 +63,6 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 
 type HomeProps = { readonly view: View; readonly play: Play; readonly ahead: number; readonly lang: Language };
 function Home({ view, play, ahead, lang }: HomeProps) {
-	const { t } = useMessages(messages);
 	return (
 		<>
 			<Level view={view} />
@@ -147,9 +152,9 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 				</div>
 			) : (
 				<div className={styles.seeking} data-battle-seeking="">
-					<span role="status">
+					<output>
 						{lonely ? t("seekNobody") : t("seeking", Math.max(0, Math.floor((now - seeking) / 1000)))}
-					</span>
+					</output>
 					<span className={styles.buttons}>
 						{lonely ? machine : null}
 						<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.seek({ on: false }, ctx))}>
@@ -159,7 +164,7 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 				</div>
 			)}
 			<h3>{t("seekers")}</h3>
-			{seekers.length === 0 ? <p className={styles.quiet}>{t("nobody")}</p> : null}
+			{seekers.length === 0 ? <p className={styles.quiet}>{seeking === 0 ? t("nobody") : t("nobodyElse")}</p> : null}
 			<ul className={styles.list}>
 				{seekers.map(({ person, name, level }) => (
 					<li data-battle-seeker={name} key={person}>
@@ -178,13 +183,9 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 				))}
 			</ul>
 			{asking !== null ? (
-				<p data-battle-asking="" role="status">
-					{t("asking", asking.name, secondsTo(asking.until, now))}
-				</p>
+				<output data-battle-asking="">{t("asking", asking.name, secondsTo(asking.until, now))}</output>
 			) : refused === "no" || refused === "silent" || refused === "gone" ? (
-				<p data-battle-refused={refused} role="status">
-					{t(`refused_${refused}`)}
-				</p>
+				<output data-battle-refused={refused}>{t(`refused_${refused}`)}</output>
 			) : null}
 			<ErrorLine text={action.error} />
 		</section>
@@ -319,7 +320,7 @@ function Settings({ held }: { readonly held: Props["held"] }) {
 					description={t("apiAbout")}
 					disabled={action.pending}
 					label={t("api")}
-					onChange={(on) => void action.run((ctx) => change.useApi({ on }, ctx))}
+					onChange={(on) => void action.run((ctx) => change.setApi({ on }, ctx))}
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />

@@ -1,9 +1,7 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useRef, useState } from "react";
 import styles from "./battle.module.css";
+import { Pictures } from "./pictures.ts";
 import { DRAWINGS } from "./pixels.ts";
-import { battlePlugin } from "./plugin.ts";
-
-const PICTURES = battlePlugin.route("picture");
 
 /** A creature: ours, drawn here; or one of PokéAPI's, from Pi's own server. Decorative: its name is always beside it. */
 export function Art({ art, back = false, still = false }: { art: string; back?: boolean; still?: boolean }) {
@@ -12,28 +10,33 @@ export function Art({ art, back = false, still = false }: { art: string; back?: 
 }
 
 function Picture({ art, back, still }: { art: string; back: boolean; still: boolean }) {
-	const [failed, setFailed] = useState(false);
+	const get = useContext(Pictures);
+	const [url, setUrl] = useState<string | undefined>("");
 	const side = back ? "back" : "front";
-	const url = (kind: string) => `${PICTURES}/${art}/${kind}`;
-	if (failed) return <span className={styles.noArt} />;
+	useEffect(() => {
+		let gone = false;
+		// The moving ones only where movement is welcome.
+		const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
+		void get(Number(art), calm ? `${side}-still` : side).then((found) => {
+			if (!gone) setUrl(found);
+		});
+		return () => {
+			gone = true;
+		};
+	}, [get, art, side, still]);
+	if (url === undefined) return <span className={styles.noArt} />;
+	if (url === "") return null;
 	return (
-		<picture>
-			{/* The moving ones only where movement is welcome. */}
-			{still ? null : <source media="(prefers-reduced-motion: no-preference)" srcSet={url(side)} />}
-			<img
-				alt=""
-				className={styles.art}
-				data-battle-art={art}
-				draggable={false}
-				onError={() => setFailed(true)}
-				// Each comes in its own size, and so they stand next to each other as they are.
-				onLoad={({ currentTarget: image }) => {
-					image.style.setProperty("--w", `${image.naturalWidth}`);
-					image.style.setProperty("--h", `${image.naturalHeight}`);
-				}}
-				src={url(`${side}-still`)}
-			/>
-		</picture>
+		<img
+			alt=""
+			className={styles.art}
+			data-battle-art={art}
+			draggable={false}
+			onError={() => setUrl(undefined)}
+			// Each comes in its own size, and so they stand next to each other as they are.
+			onLoad={({ currentTarget: image }) => image.style.setProperty("--w", `${image.naturalWidth}`)}
+			src={url}
+		/>
 	);
 }
 

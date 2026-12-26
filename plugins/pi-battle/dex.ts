@@ -2,6 +2,7 @@
 // and each only once, and kept in Pi's cache folder, never here. https://pokeapi.co/docs/v2#fairuse
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PICTURE_KINDS, type PictureKind } from "./contract.ts";
 import { type Chart, type Creature, dicer, type Move, type Stats, type Words } from "./engine.ts";
 
 const API = "https://pokeapi.co/api/v2";
@@ -21,9 +22,6 @@ const LEAST_POWER = 40;
 const MOVES = 4;
 /** Two of them, together: neither a pair that can't win nor one that can't lose. The sum of their six stats. */
 const PAIR = [700, 1040] as const;
-
-export const PICTURE_KINDS = ["front", "back", "front-still", "back-still"] as const;
-export type PictureKind = (typeof PICTURE_KINDS)[number];
 
 /** Two creatures, and what their types are called and do. */
 export type Team = { creatures: Creature[]; types: Record<string, Words>; chart: Chart };

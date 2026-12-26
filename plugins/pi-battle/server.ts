@@ -12,16 +12,10 @@ import {
 	reportError,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
-import {
-	Http,
-	type HttpRequest,
-	type HttpResponse,
-	ServerRuntime,
-	thingServer,
-} from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Arena } from "./arena.ts";
 import { ArenaKind, Here } from "./contract.ts";
-import { Dex, PICTURE_KINDS, type PictureKind, Unreachable } from "./dex.ts";
+import { Dex, Unreachable } from "./dex.ts";
 import { levelFor } from "./level.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "./own.ts";
 import { battlePlugin } from "./plugin.ts";
@@ -31,7 +25,6 @@ import { type AllUsed, allUsed } from "./tokens.ts";
 type Runtime = Pick<ServerRuntime, "host" | "cacheDir">;
 /** A level moves slowly. */
 const LEVELS_MS = 10 * 60_000;
-export const PICTURES = battlePlugin.route("picture");
 
 /** What runs while the plugin is on. Nothing in it does anything until somebody opens the game. */
 class Running {
@@ -150,23 +143,7 @@ export default defineFacet((host) => {
 				{ once: true },
 			);
 		});
-		self.contribute(Http, { routes: { [`GET ${PICTURES}/:id/:kind`]: { handler: picture } } });
 	});
-
-	/** A picture of PokéAPI's that is kept here: the browser asks nobody else for it. */
-	const picture = async (request: HttpRequest, ctx: Ctx): Promise<HttpResponse> => {
-		const kind = PICTURE_KINDS.find((each) => each === request.params.kind) as PictureKind | undefined;
-		if (ctx.principal?.kind !== "person" || kind === undefined || running?.arena.api !== true)
-			return { kind: "error", status: 404 };
-		const bytes = await running.dex.picture(Number(request.params.id), kind);
-		if (bytes === undefined) return { kind: "error", status: 404 };
-		const mime = bytes[0] === 0x47 ? "image/gif" : "image/png";
-		return {
-			...{ kind: "bytes", mime, size: bytes.length, inline: true },
-			headers: { "Cache-Control": "private, max-age=604800" },
-			read: async (offset, length) => bytes.subarray(offset, offset + length),
-		};
-	};
 
 	host.serve(
 		Here,
@@ -194,6 +171,11 @@ export default defineFacet((host) => {
 			return {
 				view: () => self.derive([changes], () => now().arena.viewOf(person)),
 				clock: async () => Date.now(),
+				picture: async ({ id, kind }) => {
+					const { arena, dex } = now();
+					const bytes = arena.api ? await dex.picture(id, kind) : undefined;
+					return { data: bytes === undefined ? "" : Buffer.from(bytes).toString("base64") };
+				},
 				draw: async () => {
 					await now().arena.redraw(person);
 					return null;
@@ -211,7 +193,7 @@ export default defineFacet((host) => {
 				giveUp: mine((arena, { match }) => arena.giveUp(person, match)),
 				again: mine((arena, { match }) => arena.again(person, match)),
 				leave: mine((arena, { match }) => arena.leave(person, match)),
-				useApi: mine((arena, { on }) => arena.useApi(on)),
+				setApi: mine((arena, { on }) => arena.setApi(on)),
 			};
 		},
 	});
