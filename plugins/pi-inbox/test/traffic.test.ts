@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
-import { deepseek } from "./deepseek.ts";
+import { deepseek, endpoint, MODEL } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
 
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
@@ -25,10 +25,10 @@ async function start(answer: (said: { from: string; subject?: string; text: stri
 	const out = phone.outside();
 	const letters = await post.outside();
 	const plugins = ["pi-inbox", "pi-whatsapp", "pi-mail"].map((name) => join(PLUGINS, name));
-	let server = await testServer({ plugins: [...plugins, TEST_MODEL_PROVIDER] }, context);
+	let server = await testServer({ plugins: plugins }, context);
 	const wa = await phone.inside(server);
-	const provider = await testModelProvider(server, { workspace: wa.pi, by: wa.owner }, context);
-	const to = { provider, model: "faux-1", host: ai.host, zone: "America/Argentina/Buenos_Aires" };
+	const provider = await endpoint(server, wa.pi, wa.owner, ai.host);
+	const to = { provider, model: MODEL, host: ai.host, zone: "America/Argentina/Buenos_Aires" };
 	type Held = Awaited<ReturnType<typeof hold>>;
 	const hold = (ctx: Parameters<Parameters<typeof server.host.root>[0]>[0]) => ctx.get(Sorting, {});
 	const sorting = async <T>(fn: (held: Held, ctx: Parameters<typeof hold>[0]) => Promise<T>): Promise<T> =>
