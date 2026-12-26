@@ -9,10 +9,8 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
-	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useAhead, useNow } from "./clock.ts";
@@ -22,7 +20,6 @@ import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
 import { Pictures, usePictures } from "./pictures.ts";
-import { BattleIcon } from "./rail.tsx";
 import { type Language, TypeChip } from "./types.tsx";
 
 const NOTHING = [] as const;
@@ -51,10 +48,8 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 	const ahead = useAhead(play);
 	const { view } = held.data;
 	const lang = t("lang") as Language;
-	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.page} data-battle-page="">
-			{narrow ? <Title /> : null}
 			<div className={styles.inside}>
 				{view.match !== null ? (
 					<Fight ahead={ahead} key={view.match.id} lang={lang} match={view.match} play={play} types={view.types} />
@@ -70,15 +65,6 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 			</div>
 		</div>
 	);
-}
-
-/** The game's name in the reader's language, where the bar would show the arena's own, which is one for everybody. */
-function Title() {
-	const { t } = useMessages(messages);
-	// The bar shows whichever came last, and Pi's own comes with the page: this waits for it.
-	const [late, setLate] = useState(false);
-	useEffect(() => setLate(true), []);
-	return late ? <TitleBarTitle icon={<BattleIcon />} title={t("title")} /> : null;
 }
 
 type HomeProps = { readonly view: View; readonly play: Play; readonly ahead: number; readonly lang: Language };
