@@ -1,8 +1,6 @@
 // The sessions of one collie's flock that have work, on the server: whether Pi still sees signs of it, and the one
 // message to the collie when it doesn't. A session is asked nothing, and no process is started to look.
 
-import { readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
 import {
 	arr,
 	bool,
@@ -33,9 +31,10 @@ import { LogbookKind } from "./contract.ts";
 import { Books, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
 import { CollieEar, DEFAULT_SILENT } from "./owed-contract.ts";
+import { ranSince, turnToStart } from "./pauses.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { type Did, fellText, type Known, LARGE_MB, lastOf, noSign, signsText, type Unseen } from "./signs.ts";
+import { type Did, fellText, type Known, lastOf, noSign, noSignText, type Unseen } from "./signs.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -49,8 +48,6 @@ const Kept = obj({
 	/** Whether a fallen one is started again, and which were: `told`: its collie heard what came of it. */
 	lift: bool(),
 	lifted: arr(obj({ session: SessionId, at: EpochMs, was: str(), told: bool() })),
-	/** Those it was told have a very large conversation. */
-	large: arr(SessionId),
 	/** On its way to the collie: sent again after a cut, it is placed once. */
 	sending: union([obj({ id: str(), text: str() }), nul()]),
 });
@@ -59,7 +56,7 @@ type Kept = Static<typeof Kept>;
 export const Signs = captainsPlugin.thingValue(LogbookKind, "signs", {
 	version: 1,
 	schema: Kept,
-	empty: { silent: DEFAULT_SILENT, given: [], told: [], lift: true, lifted: [], large: [], sending: null },
+	empty: { silent: DEFAULT_SILENT, given: [], told: [], lift: true, lifted: [], sending: null },
 });
 
 const LOOK_MS = 5 * MINUTE;
@@ -68,9 +65,6 @@ const FALLEN_MS = 5 * MINUTE;
 /** Started again, it is given so long to show whether it stays up; and within the hour it isn't started twice. */
 const PROVED_MS = 2 * MINUTE;
 const HOUR_MS = 60 * MINUTE;
-/** Of all the collies' together, one is started in so long: many that fell at once would take the server down again. */
-const APART_MS = MINUTE;
-let liftedLast = Number.NEGATIVE_INFINITY;
 /** How long what came of one waits for the others that fell with it, to be told in one message. */
 const TOGETHER_MS = 20 * MINUTE;
 /** Since when each was seen down. */
@@ -92,17 +86,6 @@ export async function conversationsOf(session: SessionId, root: Root) {
 	const { rows: conversations } = await until(agent.conversations, () => true, root);
 	const newest = Math.max(0, ...conversations.map(({ lastActivityAt }) => lastActivityAt));
 	return { conversations, lastEntryAt: newest === 0 ? null : (newest as EpochMs) };
-}
-
-/** What a session's process keeps in `folder`, in MB, by its files' sizes alone; `null`: it can't be told. */
-async function sizeOf(folder: string): Promise<number | null> {
-	try {
-		const files = (await readdir(folder, { withFileTypes: true })).filter((each) => each.isFile());
-		const sizes = await Promise.all(files.map(async ({ name }) => (await stat(join(folder, name))).size));
-		return Math.round(sizes.reduce((sum, size) => sum + size, 0) / 1024 ** 2);
-	} catch {
-		return null;
-	}
 }
 
 /** The process of `session`, as Pi's runner has it now. */
@@ -146,7 +129,6 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					];
 				}),
 				...processOf(await runtime.value.runner(root), session),
-				sizeMb: await sizeOf(join(runtime.value.dataDir, "workers", session)),
 			};
 		}, ctx);
 
@@ -218,6 +200,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					(presence.kind === "present" && presence.attention === "working"),
 			);
 			const after = kept.silent * MINUTE;
+			const ranFor = (from: number) => ranSince(from, now);
 			const waits: number[] = [];
 			const unseen: Unseen[] = [];
 			const told = new Map(kept.told.map(({ session, last }) => [session, last]));
@@ -240,11 +223,11 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					continue;
 				}
 				unread.delete(session);
-				const sign = noSign(known, now, after);
+				const sign = noSign(known, now, after, ranFor);
 				if (sign?.kind !== "down") downAt.delete(session);
 				const last = lifted.get(session);
 				if (last?.told === false) {
-					const left = last.at + PROVED_MS - now;
+					const left = PROVED_MS - ranFor(last.at);
 					if (left > 0) {
 						unproved++;
 						waits.push(left);
@@ -272,7 +255,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					if (now - (reports.get(session) ?? 0) < 2 * MINUTE) waits.push(MINUTE);
 					else over.add(session);
 				} else if (sign === undefined) {
-					const left = after - (now - lastOf(known));
+					const left = after - ranFor(lastOf(known));
 					waits.push(left > 0 ? Math.max(MINUTE, Math.min(LOOK_MS, left)) : LOOK_MS);
 				}
 				// Said once: until there is a newer sign it is looked at, not told.
@@ -281,22 +264,20 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					if (sign.kind === "down") {
 						const since = downAt.get(session) ?? now;
 						downAt.set(session, since);
-						if (now - since < FALLEN_MS) {
+						if (ranFor(since) < FALLEN_MS) {
 							unproved++;
-							waits.push(FALLEN_MS - (now - since));
+							waits.push(FALLEN_MS - ranFor(since));
 							continue;
 						}
 					}
 					const again = last !== undefined && now - last.at < HOUR_MS;
 					if (sign.kind === "down" && kept.lift && !again) {
 						unproved++;
-						const turn = APART_MS - Math.abs(now - liftedLast);
+						const turn = turnToStart(now);
 						if (turn > 0) waits.push(turn);
 						else {
-							// Taken before anything is awaited: no other collie's look takes it too.
-							liftedLast = now;
 							lifts.push({ session, was: fellText(known) });
-							waits.push(APART_MS);
+							waits.push(MINUTE);
 						}
 					} else if (mute) waits.push(LOOK_MS);
 					else
@@ -312,15 +293,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			for (const session of downAt.keys())
 				if (flock.has(session) && !at.some(([one]) => one === session)) downAt.delete(session);
 			const isLifted = (session: SessionId) => lifts.some((each) => each.session === session);
-			const large = mute
-				? []
-				: all.flatMap(({ session, name, known }) =>
-						known?.sizeMb != null && known.sizeMb >= LARGE_MB && !kept.large.includes(session)
-							? [{ session, name, sizeMb: known.sizeMb }]
-							: [],
-					);
-			const sending =
-				unseen.length + large.length === 0 ? null : { id: uuidv7(), text: signsText(unseen, large, now) };
+			const sending = unseen.length === 0 ? null : { id: uuidv7(), text: noSignText(unseen, now) };
 			await change((kept) => {
 				kept.given = kept.given.filter(
 					({ session, at }) =>
@@ -354,7 +327,6 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						),
 					...lifts.map((each) => ({ ...each, at: now, told: false })),
 				];
-				kept.large = [...kept.large.filter((each) => flock.has(each)), ...large.map(({ session }) => session)];
 				if (sending !== null) kept.sending = sending;
 			}, ctx);
 			for (const { session } of lifts) {

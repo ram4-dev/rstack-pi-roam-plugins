@@ -36,6 +36,7 @@ import {
 	type OwedPast,
 	Unattended,
 } from "./owed-contract.ts";
+import { turnToStart } from "./pauses.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { processOf, signsOf, stoppedNow } from "./signs-desk.ts";
@@ -161,7 +162,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	};
 
 	const look = async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
-		if (value.value.value.rows.length === 0) return null;
+		const { rows, held } = value.value.value;
+		if (rows.length === 0 && held.length === 0) return null;
 		const { captain, owner, reports } = book.value.value;
 		if (captain === null) return null;
 		const things = await ctx.get(Things, {});
@@ -194,14 +196,17 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			all.warned = all.warned.filter((run) => all.rows.some((row) => row.run === run && row.state === "open"));
 			return all;
 		}, ctx);
-		if (kept.rows.length === 0) return null;
+		const stopped = own !== undefined && stoppedNow(own);
 		const waits = [REST_MS];
+		if (kept.held.length > 0 && own !== undefined) {
+			waits.push(MINUTE);
+			if (!busy && !stopped) await tellHeld(captain, kept.held, ctx);
+		} else if (kept.rows.length === 0) return null;
 		for (const { state, until } of kept.rows) {
 			if (state === "date" && until !== null) waits.push(until - now);
 			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
 		}
 		const open = kept.rows.filter(({ state }) => state === "open");
-		const stopped = own !== undefined && stoppedNow(own);
 		// Its process fell: it reads nothing until something starts it.
 		const down =
 			busy && open.length > 0 && (await processOf(await runtime.value.runner(ctx), captain)).process !== "up";
@@ -258,6 +263,25 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		return Math.max(MINUTE / 60, Math.min(...waits));
 	};
 
+	/** One message for all that waited while it was stopped. Cut off, the same ones are placed once. */
+	const tellHeld = async (captain: SessionId, held: OwedAll["held"], ctx: Root): Promise<void> => {
+		const ids = held.map(({ id }) => id);
+		await asServer(async (root) => {
+			await (await root.get(SessionControl, { session: captain })).send(
+				{
+					text: held.map(({ text }) => text).join("\n\n---\n"),
+					author: { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" },
+					requestId: `held:${ids.length}:${ids[0]!.slice(-150)}`,
+					whenBusy: "followUp",
+				},
+				root,
+			);
+		}, ctx);
+		await change((all) => {
+			all.held = all.held.filter(({ id }) => !ids.includes(id));
+		}, ctx);
+	};
+
 	/** Tells the collie again what is due, all in one; how long until the next time. */
 	const again = async (
 		captain: SessionId,
@@ -276,6 +300,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const cut = (row: OwedKept) => row.carriers.some(({ id, sent }) => !sent && id.startsWith(AGAIN));
 		if (!open.some(cut) && next(open) > 0) return next(open);
 		if (down) {
+			const turn = turnToStart(now);
+			if (turn > 0) return turn;
 			// Asked for its messages, its process starts, goes on with its work and reads what waits in its queue. One that
 			// can't start is tried again.
 			await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
@@ -403,6 +429,13 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				const row = all.rows.find((each) => each.run === run);
 				if (row !== undefined) row.soon = true;
 			}, ctx),
+		/** Another message of this plugin's to a stopped collie, kept until somebody wrote to it. */
+		holdNote: async (id: string, text: string, ctx: Root) => {
+			await change((all) => {
+				if (!all.held.some((each) => each.id === id)) all.held.push({ id, text });
+			}, ctx);
+			poke();
+		},
 		/** Pi took the message of the report of `run`. */
 		sent: (session: SessionId, run: string, ctx: Root) =>
 			change((all) => {

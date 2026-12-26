@@ -102,6 +102,8 @@ export const OwedAll = obj({
 	past: arr(OwedPast),
 	/** The runs its owner was told of: while one of them is left, no other alert. */
 	warned: arr(str()),
+	/** Other messages of this plugin that a stopped collie gets once somebody wrote to it, by their request ids. */
+	held: arr(obj({ id: str(), text: str() })),
 });
 export type OwedAll = Static<typeof OwedAll>;
 export const EMPTY_OWED: OwedAll = {
@@ -110,6 +112,7 @@ export const EMPTY_OWED: OwedAll = {
 	rows: [],
 	past: [],
 	warned: [],
+	held: [],
 };
 
 /** What the panel, the Inbox and the collie read. */

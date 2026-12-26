@@ -328,8 +328,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
 			const tellCollie = (id: string, what: string, text: string, ctx: Root) =>
 				asServer(async (root) => {
-					const { captain } = now();
-					if (captain === null) return;
+					const { home, captain } = now();
+					if (captain === null || home === null) return;
+					if (await isStopped(home, captain, root)) return owed.holdNote(`waiting:${id}:${what}`, text, root);
 					const author = { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" } as const;
 					await (await root.get(SessionControl, { session: captain }))
 						.send({ text, author, requestId: `waiting:${id}:${what}`, whenBusy: "followUp" }, root)
@@ -772,8 +773,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						};
 						const all = first.ready ?? (await compose());
 						// Stopped, the collie isn't set to work by its flock either.
-						const own = (await sessionsIn(home, root)).find(({ workspace }) => sessionOf(workspace) === captain);
-						if (own?.presence.kind === "present" && stoppedNow(own.presence)) return owed.hold(run, root);
+						if (await isStopped(home, captain, root)) return owed.hold(run, root);
 						await (await root.get(SessionControl, { session: captain })).send(
 							{
 								text: all,
@@ -886,6 +886,12 @@ export async function sessionsIn(home: WorkspaceId, root: Root): Promise<readonl
 	const watch = await place.children.watch(root);
 	await watch.stop();
 	return watch.value.rows.filter((row) => row.kind === SessionWorkspace.name);
+}
+
+/** Whether collie `captain` was stopped, and nobody wrote to it since. */
+async function isStopped(home: WorkspaceId, captain: SessionId, root: Root): Promise<boolean> {
+	const own = (await sessionsIn(home, root)).find(({ workspace }) => sessionOf(workspace) === captain);
+	return own?.presence.kind === "present" && stoppedNow(own.presence);
 }
 
 export async function crewOf(home: WorkspaceId, captain: SessionId, root: Root): Promise<readonly ChildRow[]> {

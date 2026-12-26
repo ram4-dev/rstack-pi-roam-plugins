@@ -15,6 +15,7 @@ import { homes, logbookOf, pause } from "./board-clock.ts";
 import { MINUTE } from "./minute.ts";
 import { OwedDesk, Unattended } from "./owed-contract.ts";
 import { onOwed } from "./owed-desk.ts";
+import { clockBegan, rest } from "./pauses.ts";
 import { captainsPlugin } from "./plugin.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -34,6 +35,7 @@ class Clock {
 	}
 
 	async run(ctx: Root): Promise<void> {
+		clockBegan(epochNow());
 		await pause(FIRST_MS, ctx);
 		// Once: from here on, whoever keeps a report says so.
 		for (let tries = 0; ctx.abortSignal?.aborted !== true; tries++) {
@@ -54,7 +56,7 @@ class Clock {
 			const poked = this.#poked.promise;
 			const next = Math.min(...[...this.#due.values()].map(({ at }) => at));
 			const wait = next - epochNow();
-			if (wait > 0) await rest(next === Infinity ? undefined : wait, poked, ctx);
+			if (wait > 0) await rest(next === Infinity ? undefined : wait, poked, ctx.abortSignal);
 			else await this.#look(ctx);
 		}
 	}
@@ -78,22 +80,6 @@ class Clock {
 			}),
 		);
 	}
-}
-
-/** Until `ms` went by (none: for good), `poked`, or the end of `ctx`; no timer outlives it. */
-async function rest(ms: number | undefined, poked: Promise<void>, ctx: Root): Promise<void> {
-	const signal = ctx.abortSignal;
-	await new Promise<void>((resolve) => {
-		const done = () => {
-			clearTimeout(timer);
-			signal?.removeEventListener("abort", done);
-			resolve();
-		};
-		const timer = ms === undefined ? undefined : setTimeout(done, ms);
-		void poked.then(done);
-		if (signal?.aborted === true) done();
-		else signal?.addEventListener("abort", done, { once: true });
-	});
 }
 
 export function serveOwedClock(host: FacetHost<PiRoamPrincipal>): void {

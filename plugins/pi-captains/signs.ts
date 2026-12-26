@@ -17,11 +17,7 @@ export type Known = {
 	/** `none`: Pi runs no process for it. */
 	readonly process: "up" | "none" | "failed";
 	readonly why: string;
-	/** How much its conversations take on disk, in MB; `null`: not known. */
-	readonly sizeMb: number | null;
 };
-/** Past this it is told: one of 128 MB could not be opened any more. */
-export const LARGE_MB = 80;
 /** `down`: it has work and no process; `still`: at work with nothing new; `quiet`: it stopped and never reported. */
 export type NoSign = { readonly kind: "down" | "still" | "quiet"; readonly last: number };
 
@@ -29,14 +25,20 @@ export type NoSign = { readonly kind: "down" | "still" | "quiet"; readonly last:
 export const lastOf = ({ given, busy }: Known): number =>
 	Math.max(given ?? 0, ...busy.flatMap(({ startedAt, lastAt }) => [startedAt, lastAt]));
 
-/** What is wrong with it at `now`; `after`: how long without anything new is too long. */
-export function noSign(known: Known, now: number, after: number): NoSign | undefined {
+/** What is wrong with it at `now`; `after`: how long without anything new is too long; `ranFor`: for how much of the
+ * time since then the server ran, as its own stops are no silence of the session. */
+export function noSign(
+	known: Known,
+	now: number,
+	after: number,
+	ranFor: (from: number) => number = (from) => now - from,
+): NoSign | undefined {
 	const last = lastOf(known);
 	const { busy, process, given } = known;
 	// With nothing to do Pi runs no process, and a fallen one keeps nobody waiting.
 	if (busy.length === 0 && given === null) return undefined;
 	if (process === "failed" || (process === "none" && busy.length > 0)) return { kind: "down", last };
-	if (now - last < after) return undefined;
+	if (ranFor(last) < after) return undefined;
 	if (busy.length === 0) return { kind: "quiet", last };
 	// A command may run for hours and say nothing until it ends: Pi can't tell a long one from a stuck one.
 	return busy.some(({ step }) => step === "tools") ? undefined : { kind: "still", last };
@@ -72,29 +74,10 @@ export function fellText(known: Known): string {
 	return `its process went down${known.why === "" ? "" : ` (${known.why})`}${doing === "" ? "" : ` while it was at work (${doing})`}`;
 }
 
-export type Large = Pick<Unseen, "session" | "name"> & { readonly sizeMb: number };
-
 const NEW_SESSION =
 	"go on in a new session, with what this one last reported (`list_crew`) and left in its folder in the brief";
 
-/** One message for all of them, and for those that grew large. */
-export function signsText(all: readonly Unseen[], large: readonly Large[], now: number): string {
-	return [
-		...(all.length === 0 ? [] : [noSignText(all, now)]),
-		...(large.length === 0
-			? []
-			: [
-					[
-						`${large.length === 1 ? "A session of your flock has" : `${large.length} sessions of your flock have`} a very large conversation:`,
-						...large.map(
-							({ session, name, sizeMb }) => `- ${JSON.stringify(name)} (session ${session}): ${sizeMb} MB.`,
-						),
-						`Some of 128 MB could never be opened again. You are told once: have it end what it does and report it, then ${NEW_SESSION}.`,
-					].join("\n"),
-				]),
-	].join("\n\n");
-}
-
+/** One message for all of them. */
 export function noSignText(all: readonly Unseen[], now: number): string {
 	const lines = all.map(({ session, name, sign, known, did }) => {
 		const doing = doingOf(known);
@@ -114,12 +97,7 @@ export function noSignText(all: readonly Unseen[], now: number): string {
 		};
 		const said =
 			did === undefined ? what : `${did.kind === "left" ? "its process went down again" : did.was}${done[did.kind]}`;
-		const failed = did !== undefined && did.kind !== "goesOn";
-		const size =
-			failed && known.sizeMb !== null && known.sizeMb >= LARGE_MB
-				? ` Its conversation takes ${known.sizeMb} MB.`
-				: "";
-		return `- ${JSON.stringify(name)} (session ${session}): ${said}. ${last}${size}`;
+		return `- ${JSON.stringify(name)} (session ${session}): ${said}. ${last}`;
 	});
 	return [
 		all.length === 1

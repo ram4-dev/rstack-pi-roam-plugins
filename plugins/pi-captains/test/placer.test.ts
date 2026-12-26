@@ -5,9 +5,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { until, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	epochNow,
+	type PiRoamPrincipal,
+	type Reference,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind } from "../contract.ts";
-import { as, asServer, close, crew, folder, locationOf, machine, machines, one, open } from "./world.ts";
+import { OwedDesk } from "../owed-contract.ts";
+import {
+	as,
+	asServer,
+	captain,
+	close,
+	crew,
+	folder,
+	locationOf,
+	machine,
+	machines,
+	one,
+	open,
+	owner,
+	t,
+} from "./world.ts";
 
 let copies: string;
 const placer = { says: "off" as unknown, asked: [] as { role?: string; repo?: string; captain: string }[] };
@@ -72,4 +97,63 @@ it("asks it, says where and why, goes on without one not set up, and makes nothi
 		held.map(({ status, session }) => ({ status, session })),
 		[{ status: "todo", session: null }],
 	);
+});
+
+it("keeps from a stopped collie what became of those that wait, until somebody writes to it", async () => {
+	placer.says = "queue";
+	const who = await captain("Halted", "Go.", [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const control = <T>(fn: (own: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: who.captain }), ctx));
+	const rests = async (state: "working" | "idle") => {
+		for (let tries = 0; (await control((own, ctx) => own.answer({}, ctx))).state !== state; tries++) {
+			assert.ok(tries < 300, state);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		await new Promise((resolve) => setTimeout(resolve, 700));
+	};
+	const heard = async () => {
+		const { items } = await t.host.root(
+			async (ctx) => {
+				const held = await ctx.get(AgentConversation, { session: who.captain, conversation: ROOT_MAIN });
+				return withTicks(held, "read")!.entries({ limit: 100, order: "ascending" }, ctx);
+			},
+			context,
+			{ principal: owner },
+		);
+		return items.map((item) => JSON.stringify(item)).filter((item) => item.includes("waited for a machine"));
+	};
+	const look = () =>
+		asServer(async (ctx) =>
+			(await ctx.get(OwedDesk, { thing: who.logbook })).look({ home: who.home, now: epochNow() }, ctx),
+		);
+	await rests("working");
+	const ids: string[] = [];
+	for (const name of ["Uno", "Dos"]) {
+		const { queued } = await as(who, (book, ctx) => book.startOrWait({ name, brief: "Work.", call: name }, ctx));
+		ids.push(queued!.id);
+	}
+	await control((own, ctx) => own.stop({}, ctx));
+	await rests("idle");
+	for (const id of ids)
+		await asServer(async (ctx) => {
+			const book = await ctx.get(LogbookKind.contract, { workspace: who.home, thing: who.logbook });
+			await withTicks(book, "work")!.waitingNews(
+				{ id, news: { kind: "ended", how: "cancelled", why: "full" } },
+				ctx,
+			);
+		});
+	await look();
+	await rests("idle");
+	assert.equal((await heard()).length, 0);
+	const author = { kind: "person", person: owner.person, name: "Ana" } as const;
+	await control((own, ctx) => own.send({ text: "Go on.", author, requestId: "go" }, ctx));
+	await rests("idle");
+	await look();
+	await rests("idle");
+	const [text, ...more] = await heard();
+	assert.match(text!, /Uno[\s\S]*Dos/);
+	assert.equal(more.length, 0);
+	await look();
+	await rests("idle");
+	assert.equal((await heard()).length, 1);
 });

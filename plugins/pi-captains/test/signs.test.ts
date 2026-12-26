@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { fellText, type Known, noSign, noSignText, signsText } from "../signs.ts";
+import { fellText, type Known, noSign, noSignText } from "../signs.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -17,7 +17,6 @@ const known = (more: Partial<Known>): Known => ({
 	busy: [],
 	process: "up",
 	why: "",
-	sizeMb: null,
 	...more,
 });
 const kind = (one: Known, now: number) => noSign(one, now, HOUR)?.kind;
@@ -72,16 +71,18 @@ describe("no sign of a session", () => {
 		assert.match(bad, /read_crew/);
 		assert.match(bad, /go on in a new session/);
 		assert.doesNotMatch(good, /new session/);
-		const heavy = { ...down, sizeMb: 128 };
 		const shut = noSignText(
-			[{ ...one, known: heavy, sign, did: { kind: "unopened", was, why: "no answer in 15 s" } }],
+			[{ ...one, known: down, sign, did: { kind: "unopened", was, why: "no answer in 15 s" } }],
 			HOUR,
 		);
-		assert.match(shut, /can't be opened \(no answer in 15 s\)[\s\S]*takes 128 MB[\s\S]*new session/);
+		assert.match(shut, /can't be opened \(no answer in 15 s\)[\s\S]*new session/);
 	});
-	it("is told apart from one that grew large", () => {
-		const text = signsText([], [{ session: "s1" as SessionId, name: "A", sizeMb: 84 }], HOUR);
-		assert.match(text, /^A session of your flock has a very large conversation:\n- "A" \(session s1\): 84 MB\./);
-		assert.doesNotMatch(text, /No signs/);
+	it("is not the time the server itself stood still", () => {
+		const still = known({ busy: [at("thinking")] });
+		assert.equal(
+			noSign(still, 70 * MIN, HOUR, (from) => 70 * MIN - from - 15 * MIN),
+			undefined,
+		);
+		assert.equal(noSign(still, 80 * MIN, HOUR, (from) => 80 * MIN - from - 15 * MIN)?.kind, "still");
 	});
 });
