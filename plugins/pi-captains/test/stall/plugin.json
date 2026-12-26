@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.captains-test-stall",
+	"version": "0.0.0",
+	"title": "Stall",
+	"description": "For tests: an agent that says STALL never gets past it.",
+	"requires": ["pi.harness"]
+}

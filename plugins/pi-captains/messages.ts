@@ -353,6 +353,9 @@ export const messages = captainsPlugin.messages({
 			"What the collie hasn't attended to goes to it again, all in one message: after this long, then less often. Never while it works.",
 		owedLate: "Warn me",
 		owedLateHint: "Once, when the collie hasn't attended to a report for this long.",
+		owedSilent: "Sessions with no signs",
+		owedSilentHint:
+			"The collie is told once when a session at work shows nothing new for this long, or its process went down. One running a command doesn't count.",
 		owedNever: "Never",
 		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "A collie isn't attending to its flock",
@@ -685,6 +688,9 @@ export const messages = captainsPlugin.messages({
 			"Lo que el collie no atendió le vuelve a llegar, todo en un mensaje: pasado este tiempo, y después más espaciado. Nunca mientras trabaja.",
 		owedLate: "Avisarme",
 		owedLateHint: "Una vez, si el collie no atendió un informe en este tiempo.",
+		owedSilent: "Sesiones sin señales",
+		owedSilentHint:
+			"El collie recibe un aviso cuando una sesión que trabaja no muestra nada nuevo en este tiempo, o si se cayó su proceso. Una que corre un comando no cuenta.",
 		owedNever: "Nunca",
 		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "Un collie no está atendiendo a su rebaño",

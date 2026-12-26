@@ -1,0 +1,229 @@
+// The sessions of one collie's flock that have work, on the server: whether Pi still sees signs of it, and the one
+// message to the collie when it doesn't. A session is asked nothing, and no process is started to look.
+
+import {
+	arr,
+	type Ctx,
+	EpochMs,
+	epochNow,
+	type IdOf,
+	idOf,
+	int,
+	nul,
+	obj,
+	type PiRoamPrincipal,
+	reportError,
+	type Self,
+	SessionId,
+	type Static,
+	sessionOf,
+	str,
+	ThingsList,
+	union,
+	until,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { LogbookKind } from "./contract.ts";
+import { Books, sessionsIn } from "./logbook.ts";
+import { MINUTE } from "./minute.ts";
+import { DEFAULT_SILENT } from "./owed-contract.ts";
+import { inTime } from "./places.ts";
+import { captainsPlugin } from "./plugin.ts";
+import { type Known, lastOf, noSign, noSignText, type Unseen } from "./signs.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+const Kept = obj({
+	/** In minutes; 0: never told. */
+	silent: int(),
+	/** What each was given and hasn't reported on yet. */
+	given: arr(obj({ session: SessionId, at: EpochMs })),
+	/** Told already, by the newest sign there was then: with a newer one it may be told again. */
+	told: arr(obj({ session: SessionId, last: EpochMs })),
+	/** On its way to the collie: sent again after a cut, it is placed once. */
+	sending: union([obj({ id: str(), text: str() }), nul()]),
+});
+type Kept = Static<typeof Kept>;
+/** Apart from the rest: an older version of the plugin leaves it be. */
+export const Signs = captainsPlugin.thingValue(LogbookKind, "signs", {
+	version: 1,
+	schema: Kept,
+	empty: { silent: DEFAULT_SILENT, given: [], told: [], sending: null },
+});
+
+const LOOK_MS = 5 * MINUTE;
+/** Pi starts a fallen process again by itself where somebody watches it, and all of them after a restart: so long. */
+const FALLEN_MS = 5 * MINUTE;
+/** Since when each was seen down. */
+const downAt = new Map<SessionId, number>();
+/** Those that could not be read, so that it is reported once. */
+const unread = new Set<SessionId>();
+
+export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKind>) {
+	const value = Signs.at(self, thing);
+	const book = Books.at(self, thing);
+	const runtime = self.registry(ServerRuntime);
+	const change = async <T>(fn: (kept: Kept) => T, ctx: Root): Promise<T> => {
+		let said: string | undefined;
+		await value.update((kept) => {
+			said = JSON.stringify(fn(kept));
+			return kept;
+		}, ctx);
+		return (said === undefined ? undefined : JSON.parse(said)) as T;
+	};
+	const asServer = <T>(work: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
+		inTime((context) => runtime.value.host.root(work, context), ctx);
+
+	/** As the server has it: nothing here reaches the session's process. */
+	const known = (session: SessionId, given: number | null, ctx: Root): Promise<Known> =>
+		asServer(async (root) => {
+			const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
+			const { rows } = await until(list, (all) => all.rows.length > 0, root);
+			const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
+			const { rows: conversations } = await until(agent.conversations, () => true, root);
+			const runner = await runtime.value.runner(root);
+			const state = runner?.state()[session];
+			return {
+				given,
+				busy: conversations.flatMap(({ run, lastActivityAt }) => {
+					if (run.kind !== "busy") return [];
+					const step = run.work?.step;
+					return [
+						{
+							startedAt: run.work?.startedAt ?? 0,
+							lastAt: lastActivityAt,
+							step: step?.kind ?? "working",
+							tools: step?.kind === "tools" ? step.names : [],
+						},
+					];
+				}),
+				process:
+					runner === undefined ? "up" : state === undefined ? "none" : state.status === "failed" ? "failed" : "up",
+				why: state?.status === "failed" ? state.reason : "",
+			};
+		}, ctx);
+
+	const send = async (captain: SessionId, { id, text }: { readonly id: string; readonly text: string }, ctx: Root) => {
+		await asServer(async (root) => {
+			const author = { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" } as const;
+			await (await root.get(SessionControl, { session: captain })).send(
+				{ text, author, requestId: `signs:${id}`, whenBusy: "followUp" },
+				root,
+			);
+		}, ctx);
+		await change((kept) => {
+			if (kept.sending?.id === id) kept.sending = null;
+		}, ctx);
+	};
+
+	return {
+		value,
+		/** `session` was given work: signs of it are looked for until it reported on it and rests. */
+		gave: (session: SessionId, ctx: Root) =>
+			change((kept) => {
+				kept.given = [...kept.given.filter((each) => each.session !== session), { session, at: epochNow() }];
+			}, ctx),
+		setSilent: (silent: number, ctx: Root) =>
+			change((kept) => {
+				kept.silent = silent;
+			}, ctx),
+		/** Does what is due at `now`; how long until the next look, `null`: nobody has work. */
+		look: async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
+			const { captain } = book.value.value;
+			const kept = value.value.value;
+			if (captain === null || kept.silent === 0) return null;
+			const flock = new Map((await sessionsIn(home, ctx)).map((row) => [sessionOf(row.workspace), row] as const));
+			// Put away, all of it or the collie alone: nobody to tell.
+			if (!flock.delete(captain)) return kept.given.length === 0 ? null : 60 * MINUTE;
+			if (kept.sending !== null) await send(captain, kept.sending, ctx);
+			const given = new Map(kept.given.map(({ session, at }) => [session, at]));
+			// A report may be of the run before what it was given last: what it does then says the rest.
+			const reports = new Map(book.value.value.reports.map(({ session, at }) => [session, at]));
+			const owes = (session: SessionId) => {
+				const at = given.get(session);
+				return at === undefined || (reports.get(session) ?? 0) >= at ? null : at;
+			};
+			const over = new Set<SessionId>();
+			const at = [...flock].filter(
+				([session, { presence }]) =>
+					given.has(session) || (presence.kind === "present" && presence.attention === "working"),
+			);
+			const after = kept.silent * MINUTE;
+			const waits: number[] = [];
+			const unseen: Unseen[] = [];
+			const told = new Map(kept.told.map(({ session, last }) => [session, last]));
+			const all = await Promise.all(
+				at.map(async ([session, { name }]) => ({
+					session,
+					name,
+					known: await known(session, owes(session), ctx).catch((error: unknown) => {
+						ctx.abortSignal?.throwIfAborted();
+						if (!unread.has(session)) reportError("collies: what a session does could not be read", error, ctx);
+						unread.add(session);
+						return undefined;
+					}),
+				})),
+			);
+			for (const { session, name, known } of all) {
+				// Nothing is said of what isn't known.
+				if (known === undefined) {
+					waits.push(LOOK_MS);
+					continue;
+				}
+				unread.delete(session);
+				const sign = noSign(known, now, after);
+				if (sign?.kind !== "down") downAt.delete(session);
+				if (known.busy.length === 0 && known.given === null) {
+					// It rests. What waited in its queue starts at once.
+					if (now - (reports.get(session) ?? 0) < 2 * MINUTE) waits.push(MINUTE);
+					else over.add(session);
+				} else if (sign === undefined) {
+					const left = after - (now - lastOf(known));
+					waits.push(left > 0 ? Math.max(MINUTE, Math.min(LOOK_MS, left)) : LOOK_MS);
+				}
+				// Said once: until there is a newer sign it is looked at, not told.
+				else if (told.get(session) === sign.last) waits.push(LOOK_MS);
+				else {
+					if (sign.kind === "down") {
+						const since = downAt.get(session) ?? now;
+						downAt.set(session, since);
+						if (now - since < FALLEN_MS) {
+							waits.push(FALLEN_MS - (now - since));
+							continue;
+						}
+					}
+					unseen.push({ session, name, sign, known });
+				}
+			}
+			for (const session of downAt.keys())
+				if (flock.has(session) && !at.some(([one]) => one === session)) downAt.delete(session);
+			const sending = unseen.length === 0 ? null : { id: uuidv7(), text: noSignText(unseen, now) };
+			await change((kept) => {
+				kept.given = kept.given.filter(
+					({ session, at }) =>
+						// Given more meanwhile, it is looked at anew.
+						given.get(session) !== at ||
+						(flock.has(session) &&
+							!over.has(session) &&
+							!unseen.some((each) => each.session === session && each.sign.kind === "quiet")),
+				);
+				kept.told = [
+					...kept.told.filter(
+						({ session }) =>
+							at.some(([one]) => one === session) && !unseen.some((each) => each.session === session),
+					),
+					...unseen.map(({ session, sign }) => ({ session, last: sign.last as EpochMs })),
+				];
+				if (sending !== null) kept.sending = sending;
+			}, ctx);
+			if (sending !== null) {
+				await send(captain, sending, ctx);
+				waits.push(LOOK_MS);
+			}
+			return waits.length === 0 ? null : Math.min(...waits);
+		},
+	};
+}

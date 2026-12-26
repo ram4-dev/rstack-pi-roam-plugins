@@ -26,8 +26,11 @@ import { captainsPlugin } from "./plugin.ts";
 /** How long until what nobody saw to is told again, in minutes, and until its owner hears of it; 0: never. */
 export const DEFAULT_EVERY = 10;
 export const DEFAULT_LATE = 60;
+/** How long a session at work may show nothing new, in minutes; 0: any time. */
+export const DEFAULT_SILENT = 60;
 export const EVERY = [0, 5, DEFAULT_EVERY, 20, 30, 60] as const;
 export const LATE = [0, 30, DEFAULT_LATE, 120, 240] as const;
+export const SILENT = [0, 30, DEFAULT_SILENT, 120, 240] as const;
 const NOTE_MAX = 500;
 
 /** As `Outcome` in `contract.ts`, which reads this file. */
@@ -110,11 +113,12 @@ export const EMPTY_OWED: OwedAll = {
 };
 
 /** What the panel, the Inbox and the collie read. */
-export const Owed = obj({ every: int(), late: int(), rows: arr(OwedShown) });
+export const Owed = obj({ every: int(), late: int(), silent: int(), rows: arr(OwedShown) });
 export type Owed = Static<typeof Owed>;
 export const OwedTimes = obj({
 	every: opt(int({ min: 0, max: 24 * 60 })),
 	late: opt(int({ min: 0, max: 7 * 24 * 60 })),
+	silent: opt(int({ min: 0, max: 7 * 24 * 60 })),
 });
 
 export const Attend = obj({

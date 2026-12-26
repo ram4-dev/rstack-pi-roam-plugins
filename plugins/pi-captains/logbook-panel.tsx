@@ -30,7 +30,7 @@ import { Section } from "./issue-parts.tsx";
 import { MEMORY_READ, type MemoryHeld, MemoryList } from "./memory-list.tsx";
 import { FileForm, History, MemoryPage } from "./memory-page.tsx";
 import { messages } from "./messages.ts";
-import { EVERY, LATE } from "./owed-contract.ts";
+import { EVERY, LATE, SILENT } from "./owed-contract.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook } from "./use-logbook.ts";
@@ -258,9 +258,15 @@ function OwedRows({ home, readOnly }: { readonly home: WorkspaceId; readonly rea
 	const held = thing.kind === "ready" ? thing.held : undefined;
 	const action = useAction(held);
 	if (held === undefined) return null;
-	const { every, late } = held.data.owed;
+	const { every, late, silent } = held.data.owed;
 	const edit = readOnly ? undefined : held.can.edit;
-	const row = (key: "every" | "late", label: string, hint: string, now: number, given: readonly number[]) => (
+	const row = (
+		key: "every" | "late" | "silent",
+		label: string,
+		hint: string,
+		now: number,
+		given: readonly number[],
+	) => (
 		<PickRow
 			description={hint}
 			label={label}
@@ -277,6 +283,7 @@ function OwedRows({ home, readOnly }: { readonly home: WorkspaceId; readonly rea
 		<>
 			{row("every", t("owedEvery"), t("owedEveryHint"), every, EVERY)}
 			{row("late", t("owedLate"), t("owedLateHint"), late, LATE)}
+			{row("silent", t("owedSilent"), t("owedSilentHint"), silent, SILENT)}
 			<ErrorLine text={action.error} />
 		</>
 	);

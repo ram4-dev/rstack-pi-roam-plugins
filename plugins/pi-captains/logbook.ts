@@ -53,6 +53,7 @@ import { Oweds, owedOf, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { Signs, signsOf } from "./signs-desk.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
 import {
@@ -139,7 +140,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Oweds],
+		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Oweds, Signs],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -205,6 +206,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const tracking = trackerOf(self, thing);
 			const board = boardOf(self, thing);
 			const owed = owedOf(self, thing);
+			const signs = signsOf(self, thing);
+			/** It has work from here on: signs of it are looked for. */
+			const gave = async (session: SessionId, ctx: Root) => {
+				await signs.gave(session, ctx);
+				owed.poke();
+			};
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
 				{ id, title, status, session }: Partial<Book["issues"][number]>,
@@ -363,6 +370,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 									note = ` Its issue was not put on it: ${error instanceof Error ? error.message : String(error)}`;
 								});
 						await send(captain, home, session, brief, call, "followUp", root);
+						await gave(session, root);
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
 						const where = machines.find((each) => each.machine === machine)?.name ?? "its machine";
@@ -486,7 +494,10 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
 					await work?.take(session, ctx);
 					if (door === undefined)
-						await asServer((root) => send(captain, home, session, brief, call, "followUp", root), ctx);
+						await asServer(async (root) => {
+							await send(captain, home, session, brief, call, "followUp", root);
+							await gave(session, root);
+						}, ctx);
 				} catch (error) {
 					await undo(session);
 					throw error;
@@ -588,7 +599,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
 					return forgetPending(id, ctx);
 				},
-				owed: () => self.derive([owed.value.value], ([all]) => shownOwed(all)),
+				owed: () =>
+					self.derive([owed.value.value, signs.value.value], ([all, { silent }]) => shownOwed(all, silent)),
 				owedPast: async () => [...owed.value.value.value.past],
 				attend: async ({ reports }, ctx) => {
 					const { home, captain } = lead();
@@ -603,7 +615,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					await owed.mark(run, ctx);
 					return null;
 				},
-				setOwed: async (times, ctx) => {
+				setOwed: async ({ silent, ...times }, ctx) => {
+					if (silent !== undefined) await signs.setSilent(silent, ctx);
 					await owed.times(times, ctx);
 					return null;
 				},
@@ -645,6 +658,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						});
 						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
 						if (run !== undefined) await owed.told(run, root);
+						await gave(session, root);
 					}, ctx);
 					return null;
 				},

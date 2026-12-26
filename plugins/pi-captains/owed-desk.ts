@@ -21,6 +21,7 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { LogbookKind, type Outcome } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { Books, nameOf, sessionsIn } from "./logbook.ts";
+import { MINUTE } from "./minute.ts";
 import { againText, dueAt, firstLines } from "./owed.ts";
 import {
 	type Attend,
@@ -37,11 +38,9 @@ import {
 } from "./owed-contract.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { signsOf } from "./signs-desk.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
-
-/** A minute of its clock: shorter only in a test. */
-export const MINUTE = Number(process.env.RAM4_COLLIES_MINUTE_MS ?? 60_000);
 
 /** Apart from the book: an older version of the plugin leaves it be. */
 export const Oweds = captainsPlugin.thingValue(LogbookKind, "owed", {
@@ -392,6 +391,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			}, ctx),
 		received,
 		told: (run: string, ctx: Root) => end([run], "told", ctx),
+		poke,
 		released: async (session: SessionId, ctx: Root) => {
 			const row = rowOf(session);
 			if (row !== undefined) await end([row.run], "released", ctx);
@@ -456,8 +456,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 }
 
 /** What is told of them: without the reports whole, and without how they went. */
-export const shownOwed = ({ every, late, rows }: OwedAll): Owed => ({
-	...{ every, late },
+export const shownOwed = ({ every, late, rows }: OwedAll, silent: number): Owed => ({
+	...{ every, late, silent },
 	rows: rows.map(({ run, session, name, outcome, at, start, state, note, since, on, until }) => ({
 		...{ run, session, name, outcome, at, start, state, note, since, on, until },
 	})),
@@ -465,7 +465,21 @@ export const shownOwed = ({ every, late, rows }: OwedAll): Owed => ({
 
 export function serveOwedDesk(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OwedDesk, ({ thing }, self) => {
-		const { look } = owedOf(self, thing as IdOf<typeof LogbookKind>);
-		return { look };
+		const owed = owedOf(self, thing as IdOf<typeof LogbookKind>);
+		const signs = signsOf(self, thing as IdOf<typeof LogbookKind>);
+		return {
+			look: async (at, ctx) => {
+				const [first, second] = [
+					await owed.look(at, ctx),
+					// One that can't be read now is no reason to tell the collie nothing of its reports.
+					await looking(`signs ${thing}`, () => signs.look(at.home, at.now, ctx)).catch((error: unknown) => {
+						ctx.abortSignal?.throwIfAborted();
+						reportError("collies: signs of a flock could not be looked for", error, ctx);
+						return 10 * MINUTE;
+					}),
+				];
+				return first === null || second === null ? (first ?? second) : Math.min(first, second);
+			},
+		};
 	});
 }

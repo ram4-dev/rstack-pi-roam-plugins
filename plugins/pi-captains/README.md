@@ -49,8 +49,25 @@ Nada de eso le llega a la sesión.
 - **Espera a una fecha:** vuelve ese día y a esa hora.
 - **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).
 - **Si la sesión se archiva, se borra o pasa a otro collie,** su informe deja de estar pendiente.
-- **Sin pendientes** no se manda ni se consulta nada.
+- **Sin pendientes** no se manda nada.
 - Los dos tiempos se cambian en **Ajustes**, o se apagan.
+
+## Sesiones sin señales
+
+Una sesión que se cae no manda informe, y Pi la sigue mostrando «trabajando». El collie recibe **un** mensaje, con lo último que se sabe, cuando una sesión con trabajo:
+
+| Qué pasa | Cuándo se avisa |
+| --- | --- |
+| Se cayó su proceso | Si Pi no lo levanta en unos 5 a 10 minutos |
+| Figura trabajando, sin nada nuevo y sin un comando en marcha | A la hora |
+| Dejó de trabajar y nunca informó | A la hora |
+
+- **Una caída no pierde el trabajo:** cuando el collie la lee con `read_crew`, Pi levanta el proceso y sigue donde estaba.
+- **Un comando en marcha no cuenta,** dure lo que dure. Pi no dice si avanza o está trabado, así que uno colgado tampoco se avisa. Vale también si lo corre un subagente suyo.
+- **Mirar no cuesta tokens** ni despierta a la sesión: se lee lo que el servidor ya sabe, cada 5 minutos y solo mientras alguna trabaja.
+- **Se vuelve a avisar** solo si dio señales nuevas y las perdió otra vez.
+- **Si una persona le escribe directo** a una sesión y ninguna otra del rebaño trabaja, no se la vigila hasta el próximo encargo del collie o el próximo reinicio.
+- El tiempo se cambia en **Ajustes**, o se apaga todo.
 
 ## Las ovejas del rebaño
 
@@ -247,7 +264,7 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 
 `npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Las ovejas son `sheep/*.webp`: dibujos de 84 px ampliados 4 veces sin suavizar, en WebP sin pérdida; cuál va la decide `sheep.ts`. Necesita Node 26.15.1 o posterior.
 
-Los **informes pendientes** van por partes: `owed-contract.ts`, lo que se guarda; `owed.ts`, cuándo y con qué palabras; `owed-desk.ts`, los de un collie; `owed-clock.ts`, el reloj, que solo existe mientras hay alguno; `ear.ts`, en el worker de la sesión, le pregunta a Pi si un mensaje se entregó, espera o se descartó.
+Los **informes pendientes** van por partes: `owed-contract.ts`, lo que se guarda; `owed.ts`, cuándo y con qué palabras; `owed-desk.ts`, los de un collie; `owed-clock.ts`, el reloj, que solo existe mientras hay alguno o alguna sesión tiene trabajo; `signs.ts` y `signs-desk.ts`, las sesiones sin señales; `ear.ts`, en el worker de la sesión, le pregunta a Pi si un mensaje se entregó, espera o se descartó.
 
 El **Lobby** va por partes: `lobby-moves.ts` es la regla de las dos tablas; `lobby-field.ts`, dónde va cada cosa y los caminos; `lobby-world.ts`, quién está dónde, sin dibujar nada; `lobby-draw.ts`, el dibujo; `lobby-stage.ts`, el reloj y el tamaño. Sus tres hojas están en `lobby/`: 14 collies y 14 ovejas en 4 × 4 bloques de 512 × 320, cada uno con 8 columnas (4 de andar, parado, 2 de descanso, echado) y 5 filas (de frente a de espaldas; la izquierda es el espejo).
 

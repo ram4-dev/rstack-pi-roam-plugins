@@ -3,11 +3,12 @@
 ## [0.17.0]
 
 - A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
-- What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent, and no clock runs.
+- What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent.
 - A Stop of the collie loses no report: one it never had goes to it again, whole, no sooner than 10 minutes after the Stop.
 - If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
 - The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
-- Both times are in the collie's setup, and can be turned off.
+- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- The three times are in the collie's setup, and can be turned off.
 - Reports from before the update are not sent again.
 
 ## [0.16.0]

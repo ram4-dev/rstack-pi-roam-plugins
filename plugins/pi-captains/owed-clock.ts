@@ -1,5 +1,5 @@
 // The clock of what the collies owe an answer to: one for the whole server. It knows the collies that have something
-// waiting, and no others: with nothing waiting it has no timer, asks nothing and sends nothing.
+// waiting or a session at work, and no others: with neither it has no timer, asks nothing and sends nothing.
 
 import {
 	type Ctx,
@@ -12,8 +12,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { homes, logbookOf, pause } from "./board-clock.ts";
+import { MINUTE } from "./minute.ts";
 import { OwedDesk, Unattended } from "./owed-contract.ts";
-import { MINUTE, onOwed } from "./owed-desk.ts";
+import { onOwed } from "./owed-desk.ts";
 import { captainsPlugin } from "./plugin.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
