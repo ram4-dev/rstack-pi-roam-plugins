@@ -11,6 +11,10 @@ export type Said = {
 	readonly at: number;
 	readonly important: boolean;
 	readonly said: string;
+	/** Of one that matters: to draw it where its service has more than it gives. */
+	readonly row?:
+		| { readonly who: string; readonly subject: string; readonly start: string; readonly group: boolean }
+		| undefined;
 };
 export type Verdicts = ReadonlyMap<string, Said>;
 export const verdictsOf = (all: readonly Said[]): Verdicts =>
@@ -27,7 +31,9 @@ export function sortedBy(
 ): SourceAnswer {
 	const over = (row: SourceRow): SourceRow => {
 		const verdict = verdicts.get(`${source} ${row.id}`);
-		if (verdict === undefined || row.unread === 0 || row.at > verdict.at) return row;
+		if (verdict === undefined || row.unread === 0) return row;
+		// With something later, only that it matters is still so.
+		if (row.at > verdict.at && !verdict.important) return row;
 		const { why: _why, reason: _reason, first: _first, ...rest } = row;
 		if (!verdict.important)
 			// Said also of what it takes out: nothing goes without a word.
@@ -52,6 +58,31 @@ export function sortedBy(
 			const now = over(row);
 			return now.waits ? [now] : [];
 		});
+	// However many came after it, one that matters is there: from what was said of it, if its service gives no more.
+	const given = new Set([...there, ...unread.rows.map(({ id }) => id)]);
+	const far = [...verdicts.values()].flatMap((verdict): SourceRow[] => {
+		const { row, conversation: id, at } = verdict;
+		if (!unread.more || !verdict.important || verdict.source !== source || row === undefined || given.has(id))
+			return [];
+		return [
+			{
+				...{
+					id,
+					who: row.who,
+					person: "",
+					group: row.group,
+					start: row.start,
+					at,
+					unread: 1,
+					waits: true,
+					muted: false,
+				},
+				...(row.subject === "" ? {} : { subject: row.subject }),
+				...{ why: "direct", reason: words(verdict.said), acts: ["done"], also: ["read"] },
+			},
+		];
+	});
+	raised.push(...far);
 	return {
 		...{ ...answer, ...less, waits: answer.waits - out + raised.length },
 		rows: [...rows.filter(({ waits }) => waits), ...raised].sort((a, b) => b.at - a.at),

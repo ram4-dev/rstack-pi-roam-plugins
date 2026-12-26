@@ -234,7 +234,8 @@ export default defineFacet((host) => {
 	contribute(host, whatsappPlugin.id("incoming"), (self) => {
 		self.contribute(IncomingSources, {
 			id: "whatsapp",
-			incoming: async (person, since) => running().fresh(person, since),
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
 			// A number nobody saved says nothing of who it is.
 			known: async () => false,
 		});

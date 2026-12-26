@@ -6,7 +6,10 @@ import type { Person } from "./index-db.ts";
 import { TRACES, tracesIn } from "./sender.ts";
 
 /** Asked of the server with each mail: it is only looked at, and stays not read. */
-export const SIGNS = ["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to", ...TRACES];
+export const SIGNS = [
+	...["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to", ...TRACES],
+	...["authentication-results", "in-reply-to", "references"],
+];
 
 /** `machine`: it says that nobody wrote it; `list`: it went to many. */
 export const SORTS = ["machine", "list", "plain"] as const;
@@ -16,7 +19,20 @@ export type Signs = {
 	readonly reply: string;
 	/** How it was sent (`sender.ts`); left out: it wasn't asked. */
 	readonly traces?: number;
+	/** Google, as it got it, proved that it is from who it says. Only of an account of Gmail: there nobody else can say so. */
+	readonly proved?: boolean;
+	/** It answers another mail, and may have it in its own words. */
+	readonly answers?: boolean;
 };
+/** By the first of them, which is the last that was put: the ones under it came with the mail. */
+function isProved(head: string, from: string): boolean {
+	const [, said = ""] = /^authentication-results:[ \t]*mx\.google\.com;(.*)$/im.exec(head) ?? [];
+	const first = /^authentication-results:.*$/im.exec(head)?.[0] ?? "";
+	const [, of = ""] = /\bheader\.from=([\w.-]+)/i.exec(said) ?? [];
+	const domain = from.split("@").at(-1)!.toLowerCase();
+	const same = of !== "" && (domain === of.toLowerCase() || domain.endsWith(`.${of.toLowerCase()}`));
+	return first.includes(said) && /\bdmarc=pass\b/i.test(said) && same;
+}
 /** Who it is by: the person themselves (`own`), or as `SORTS`, where `person` is what is left. */
 export type By = "machine" | "list" | "person" | "own";
 
@@ -39,6 +55,8 @@ export function signsIn(head: string, from: string, msgid = ""): Signs {
 					: "plain",
 		reply: sameAddress(reply, from) ? "" : reply.slice(0, 320).toLowerCase(),
 		traces: tracesIn(head, msgid, from),
+		proved: isProved(head, from),
+		answers: value("in-reply-to") !== "" || value("references") !== "",
 	};
 }
 

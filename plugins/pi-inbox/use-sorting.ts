@@ -7,6 +7,7 @@ import { Sorting, type SortingState } from "./contract.ts";
 import { type Verdicts, verdictsOf } from "./sorted.ts";
 
 const STATE = ["sorting"] as const;
+const LOOK_MS = 20_000;
 const NONE: Verdicts = new Map();
 
 export type Sorts = {
@@ -15,6 +16,8 @@ export type Sorts = {
 	/** `undefined`: it is off, and nothing changes. */
 	readonly verdicts: Verdicts | undefined;
 	readonly remote: ReturnType<typeof useRemote>;
+	/** Something was read or put aside here: what was said may no longer hold. */
+	readonly again: () => void;
 	readonly correct: (of: { source: string; conversation: string; important: boolean }) => Promise<void>;
 };
 function useRemote() {
@@ -28,8 +31,15 @@ export function useSorting(): Sorts {
 	const on = state?.on === true;
 	const beat = state?.beat;
 	const [verdicts, setVerdicts] = useState(NONE);
+	const [round, setRound] = useState(0);
+	useEffect(() => {
+		if (!on) return;
+		// Read in the phone, say: nobody tells it here.
+		const timer = setInterval(() => setRound((before) => before + 1), LOOK_MS);
+		return () => clearInterval(timer);
+	}, [on]);
 	const plain = held?.plain;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `beat`: there is something to ask again.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `beat`, `round`: there is something to ask again.
 	useEffect(() => {
 		if (!on || plain === undefined) return setVerdicts(NONE);
 		let old = false;
@@ -45,9 +55,10 @@ export function useSorting(): Sorts {
 		return () => {
 			old = true;
 		};
-	}, [host, plain, on, beat]);
+	}, [host, plain, on, beat, round]);
 	return useMemo(
 		() => ({
+			again: () => setRound((before) => before + 1),
 			...{ state, remote: held, verdicts: on ? verdicts : undefined },
 			correct: async (of) => {
 				if (plain !== undefined) await host.root((ctx) => plain.correct(of, ctx), BACKGROUND_CONTEXT);

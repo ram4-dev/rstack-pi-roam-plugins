@@ -63,7 +63,13 @@ const SortingState = obj({
 export type SortingState = Static<typeof SortingState>;
 const Choice = { provider: str({ min: 1, max: 200 }), model: str({ min: 1, max: 200 }) };
 const Conversation = { source: str({ min: 1, max: 40 }), conversation: str({ min: 1, max: 2_000 }) };
-const VerdictRow = obj({ ...Conversation, at: int(), important: bool(), said: str() });
+const VerdictRow = obj({
+	...Conversation,
+	at: int(),
+	important: bool(),
+	said: str(),
+	row: opt(obj({ who: str(), subject: str(), start: str(), group: bool() })),
+});
 /** Says what needs the person, with a model of theirs (`sorter.ts`). For people: an agent gets nothing of it. */
 export const Sorting = inboxPlugin.remote("sorting", {
 	version: 1,
@@ -77,7 +83,7 @@ export const Sorting = inboxPlugin.remote("sorting", {
 		/** Where the words would go: what the person agrees to. */
 		where: method(obj(Choice), obj({ name: str(), host: str() })),
 		/** With `to`, on, for what comes from now on; without it, off. */
-		turn: method(obj({ to: opt(obj({ ...Choice, host: str({ min: 1, max: 300 }) })) })),
+		turn: method(obj({ to: opt(obj({ ...Choice, host: str({ min: 1, max: 300 }), zone: str({ max: 60 }) })) })),
 		verdicts: method(obj({}), arr(VerdictRow)),
 		correct: method(obj({ ...Conversation, important: bool() })),
 	},

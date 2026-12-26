@@ -47,15 +47,89 @@ const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u206
 export const line = (text: string, max: number): string =>
 	text.replace(/\s+/g, " ").replace(UNSEEN, "").trim().slice(0, max);
 
-export function startOf(raw: Buffer, encoding: string, charset: string, html: boolean): string {
+function decoded(raw: Buffer, encoding: string, charset: string): string {
 	let decoder: TextDecoder;
 	try {
 		decoder = new TextDecoder(charset === "" ? "utf-8" : charset);
 	} catch {
 		decoder = new TextDecoder("utf-8");
 	}
-	const text = decoder.decode(bytesOf(raw, encoding)).replace(/\ufffd+$/, "");
+	return decoder.decode(bytesOf(raw, encoding)).replace(/\ufffd+$/, "");
+}
+export function startOf(raw: Buffer, encoding: string, charset: string, html: boolean): string {
+	const text = decoded(raw, encoding, charset);
 	return line(html ? wordsOf(text) : text, 200);
+}
+
+// Of a mail, only what its sender wrote now: what it answers is somebody else's, and a signature says nothing.
+
+const QUOTE = "\ue000";
+const SIGNATURE = "\ue001";
+/** Its lines, with a mark where a program says that a quote or a signature begins. */
+const linesOf = (html: string): string =>
+	textOf(
+		html
+			.replace(/[\ue000\ue001]/g, "")
+			.replace(/<(head|style|script|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
+			.replace(/<!--[\s\S]*?(-->|$)/g, "")
+			.replace(/\s+/g, " ")
+			.replace(/<blockquote\b/gi, `\n${QUOTE}\n<x`)
+			.replace(
+				/<\w+[^>]*\b(?:class|id|name)\s*=\s*["']?[^"'>]*(?:quote|cite|divrplyfwdmsg|appendonsend|replyforward|messageheader|original|forward|reply|history)/gi,
+				(tag) => `\n${QUOTE}\n${tag}`,
+			)
+			.replace(/<\w+[^>]*\b(?:class|id)\s*=\s*["']?[^"'>]*signature/gi, (tag) => `\n${SIGNATURE}\n${tag}`)
+			.replace(/<(?:br|\/?p|\/?div|\/?tr|\/?li|\/?h\d|hr|\/?table|\/?ul|\/?ol)\b/gi, "\n<x")
+			.replace(/<[^>]*(>|$)/g, " "),
+	);
+/** «El lun, 3 ene, Rama escribió:», in the languages it comes in, whole or cut in lines. */
+const WROTE =
+	/(?:^|\s)(?:el|on|em|le|il|am|op)\b[^\n]{0,240}?\b(?:escribi[oó]|wrote|escreveu|a [eé]crit|ha scritto|schrieb|schreef)\s*:/i;
+const DIVIDES =
+	/^\s*(?:>|\|\s|-{2,}.{0,40}(?:original|reenviad|forwarded|encaminhad|respuesta|reply).{0,40}-*|_{8,}|-{8,}|(?:begin forwarded message|inicio del mensaje reenviado)\b)/i;
+const HEADER = /^\s*\*?(?:de|from|von|da)\*?\s*:\s*\S/i;
+const HEADER_MORE =
+	/^\s*\*?(?:enviado(?: el)?|sent|fecha|date|data|para|to|cc|asunto|subject|assunto|gesendet|an)\*?\s*:/i;
+/** Somebody's name and address, and a colon: what comes under it is theirs. */
+const SAID_BY = /<[^<>\s]+@[^<>\s]+>[^\n]{0,40}:\s*$/;
+const SENT_FROM = /^\s*(?:enviado desde|sent from|sent with|get outlook|obtener outlook|enviado com|enviado do)\b/i;
+const BYE =
+	/^\s*(?:(?:muchas |many )?(?:gracias|thanks|thank you)|(?:un |muchos )?(?:saludos?|abrazos?|besos?)(?: cordiales)?|atte|atentamente|cordialmente|(?:best|kind|warm)?\s*regards|best|cheers|sincerely)[\s,.!]*$/i;
+
+export type Own = {
+	readonly text: string;
+	/** Surely all of `text` is theirs, and written now. */
+	readonly sure: boolean;
+	/** What it answers, as far as it came. */
+	readonly near: string;
+};
+/** `answers`: it says that it is an answer, or something sent on: with no quote found, nobody knows where it would begin. */
+export function ownOf(raw: Buffer, encoding: string, charset: string, html: boolean, answers: boolean): Own {
+	const all = decoded(raw, encoding, charset);
+	const whole = (html ? linesOf(all) : all.replace(/[\ue000\ue001]/g, "")).replace(/\r/g, "");
+	const lines = whole.split("\n");
+	const starts: number[] = [];
+	let at = 0;
+	for (const [n, each] of lines.entries()) {
+		const heads = HEADER.test(each) && lines.slice(n + 1, n + 6).some((next) => HEADER_MORE.test(next));
+		if (each === QUOTE || DIVIDES.test(each) || SAID_BY.test(each) || heads) starts.push(at);
+		at += each.length + 1;
+	}
+	const flat = whole.replace(/\n/g, " ");
+	const wrote = WROTE.exec(flat);
+	if (wrote !== null) starts.push(wrote.index);
+	const quote = starts.length === 0 ? -1 : Math.min(...starts);
+	const own: string[] = [];
+	for (const each of (quote < 0 ? whole : whole.slice(0, quote)).split("\n")) {
+		const said = own.some((before) => before.trim() !== "");
+		if (each === SIGNATURE || /^--\s*$/.test(each) || SENT_FROM.test(each) || (said && BYE.test(each))) break;
+		own.push(each);
+	}
+	return {
+		text: line(own.join(" "), 2_000),
+		sure: quote >= 0 || !answers,
+		near: quote < 0 ? "" : line(whole.slice(quote), 1_500),
+	};
 }
 
 /** A file's name as it may be saved: no folder, no control, nothing that hides its ending, not too long. */

@@ -72,3 +72,16 @@ it("tells whether it was for the person, or only for them to know", () => {
 	assert.equal(copied(["alias@otro.example"], []), false);
 	assert.equal(copied([], []), false);
 });
+
+it("believes who a mail is from only by what Google says first, of that very domain", () => {
+	const says = (...lines: string[]) => signsIn(lines.join("\n"), "avisos@banco.example").proved;
+	const good =
+		"Authentication-Results: mx.google.com; dkim=pass header.i=@banco.example; dmarc=pass (p=REJECT) header.from=banco.example";
+	assert.equal(says(good), true);
+	assert.equal(says(good.replace("dmarc=pass", "dmarc=fail")), false);
+	assert.equal(says(good.replace("header.from=banco.example", "header.from=estafa.example")), false);
+	assert.equal(says(good.replace("mx.google.com", "mx.estafa.example")), false);
+	// One that came with the mail, under the one Google put.
+	assert.equal(says("Authentication-Results: mx.google.com; dmarc=none header.from=banco.example", good), false);
+	assert.equal(says("Subject: x"), false);
+});

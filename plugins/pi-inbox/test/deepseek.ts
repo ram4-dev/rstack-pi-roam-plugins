@@ -10,11 +10,17 @@ export type Request = { readonly path: string; readonly headers: Record<string, 
 
 export async function deepseek(answer: (message: { from: string; subject?: string; text: string }) => string) {
 	const got: Request[] = [];
-	const state = { status: 200 };
+	/** `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. */
+	const state = { status: 200, to: "", usage: true, late: 0 };
 	const server = createServer(async (request, response) => {
 		let raw = "";
 		for await (const part of request) raw += part;
 		got.push({ path: `${request.method} ${request.url}`, headers: request.headers, raw });
+		if (state.late > 0) await new Promise((resolve) => setTimeout(resolve, state.late));
+		if (state.to !== "") {
+			response.writeHead(307, { location: `http://${state.to}${request.url}` });
+			return response.end();
+		}
 		if (state.status !== 200) {
 			response.writeHead(state.status, { "content-type": "application/json" });
 			return response.end(JSON.stringify({ error: { message: "Insufficient Balance" } }));
@@ -29,14 +35,15 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 		response.writeHead(200, { "content-type": "text/event-stream" });
 		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(JSON.parse(text)) } }] });
 		chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
-		chunk({
-			choices: [],
-			usage: {
-				...{ prompt_tokens: 700, completion_tokens: 2, total_tokens: 702 },
-				...{ prompt_cache_hit_tokens: 600, prompt_cache_miss_tokens: 100 },
-				prompt_tokens_details: { cached_tokens: 600 },
-			},
-		});
+		if (state.usage)
+			chunk({
+				choices: [],
+				usage: {
+					...{ prompt_tokens: 700, completion_tokens: 2, total_tokens: 702 },
+					...{ prompt_cache_hit_tokens: 600, prompt_cache_miss_tokens: 100 },
+					prompt_tokens_details: { cached_tokens: 600 },
+				},
+			});
 		response.end("data: [DONE]\n\n");
 	});
 	await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));

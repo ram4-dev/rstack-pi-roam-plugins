@@ -96,6 +96,8 @@ Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes n
 
 0.5.3 suma `heed` (desde cuándo mira cada cuenta), `always` (los remitentes en **Siempre**) y `risen`. Un `trigger` las limpia aunque quien quite la cuenta sea una versión anterior.
 
+0.6.3 suma `facts` (si Google comprobó al remitente, y si responde a otro) y `own` (solo lo que escribió el remitente, y aparte lo que cita).
+
 `test/first.test.ts` hace el mismo recorrido desde el 0.5.1 publicado, y vuelve a 0.5.1, 0.5.0 y 0.4.1. `test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
 
 ## Para el Inbox

@@ -18,7 +18,7 @@ import {
 import { inboxPlugin } from "./plugin.ts";
 
 /** `since`: only what came from then on. `host`: where the person agreed that it goes, and nowhere else. */
-const SETTING = { person: PersonId, on: bool(), since: int(), provider: str(), model: str(), host: str() };
+const SETTING = { person: PersonId, on: bool(), since: int(), provider: str(), model: str(), host: str(), zone: str() };
 export const Setting = obj(SETTING);
 export type Setting = Static<typeof Setting>;
 /** By its name here (`nameOf`, sorter.ts). `said`: `""`, nothing: it isn't sent (again), and its service's rule stays. */

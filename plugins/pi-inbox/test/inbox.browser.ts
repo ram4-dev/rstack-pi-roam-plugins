@@ -1321,7 +1321,7 @@ it(
 				// Told at once of what comes: the other one is asked every quarter of an hour.
 				const { gmail } = p.letters;
 				// The model it had been set to before; off, as it comes.
-				const to = { provider: p.provider, model: "faux-1", host: ai.host };
+				const to = { provider: p.provider, model: "faux-1", host: ai.host, zone: "America/Argentina/Buenos_Aires" };
 				await (await p.server.client(p.page.as, context)).root(async (ctx) => {
 					const held = await ctx.get(Sorting, {});
 					await held.turn({ to }, ctx);
@@ -1343,7 +1343,7 @@ it(
 
 				const mine = { To: "nadie.de.prueba@gmail.com" };
 				const robot = { ...mine, "Auto-Submitted": "auto-generated" };
-				const secret = "https://tienda.example/pagar?token=SECRETO-DE-ENLACE#clave";
+				const secret = "https://tienda.example/pagar?t=HUELLA-DE-ENLACE#x";
 				gmail.arrive(
 					mail("Monitor <avisos@monitor.example>", "La tienda está caída", `Desde las 9. ${secret}`, robot),
 				);
@@ -1391,8 +1391,9 @@ it(
 				const raws = ai.got.map(({ raw, headers }) => raw + JSON.stringify(headers)).join("\n");
 				for (const never of [
 					"482913",
-					"SECRETO",
-					"token=",
+					"HUELLA",
+					"pagar",
+
 					"Restablec",
 					"FINAL-DEL-MAIL",
 					"5555",
@@ -1405,11 +1406,10 @@ it(
 					"Rama",
 				])
 					assert.ok(!raws.includes(never), never);
-				assert.ok(all.some(({ text }) => text === "@you llamá al [number] por las sillas"));
+				for (const one of all) assert.doesNotMatch(JSON.stringify(one), /\p{N}/u);
+				assert.ok(all.some(({ text }) => text === "@you llamá al # por las sillas"));
 				assert.ok(
-					all.some(
-						({ from, text }) => from === "Monitor (monitor.example)" && text === "Desde las 9. [tienda.example]",
-					),
+					all.some(({ from, text }) => from === "Monitor (monitor.example)" && text === "Desde las #. [link]"),
 				);
 
 				// The machine's that broke came up; the chatter didn't; whatever isn't a word of the list changes nothing.

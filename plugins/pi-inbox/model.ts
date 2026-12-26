@@ -113,6 +113,15 @@ export async function whereTo(place: WorkspaceId, choice: Choice, ctx: Root): Pr
 	return { name, host: hostOf(model) };
 }
 
+/** Asks that machine and no other: whoever answers from there can't send the words on to somebody else. */
+const onlyTo =
+	(host: string): typeof fetch =>
+	async (to, init) => {
+		const url = new URL(to instanceof Request ? to.url : to);
+		if (url.host !== host) throw new NotSent("host");
+		return fetch(to, { ...init, redirect: "error" });
+	};
+
 /** Sorts one message. Nothing goes out before `may`, nor to another machine than `host`. */
 export async function sortOne(
 	{ choice, host, place }: { choice: Choice; host: string; place: WorkspaceId },
@@ -121,7 +130,7 @@ export async function sortOne(
 	signal: AbortSignal,
 	may: (micros: number) => Promise<void>,
 	ctx: Root,
-): Promise<{ label: Label | undefined; micros: number }> {
+): Promise<{ label: Label | undefined; micros: number | undefined }> {
 	const stop = (trouble: Trouble) => () => {
 		signal.throwIfAborted();
 		throw new NotSent(trouble);
@@ -156,7 +165,12 @@ export async function sortOne(
 	const said = await models.completeSimple(
 		{ ...model, provider: choice.provider },
 		{ systemPrompt: RULES, messages: [{ role: "user", content: text, timestamp: Date.now() }], tools: [] },
-		{ signal: AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]), maxTokens: MOST_TOKENS, maxRetries: 0 },
+		{
+			signal: AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]),
+			maxTokens: MOST_TOKENS,
+			maxRetries: 0,
+			fetch: onlyTo(host),
+		},
 	);
 	signal.throwIfAborted();
 	if (said.stopReason === "error" || said.stopReason === "aborted") throw new Error(said.errorMessage ?? "no answer");
@@ -165,5 +179,5 @@ export async function sortOne(
 		input * price.input + output * price.output + cacheRead * price.cacheRead + cacheWrite * price.cacheWrite,
 	);
 	const words = said.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-	return { label: answered(words), micros };
+	return { label: answered(words), micros: input + output + cacheRead + cacheWrite > 0 ? micros : undefined };
 }

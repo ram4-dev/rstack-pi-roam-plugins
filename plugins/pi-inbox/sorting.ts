@@ -130,13 +130,15 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 				where: (choice) => theirs((place, root) => whereTo(place, choice, root)),
 				turn: async ({ to }) => {
 					// Off needs nobody's leave.
-					if (to === undefined) await now().turn(person, undefined);
+					// As it is pressed: whichever was last wins, however long the other takes.
+					const press = now().press(person);
+					if (to === undefined) await now().turn(person, undefined, press);
 					else
 						await theirs(async (place, root) => {
 							// What they read and agreed to is where it goes, or it isn't on.
 							if ((await whereTo(place, to, root)).host !== to.host)
 								throw invalid("args", "inbox: it goes somewhere else now");
-							await now().turn(person, to);
+							await now().turn(person, to, press);
 						});
 					return null;
 				},

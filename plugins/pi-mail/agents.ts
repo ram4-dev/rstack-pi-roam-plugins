@@ -29,8 +29,9 @@ export function serveForInbox(host: FacetHost<PiRoamPrincipal>, running: () => H
 	contribute(host, mailPlugin.id("incoming"), (self) => {
 		self.contribute(IncomingSources, {
 			id: "mail",
-			incoming: async (person, since) => running().fresh(person, since),
-			known: async (person, who) => running().wroteBefore(person, who),
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { message }) => running().unreadOne(person, message),
+			known: async (person, who) => running().knows(person, who),
 		});
 	});
 }

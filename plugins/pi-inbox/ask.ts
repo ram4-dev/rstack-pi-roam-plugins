@@ -5,7 +5,7 @@ import { isLabel, LABELS, type Label } from "./labels.ts";
 import type { Sent } from "./private.ts";
 
 export const RULES = `You sort the messages one person receives (mails and chats, mostly in Spanish or English), so they see first what needs them.
-You get one message as JSON: who it is from, sometimes a subject, and only the beginning of its text. Links, addresses and long numbers were taken out.
+You get one message as JSON: who it is from, sometimes a subject, and only the beginning of its text. Every number was replaced by #, every link by [link], every address by [address] and every account by [person], in all messages: that says nothing of them.
 Answer with exactly one word of this list, in lower case and with nothing else:
 ${Object.entries(LABELS)
 	.map(([label, { means }]) => `${label}: ${means}`)

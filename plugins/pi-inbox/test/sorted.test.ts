@@ -63,3 +63,19 @@ it("a first contact that matters is no longer among those in doubt", () => {
 	assert.deepEqual([now.firsts?.count, now.firsts?.rows.map(({ id }) => id), now.waits], [2, ["b"], 1]);
 	assert.equal(now.rows[0]!.first, undefined);
 });
+
+it("one that matters is there however many came after it: of what its service gives no more, from what was said", () => {
+	const row_ = { who: "Obra", subject: "", start: "@you venís hoy?", group: true };
+	const verdicts = verdictsOf([{ ...said("lejos", true, "question"), row: row_ }]);
+	const given = answer([row("cerca")], { more: true });
+	const top = sortedBy("mail", answer([]), verdicts, words, given);
+	assert.deepEqual(
+		[top.waits, top.rows.map(({ id, who, start, reason }) => [id, who, start, reason])],
+		[1, [["lejos", "Obra", "@you venís hoy?", "<question>"]]],
+	);
+	// All of it was given, and it isn't among them: it was read meanwhile.
+	assert.equal(sortedBy("mail", answer([]), verdicts, words, answer([row("cerca")])).waits, 0);
+	// Something later came, and what matters still isn't read.
+	const later = sortedBy("mail", answer([row("lejos", { at: 99 })]), verdicts, words);
+	assert.equal(later.rows[0]!.waits, true);
+});

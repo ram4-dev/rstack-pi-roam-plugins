@@ -58,14 +58,17 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 
 ## Ordenar con IA
 
-- **Quién hace qué:** cada servicio da lo que no se leyó, mensaje por mensaje (`incoming.ts`, copiado como `inbox.contract.ts`). `rules.ts` decide lo seguro, `private.ts` lo que no sale y cuánto del resto, `ask.ts` lo que se le dice al modelo, `model.ts` el pedido, y `sorter.ts` el orden, los topes y las fallas.
-- **El mensaje es de un desconocido.** El modelo no tiene herramientas, ve un mensaje por vez y solo puede contestar una palabra de `LABELS`; cualquier otra cosa se descarta. El motivo que se ve lo escribimos nosotros, así que nada de afuera se repite.
-- **Una vez:** se anota antes de mandarlo. Si falla después, no se manda de nuevo y queda la regla de su servicio.
-- **Ante la duda, no toca nada.** Una conversación con algo sin clasificar, o sin leer desde antes, sigue como la dejó su servicio. Con un solo mensaje importante alcanza para que entre.
-- **`careful`:** si el modelo ve un engaño pero ese remitente ya había escrito hace más de una semana, se muestra con un aviso. Eso lo sabe Correo y no se le manda al modelo.
-- **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Los servicios no cambian: apagado, todo es como era.
+- **Quién hace qué:** cada servicio da lo que no se leyó, mensaje por mensaje (`incoming.ts`, copiado como `inbox.contract.ts`). `private.ts` dice qué puede salir, `rules.ts` decide lo seguro, `ask.ts` lo que se le dice al modelo, `model.ts` el pedido, y `sorter.ts` el orden, los topes y las fallas.
+- **Sale solo lo que se sabe inocuo.** Una lista de secretos nunca está completa. Primero se escribe todo de una sola manera (NFKC, sin invisibles). Después sale cada palabra que parece una palabra, y todo lo demás es una marca fija. Lo que habla de claves no sale, ni lo que le contesta (`near`). `test/hard.ts` tiene los formatos raros encontrados: uno nuevo se suma ahí.
+- **Lo que alguien cita no es suyo.** `ownOf` (Correo) corta en la primera marca de cita. Si es una respuesta y no hay ninguna, no se manda.
+- **El mensaje es de un desconocido.** El modelo no tiene herramientas, ve un mensaje por vez y solo puede contestar una palabra de `LABELS`. El motivo que se ve lo escribimos nosotros, así que nada de afuera se repite.
+- **Una vez, y a último momento:** se anota antes de mandarlo, por el id del mensaje y no por el de su chat, que puede cambiar. Lo último antes de mandar es volver a mirar si sigue sin leer y es para la persona.
+- **Ante la duda, no toca nada.** Una conversación con algo sin clasificar sigue como la dejó su servicio. Con un solo mensaje importante sin leer alcanza, haya lo que haya después. Una pregunta en persona nunca se saca por lo que diga el modelo.
+- **A quién se le cree:** conocido es a quien la persona le escribió, o quien escribió en tres días distintos a lo largo de dos semanas, hace más de una. Probado es lo que dice Google al recibirlo (`dmarc=pass`, primera línea). En iCloud nadie cuenta como probado: no hay cómo saber quién puso esa línea.
+- **Apagar gana:** cuenta lo último que se apretó, aunque lo otro termine después.
+- **La plata:** se reserva antes lo más que puede costar. Si no dicen cuánto gastó, se cobra la reserva entera. Sin precio conocido se usa el de DeepSeek. El día es el de la persona.
+- **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Apagado, todo es como era.
 - **Lo guardado** va por huella (`nameOf`): ni direcciones ni teléfonos.
-- **La plata:** se reserva antes lo más que puede costar, sin contar con la caché. Sin precio conocido se usa el de DeepSeek.
 
 ## Sumar un servicio
 

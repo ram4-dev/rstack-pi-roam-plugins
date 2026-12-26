@@ -3,7 +3,7 @@
 ## [0.6.0]
 
 - **Ordenar con IA,** apagado hasta que lo prendas. Un modelo de tu Pi dice qué mensaje nuevo de Correo y WhatsApp te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo. Lo que es charla o publicidad deja de sumar. Necesita Correo 0.6.3 y WhatsApp 0.3.1.
-- **Qué sale:** el remitente, el asunto y las primeras líneas (240 letras como mucho) de cada mensaje nuevo, una sola vez. Nunca adjuntos, códigos, claves, enlaces ni lo que ya tenías. Antes de prenderlo dice quién lo recibe.
+- **Qué sale:** el remitente, el asunto y las primeras palabras (240 letras como mucho) de cada mensaje nuevo, una sola vez, con todo número, enlace y dirección tapado. Lo que habla de códigos o claves no se manda. Antes de prenderlo dice quién lo recibe.
 - **Tiene tope:** 300 mensajes y 3 centavos de dólar por día. Al llegar, o si la IA falla, siguen las reglas de siempre.
 - **Se corrige:** **Es importante** y **No es importante**, en el menú de cada fila, ganan y se recuerdan para ese remitente. **Siempre** y **Nunca** no se consultan con la IA.
 - Se apaga con un toque, desde la línea que avisa que está prendido.

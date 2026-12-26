@@ -188,7 +188,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	}, [shown]);
 	const doOther = useDo(services, answers);
 	const doIt = async (row: Row, what: Act): Promise<() => Promise<void>> => {
-		if (what !== "important" && what !== "unimportant") return doOther(row, what);
+		if (what !== "important" && what !== "unimportant") return doOther(row, what).finally(sorting.again);
 		const say = (important: boolean) => sorting.correct({ source: row.source, conversation: row.id, important });
 		await say(what === "important");
 		return () => say(what !== "important");

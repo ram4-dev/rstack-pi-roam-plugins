@@ -54,7 +54,16 @@ export function SortingPanel({ sorting, workspace }: { readonly sorting: Sorts; 
 			const to = on && choice !== null && there !== undefined ? { ...choice, host: there.host } : undefined;
 			if (on && to === undefined) return;
 			await plain.turn(
-				to === undefined ? {} : { to: { provider: to.provider, model: to.model, host: to.host } },
+				to === undefined
+					? {}
+					: {
+							to: {
+								provider: to.provider,
+								model: to.model,
+								host: to.host,
+								zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+							},
+						},
 				ctx,
 			);
 		});
@@ -82,6 +91,7 @@ export function SortingPanel({ sorting, workspace }: { readonly sorting: Sorts; 
 					<p className={styles.sortingText} data-inbox-sort-to={there?.host ?? ""}>
 						{there === undefined ? t("sortPick") : t("sortSends", there.name, there.host)}
 					</p>
+					<p className={styles.sortingText}>{t("sortLimits")}</p>
 					{state.on ? null : <ModelPicker models={usable} onChange={setPicked} value={choice} variant="ghost" />}
 				</>
 			)}

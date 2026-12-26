@@ -217,7 +217,8 @@ it("finds a row by who, by words, and keeps all of it through a restart", async 
 it("gives the Inbox each message not read since then, one by one, with no number, card or quote in it", async (t) => {
 	const p = await linked(t);
 	const from = Date.now() - 1_000;
-	const fresh = (since = from) => p.line().copy.fresh(since, 50);
+	const fresh = (since = from) => p.line().copy.unreadSince(since);
+	const one = (chat: string, id: string) => p.line().copy.unreadOne(chat, id);
 	assert.deepEqual(fresh(), [], "nothing of before");
 	const CLUB = "120363000000000009@g.us";
 	const named = { contextInfo: { mentionedJid: [ME] } };
@@ -235,23 +236,59 @@ it("gives the Inbox each message not read since then, one by one, with no number
 	// Muted, and archived: neither is given.
 	await p.out.arrive(message(GROUP, "¿Quién va?", { who: ANA, id: "F5", ago: -5 }));
 	await p.out.arrive(message(BRUNO, "¿Estás?", { id: "F6", ago: -6 }));
-	const all = fresh();
 	assert.deepEqual(
-		all.map(({ message, from, text, group, older }) => [message.split(" ")[1], from, text, group, older]),
+		fresh().map(({ message, older }) => [message, older]),
+		// One from before isn't read in the last one's either.
 		[
-			["F4", "", "", false, false],
-			["F3", "Ana Ríos", "@you y @somebody, ¿van?", true, false],
-			["F2", "", "Hola", false, false],
-			// One from before isn't read there either.
-			["F1", "Ana Ríos", "¿Venís?", false, true],
+			["F4", false],
+			["F3", false],
+			["F2", false],
+			["F1", true],
 		],
 	);
-	assert.ok(all.every(({ mail, subject, said }) => !mail && subject === "" && said === ""));
+	const said = (chat: string, id: string) => {
+		const { from, text, near, group } = one(chat, id)!;
+		return [from, text, near, group];
+	};
+	assert.deepEqual(said(CARLA, "F4"), ["", "", "Hola", false]);
+	assert.deepEqual(said(CLUB, "F3"), ["Ana Ríos", "@you y @somebody, ¿van?", "", true]);
+	assert.deepEqual([one(GROUP, "F5"), one(BRUNO, "F6"), one(ANA, "F2")], [undefined, undefined, undefined]);
 	p.line().settle(ANA, true);
-	assert.ok(!fresh().some(({ conversation }) => conversation === ANA), "put aside");
+	assert.deepEqual([one(ANA, "F1"), fresh().some(({ message }) => message === "F1")], [undefined, false], "put aside");
 	await p.line().mute(CARLA, Date.now() + 3_600_000);
+	assert.equal(one(CARLA, "F2"), undefined, "muted");
 	assert.deepEqual(
-		fresh().map(({ conversation }) => conversation),
-		[CLUB],
+		fresh().map(({ message }) => message),
+		["F3"],
 	);
+});
+
+it("tells the Inbox what was said just before, the person's own too, and never leaves one out for its number", async (t) => {
+	const p = await linked(t);
+	const from = Date.now() - 1_000;
+	await p.out.arrive(message(ANA, "¿Me pasás la clave?", { mine: true, id: "MIA", ago: -1 }));
+	await p.out.arrive(message(ANA, "girasoles", { id: "G1", ago: -2 }));
+	assert.match(p.line().copy.unreadOne(ANA, "G1")!.near, /clave/);
+	const CLUB = "120363000000000009@g.us";
+	for (let n = 0; n < 260; n += 1)
+		await p.out.arrive(message(CLUB, `ruido ${n}`, { who: BRUNO, id: `R${n}`, ago: -3 }));
+	const all = p.line().copy.unreadSince(from);
+	assert.deepEqual([all.length, all.at(-1)!.message], [261, "G1"]);
+});
+
+it("a message is the same when its chat comes to be called by its phone", async (t) => {
+	const p = await linked(t);
+	const [LID, PN] = ["888@lid", "5491100000088@s.whatsapp.net"];
+	const from = Date.now() - 1_000;
+	await p.out.arrive(message(LID, "te escribo por la obra", { id: "UNICO", ago: -1 }));
+	const before = p.line().copy.unreadSince(from);
+	await p.out.emit("lid-mapping.update", { lid: LID, pn: PN });
+	const after = p.line().copy.unreadSince(from);
+	assert.deepEqual(
+		[before, after].map((all) => all.map(({ message }) => message)),
+		[["UNICO"], ["UNICO"]],
+	);
+	assert.deepEqual([before[0]!.conversation, after[0]!.conversation], [LID, PN]);
+	// Asked for by the name it had.
+	assert.equal(p.line().copy.unreadOne(LID, "UNICO")?.conversation, PN);
 });

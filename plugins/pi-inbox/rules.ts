@@ -5,8 +5,10 @@ import type { Label } from "./labels.ts";
 import { isPrivate, type Sent, sentOf } from "./private.ts";
 
 export type Ruled =
-	/** The service's own rule stays: the person said so of who writes, there are no words, or it must not be sent. */
-	| { readonly kind: "leave"; readonly why: "said" | "wordless" | "private" }
+	/** The service's own rule stays: there are no words, whose they are isn't sure, or they must not be sent. */
+	| { readonly kind: "leave"; readonly why: "wordless" | "mixed" | "private" }
+	/** As that, but it warns of an account, or of something that broke: who sends it says whether to believe it. */
+	| { readonly kind: "warns"; readonly of: "account" | "fault" }
 	| { readonly kind: "label"; readonly label: Label }
 	| { readonly kind: "ask"; readonly sent: Sent };
 
@@ -30,19 +32,21 @@ function isReaction(text: string): boolean {
 	// None: only signs and little pictures.
 	return words.length <= 8 && words.every((word) => REACTIONS.has(word) || (word.length < 30 && LAUGH.test(word)));
 }
-/** Somebody came into an account of theirs: it isn't sent when it has a way in, and it is never a small thing. */
+/** Somebody came into an account of theirs, or something of it changed. */
 const WARNING =
 	/(?:nuevo|new|inusual|unusual|unrecogni[sz]ed|sospechos[oa]|suspicious|no reconoc)[^.?!\n]{0,40}(?:inicio de sesi|acceso|sign[- ]?in|log[- ]?in|dispositivo|device|activity|actividad)|(?:secret|api key|credential|clave|token)s?[^.?!\n]{0,30}(?:detected|leaked|exposed|filtrad|expuest)|(?:password|contrase[nñ]a|clave)[^.?!\n]{0,20}(?:was changed|has been changed|se cambi[oó]|fue cambiad)/i;
+/** Something of theirs that is down or ends, by the few words such mails begin with. */
+const FAULT =
+	/\b(?:down|failed|failing|critical|outage|revoked|suspended|expires? (?:today|tomorrow)|in 24 hours)\b|ca[ií]d[oa]\b|no responde|fall[oó]\b|suspend|pausad|vence (?:hoy|ma[nñ]ana)/i;
 
-export function ruled({ from, subject, text, said, group, mail }: Incoming): Ruled {
-	if (said !== "") return { kind: "leave", why: "said" };
+export function ruled({ from, site, subject, text, near, sure, group, mail }: Incoming): Ruled {
 	if (`${subject}${text}`.trim() === "") return { kind: "leave", why: "wordless" };
-	if (isPrivate(subject, text))
-		return WARNING.test(`${subject}\n${text}`)
-			? { kind: "label", label: "security" }
-			: { kind: "leave", why: "private" };
+	if (isPrivate(from, subject, text, near)) {
+		const words = `${subject}\n${text}`;
+		if (mail && WARNING.test(words)) return { kind: "warns", of: "account" };
+		return mail && FAULT.test(words) ? { kind: "warns", of: "fault" } : { kind: "leave", why: "private" };
+	}
+	if (!sure) return { kind: "leave", why: "mixed" };
 	if (!mail && isReaction(text)) return { kind: "label", label: "chatter" };
-	const name = from === "" ? "unknown number" : from;
-	const who = group ? `${name} (in a group)` : name;
-	return { kind: "ask", sent: sentOf({ from: who, subject, text }) };
+	return { kind: "ask", sent: sentOf({ from, site, group, subject, text }) };
 }
