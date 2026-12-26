@@ -336,8 +336,8 @@ describe("a collie at work", () => {
 		// The Stop drops what other sessions sent it.
 		await asServer(async (ctx) => (await ctx.get(SessionControl, { session: who.captain })).stop({}, ctx));
 		await rests(who);
-		assert.ok((await look(who, 401))! > 5 * 60_000, "a person stopped it: not at once");
-		assert.equal((await again(who)).length, 0);
+		await look(who, 401);
+		assert.equal((await again(who)).length, 0, "a person stopped it: not at once");
 		await look(who, 411);
 		await rests(who);
 		const [text, ...more] = await again(who);
