@@ -142,6 +142,42 @@ say(
 	),
 );
 
+say(
+	"## Gasto, según lo que se le pide",
+	"",
+	"Los pedidos iguales aprovechan el caché, así que los dólares son los de un collie en plena charla: uno que despierta después de horas paga entero lo que en B y en C entra siempre.",
+	"",
+);
+say(
+	table(
+		[
+			"Memoria",
+			"Variante",
+			...["Contestar", "Anotar"].flatMap((what) => [`${what}: tokens de entrada`, "de salida", "segundos", "USD"]),
+		],
+		sizes.flatMap((size) =>
+			variants.flatMap((variant) => {
+				const some = pick(variant, size);
+				if (some.length === 0) return [];
+				const cells = [false, true].flatMap((writes) => {
+					const here = some.filter(({ family }) => (family === "escribir") === writes);
+					const avg = (value: Of) => mean(here.map(value));
+					return [
+						num(avg(({ spent }) => spent.input)),
+						num(avg(({ spent }) => spent.output)),
+						num(avg(({ spent }) => spent.ms / 1000)),
+						num(
+							avg(({ spent }) => spent.usd),
+							3,
+						),
+					];
+				});
+				return row(variant === "A" ? "(ninguna)" : size, variant, ...cells);
+			}),
+		),
+	),
+);
+
 say("## Diferencias, caso por caso", "", "En puntos de aciertos, y en tokens de entrada por corrida.", "");
 const pairs = (
 	[
