@@ -45,7 +45,6 @@ export function cleanName(text: unknown): string {
 
 export type Pick = "0" | "1" | "2" | "3" | "change";
 export type Seat = 0 | 1;
-export type CreatureSet = "own" | "api";
 
 /** `[type, power, accuracy, special, priority, drain]` */
 export type MoveSheet = [number, number, number, number, number, number];
@@ -62,7 +61,7 @@ export type CreatureSheet = {
 export type Sheet = { teams: [CreatureSheet[], CreatureSheet[]]; chart: [number, number, number][] };
 
 export type ToReferee =
-	| { t: "hello"; v: number; key: string; proof: string; name: string; api: boolean }
+	| { t: "hello"; v: number; key: string; proof: string; name: string }
 	| { t: "seek"; on: boolean }
 	| { t: "ask"; to: string }
 	| { t: "answer"; to: string; yes: boolean }
@@ -88,7 +87,6 @@ export type FarMatch = {
 	id: string;
 	/** Yours. */
 	seat: Seat;
-	set: CreatureSet;
 	seeds: [number, number];
 	turn: number;
 	sides: [FarSide, FarSide];
@@ -109,7 +107,8 @@ export type FarState = {
 	seekers: FarPlayer[];
 	asked: (FarPlayer & { until: number })[];
 	asking: null | { name: string; until: number };
-	refused: "" | "no" | "silent" | "gone";
+	/** `unready`: the creatures of the last one couldn't be had in both Pis. */
+	refused: "" | "no" | "silent" | "gone" | "unready";
 	/** Paired: whoever gets `sheet` asked for says what the creatures of these seeds are. */
 	prepare: null | { id: string; name: string; seeds: [number, number]; sheet: boolean };
 	match: null | FarMatch;
@@ -197,13 +196,9 @@ export function readToReferee(text: unknown): ToReferee | undefined {
 	const { t, id, to } = raw;
 	switch (t) {
 		case "hello": {
-			const { v, key, proof, name, api } = raw;
-			return count(v) &&
-				isKey(key) &&
-				typeof proof === "string" &&
-				/^[A-Za-z0-9_-]{86}$/.test(proof) &&
-				typeof api === "boolean"
-				? { t, v, key, proof, name: cleanName(name), api }
+			const { v, key, proof, name } = raw;
+			return count(v) && isKey(key) && typeof proof === "string" && /^[A-Za-z0-9_-]{86}$/.test(proof)
+				? { t, v, key, proof, name: cleanName(name) }
 				: undefined;
 		}
 		case "seek":
@@ -258,14 +253,14 @@ function readEvent(value: unknown): FarEvent | undefined {
 const SEED = number(0, 2 ** 31);
 function readMatch(raw: unknown): FarMatch | undefined {
 	if (!isRaw(raw)) return undefined;
-	const { id, seat, set, turn, at, endsAt, chose, goneAt, end, again } = raw;
+	const { id, seat, turn, at, endsAt, chose, goneAt, end, again } = raw;
 	const [seeds, sides, happened] = [
 		two(raw.seeds, SEED),
 		two(raw.sides, readSide),
 		every(raw.happened, 12, readEvent),
 	];
 	if (seeds === undefined || sides === undefined || happened === undefined) return undefined;
-	if (!isId(id) || !isSeat(seat) || (set !== "own" && set !== "api") || !whole(turn, 1, 1000)) return undefined;
+	if (!isId(id) || !isSeat(seat) || !whole(turn, 1, 1000)) return undefined;
 	if (!count(at) || !count(endsAt) || !count(goneAt) || typeof chose !== "boolean" || !isRaw(again)) return undefined;
 	let over: FarMatch["end"] = null;
 	if (end !== null) {
@@ -275,7 +270,7 @@ function readMatch(raw: unknown): FarMatch | undefined {
 		over = { winner, why };
 	}
 	return {
-		...{ id, seat, set, seeds, turn, sides, happened, at, endsAt, chose, goneAt, end: over },
+		...{ id, seat, seeds, turn, sides, happened, at, endsAt, chose, goneAt, end: over },
 		again: { you: again.you === true, rival: again.rival === true, there: again.there === true },
 	};
 }
@@ -294,7 +289,8 @@ export function readToPi(text: unknown): ToPi | undefined {
 		return player === undefined || !count(until) ? undefined : { ...player, until };
 	});
 	if (!count(now) || !count(seeking) || seekers === undefined || asked === undefined) return undefined;
-	if (refused !== "" && refused !== "no" && refused !== "silent" && refused !== "gone") return undefined;
+	if (refused !== "" && refused !== "no" && refused !== "silent" && refused !== "gone" && refused !== "unready")
+		return undefined;
 	const state: FarState = {
 		t: "state",
 		now,

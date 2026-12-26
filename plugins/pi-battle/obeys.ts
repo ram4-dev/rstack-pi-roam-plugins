@@ -40,10 +40,9 @@ export function begins(match: FarMatch, { creatures }: Known): boolean {
 }
 
 export function follows(before: FarMatch, after: FarMatch, known: Known, mine: Mine): Verdict {
-	const fixed = ({ id, seat, set, seeds, sides }: FarMatch) => [
+	const fixed = ({ id, seat, seeds, sides }: FarMatch) => [
 		id,
 		seat,
-		set,
 		seeds,
 		sides.map(({ name, most }) => [name, most]),
 	];

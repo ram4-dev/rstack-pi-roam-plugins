@@ -3,7 +3,6 @@
 // Cloudflare (worker.ts), so it is tested as it is.
 import { Arena, type Paired } from "../arena.ts";
 import type { Chart, Creature } from "../engine.ts";
-import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
 import type { Playing } from "../store.ts";
 import {
 	CLOSED,
@@ -87,7 +86,6 @@ type Player = {
 	readonly nonce: string;
 	key: string;
 	name: string;
-	api: boolean;
 	tokens: number;
 	at: number;
 	busyAt: number;
@@ -182,7 +180,8 @@ export class Referee {
 		for (const { print, spent } of kept.addresses) this.#counted.set(print, { spent });
 		this.#arena = new Arena({
 			...{ now: out.now, random: out.random, today: () => "" },
-			draw: async () => ({ team: { creatures: ownTeam(0), types: {}, chart: {} }, api: false }),
+			// Nobody brings theirs: they are drawn for each battle.
+			draw: async () => ({ creatures: [], types: {}, chart: {} }),
 			put: (rows) => {
 				for (const { kind, id, body } of rows) {
 					// Of people nothing is kept, and of a battle, only while it lasts.
@@ -212,7 +211,7 @@ export class Referee {
 			if (playing.at + OLDEST_MS > out.now()) battles.push(playing);
 			else out.drop(playing.id);
 		}
-		this.#arena.restore([], battles, false);
+		this.#arena.restore([], battles);
 	}
 	close(): void {
 		this.#arena.close();
@@ -239,7 +238,7 @@ export class Referee {
 		const now = this.#out.now();
 		const nonce = textOf(crypto.getRandomValues(new Uint8Array(24)));
 		const player: Player = {
-			...{ socket, address, host, nonce, key: "", name: "", api: false, tokens: BURST, at: now, busyAt: now },
+			...{ socket, address, host, nonce, key: "", name: "", tokens: BURST, at: now, busyAt: now },
 			...{ last: "", lastOwn: "", toldAt: 0, soon: undefined, said: 0, open: true, timer: undefined },
 			line: Promise.resolve(),
 		};
@@ -328,7 +327,7 @@ export class Referee {
 				break;
 		}
 	}
-	async #hello(player: Player, { v, key, proof, name, api }: ToReferee & { t: "hello" }): Promise<void> {
+	async #hello(player: Player, { v, key, proof, name }: ToReferee & { t: "hello" }): Promise<void> {
 		if (v !== PROTOCOL) return this.#close(player, CLOSED.old, "another version");
 		if (player.key !== "" || name === "") return this.#close(player, CLOSED.bad, "not understood");
 		if (!(await proven(key, proof, proofText(player.host, player.nonce, key))))
@@ -339,7 +338,7 @@ export class Referee {
 		player.timer = undefined;
 		// The same one again: a line that was cut and isn't known to be yet.
 		const before = this.#byKey.get(key);
-		Object.assign(player, { key, name, api });
+		Object.assign(player, { key, name });
 		this.#byKey.set(key, player);
 		if (before !== undefined) this.#close(before, CLOSED.replaced, "another connection");
 		await this.#arena.enter(key, name);
@@ -453,8 +452,7 @@ export class Referee {
 	readonly #preparingOf = (key: string): Preparing | undefined =>
 		[...this.#preparing].find(({ keys }) => keys.includes(key));
 	/**
-	 * The creatures of a battle: PokéAPI's if both said that they play with them, or else the plugin's own. That is
-	 * settled before anything is drawn. It counts from here, too.
+	 * The creatures of a battle, or none, if they can't be had whole and the same in both Pis. It counts from here.
 	 */
 	async #pair(first: string, second: string): Promise<Paired> {
 		this.#pairing++;
@@ -478,9 +476,10 @@ export class Referee {
 		day.battles += 1;
 		this.#out.putDay(day, false);
 		for (const { print } of [a, b]) this.#count(print, 1);
-		const how = one.api && two.api ? await this.#ask(keys) : this.#own();
+		const how = await this.#ask(keys);
 		if (how.kind === "ready") return how;
-		// Whoever called it off spent it, and the other one didn't; and they had seen what was drawn.
+		// Whoever it was called off by spent it, and the other one didn't. What was drawn had been seen, so they aren't
+		// paired again at once: a Pi that says that it can't have them doesn't get to choose either.
 		day.battles = Math.max(0, day.battles - 1);
 		this.#out.putDay(day, false);
 		for (const [at, { print }] of [a, b].entries()) if (!how.by.includes(keys[at]!)) this.#count(print, -1);
@@ -490,12 +489,6 @@ export class Referee {
 	#seeds(): [number, number] {
 		const seed = () => Math.floor(this.#out.random() * 2 ** 31);
 		return [seed(), seed()];
-	}
-	/** The plugin's own, always of seeds that nobody has seen. */
-	#own(): Paired {
-		const seeds = this.#seeds();
-		const team = (seed: number) => ({ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART });
-		return { kind: "ready", teams: [team(seeds[0]), team(seeds[1])], drawn: { set: "own", seeds } };
 	}
 	/**
 	 * Asks both what the creatures of two seeds are. Whose each two are isn't told, nor known here: it is thrown once both
@@ -509,8 +502,10 @@ export class Referee {
 			const sheets = new Map<string, string>();
 			preparing = { id, keys, seeds: this.#seeds(), sheets, done };
 			this.#preparing.add(preparing);
-			// A Pi that can't have them says so in time: whoever says nothing went.
-			timer = setTimeout(() => done({ kind: "off", by: keys.filter((key) => !sheets.has(key)) }), SHEET_MS);
+			timer = setTimeout(
+				() => done({ kind: "off", by: keys.filter((key) => !sheets.has(key)), isUnready: true }),
+				SHEET_MS,
+			);
 			this.#tell();
 		});
 		clearTimeout(timer);
@@ -521,7 +516,7 @@ export class Referee {
 		const preparing = this.#preparingOf(key);
 		if (preparing?.id !== id || preparing.sheets.has(key)) return;
 		if (sheet === null) {
-			preparing.done(this.#own());
+			preparing.done({ kind: "off", by: [key], isUnready: true });
 			return;
 		}
 		preparing.sheets.set(key, JSON.stringify(sheet));
@@ -532,7 +527,8 @@ export class Referee {
 		}
 		// Neither can make theirs better: the other one, who loses by it, has to say so too.
 		if (one !== two) {
-			preparing.done(this.#own());
+			// Nobody can tell which of them is wrong.
+			preparing.done({ kind: "off", by: [], isUnready: true });
 			return;
 		}
 		const chart = chartOf(sheet);
@@ -545,8 +541,8 @@ export class Referee {
 		const [x, y] = preparing.seeds;
 		preparing.done(
 			this.#out.random() < 0.5
-				? { kind: "ready", teams: [team(first), team(second)], drawn: { set: "api", seeds: [x, y] } }
-				: { kind: "ready", teams: [team(second), team(first)], drawn: { set: "api", seeds: [y, x] } },
+				? { kind: "ready", teams: [team(first), team(second)], drawn: { seeds: [x, y] } }
+				: { kind: "ready", teams: [team(second), team(first)], drawn: { seeds: [y, x] } },
 		);
 	}
 
@@ -645,9 +641,9 @@ export class Referee {
 			const { active, team } = battle.sides[which];
 			return { name: seats[which].name, active, hp: team.map(({ hp }) => hp), most: team.map(({ most }) => most) };
 		};
-		const { set, seeds } = drawn ?? { set: "own", seeds: [0, 0] };
+		const { seeds } = drawn ?? { seeds: [0, 0] };
 		return {
-			...{ id, seat, set, seeds, turn: battle.turn, sides: [side(0), side(1)], at, endsAt, chose, goneAt, again },
+			...{ id, seat, seeds, turn: battle.turn, sides: [side(0), side(1)], at, endsAt, chose, goneAt, again },
 			happened: battle.happened.map((each) => {
 				const none = { slot: 0, move: 0, hit: true, effect: 1, critical: false, hp: [0, 0] as [number, number] };
 				const event = { ...none, kind: each.kind, seat: each.seat };

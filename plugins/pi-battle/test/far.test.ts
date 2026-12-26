@@ -6,8 +6,8 @@ import type { FarView } from "../contract.ts";
 import { Unreachable } from "../dex.ts";
 import { dicer, healthOf } from "../engine.ts";
 import { Far, isOutside, refereeAddress } from "../far.ts";
-import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
 import { EVEN_LEVEL, type FarMatch, type FarState, MOST_TO_PI } from "../wire.ts";
+import { invented } from "./invented.ts";
 import { type End, otherEnd, realReferee } from "./line.ts";
 
 process.env.PI_BATTLE_LOCAL_REFEREE = "1";
@@ -18,15 +18,22 @@ const until = async (is: () => boolean, what: string, ms = 5_000) => {
 
 type Ended = { rival: string; won: boolean; why: string };
 /** What the server of a Pi gives to its lines, with all of it noted. */
-function pi(address: string, api = false, name = "Ana") {
-	const notes = { drawn: [] as number[], saved: 0, ended: [] as Ended[], failed: [] as unknown[], api, address };
+/** `isReachable`: whether it can have the creatures it is asked about. */
+function pi(address: string, isReachable = true, name = "Ana") {
+	const notes = {
+		drawn: [] as number[],
+		saved: 0,
+		ended: [] as Ended[],
+		failed: [] as unknown[],
+		isReachable,
+		address,
+	};
 	const far = new Far({
 		draw: async (seed) => {
 			notes.drawn.push(seed);
-			if (!notes.api) throw new Unreachable("the setting is off");
-			return { creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART };
+			if (!notes.isReachable) throw new Unreachable("no network");
+			return invented.whole(seed);
 		},
-		api: () => notes.api,
 		referee: () => notes.address,
 		save: () => void notes.saved++,
 		paired: () => undefined,
@@ -66,23 +73,30 @@ const state = (more: Partial<FarState> = {}): string =>
 /** One that begins as it should. */
 const match = (id = "m", more: Partial<FarMatch> = {}): FarMatch => {
 	const side = (name: string, seed: number) => {
-		const most = ownTeam(seed).map((creature) => healthOf(creature.stats, EVEN_LEVEL));
+		const most = invented.team(seed).map((creature) => healthOf(creature.stats, EVEN_LEVEL));
 		return { name, active: 0, hp: most, most };
 	};
 	return {
-		...{ id, seat: 0, set: "own", seeds: [1, 2], turn: 1, sides: [side("Ana", 1), side("Otro", 2)], happened: [] },
+		...{ id, seat: 0, seeds: [1, 2], turn: 1, sides: [side("Ana", 1), side("Otro", 2)], happened: [] },
 		...{ at: 1, endsAt: Date.now() + 30_000, chose: false, goneAt: 0, end: null },
 		...{ again: { you: false, rival: false, there: true }, ...more },
 	};
 };
 /** Somebody who lets this Pi in, and then says what a test wants. */
-async function stranger(api = false): Promise<Pi & { end: () => End; ends: End[] }> {
+async function stranger(isReachable = true): Promise<Pi & { end: () => End; ends: End[] }> {
 	const line = await otherEnd((end) => end.say(NONCE));
-	const mine = pi(line.address, api);
+	const mine = pi(line.address, isReachable);
 	open.push(mine.far, line);
 	mine.come();
 	await until(() => mine.view().line === "on", "being let in");
 	return { ...mine, ends: line.ends, end: () => line.ends.at(-1)! };
+}
+const PREPARE = { id: "p0", name: "Otro", seeds: [1, 2] as [number, number], sheet: true };
+/** It begins as the rules say: with creatures that this Pi was asked about. */
+async function begin(each: Awaited<ReturnType<typeof stranger>>, first: FarMatch = match()): Promise<void> {
+	each.end().say(state({ prepare: PREPARE }));
+	await until(() => each.end().said.some((text) => text.includes('"sheet"')), "an answer");
+	await begin(each, first);
 }
 /** Out, not for a moment but until somebody asks. */
 async function isCut({ view, ends }: Awaited<ReturnType<typeof stranger>>, what: string): Promise<void> {
@@ -117,6 +131,7 @@ it("a word out of turn ends the line, and nothing else: before the greeting, or 
 
 it("whatever else it says: noise, a battle nobody asked for, two at once, one that doesn't begin", async () => {
 	const big = match("m", { sides: [match().sides[0], { ...match().sides[1], hp: [1, 1] }] });
+	const asks = state({ prepare: PREPARE });
 	for (const [what, isAsked, words] of [
 		["noise", true, ["noise"]],
 		["bytes", true, [Buffer.from([1, 2, 3])]],
@@ -126,14 +141,18 @@ it("whatever else it says: noise, a battle nobody asked for, two at once, one th
 			false,
 			[state({ prepare: { id: "p", name: "X", seeds: [1, 2], sheet: true } })],
 		],
-		["one that doesn't begin", true, [state({ match: big })]],
-		["one that is over", true, [state({ match: match("m", { end: { winner: 0, why: "gaveUp" } }) })]],
-		["creatures never told", true, [state({ match: match("m", { set: "api" }) })]],
-		["two at once", true, [state({ match: match("m") }), state({ match: match("n") })]],
+		["one that doesn't begin", true, [asks, state({ match: big })]],
+		["one that is over", true, [asks, state({ match: match("m", { end: { winner: 0, why: "gaveUp" } }) })]],
+		["creatures never told", true, [state({ match: match("m") })]],
+		["two at once", true, [asks, state({ match: match("m") }), state({ match: match("n") })]],
 	] as const) {
 		const each = await stranger();
 		if (isAsked) each.link().seek(true);
-		for (const word of words) each.end().say(word, typeof word === "string" ? 1 : 2);
+		for (const word of words) {
+			each.end().say(word, typeof word === "string" ? 1 : 2);
+			// What it asks about takes a moment.
+			if (word === asks) await pause(50);
+		}
 		await isCut(each, what);
 		assert.deepEqual(each.notes.ended, []);
 	}
@@ -161,8 +180,7 @@ it("victories that were never won aren't counted, however many it tells", async 
 	const each = await stranger();
 	each.link().seek(true);
 	const first = match("m");
-	each.end().say(state({ match: first }));
-	await until(() => each.view().match !== null, "a battle");
+	await begin(each, first);
 	each.end().say(state({ match: { ...first, end: { winner: 0, why: "gaveUp" } } }));
 	await until(() => each.view().match?.end !== null, "its end");
 	assert.deepEqual(each.view().match?.end, { won: true, why: "gaveUp" });
@@ -172,8 +190,7 @@ it("victories that were never won aren't counted, however many it tells", async 
 	await isCut(each, "another, that nobody asked for");
 	const liar = await stranger();
 	liar.link().seek(true);
-	liar.end().say(state({ match: first }));
-	await until(() => liar.view().match !== null, "a battle");
+	await begin(liar, first);
 	const [mine, theirs] = first.sides;
 	liar
 		.end()
@@ -199,8 +216,7 @@ it("off is off, in the middle of a battle: the setting, the address and the page
 	] as const) {
 		const each = await stranger();
 		each.link().seek(true);
-		each.end().say(state({ match: match() }));
-		await until(() => each.view().match !== null, "a battle");
+		await begin(each);
 		act(each);
 		const from = Date.now();
 		await until(() => !each.end().isOpen, `${what} to cut it`, 500);
@@ -214,8 +230,7 @@ it("off is off, in the middle of a battle: the setting, the address and the page
 it("whoever gives up is out, though the referee never answers; and what it says of it later is nothing", async () => {
 	const each = await stranger();
 	each.link().seek(true);
-	each.end().say(state({ match: match() }));
-	await until(() => each.view().match !== null, "a battle");
+	await begin(each);
 	each.far.act("ana", "m", "quit");
 	assert.deepEqual(each.view().match?.end, { won: false, why: "gaveUp" });
 	assert.equal(each.link().busy, false);
@@ -230,14 +245,16 @@ it("whoever gives up is out, though the referee never answers; and what it says 
 	assert.equal(each.view().line, "on");
 });
 
-it("with PokéAPI off nobody makes this Pi ask for anything; on, two for each battle that was asked for", async () => {
+it("only what a battle asked for needs is looked up, and not without end; what can't be had is said", async () => {
 	const off = await stranger(false);
 	off.link().seek(true);
 	off.end().say(state({ prepare: { id: "p", name: "Otro", seeds: [5, 6], sheet: true } }));
 	await until(() => off.end().said.some((text) => text.includes('"sheet"')), "an answer");
-	assert.deepEqual(off.notes.drawn, []);
 	assert.match(off.end().said.at(-1)!, /"sheet":null/);
-	const on = await stranger(true);
+	off.end().say(state({ refused: "unready" }));
+	await until(() => off.view().refused === "unready", "to be told");
+	assert.deepEqual([off.view().line, off.view().preparing, off.notes.ended], ["on", null, []]);
+	const on = await stranger();
 	on.link().seek(true);
 	const prepare = { id: "p", name: "Otro", seeds: [5, 6] as [number, number], sheet: true };
 	for (let times = 0; times < 5; times++) on.end().say(state({ prepare }));
@@ -264,7 +281,7 @@ it("one that lets in and hangs up is called less and less, and then not at all u
 
 it("two Pis and the real referee: whole battles by the rules, cut and gone on with, each counted once", async () => {
 	const line = await realReferee();
-	const [one, two] = [pi(line.address), pi(line.address, false, "Beto")];
+	const [one, two] = [pi(line.address), pi(line.address, true, "Beto")];
 	open.push(one.far, two.far, line);
 	const random = dicer(4);
 	for (const each of [one, two]) {
@@ -378,8 +395,7 @@ it("going out of one being got ready is a defeat; if it began meanwhile, it is g
 it("leaving as a rematch begins doesn't end the line either", async () => {
 	const each = await stranger();
 	each.link().seek(true);
-	each.end().say(state({ match: match("m") }));
-	await until(() => each.view().match !== null, "a battle");
+	await begin(each);
 	for (const act of ["quit", "again", "leave"] as const) each.far.act("ana", "m", act);
 	each.end().say(state({ match: match("n") }));
 	await until(() => each.end().said.filter((text) => text.includes('"leave"')).length === 2, "to go out of it");
@@ -389,8 +405,7 @@ it("leaving as a rematch begins doesn't end the line either", async () => {
 it("turning it off in the middle of a battle is giving it up", async () => {
 	const each = await stranger();
 	each.link().seek(true);
-	each.end().say(state({ match: match() }));
-	await until(() => each.view().match !== null, "a battle");
+	await begin(each);
 	each.far.set("ana", false, "Ana");
 	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: false, why: "gaveUp" }]);
 });
@@ -421,7 +436,7 @@ it("a victory counts though the rival went while this Pi's line was cut", async 
 	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: true, why: "left" }]);
 });
 
-it("with PokéAPI in both, it begins whoever each two creatures turn out to be of", async () => {
+it("it begins whoever each two creatures turn out to be of", async () => {
 	const line = await realReferee();
 	open.push(line);
 	const orders = new Set<boolean>();
@@ -437,12 +452,24 @@ it("with PokéAPI in both, it begins whoever each two creatures turn out to be o
 		two.link().seek(true);
 		for (const each of [one, two]) {
 			await until(() => each.view().match !== null || each.view().line === "rude", "a battle");
-			assert.deepEqual([each.view().line, each.view().set, each.notes.failed], ["on", "api", []]);
+			assert.deepEqual([each.view().line, each.notes.failed], ["on", []]);
 		}
 		// They looked for the two of the first seat first.
-		const first = ownTeam(two.notes.drawn[0]!).map(({ name }) => name);
+		const first = invented.team(two.notes.drawn[0]!).map(({ name }) => name);
 		orders.add(JSON.stringify(one.view().theirs) === JSON.stringify(first));
 		for (const each of [one, two]) each.far.stop();
 	}
 	assert.equal(orders.size, 2, "both ways were seen");
+});
+
+it("what an attack is, is asked of one's own in this battle, by its name here", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	await begin(each);
+	const [mine, theirs] = [invented.team(1), invented.team(2)];
+	const link = each.link();
+	assert.equal(link.calledOf(Number(mine[0]!.art), -1), "");
+	assert.equal(link.calledOf(Number(mine[0]!.art), 1), mine[0]!.moves[1]!.name.en);
+	const other = theirs.find(({ art }) => mine.every((one) => one.art !== art))!;
+	assert.equal(link.calledOf(Number(other.art), -1), undefined);
 });

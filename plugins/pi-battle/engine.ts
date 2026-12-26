@@ -24,7 +24,7 @@ export type Creature = {
 	moves: Move[];
 	/** Only told for now: it does nothing. `""`: none. */
 	ability: Words;
-	/** Where its picture is: `own:<name>`, or the number of one that the server keeps. */
+	/** Its number, that its picture goes by. */
 	art: string;
 };
 /** How much an attack of one type does on another; what isn't here, 1. */

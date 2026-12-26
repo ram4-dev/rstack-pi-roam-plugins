@@ -77,7 +77,7 @@ export type Match = Static<typeof Match>;
 
 const Rival = obj({ person: str(), name: str(), level: int() });
 export type Rival = Static<typeof Rival>;
-export const View = obj({
+const Seen = {
 	/** `false`: still being got ready. */
 	ready: bool(),
 	level: int(),
@@ -86,8 +86,6 @@ export const View = obj({
 	sessions: int(),
 	counts: bool(),
 	team: arr(Card),
-	/** `own`: the plugin's; `api`: PokéAPI's; `offline`: PokéAPI was asked for and could not be reached. */
-	from: oneOf("own", "api", "offline"),
 	types: arr(obj({ type: str(), name: Words })),
 	canDraw: bool(),
 	drawing: bool(),
@@ -104,8 +102,13 @@ export const View = obj({
 	/** How the last one you asked ended without a battle. */
 	refused: str(),
 	match: union([nul(), Match]),
-	/** Whether the arena plays with PokéAPI's. */
-	api: bool(),
+};
+/** Of 0.1, that had creatures of its own too. */
+const ViewV1 = obj({ ...Seen, from: oneOf("own", "api", "offline"), api: bool() });
+export const View = obj({
+	...Seen,
+	/** What was last asked for them could not be had from PokéAPI. Without a team, there is nothing to play with. */
+	unreachable: bool(),
 });
 export type View = Static<typeof View>;
 
@@ -119,7 +122,7 @@ export type Pick = Static<typeof Choice>;
 export const ArenaView = battlePlugin.view("arena");
 const ArenaKindV1 = battlePlugin.thing("arena", {
 	version: 1,
-	state: { view: whileFollowed(View) },
+	state: { view: whileFollowed(ViewV1) },
 	methods: {
 		/** The server's clock, that the page's countdown goes by. */
 		clock: method(obj({}), int()),
@@ -179,29 +182,52 @@ export const FarView = obj({
 	/** Paired: the creatures are being got ready. */
 	preparing: union([nul(), obj({ id: str(), name: str() })]),
 	match: union([nul(), Match]),
-	/** Which creatures it is played with. */
-	set: oneOf("", "own", "api"),
 	types: arr(obj({ type: str(), name: Words })),
 	/** Those of the rival: both Pis know them from the start, so they are told. */
 	theirs: arr(Words),
 });
 export type FarView = Static<typeof FarView>;
 
-/** Version 2: other Pis. */
-export const ArenaKind = ArenaKindV1.evolve((e) =>
+/** What an ability or an attack is, in words: `""`, not told in that language. `reached: false`: it could not be had. */
+const AboutIt = obj({ name: Words, text: Words, reached: bool() });
+export type AboutIt = Static<typeof AboutIt>;
+
+/** Version 2: PokéAPI's creatures and no others, and what their abilities and attacks are. */
+const ArenaKindV2 = ArenaKindV1.evolve((e) =>
 	e
-		.addState("far", whileFollowed(FarView))
-		/** Whether they play with other Pis, and the name they are seen by there. */
-		.addMethod("setFar", obj({ on: bool(), name: str({ max: 200 }) }), nul())
-		/** Where the referee is; `""`: nowhere. */
-		.addMethod("setReferee", obj({ address: str({ max: 300 }) }), nul())
+		.state("view", whileFollowed(View))
+		.removeMethod("setApi")
+		.removeTick("configure")
+		/** Asks PokéAPI again, after it could not be reached. */
+		.addMethod("askAgain", obj({}), nul())
+		/** Of one of yours: an attack, by its place, or its ability (-1). */
+		.addMethod("about", obj({ creature: int({ min: 1, max: 151 }), move: int({ min: -1, max: 3 }) }), AboutIt)
 		.changeTick("play", {
 			gives: [
 				...(["view", "clock", "picture", "draw", "seek", "ask", "answer", "machine", "choose"] as const),
-				...(["giveUp", "again", "leave", "far", "setFar"] as const),
+				...(["giveUp", "again", "leave", "askAgain", "about"] as const),
 			],
-		})
-		.changeTick("configure", { gives: ["setApi", "setReferee"] }),
+		}),
+);
+
+/** Version 3: other Pis. */
+export const ArenaKind = ArenaKindV2.evolve(
+	(e) =>
+		e
+			.addState("far", whileFollowed(FarView))
+			/** Whether they play with other Pis, and the name they are seen by there. */
+			.addMethod("setFar", obj({ on: bool(), name: str({ max: 200 }) }), nul())
+			/** Where the referee is; `""`: nowhere. */
+			.addMethod("setReferee", obj({ address: str({ max: 300 }) }), nul())
+			.changeTick("play", {
+				gives: [
+					...(["view", "clock", "picture", "draw", "seek", "ask", "answer", "machine", "choose"] as const),
+					...(["giveUp", "again", "leave", "askAgain", "about", "far", "setFar"] as const),
+				],
+			})
+			// Not `configure`: a name is one tick over a kind's whole history.
+			.addTick("manage", { label: messages.message("tickConfigure"), gives: ["setReferee"] }),
+	{ for: { manage: "people" }, atLeast: { manage: admin } },
 );
 
 /** Held by a page while it shows the game: holding it is being there. */

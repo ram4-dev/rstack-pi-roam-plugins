@@ -5,7 +5,6 @@ import { afterEach, beforeEach, it, mock } from "node:test";
 import { GONE_MS, TURN_MS } from "../arena.ts";
 import { dicer, healthOf } from "../engine.ts";
 import { sheetOf } from "../far.ts";
-import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
 import { type Counted, type Day, type Kept, Referee, shuffled } from "../referee/referee.ts";
 import {
 	CLOSED,
@@ -21,6 +20,7 @@ import {
 	type Sheet,
 	type ToReferee,
 } from "../wire.ts";
+import { invented } from "./invented.ts";
 
 const HOST = "referee.example";
 /** Keys and prints are made in another thread: it is over when it is, and not after so many milliseconds. */
@@ -104,14 +104,11 @@ function world(limits = {}, kept: Partial<Kept> = {}) {
 			},
 		};
 	};
-	const join = async (
-		name: string,
-		{ api = false, as, host = HOST, from }: { api?: boolean; as?: Keys; host?: string; from?: string } = {},
-	) => {
+	const join = async (name: string, { as, host = HOST, from }: { as?: Keys; host?: string; from?: string } = {}) => {
 		const who = as ?? (await keys());
 		const line = connect(from);
 		const proof = await who.sign(proofText(host, line.nonce(), who.key));
-		await line.say({ t: "hello", v: PROTOCOL, key: who.key, proof, name, api });
+		await line.say({ t: "hello", v: PROTOCOL, key: who.key, proof, name });
 		return { ...line, ...who };
 	};
 	return { referee, stored, addresses, days, connect, join, writes: () => writes };
@@ -125,12 +122,24 @@ afterEach(() => {
 	w.referee.close();
 	mock.timers.reset();
 });
-async function paired(api: [boolean, boolean] = [false, false]) {
-	const one = await w.join("Uno", { api: api[0] });
-	const two = await w.join("Dos", { api: api[1] });
+type Joined = Awaited<ReturnType<typeof w.join>>;
+/** What the Pis of all of them say of the creatures they are asked about. */
+async function ready(...players: Joined[]) {
+	for (const each of players) {
+		const { prepare } = each.state();
+		if (prepare?.sheet !== true) continue;
+		const [a, b] = prepare.seeds;
+		await each.say({ t: "sheet", id: prepare.id, sheet: sheetOf([invented.whole(a), invented.whole(b)]) });
+	}
+}
+/** `isReady`: with their creatures, and so playing. */
+async function paired(isReady = true) {
+	const one = await w.join("Uno");
+	const two = await w.join("Dos");
 	await one.say({ t: "seek", on: true });
 	await two.say({ t: "ask", to: one.key });
 	await one.say({ t: "answer", to: two.key, yes: true });
+	if (isReady) await ready(one, two);
 	return { one, two };
 }
 
@@ -148,10 +157,10 @@ it("who looks is seen by a name and a key, and nothing else; asked and accepted,
 		["Dos"],
 	);
 	await one.say({ t: "answer", to: two.key, yes: true });
+	await ready(one, two);
 	const [mine, theirs] = [one.match(), two.match()];
 	assert.equal(mine.id, theirs.id);
 	assert.notEqual(mine.seat, theirs.seat);
-	assert.equal(mine.set, "own");
 	for (const text of [...one.got, ...two.got]) assert.doesNotMatch(text, /somewhere|level|tokens/);
 	assert.equal([...w.stored.values()].length, 1);
 	const [body] = [...w.stored.values()];
@@ -165,7 +174,7 @@ it("who looks is seen by a name and a key, and nothing else; asked and accepted,
 it("nobody plays as another: a key has to be proven, here and for this connection", async () => {
 	const [mine, theirs] = [await keys(), await keys()];
 	const hello = (line: ReturnType<typeof w.connect>, key: string, proof: string) =>
-		line.say({ t: "hello", v: PROTOCOL, key, proof, name: "Yo", api: false });
+		line.say({ t: "hello", v: PROTOCOL, key, proof, name: "Yo" });
 	// Another's key, signed with mine.
 	const forged = w.connect();
 	await hello(forged, theirs.key, await mine.sign(proofText(HOST, forged.nonce(), theirs.key)));
@@ -217,17 +226,12 @@ it("a turn is each one's own, once; and the other's isn't told until it is playe
 	assert.doesNotMatch(two.got.join(""), /dice|choices/);
 });
 
-it("PokéAPI's only if both play with them and say the same; the referee never knows more than numbers", async () => {
-	const teamsOf = (seeds: readonly number[]) =>
-		seeds.map((seed) => ({
-			creatures: ownTeam(seed + 1),
-			types: { ...OWN_TYPES },
-			chart: OWN_CHART,
-		})) as unknown as Parameters<typeof sheetOf>[0];
-	const same = await paired([true, true]);
+it("the same creatures in both Pis, or no battle; the referee never knows more than numbers", async () => {
+	const sheetFor = ([a, b]: readonly [number, number]) => sheetOf([invented.whole(a), invented.whole(b)]);
+	const same = await paired(false);
 	const { prepare } = same.one.state();
 	assert.ok(prepare?.sheet && same.two.state().prepare?.id === prepare.id);
-	const sheet = sheetOf(teamsOf(prepare.seeds));
+	const sheet = sheetFor(prepare.seeds);
 	assert.deepEqual(readSheet(JSON.parse(JSON.stringify(sheet))), sheet);
 	assert.ok(JSON.stringify({ t: "sheet", id: prepare.id, sheet }).length < MOST_TO_REFEREE);
 	assert.doesNotMatch(JSON.stringify(sheet), /[a-z]{6}/i, "no words");
@@ -235,35 +239,50 @@ it("PokéAPI's only if both play with them and say the same; the referee never k
 	assert.equal(same.one.state().match, null, "it waits for the other");
 	assert.equal(same.one.state().prepare?.sheet, false);
 	await same.two.say({ t: "sheet", id: prepare.id, sheet });
-	assert.equal(same.one.match().set, "api");
 	assert.deepEqual([...same.one.match().seeds].sort(), [...prepare.seeds].sort());
 
-	// One makes theirs stronger.
-	const unlike = await paired([true, true]);
+	const spent = () => [...w.addresses.values()].map(({ spent }) => spent);
+	/** Nobody plays, nobody lost, it is told to both, and these two don't get others drawn at once. */
+	const isOff = async ({ one, two }: typeof same) => {
+		for (const each of [one, two]) {
+			const { match, prepare, refused } = each.state();
+			assert.deepEqual([match, prepare, refused], [null, null, "unready"]);
+		}
+		for (const each of [one, two]) await each.say({ t: "seek", on: true });
+		for (const each of [one, two]) assert.deepEqual([each.state().match, each.state().prepare], [null, null]);
+		one.cut();
+		two.cut();
+		await settle();
+	};
+	// One makes theirs stronger: nobody knows which, and it costs neither.
+	const unlike = await paired(false);
 	const asked = unlike.one.state().prepare!;
-	const better: Sheet = structuredClone(sheet);
+	const better: Sheet = structuredClone(sheetFor(asked.seeds));
 	better.teams[0][0]!.stats = [255, 255, 255, 255, 255, 255];
+	const before = spent();
 	await unlike.one.say({ t: "sheet", id: asked.id, sheet: better });
-	await unlike.two.say({ t: "sheet", id: asked.id, sheet });
-	assert.equal(unlike.one.match().set, "own");
-	// One can't have them; one doesn't answer; one doesn't use them.
-	const without = await paired([true, true]);
-	const { id: seenId, seeds: seen } = without.one.state().prepare!;
-	await without.one.say({ t: "sheet", id: seenId, sheet: null });
-	assert.equal(without.two.match().set, "own");
-	assert.ok(!without.two.match().seeds.some((seed) => seen.includes(seed)), "drawn again: nobody had seen them");
-	const quiet = await paired([true, true]);
-	await quiet.one.say({ t: "sheet", id: quiet.one.state().prepare!.id, sheet });
+	await unlike.two.say({ t: "sheet", id: asked.id, sheet: sheetFor(asked.seeds) });
+	assert.equal(unlike.one.state().seeking > 0, true, "who was looking still is");
+	assert.deepEqual(spent(), [...before.slice(0, -2), 0, 0]);
+	await isOff(unlike);
+	// One can't have them: it stops looking, and the other one goes on.
+	const without = await paired(false);
+	await without.one.say({ t: "sheet", id: without.one.state().prepare!.id, sheet: null });
+	assert.equal(without.one.state().seeking, 0);
+	assert.deepEqual(spent().slice(-2).sort(), [0, 1], "and one of their battles of the day goes with it");
+	await isOff(without);
+	// One doesn't answer in time.
+	const quiet = await paired(false);
+	const { id, seeds } = quiet.one.state().prepare!;
+	await quiet.one.say({ t: "sheet", id, sheet: sheetFor(seeds) });
 	mock.timers.tick(46_000);
 	await settle();
-	assert.deepEqual([quiet.one.state().match, quiet.one.state().refused], [null, "gone"], "who says nothing went");
 	assert.ok(quiet.one.state().seeking > 0 && quiet.two.state().seeking === 0);
-	quiet.one.cut();
-	assert.equal((await paired([true, false])).one.match().set, "own");
+	await isOff(quiet);
 });
 
 it("called off while it is got ready: who was looking still is", async () => {
-	const { one, two } = await paired([true, true]);
+	const { one, two } = await paired(false);
 	await two.say({ t: "quit", id: two.state().prepare!.id });
 	assert.deepEqual([one.state().prepare, one.state().match], [null, null]);
 	assert.ok(one.state().seeking > 0);
@@ -273,7 +292,7 @@ it("called off while it is got ready: who was looking still is", async () => {
 	assert.deepEqual([two.state().refused, one.state().asked], ["gone", []]);
 	await two.say({ t: "seek", on: true });
 	assert.deepEqual([one.state().prepare, one.state().match], [null, null]);
-	const third = await w.join("Tres", { api: true });
+	const third = await w.join("Tres");
 	await third.say({ t: "ask", to: one.key });
 	await one.say({ t: "answer", to: third.key, yes: true });
 	assert.ok(one.state().prepare !== null, "with anybody else, yes");
@@ -354,7 +373,7 @@ it("limits: too long, too many, not understood, crowded, another version, and th
 	const who = await keys();
 	const old = w.connect();
 	const proof = await who.sign(proofText(HOST, old.nonce(), who.key));
-	await old.say({ t: "hello", v: 2, key: who.key, proof, name: "Uno", api: false });
+	await old.say({ t: "hello", v: 2, key: who.key, proof, name: "Uno" });
 	assert.equal(old.closed(), CLOSED.old);
 
 	w.referee.close();
@@ -386,11 +405,13 @@ it("one address alone can't take everybody's battles; of it only a print is kept
 	await a.say({ t: "seek", on: true });
 	await b.say({ t: "ask", to: a.key });
 	await a.say({ t: "answer", to: b.key, yes: true });
+	await ready(a, b);
 	for (let times = 0; times < 2; times++) {
 		await a.say({ t: "quit", id: a.match().id });
 		mock.timers.tick(121_000);
 		await a.say({ t: "again", id: a.match().id });
 		await b.say({ t: "again", id: a.match().id });
+		await ready(a, b);
 	}
 	await a.say({ t: "quit", id: a.match().id });
 	mock.timers.tick(121_000);
@@ -428,7 +449,7 @@ it("one address alone can't take everybody's battles; of it only a print is kept
 it("a day's last battle is taken before it is got ready; called off, it is given back but to whoever did", async () => {
 	w.referee.close();
 	w = world({ battles: 1 });
-	const { one, two } = await paired([true, true]);
+	const { one, two } = await paired(false);
 	assert.equal(w.days.at(-1)?.battles, 1);
 	const more = await w.join("Tres");
 	await more.say({ t: "seek", on: true });
@@ -445,19 +466,16 @@ it("seeing the creatures before gives nothing: whose they are is thrown once bot
 	let first = 0;
 	const times = 120;
 	for (let time = 0; time < times; time++) {
-		const cheat = await w.join("Vivo", { api: true });
-		const other = await w.join("Otro", { api: true });
+		const cheat = await w.join("Vivo");
+		const other = await w.join("Otro");
 		await other.say({ t: "seek", on: true });
 		await cheat.say({ t: "ask", to: other.key });
 		await other.say({ t: "answer", to: cheat.key, yes: true });
-		const { id, seeds } = cheat.state().prepare!;
-		const team = (seed: number) => ({ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART });
-		const sheet = sheetOf([team(seeds[0]), team(seeds[1])]);
-		await cheat.say({ t: "sheet", id, sheet });
-		await other.say({ t: "sheet", id, sheet });
+		const { seeds } = cheat.state().prepare!;
+		await ready(cheat, other);
 		const { seat, seeds: given, sides } = cheat.match();
 		if (given[seat] === seeds[0]) first++;
-		const most = ownTeam(given[seat]).map(({ stats }) => healthOf(stats, 30));
+		const most = invented.team(given[seat]).map(({ stats }) => healthOf(stats, 30));
 		assert.deepEqual(sides[seat].most, most, "and each one's are those of their seed");
 		cheat.cut();
 		other.cut();
@@ -567,6 +585,7 @@ it("a whole battle, a rematch, and how much of the free plan it takes", async ()
 	await one.say({ t: "again", id });
 	assert.equal(two.match().again.rival, true);
 	await two.say({ t: "again", id });
+	await ready(one, two);
 	assert.notEqual(one.match().id, id);
 	assert.equal(one.match().end, null);
 });

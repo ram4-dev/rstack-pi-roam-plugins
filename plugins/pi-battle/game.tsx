@@ -4,7 +4,6 @@ import {
 	ErrorLine,
 	InputRow,
 	RowList,
-	SwitchRow,
 	type ThingSettingsProps,
 	type ThingViewProps,
 	useAction,
@@ -12,6 +11,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo, useState } from "react";
+import { About, useAbout } from "./about.tsx";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useAhead, useNow } from "./clock.ts";
@@ -68,12 +68,13 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 						match={match}
 						play={play}
 						types={types}
-						wantedApi={view.api}
 					/>
+				) : !view.ready && view.unreachable ? (
+					<Unreachable play={play} view={view} />
 				) : !view.ready ? (
 					<output className={styles.loading} data-battle-loading="">
 						<strong>{t("loading")}</strong>
-						{view.api ? <span>{t("firstTime")}</span> : null}
+						<span>{t("firstTime")}</span>
 					</output>
 				) : (
 					<Home ahead={ahead} far={far} lang={lang} play={play} view={view} />
@@ -81,6 +82,36 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 				{settings}
 			</div>
 		</div>
+	);
+}
+
+/** What was asked for can't be had now. Without a team it is all there is; with one, a line. */
+function Unreachable({ view, play }: { readonly view: View; readonly play: Play }) {
+	const { t } = useMessages(messages);
+	const action = useAction(play);
+	return (
+		<section
+			className={view.ready ? styles.seeking : styles.unreachable}
+			data-battle-unreachable={view.ready ? "team" : "none"}
+			role="alert"
+		>
+			{view.ready ? (
+				t("unreachableTeam")
+			) : (
+				<>
+					<h2>{t("unreachable")}</h2>
+					<p>{t("unreachableNone")}</p>
+				</>
+			)}
+			<Button
+				data-battle-retry=""
+				hierarchy={view.ready ? "secondary" : "primary"}
+				onClick={() => action.run((ctx) => play.askAgain({}, ctx))}
+				pending={action.pending || view.drawing}
+			>
+				{t("retry")}
+			</Button>
+		</section>
 	);
 }
 
@@ -96,6 +127,7 @@ function Home({ view, far, play, ahead, lang }: HomeProps) {
 		<>
 			<Asked ahead={ahead} far={far} play={play} view={view} />
 			<Level view={view} />
+			{view.unreachable ? <Unreachable play={play} view={view} /> : null}
 			<Rivals ahead={ahead} far={far} play={play} view={view} />
 			<Team lang={lang} play={play} view={view} />
 			<Past view={view} />
@@ -250,7 +282,7 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 			</ul>
 			{asking !== null ? (
 				<output data-battle-asking="">{t("asking", shown(asking.name), secondsTo(asking.until, now))}</output>
-			) : refused === "no" || refused === "silent" || refused === "gone" ? (
+			) : refused === "no" || refused === "silent" || refused === "gone" || refused === "unready" ? (
 				<output data-battle-refused={refused}>{t(`refused_${refused}`)}</output>
 			) : null}
 			<ErrorLine text={action.error} />
@@ -263,7 +295,7 @@ function Team({ view, play, lang }: Omit<HomeProps, "ahead" | "far">) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	return (
-		<section className={styles.team} data-battle-team={view.from}>
+		<section className={styles.team} data-battle-team="">
 			<div className={styles.teamHead}>
 				<h2>{t("yourTeam")}</h2>
 				<span className={styles.quiet}>{view.canDraw ? t("redrawOnce") : t("redrawNo")}</span>
@@ -278,10 +310,16 @@ function Team({ view, play, lang }: Omit<HomeProps, "ahead" | "far">) {
 					{view.drawing ? t("redrawing") : t("redraw")}
 				</Button>
 			</div>
-			{view.from === "offline" ? <p className={styles.quiet}>{t("offline")}</p> : null}
 			<div className={styles.cards}>
 				{view.team.map((card) => (
-					<CardView card={card} key={card.creature.id} lang={lang} level={view.level} types={view.types} />
+					<CardView
+						card={card}
+						key={card.creature.id}
+						lang={lang}
+						level={view.level}
+						play={play}
+						types={view.types}
+					/>
 				))}
 			</div>
 			<ErrorLine text={action.error} />
@@ -293,10 +331,12 @@ type CardProps = {
 	readonly card: Card;
 	readonly level: number;
 	readonly types: View["types"];
+	readonly play: Play;
 	readonly lang: Language;
 };
-function CardView({ card: { creature, health }, level, types, lang }: CardProps) {
+function CardView({ card: { creature, health }, level, types, play, lang }: CardProps) {
 	const { t } = useMessages(messages);
+	const { open, id, props } = useAbout();
 	const { name, stats, ability, art } = creature;
 	return (
 		<article className={styles.card} data-battle-card={creature.id}>
@@ -330,21 +370,30 @@ function CardView({ card: { creature, health }, level, types, lang }: CardProps)
 				))}
 			</dl>
 			<ul className={styles.moves}>
-				{movesOf(creature).map((move) => (
+				{movesOf(creature).map((move, at) => (
 					<li key={move.name.en}>
-						<TypeChip lang={lang} type={move.type} types={types} />
-						<span className={styles.moveName}>{move.name[lang]}</span>
-						<span className={styles.moveNumbers}>
-							<span title={t("power")}>{move.power}</span> · <span title={t("accuracy")}>{move.accuracy}%</span>
-						</span>
+						<button className={styles.opens} type="button" {...props(at)}>
+							<TypeChip lang={lang} type={move.type} types={types} />
+							<span className={styles.moveName}>{move.name[lang]}</span>
+							<span className={styles.moveNumbers}>
+								<span title={t("power")}>{move.power}</span> ·{" "}
+								<span title={t("accuracy")}>{move.accuracy}%</span>
+							</span>
+						</button>
+						{open === at ? <About creature={Number(art)} id={id} lang={lang} play={play} which={at} /> : null}
 					</li>
 				))}
+				{ability.en === "" ? null : (
+					<li>
+						<button className={styles.opens} type="button" {...props("ability")}>
+							{t("ability", ability[lang])}
+						</button>
+						{open === "ability" ? (
+							<About creature={Number(art)} id={id} lang={lang} play={play} which="ability" />
+						) : null}
+					</li>
+				)}
 			</ul>
-			{ability.en === "" ? null : (
-				<p className={styles.quiet} title={t("abilityNote")}>
-					{t("ability", ability[lang])}
-				</p>
-			)}
 		</article>
 	);
 }
@@ -372,12 +421,11 @@ function Past({ view: { past, won, lost } }: { readonly view: View }) {
 	);
 }
 
-/** For who may change the game: at the foot of it, and in its Settings. */
+/** For who runs Pi: at the foot of it, and in its Settings. */
 function Settings({ held }: { readonly held: Props["held"] }) {
 	const { t } = useMessages(messages);
-	const change = held.can.configure;
+	const change = held.can.manage;
 	const action = useAction(change);
-	const { api } = held.data.view;
 	const { referee } = held.data.far;
 	const [address, setAddress] = useState(referee);
 	const saveAddress = () => {
@@ -385,15 +433,8 @@ function Settings({ held }: { readonly held: Props["held"] }) {
 	};
 	if (change === undefined) return null;
 	return (
-		<div className={styles.settings} data-battle-api={api}>
+		<div className={styles.settings} data-battle-settings="">
 			<RowList>
-				<SwitchRow
-					checked={api}
-					description={t("apiAbout")}
-					disabled={action.pending}
-					label={t("api")}
-					onChange={(on) => void action.run((ctx) => change.setApi({ on }, ctx))}
-				/>
 				<InputRow
 					data={{ "data-battle-referee": "" }}
 					description={t("refereeAbout")}

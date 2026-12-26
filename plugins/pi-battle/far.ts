@@ -10,7 +10,6 @@ import type { FarView, Match, Shown } from "./contract.ts";
 import type { Team } from "./dex.ts";
 import { type Creature, effectOn, movesOf } from "./engine.ts";
 import { begins, follows, type Known } from "./obeys.ts";
-import { OWN_CHART, OWN_TYPES, ownTeam } from "./own.ts";
 import type { Person } from "./store.ts";
 import {
 	CLOSED,
@@ -33,7 +32,7 @@ const HANDSHAKE_MS = 10_000;
 const HELLO_MS = 15_000;
 /** The referee waits a little more than this. */
 const LOOKUP_MS = 40_000;
-/** And how many of these may come of one thing the person did, as rivals go; after them, the plugin's own. */
+/** And how many of these may come of one thing the person did, as rivals go; after them, it isn't played. */
 const LOOKUPS = 3;
 const PING_MS = 25_000;
 /** Between a try and the next; after the last, it waits for the person to ask. */
@@ -152,7 +151,6 @@ type End = NonNullable<FarMatch["end"]>;
 export type Outside = {
 	/** Two of PokéAPI's by a seed; rejects when they can't be had whole, or the setting is off. */
 	readonly draw: (seed: number) => Promise<Team>;
-	readonly api: () => boolean;
 	readonly referee: () => string;
 	readonly save: (person: string, far: NonNullable<Person["far"]>) => void;
 	/** They were paired: they look for nobody here any more. */
@@ -494,7 +492,7 @@ class Link {
 		const { name: key, prove } = this.#key;
 		const proof = await prove(proofText(host, nonce, key));
 		if (this.#socket !== socket || socket.readyState !== WebSocket.OPEN) return;
-		socket.send(JSON.stringify({ t: "hello", v: PROTOCOL, key, proof, name: this.far.name, api: this.#out.api() }));
+		socket.send(JSON.stringify({ t: "hello", v: PROTOCOL, key, proof, name: this.far.name }));
 		clearTimeout(this.#wait);
 		this.#stage = "in";
 		this.line = "on";
@@ -568,12 +566,12 @@ class Link {
 		this.#mayBegin = Date.now() + LOOKUP_MS + 2 * LATE_MS;
 		if (sheet) this.#lookUp(id, seeds).catch((error) => this.#broke(error));
 	}
-	/** What the creatures of `seeds` are. Once for each battle, and only with the setting on. */
+	/** What the creatures of `seeds` are, once for each battle. `null`: they can't be had, and it isn't played. */
 	async #lookUp(id: string, seeds: readonly [number, number]): Promise<void> {
 		const isStill = () => this.#preparing?.id === id;
 		let timer: NodeJS.Timeout | undefined;
 		const teams =
-			!this.#out.api() || ++this.#lookups > LOOKUPS
+			++this.#lookups > LOOKUPS
 				? undefined
 				: await Promise.race([
 						Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
@@ -641,13 +639,7 @@ class Link {
 			...{ rival: sides[seat === 0 ? 1 : 0].name, won: end.winner === seat, why: end.why },
 		});
 	}
-	#teamsOf({ set, seeds }: FarMatch): Teams {
-		if (set === "own") {
-			const own = (seed: number): Team => ({
-				...{ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART },
-			});
-			return [own(seeds[0]), own(seeds[1])];
-		}
+	#teamsOf({ seeds }: FarMatch): Teams {
 		// Only those that this Pi looked up and told: nobody makes it look for others.
 		// Whose each two are is thrown after that, so they may come the other way round.
 		const [one, two] = this.#looked?.teams ?? [];
@@ -658,6 +650,13 @@ class Link {
 		throw new Rude("creatures that were never told");
 	}
 
+	/** As the arena's: of one of theirs here, the name in English of an attack, or `""` for its ability. */
+	calledOf(creature: number, move: number): string | undefined {
+		if (this.#battle === undefined) return undefined;
+		const { match, teams } = this.#battle;
+		const mine = teams[match.seat].creatures.find(({ art }) => art === `${creature}`);
+		return move === -1 ? mine && "" : mine?.moves[move]?.name.en;
+	}
 	view(): FarView {
 		const { on, name } = this.far;
 		const lobby = this.#lobby;
@@ -674,7 +673,6 @@ class Link {
 			refused: lobby?.refused ?? "",
 			preparing: this.#preparing ?? null,
 			match: match === undefined || teams === undefined ? null : matchOf(match, teams, at),
-			set: match?.set ?? "",
 			types:
 				teams === undefined
 					? []
@@ -696,7 +694,7 @@ export const FAR = "far:";
 
 /** The referee's numbers, with this Pi's names and pictures. */
 function matchOf(match: FarMatch, teams: Teams, at: (time: number) => number): Match {
-	const { seat, sides, seeds: _seeds, set: _set, happened, end } = match;
+	const { seat, sides, seeds: _seeds, happened, end } = match;
 	const theirs = seat === 0 ? 1 : 0;
 	const chart = teams[0].chart;
 	const front = teams[theirs].creatures[sides[theirs].active]!.types;
@@ -769,11 +767,6 @@ export class Far {
 			link.stop();
 			link.settle();
 		}
-		this.#out.changed();
-	}
-	/** Other creatures from now on; a battle goes on with those it has. */
-	apiChanged(): void {
-		for (const link of this.#links.values()) if (link.far.on) link.renew();
 		this.#out.changed();
 	}
 	stop(): void {

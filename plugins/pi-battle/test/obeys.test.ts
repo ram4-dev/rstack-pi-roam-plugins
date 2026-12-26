@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { begin, type Choice, type Creature, canChange, dicer, movesOf, play, type Seat } from "../engine.ts";
 import { begins, follows, type Known } from "../obeys.ts";
-import { OWN_CHART, ownTeam } from "../own.ts";
 import { EVEN_LEVEL, type FarMatch, type Pick } from "../wire.ts";
 import { invented } from "./invented.ts";
 
@@ -54,9 +53,7 @@ const CALM = { goneFor: 0, wasCut: false, turnFor: 0 } as const;
 it("thousands of battles by the rules, and not one is doubted", () => {
 	let turns = 0;
 	for (let seed = 1; seed <= 3000; seed++) {
-		const isOwn = seed % 2 === 0;
-		const team = isOwn ? ownTeam : invented.team;
-		const chart = isOwn ? OWN_CHART : invented.chart;
+		const { team, chart } = invented;
 		for (const { before, after, pick, known } of steps(
 			seed,
 			[team(seed), team(seed * 7)],
@@ -118,8 +115,8 @@ it("one that lies is caught: more damage, another's attack, somebody who can't, 
 	for (let seed = 1; seed <= 400; seed++)
 		for (const { before, after, pick, known, random } of steps(
 			seed,
-			[ownTeam(seed), ownTeam(seed * 7)],
-			OWN_CHART,
+			[invented.team(seed), invented.team(seed * 7)],
+			invented.chart,
 			0,
 		))
 			for (const lie of change) {
@@ -134,7 +131,7 @@ it("one that lies is caught: more damage, another's attack, somebody who can't, 
 });
 
 it("what wasn't seen isn't taken for true, nor for a lie", () => {
-	const [step] = steps(5, [ownTeam(5), ownTeam(6)], OWN_CHART, 0);
+	const [step] = steps(5, [invented.team(5), invented.team(6)], invented.chart, 0);
 	const { before, known } = step!;
 	const later = { ...before, turn: 9, happened: [] };
 	const cut = { pick: undefined, goneFor: 0, wasCut: true, turnFor: 0 };
@@ -155,7 +152,7 @@ it("what wasn't seen isn't taken for true, nor for a lie", () => {
 it("turns that went by with the line cut are believed if there was time for them, and only for what they may do", () => {
 	let [seen, ok] = [0, 0];
 	for (let seed = 1; seed <= 300; seed++) {
-		const all = [...steps(seed, [ownTeam(seed), ownTeam(seed * 7)], OWN_CHART, 0)];
+		const all = [...steps(seed, [invented.team(seed), invented.team(seed * 7)], invented.chart, 0)];
 		for (const [at, { before, known }] of all.entries()) {
 			const last = all[Math.min(all.length - 1, at + 1)]!.after;
 			const cut = { pick: undefined, goneFor: 0, wasCut: true, turnFor: 61_000 };
@@ -167,7 +164,7 @@ it("turns that went by with the line cut are believed if there was time for them
 		}
 	}
 	assert.equal(ok, seen);
-	const [step] = steps(5, [ownTeam(5), ownTeam(6)], OWN_CHART, 0);
+	const [step] = steps(5, [invented.team(5), invented.team(6)], invented.chart, 0);
 	const { before, known } = step!;
 	const [mine, theirs] = before.sides;
 	const won: FarMatch = { ...before, sides: [mine, { ...theirs, hp: [0, 0] }], end: { winner: 0, why: "fainted" } };

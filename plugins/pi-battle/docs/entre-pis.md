@@ -9,9 +9,9 @@ La otra opción era de Pi a Pi, con un enlace. No se eligió porque obliga a abr
 | Viaja | No viaja |
 | --- | --- |
 | El nombre que elegiste para esto | Tu nombre en Pi, tu correo |
-| Si tu Pi usa PokéAPI | Tu nivel, tus tokens, tus sesiones |
-| Lo que elegís en cada turno | La dirección de tu Pi, hacia el rival |
-| Números de las criaturas, si los dos usan PokéAPI | Sus nombres y dibujos: cada Pi pone los suyos |
+| Lo que elegís en cada turno | Tu nivel, tus tokens, tus sesiones |
+| Números de las cuatro criaturas | Sus nombres, dibujos y descripciones: cada Pi pone los suyos |
+| | La dirección de tu Pi, hacia el rival |
 
 La conexión la abre el servidor de Pi, no tu navegador. El nombre de fábrica es inventado, como «Pibot 4821».
 
@@ -32,8 +32,9 @@ La dirección en sí solo está en memoria, mientras dura la conexión, y hasta 
 - **La jugada del rival.** El árbitro no avisa que el otro ya eligió ni qué: solo cuenta el turno ya jugado.
 - **Los dados.** Los tira el árbitro, y cambia la semilla en cada turno.
 - **El nivel.** No se puede comprobar, así que los dos pelean en 30 y el propio ni se manda.
-- **Las criaturas.** Las sortea el árbitro, y antes decide de qué juego son: de PokéAPI si los dos Pis dijeron al conectarse que la usan, y si no, las del plugin. Con PokéAPI, cada uno manda los números de las cuatro, y solo se juega si coinciden: para mejorar las suyas, un tramposo necesitaría que su rival también mienta. Si no coinciden, o uno avisa que no las consigue, se sortean otras, nuevas, de las del plugin.
-- **Elegir después de ver las criaturas.** Con PokéAPI los dos Pis reciben las cuatro para comprobarlas, pero no qué pareja es de quién: eso se tira recién cuando los dos contestaron. Pedir las del plugin a esa altura trae otras que nadie vio.
+- **Las criaturas.** Las sortea el árbitro, y son siempre de PokéAPI. Cada Pi las busca por su cuenta y manda los números de las cuatro. Solo se juega si coinciden: para mejorar las suyas, un tramposo necesitaría que su rival también mienta.
+- **Elegir después de ver las criaturas.** Los dos Pis reciben las cuatro para comprobarlas, pero no qué pareja es de quién: eso se tira recién cuando los dos contestaron.
+- **Decir que no se consiguen.** Si no coinciden, o uno no las consigue en 45 segundos, no se juega y nadie pierde. No sirve para elegir partida: todavía no se sabe de quién es cada pareja, y esos dos no se vuelven a cruzar por 2 minutos. A quien no las consiguió se le descuenta una de sus partidas del día.
 - **Cancelar hasta que toquen buenas.** Rendirse, o apagar el juego entre Pis, cuando la partida ya se está preparando es una derrota para quien se va; al rival no le suma nada. La partida se le descuenta del día, y esos dos no se vuelven a cruzar por 2 minutos, tampoco con otra clave. La derrota la anota el Pi de cada uno: un Pi modificado puede no anotarla, y le queda el tope de partidas del día.
 
 Los dos Pis conocen las cuatro criaturas desde el principio, porque las tienen que comprobar. Por eso el juego muestra las del rival: así nadie saca ventaja de mirar por dentro.
@@ -46,7 +47,7 @@ Tu Pi trata a cualquier árbitro como a un desconocido que puede mentir.
 - **No puede empezar partidas por su cuenta.** Cada una sale de algo que hiciste: buscar, desafiar, aceptar o pedir revancha.
 - **Tu Pi revisa cada turno** (`obeys.ts`): quién podía actuar, en qué orden, cuánto podía sacar cada golpe y quién ganó. Si algo no sale de las reglas, corta.
 - **Lo que cuenta en tu historial** es una partida que tu Pi vio entera y que pasó del primer turno. Si se cortó y hubo turnos que no viste, cuenta si hubo tiempo para ellos y el resultado es posible; si no, se juega igual pero no cuenta. Rendirte cuenta siempre como derrota.
-- **No hace pedir nada a PokéAPI** con ese ajuste apagado. Encendido, son dos sorteos por partida, y hasta tres partidas por cada cosa que hagas.
+- **No hace pedir de más a PokéAPI:** dos sorteos por partida que pediste, y hasta tres partidas por cada cosa que hagas.
 - **Salir es inmediato.** Apagar el interruptor, vaciar la dirección o cerrar el juego corta en el momento. Rendirte te saca aunque el árbitro no conteste.
 - **La dirección** la pone solo un Admin. Tiene que ser `https://` y un nombre de internet; no se aceptan números, nombres de una red interna ni un nombre que lleve a una.
 
@@ -56,7 +57,7 @@ Lo que un árbitro tramposo sí puede hacer es elegir los dados dentro de lo pos
 
 - **Tu conexión:** el juego lo dice, reintenta y sigue donde estaba. Pasado un minuto, perdés. Los reintentos se espacian y, después de ocho, esperan a que los pidas.
 - **La del rival:** ves cuánto le queda para volver.
-- **Mientras se preparan las criaturas:** si alguien se va o no contesta en 45 segundos, la partida se cancela y el otro sigue buscando, si buscaba.
+- **Mientras se preparan las criaturas:** si alguien se va, o no consigue los datos en 45 segundos, la partida se cancela y el otro sigue buscando, si buscaba.
 - **El árbitro se reinicia:** la partida sigue.
 - **Tu Pi se reinicia:** la partida se pierde, porque la clave no se guarda.
 

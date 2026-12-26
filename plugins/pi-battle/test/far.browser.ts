@@ -169,7 +169,7 @@ it(
 				const hand = hands(page.browser);
 				all.push(hand);
 				await hand.open();
-				await hand.has("[data-battle-team=own]");
+				await hand.has("[data-battle-team]");
 			}
 			const [one, two] = all as [Hands, Hands];
 			const type = async (hand: Hands, field: string, text: string, save: string) => {
@@ -189,8 +189,6 @@ it(
 			for (const hand of [one, two]) {
 				await type(hand, "[data-battle-referee]", way.address, "[data-battle-referee-save]");
 				await hand.has("[data-battle-far=no]");
-				await hand.press("[data-battle-api] [role=switch]");
-				await hand.has("[data-battle-team=api]");
 			}
 			// Known, and off: not one line, also while looking for a battle here.
 			await one.press("[data-battle-seek]");
@@ -221,7 +219,7 @@ it(
 			await one.press("[data-battle-accept]");
 			for (const hand of all) {
 				await hand.has("[data-battle-fight=on]");
-				await hand.has("[data-battle-theirs=api]");
+				await hand.has("[data-battle-theirs]");
 				await hand.browser.wait(
 					`[...document.querySelectorAll("[data-battle-stage] img[data-battle-art]")].filter((each) => each.naturalWidth > 0).length === 2`,
 				);
@@ -280,16 +278,14 @@ it(
 			}
 			assert.match(await one.text("[data-battle-past]"), /Sheep/);
 
-			// One stops using PokéAPI's: the plugin's own, for both, and it is said to who wanted them.
-			await two.press("[data-battle-api] [role=switch]");
-			await two.has("[data-battle-team=own]");
-			await two.has("[data-battle-far=on]");
 			await one.press("[data-battle-seek]");
 			await two.press("[data-battle-seek]");
-			await one.has("[data-battle-theirs=own]");
-			assert.match(await one.text("[data-battle-theirs]"), /No se pudo usar PokéAPI en los dos Pis/);
-			await two.has("[data-battle-fight=on] canvas");
-			await two.shot("lejos-propias");
+			await one.has("[data-battle-fight=on]");
+			await two.has("[data-battle-fight=on]");
+			// What an ability is comes from this Pi, in its language, and not by the referee.
+			await two.press("[data-battle-about=ability]");
+			await two.browser.wait(`/gift \\d+/.test(${q("[data-battle-about-open]")}?.innerText)`);
+			await two.shot("lejos-habilidad");
 
 			// The Pi of one of them goes: the other is told, and in a minute they won.
 			await two.browser.open("about:blank");
@@ -307,12 +303,28 @@ it(
 			await two.press("[data-battle-seek]");
 			await one.has("[data-battle-fight=on]");
 			await two.has("[data-battle-fight=on]");
+			// Past the first turn, or they wouldn't meet again so soon.
+			await Promise.all([attack(one, 1), attack(two, 1)]);
+			for (const hand of all) await hand.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
 			await one.shot("lejos-interruptor");
 			await one.press("[data-battle-far-switch] [role=switch]");
 			await one.has("[data-battle-far=no]");
 			assert.equal(way.open(), 1);
 			// Turning it off is giving up.
 			await two.has("[data-battle-end=won]");
+
+			// Nobody can have the creatures: there is no battle, and nobody lost.
+			for (const hand of all) await hand.press("[data-battle-back]").catch(() => undefined);
+			await one.press("[data-battle-far] [role=switch]");
+			await one.has("[data-battle-far=on]");
+			const lost = await one.text("[data-battle-past] p");
+			fake.down(true);
+			await one.press("[data-battle-seek]");
+			await two.press("[data-battle-seek]");
+			for (const hand of all) await hand.has("[data-battle-refused=unready]");
+			assert.equal(await one.text("[data-battle-past] p"), lost);
+			await one.shot("lejos-sin-criaturas");
+			fake.down(false);
 
 			// All that ever left both Pis.
 			const said = way.said().join("\n");
