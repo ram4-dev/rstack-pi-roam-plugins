@@ -8,8 +8,16 @@
 /* ── What is behind ── */
 
 :root:root:root:root {
+	/* The same ground anywhere: what has to hide something paints it over, and it meets the page's with no seam. */
+	--glass-page: var(--glass-ambient) fixed, var(--glass-ground);
+
 	& [data-area="main"][data-frame] {
 		background: var(--glass-ambient), var(--glass-ground);
+	}
+
+	/* An iPhone draws no fixed background: there, the plain ground. */
+	@supports (-webkit-touch-callout: none) {
+		--glass-page: var(--glass-ground);
 	}
 
 	&[data-glass="solid"] {
@@ -138,6 +146,17 @@
 		scrollbar-width: none;
 	}
 
+	/* The panel's inside takes its ground from it: once is enough. Its tabs stay, so they hide what goes under. */
+	& [data-captain-side] [data-captain-logbook] {
+		background: none;
+	}
+
+	& [data-captain-side]:not([data-whole]) [data-captain-logbook] > :first-child {
+		background:
+			linear-gradient(var(--glass-pane-lit), var(--glass-pane-lit)),
+			linear-gradient(var(--glass-pane), var(--glass-pane)), var(--glass-page);
+	}
+
 	& [data-coding-splitter]:not(:hover, :focus-visible) {
 		background: transparent;
 	}
@@ -231,7 +250,7 @@
 	}
 
 	& [data-pane-group] > [data-pane="transcript"],
-	& [data-inbox-board="desktop"] > header + div {
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
 		margin-block-start: calc(-1 * var(--glass-head, 0px));
 	}
 
@@ -249,32 +268,51 @@
 	}
 
 	/* It frosts whole down to the row's end, and goes out below: there is no line where it ends. */
-	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs],
-	& [data-inbox-board="desktop"] > header {
-		position: relative;
+	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs]::before,
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		content: "";
+		background: var(--glass-band-face);
+		-webkit-backdrop-filter: var(--glass-band-behind);
+		backdrop-filter: var(--glass-band-behind);
+		mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+		pointer-events: none;
+	}
+
+	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs] {
 		z-index: 2;
-		isolation: isolate;
 
 		&::before {
-			content: "";
 			position: absolute;
 			z-index: -1;
 			inset: 0 0 -20px;
-			background: var(--glass-tint);
-			-webkit-backdrop-filter: blur(14px) var(--glass-gain);
-			backdrop-filter: blur(14px) var(--glass-gain);
-			mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
-			pointer-events: none;
 		}
 	}
 
-	&:is([data-glass="solid"], [data-glass="still"])
-		:is([data-pane-group] > [data-pane-tabs], [data-inbox-board="desktop"] > header)::before {
-		background:
-			var(--glass-ambient) fixed,
-			var(--glass-ground);
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
+	/* The Inbox's goes with its list, which is half the width beside an open letter. */
+	& [data-inbox-board="desktop"] > header {
+		position: relative;
+		z-index: 2;
+	}
+
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		position: sticky;
+		z-index: 1;
+		/* What sticks counts from inside the scroller's padding. */
+		inset-block-start: calc(-1 * var(--glass-head));
+		display: block;
+		block-size: 48px;
+		margin-block: calc(-1 * var(--glass-head)) -8px;
+		mask-image: linear-gradient(#000 38px, transparent);
+	}
+
+	& {
+		--glass-band-face: var(--glass-tint);
+		--glass-band-behind: blur(14px) var(--glass-gain);
+	}
+
+	&:is([data-glass="solid"], [data-glass="still"]) {
+		--glass-band-face: var(--glass-page);
+		--glass-band-behind: none;
 	}
 }
 
