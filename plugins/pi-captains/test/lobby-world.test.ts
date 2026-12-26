@@ -152,30 +152,36 @@ describe("the Lobby's animals", () => {
 		assert.ok(waits!.waits && world.field.front.some(({ x, y }) => x === waits!.x && y === waits!.y));
 	});
 
-	it("stand apart from their flock once they failed, and the others don't come near", () => {
-		for (const [name, size] of Object.entries(VIEWS)) {
-			const world = new World(size, { random: seeded(3) });
-			const flocks = (more: readonly Sheep[]) => [
-				flock(0, ["negra", "pastando", "pastando", "dormida"]),
-				flock(1, ["pastando", "negra", ...more]),
-				flock(2, ["pastando", "casco"]),
-				flock(3, ["campana"]),
-			];
-			const check = () => {
-				const quiet = world.animals.filter(({ look }) => ["pastando", "dormida"].includes(look));
-				for (const black of world.animals.filter(({ look }) => look === "negra"))
-					for (const other of quiet.filter(({ flock }) => flock === black.flock))
-						assert.ok(
-							distance(black, other) > 75,
-							`${name}: ${other.id} at ${distance(black, other)} of ${black.id}`,
-						);
-			};
-			world.set(flocks([]));
-			check();
-			world.set(flocks(["dormida", "pastando"]));
-			run(world, 25);
-			check();
-		}
+	it("stand apart once they failed: neither the quiet ones nor the ones at work come near", () => {
+		for (const [name, size] of Object.entries(VIEWS))
+			for (let seed = 1; seed <= 4; seed++) {
+				const world = new World(size, { random: seeded(seed) });
+				const flocks = (more: readonly Sheep[]) => [
+					flock(0, ["negra", "pastando", "pastando", "dormida", "casco", "lentes", "casco"]),
+					flock(1, ["pastando", "negra", ...more]),
+					flock(2, ["casco", "casco", "negra", "negra"]),
+					flock(3, ["campana"]),
+				];
+				const check = () => {
+					for (const black of world.animals.filter(({ look }) => look === "negra"))
+						for (const other of world.animals)
+							if (
+								other.flock === black.flock &&
+								other.look !== "negra" &&
+								!["esquilada", "campana"].includes(other.look)
+							)
+								assert.ok(
+									distance(black, other) > 45,
+									`${name}: ${other.id} at ${distance(black, other)} of ${black.id}`,
+								);
+				};
+				world.set(flocks([]));
+				run(world, 40, check);
+				// They are there already when another two come to rest.
+				world.set(flocks(["dormida", "pastando"]));
+				run(world, 25);
+				run(world, 20, check);
+			}
 	});
 
 	it("walk to what they start to do, alone: nobody else moves for it", () => {

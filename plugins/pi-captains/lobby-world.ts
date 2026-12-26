@@ -16,6 +16,7 @@ import {
 	hasRoom,
 	inside,
 	type Needs,
+	ROW,
 	roomy,
 	type Spot,
 	type View,
@@ -134,8 +135,8 @@ const PACES = {
 } as const;
 /** How far one sees whom it has to walk around. */
 const SIGHT = 30;
-/** How far the others stay from one that is apart. */
-const APART = 80;
+/** How far behind one that is apart the ones at work stay. */
+const APART = 58;
 /** How far from its ground one at work may be. */
 const OVER = 10;
 /** How far out of the field one comes from, and goes to. */
@@ -337,16 +338,13 @@ export class World {
 
 	/** Finds a place for each of a flock that has none and needs one. */
 	#house(flock: Flock): void {
-		const place = (body: Body, zone: Zone) => {
-			if (zone === undefined || body.spot !== undefined) return;
+		for (const body of [flock.collie, ...flock.sheep]) {
+			const zone = ZONES[body.move];
+			if (zone === undefined || body.spot !== undefined) continue;
 			body.spot = this.#free(zone, flock.home);
 			body.zone = zone;
 			this.#taken.set(body.spot, zone);
-		};
-		// Who goes apart after the others: from them.
-		const bodies = [flock.collie, ...flock.sheep];
-		for (const body of bodies) if (ZONES[body.move] !== "apart") place(body, ZONES[body.move]);
-		for (const body of bodies) place(body, ZONES[body.move]);
+		}
 		flock.range = this.#range(flock.home);
 	}
 
@@ -358,7 +356,6 @@ export class World {
 			const free = all.filter((spot) => !this.#taken.has(spot)).map((spot) => ({ spot, far: far(spot) }));
 			return free.length === 0 ? undefined : free.reduce((a, b) => (b.far < a.far ? b : a)).spot;
 		};
-		const others = (of: Zone) => spots.filter((spot) => this.#taken.get(spot) === of);
 		switch (zone) {
 			case "own":
 				return collie;
@@ -369,27 +366,25 @@ export class World {
 				return best(penned, () => 0) ?? collie;
 			case "beds":
 				return best(beds, () => 0) ?? collie;
-			case "apart": {
-				// Well away from the others, and else as far back as can be: the ones at work move in front.
-				const quiet = [collie, ...others("yard")];
-				const near = (spot: Spot) => Math.min(...quiet.map((each) => distance(each, spot)), APART * 1.3);
-				return best(spots, (spot) => (spot.y - collie.y) * 0.1 - near(spot)) ?? collie;
-			}
-			case "yard": {
-				// Near its collie, and not beside one that is apart.
-				const black = others("apart");
-				const beside = (spot: Spot) => black.some((each) => distance(each, spot) < APART);
-				return best(spots, (spot) => distance(spot, collie) + (beside(spot) ? 1000 : 0)) ?? collie;
-			}
+			case "apart":
+				// In the row nearest to the front, at an end of it: the others are at the back, near their collie.
+				return (
+					best(spots, ({ x, y }) => -Math.round((y - collie.y) / ROW) * 1000 - Math.abs(x - collie.x)) ?? collie
+				);
+			case "yard":
+				return best(spots, () => 0) ?? collie;
 		}
 	}
 
-	/** The ground the quiet ones leave of a home: what is in front of them. */
+	/** The ground for the ones at work: between the quiet ones, at the back of their home, and those that are apart. */
 	#range(home: number): Box {
 		const { box, spots } = this.field.homes[home]!;
-		const yard = spots.filter((spot) => this.#taken.get(spot) === "yard");
-		const last = Math.max(box.y0 - 12, ...yard.map(({ y }) => y));
-		return { x0: box.x0 + 14, x1: box.x1 - 14, y0: Math.min(last + 36, box.y1 - 70), y1: box.y1 - 12 };
+		const rows = (zone: Zone) => spots.filter((spot) => this.#taken.get(spot) === zone).map(({ y }) => y);
+		const front = Math.min(box.y1 - 12, ...rows("apart").map((y) => y - APART));
+		const back = Math.max(box.y0 + 24, ...rows("yard").map((y) => y + 36));
+		// Where so many are quiet that hardly any is left, they go among them.
+		const y0 = Math.max(box.y0 + 12, Math.min(back, front - 70));
+		return { x0: box.x0 + 14, x1: box.x1 - 14, y0, y1: Math.max(front, y0 + 70) };
 	}
 
 	/** What there has to be room for now. */
@@ -532,7 +527,7 @@ export class World {
 	}
 
 	/** A sheep at work: on with the others, away from its collie, and in its home. */
-	#herded(body: Body, { collie, sheep, range, aim }: Flock, { middle }: Herd, seconds: number): void {
+	#herded(body: Body, { collie, range, aim }: Flock, { sheep, middle }: Herd, seconds: number): void {
 		let [ax, ay, most] = [0, 0, 34];
 		const pull = (to: Spot, force: number) => {
 			const away = distance(body, to) || 1;

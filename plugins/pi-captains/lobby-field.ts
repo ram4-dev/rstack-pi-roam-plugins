@@ -59,7 +59,7 @@ export const inside = ({ x0, x1, y0, y1 }: Box, { x, y }: Spot): boolean => x > 
 const EDGE = 24;
 /** Between two that stand side by side, and one behind the other. */
 const COLUMN = 46;
-const ROW = 38;
+export const ROW = 38;
 /** A panel of the fence. */
 const PANEL = 64;
 /** The least a home is wide, and deep. */
