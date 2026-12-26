@@ -33,7 +33,11 @@ async function made(server: TestServer, place: WorkspaceId, by: Person, host: st
 	const attempt = await (await server.client(by, context)).root(async (ctx) => {
 		const auth = await ctx.get(CredentialSignIn, {});
 		const id = await auth.start({ flow: flowOf(CompatibleKind), method: "api_key" }, ctx);
-		const asked = await until(auth.attempt, (now) => now?.status === "working" && now.prompt !== null, within("the key's question", ctx));
+		const asked = await until(
+			auth.attempt,
+			(now) => now?.status === "working" && now.prompt !== null,
+			within("the key's question", ctx),
+		);
 		await auth.answer({ prompt: (asked as unknown as { prompt: { prompt: never } }).prompt.prompt, value: KEY }, ctx);
 		await until(auth.attempt, (now) => now?.status === "done", within("signed in", ctx));
 		return id;

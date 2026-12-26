@@ -45,8 +45,8 @@ const OFF: Omit<SortingState, "beat"> = {
 
 export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 	serveSorterStore(host);
-	// Not private: then none of Pi's model providers would reach it. There is nothing to see in it.
-	workspaceServer(host, EnginePlace, { making: async () => ({}) });
+	// Nobody but who it is made for sees it, and the Pi's owner, who sees all.
+	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
 	host.serve(IncomingSources, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(Pulse, (_params, self) => {
 		const beat = self.writable(0);

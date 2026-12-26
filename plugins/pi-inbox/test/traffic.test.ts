@@ -1,13 +1,15 @@
 // What really goes out, byte by byte, through the real Mail and WhatsApp and Pi's own code for DeepSeek, to a machine
 // here in its place. All of it is invented. With SHOW=1 it prints it.
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
-import { deepseek, endpoint, MODEL } from "./deepseek.ts";
+import { EnginePlace } from "../engine.ts";
+import { deepseek, endpoint, KEY, MODEL } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
 
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
@@ -52,7 +54,26 @@ async function start(answer: (said: { from: string; subject?: string; text: stri
 		}
 		assert.fail(`never: ${what}; ${JSON.stringify(sent())} ${ai.heard.map(String).join()}`);
 	};
+	const children = (workspace: WorkspaceId) =>
+		server.host.root(async (ctx) => {
+			const watch = await (await ctx.get(Workspace, { workspace })).children.watch(ctx);
+			await watch.stop();
+			return watch.value.rows;
+		}, context);
 	return {
+		dataDir: () => server.dataDir,
+		/** Its place and its session, while there are any. */
+		engine: async (): Promise<string[]> => {
+			const all = (await children(wa.pi)).filter(({ kind }) => kind === EnginePlace.name);
+			const inside = await Promise.all(
+				all.map(async ({ workspace }) => [workspace, ...(await children(workspace))]),
+			);
+			return inside.flat().map((each) => (typeof each === "string" ? each : each.workspace));
+		},
+		sessionRow: async (place: string, session: string) => {
+			const row = (await children(place as WorkspaceId)).find(({ workspace }) => workspace === session)!;
+			return row.presence as unknown as { summary?: { answeredAt?: number }; attention?: string };
+		},
 		...{ ai, out, letters, sent, until, wa, to, sorting },
 		on: async () => {
 			await sorting((held, ctx) => held.turn({ to }, ctx));
@@ -266,6 +287,46 @@ run("one it refuses to answer keeps nobody else's waiting, and costs all that wa
 	Object.assign(p.ai.state, { status: 402, error: "Insufficient Balance" });
 	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das otra mano con la obra?", { id: "Q4" }));
 	await p.until("told", async () => (await p.state()).trouble === "model");
+});
+
+run("asks from a session of its own, with the key only in what goes out, and nothing of it is kept", async (p) => {
+	await p.link();
+	await p.on();
+	const [place, session] = await p.engine();
+	assert.ok(place !== undefined && session !== undefined);
+	const WORDS = "hormigonera prestada";
+	await p.out.arrive(message(ANA, `te dejé la ${WORDS} en la obra`, { id: "E1" }));
+	await p.until("asked", () => p.ai.got.length === 1);
+	const { path, headers, raw } = p.ai.got[0]!;
+	assert.equal(path, "POST /v1/chat/completions");
+	assert.equal(headers.authorization, `Bearer ${KEY}`);
+	const { messages, ...rest } = JSON.parse(raw) as { messages: { role: string }[] } & Record<string, unknown>;
+	assert.deepEqual(
+		messages.map(({ role }) => role),
+		["system", "user"],
+	);
+	assert.deepEqual([rest.model, rest.reasoning_effort, rest.tools], [MODEL, "none", undefined]);
+	if (process.env.SHOW !== undefined) console.log(JSON.stringify(rest), JSON.stringify(Object.keys(headers)));
+	await p.until("sorted", async () => (await p.verdicts()).length === 1);
+	// Nothing was said in it: nobody is woken by it, and it is in no list of what answered.
+	const { summary, attention } = await p.sessionRow(place, session);
+	assert.deepEqual([Number(summary?.answeredAt ?? 0), attention], [0, "none"]);
+	const files = readdirSync(p.dataDir(), { recursive: true, withFileTypes: true })
+		.filter((each) => each.isFile())
+		.map((each) => join(each.parentPath, each.name));
+	const holding = (words: string) => files.filter((file) => readFileSync(file).includes(words));
+	assert.deepEqual(holding(KEY), [], "the key is nowhere as it is");
+	const own = files.filter((file) => file.includes(session));
+	assert.ok(own.length > 0, "its worker's own folder");
+	assert.deepEqual(
+		holding(WORDS).filter((file) => own.includes(file)),
+		[],
+	);
+	// Only where the chat itself is: WhatsApp's copy.
+	for (const file of holding(WORDS)) assert.match(file, /whatsapp/);
+	await p.sorting((held, ctx) => held.turn({}, ctx));
+	assert.deepEqual(await p.engine(), []);
+	await p.until("its data gone", () => !existsSync(join(p.dataDir(), "workers", session)));
 });
 
 run("off wins over an on that was pressed before, however they cross", async (p) => {
