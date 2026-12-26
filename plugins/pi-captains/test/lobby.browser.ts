@@ -100,7 +100,7 @@ it("says of each session what the sidebar does, live, and links to it", { skip: 
 		await browser.click("[data-captains-lobby]");
 		await browser.wait(READY);
 		assert.equal(await browser.evaluate(`document.querySelector("[data-captains-lobby]").ariaCurrent`), "page");
-		assert.equal(await browser.evaluate("sheets()"), 2);
+		await browser.wait("sheets() === 2");
 		// The one that waits is in red, and in words in the row of collies.
 		await browser.wait(`${RED} > 20`);
 		const chip = `document.querySelector("[data-lobby-collie]")`;
