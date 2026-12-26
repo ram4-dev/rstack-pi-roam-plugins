@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.2]
+
+- **Listo** también marca el mail como leído, acá y en el servidor. **Deshacer** lo vuelve a no leído.
+- Con Inbox encendido, los borradores de un agente se ven ahí y ya no ponen un «!» en la barra.
+
 ## [0.6.1]
 
 - En Inbox, tocar de nuevo un mail que ya estaba abierto lo marca como leído, y también lo que llegó mientras lo mirabas.

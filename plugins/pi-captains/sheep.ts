@@ -67,6 +67,17 @@ export function issuesOf(session: string, book: Pick<Book, "issues">, tracker: T
 	return [...own, ...github];
 }
 
+/** The issue `session` is on: one of GitHub's, else its first of the logbook that isn't done, else its last. */
+export function issueOn(
+	session: string,
+	{ issues }: Pick<Book, "issues">,
+	{ work }: Pick<Tracker, "work">,
+): string | undefined {
+	const own = issues.filter((each) => each.session === session);
+	const local = own.find(({ status }) => status !== "done") ?? own.at(-1);
+	return work.find((each) => each.session === session)?.ref ?? (local && String(local.id));
+}
+
 /** What the logbook says of `session`: all its sheep takes that its row doesn't have. */
 export function factOf(
 	session: FlockFact["session"],

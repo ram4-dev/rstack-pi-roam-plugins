@@ -153,6 +153,8 @@ export function List({
 	const settle = ({ account, thread }: Row) =>
 		void action.run(async (ctx) => {
 			await read!.settle({ account, thread, done: true }, ctx);
+			// Done with is read too, there as well.
+			await read!.act({ account, thread, place: "inbox", act: "read" }, ctx);
 			onDone({ says: "settled", of: { account, thread } });
 		});
 	if (!ready)

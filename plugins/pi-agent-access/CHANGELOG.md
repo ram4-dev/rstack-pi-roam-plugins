@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- Con Inbox encendido, cada borrador y cada respuesta de un lector se ven ahí, con su tarjeta. El «!» de la entrada de Correo desaparece mientras tanto.
+
 ## [0.2.1]
 
 - **Pasar al editor:** en Correo 0.6.0, un borrador pasa a tu respuesta, donde lo cambiás y lo enviás vos. No se envía desde la tarjeta. Responde al mensaje que el lector leyó, aunque después haya llegado otro; si no se sabe cuál era, lo dice. Con un Correo anterior sigue **Copiar**.

@@ -7,6 +7,7 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 ## Uso
 
 - El título **Collies** pliega y despliega la sección, y al recargar queda como la dejaste.
+- El botón al lado de **+** abre [el Lobby](#el-lobby): todos tus collies en un campo, con sus ovejas.
 - **+** en la sección crea un collie: nombre, para qué es, máquina, carpeta y modelo. Con misión arranca solo; sin misión, contásela en el chat.
 - La **máquina** es donde el collie y su rebaño leen archivos y corren comandos. Sin carpeta elegida, cada sesión usa una carpeta temporal nueva ahí. La conversación y la bitácora se guardan siempre en el Pi. Las máquinas sin conexión no se pueden elegir.
 - Al abrirlo ves su chat y, al costado, un panel con cuatro pestañas: **Issues**, **Rebaño**, **Memoria** (sus páginas) y **Ajustes** (sus instrucciones, el tamaño del rebaño y sus automatizaciones).
@@ -42,6 +43,47 @@ En la **barra lateral**, cada sesión debajo de su collie lleva la misma oveja, 
 ![La barra lateral con diez sesiones debajo de su collie, en el tema claro de Pi y en el oscuro de RAM4 look](docs/ovejas-barra.webp)
 
 El estado de un issue de GitHub es el de la última lectura: se vuelve a leer mientras mirás la pestaña **Issues** y cuando el collie los consulta. Cada issue recuerda una sola sesión, la última que se le asignó.
+
+## El Lobby
+
+Una página para todo Pi con los collies que podés ver, arreando a sus ovejas en un campo, en vivo. Se abre con el botón que está al lado de **+**, en el título de **Collies**.
+
+![El Lobby con cinco collies, en el tema claro y en el oscuro, y en un celular](docs/lobby.webp)
+
+Cada oveja es la misma de la barra y de la pestaña Rebaño, y se mueve según su propio estado:
+
+| Oveja | En el campo |
+| --- | --- |
+| Con casco, lentes, auriculares o linterna, y la clásica | Se mueve; su collie la arrea |
+| Con campana | Viene al frente y se queda ahí, con una marca roja |
+| Negra | Quieta y apartada del rebaño |
+| Esquilada | Entra al corral |
+| Pastando | Pasta cerca de su collie |
+| Dormida | Echada, con las Z |
+| Clásica y quieta | No se pudo leer su estado; la ficha lo dice |
+
+El collie hace lo primero que valga:
+
+| Collie | En el campo |
+| --- | --- |
+| Te espera | Viene al frente, con la marca roja. Si tiene ovejas trabajando, siguen sin él |
+| Tiene ovejas trabajando | Las arrea |
+| Trabaja él | De pie, atento |
+| Falló | Sentado, con una ✕ junto a su nombre. No se duerme |
+| Quieto | Sentado |
+| Quieto, y nada de su rebaño cambió en la última hora | Duerme al lado de la cucha |
+
+- **Tocar un collie o una oveja** abre su ficha: estado, rol, issue, último informe y el enlace a su sesión. La de un collie lista su rebaño. La ficha está en la dirección: **Atrás** la cierra y un enlace copiado la muestra.
+- **La tira de abajo** tiene todos los collies, con cuántas ovejas te esperan. Con el teclado o un lector de pantalla, ahí y en la ficha está todo lo que dice el campo.
+- **Solo mira.** Desde ahí no se archiva, detiene ni contesta nada.
+- **Una sesión nueva entra caminando** por un costado; una archivada sale por un costado.
+- **La noche** sigue al tema oscuro de Pi. Con «reducir movimiento», nada se mueve y cada una aparece en su lugar. **Pausar** deja el campo quieto y se acuerda.
+- **Con más de 150 ovejas** no se dibujan las que pastan o duermen; la ficha de su collie dice cuántas son. Si no entran en la pantalla, el campo crece y se recorre.
+- **Cerrado no consulta nada**, y la barra no pide nada más que antes. Pi suelta lo que tenía abierto a los 30 segundos de cerrarlo.
+- **Con [Workspaces](../pi-workspaces/README.md)**, en Principal muestra los collies de todos los workspaces, y en otro, solo los suyos.
+- Quien tiene un rol solo en un lugar de adentro no ve la sección **Collies** de Root, así que tampoco el botón.
+
+Lo último que cambió en un rebaño es el mensaje más nuevo de sus sesiones, que es lo que da Pi. Una falla o un issue cerrado cuentan desde que el Lobby los ve.
 
 ## El mapa
 
@@ -171,3 +213,9 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 ## Desarrollo
 
 `npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Las ovejas son `sheep/*.webp`: dibujos de 84 px ampliados 4 veces sin suavizar, en WebP sin pérdida; cuál va la decide `sheep.ts`. Necesita Node 26.15.1 o posterior.
+
+El **Lobby** va por partes: `lobby-moves.ts` es la regla de las dos tablas; `lobby-field.ts`, dónde va cada cosa y los caminos; `lobby-world.ts`, quién está dónde, sin dibujar nada; `lobby-draw.ts`, el dibujo; `lobby-stage.ts`, el reloj y el tamaño. Sus tres hojas están en `lobby/`: 14 collies y 14 ovejas en 4 × 4 bloques de 512 × 320, cada uno con 8 columnas (4 de andar, parado, 2 de descanso, echado) y 5 filas (de frente a de espaldas; la izquierda es el espejo).
+
+## Licencia
+
+MIT, como el [repo](../../README.md#licencia). Los dibujos del collie (`collies/`, y `lobby/collies.webp` y la cucha de `lobby/cosas.webp`) son la marca de RAM4 y quedan fuera de la licencia MIT.

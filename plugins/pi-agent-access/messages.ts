@@ -63,6 +63,8 @@ export const messages = accessPlugin.messages({
 		readBy: (captain: string) => (captain === "" ? "A reader reads it" : `${captain}'s reader reads it`),
 		cut: "Cut",
 		cutOf: (name: string) => `Cut ${name}'s access`,
+		waitsForYou: "It waits for you",
+		answered: "It answered you",
 		draftBy: (captain: string) =>
 			captain === "" ? "A reader left you a draft" : `${captain}'s reader left you a draft`,
 		noteBy: (captain: string) => `To let through to ${captain}`,
@@ -161,6 +163,8 @@ export const messages = accessPlugin.messages({
 		readBy: (captain) => (captain === "" ? "La lee un lector" : `La lee el lector de ${captain}`),
 		cut: "Cortar",
 		cutOf: (name) => `Cortar el acceso de ${name}`,
+		waitsForYou: "Te espera",
+		answered: "Te contestó",
 		draftBy: (captain) =>
 			captain === "" ? "Un lector te dejó un borrador" : `El lector de ${captain} te dejó un borrador`,
 		noteBy: (captain) => `Para pasarle a ${captain}`,

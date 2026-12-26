@@ -9,6 +9,7 @@ import { CaptainSessions, Captains } from "./contract.ts";
 import { serveFlock } from "./flock.ts";
 import { serveIconLibrary } from "./icon-library.ts";
 import { emojis, library } from "./library.ts";
+import { serveLobby } from "./lobby.ts";
 import { serveLogbook } from "./logbook.ts";
 import { servePosts } from "./posts.ts";
 
@@ -17,6 +18,7 @@ export default defineFacet((host) => {
 	serveLogbook(host);
 	servePosts(host);
 	serveFlock(host);
+	serveLobby(host);
 	serveBoardDesk(host);
 	serveBoardClock(host);
 	serveForAutomations(host);

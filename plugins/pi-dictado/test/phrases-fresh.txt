@@ -1,0 +1,148 @@
+# Segunda tanda, escrita con el freno ya cerrado: la primera medición sobre estas frases es la que vale.
+# negaciones
+No le des bola al warning, no rompe nada.
+Pushealo a develop, no a master.
+Che, no cierres la sesión del worker.
+La idea es no guardar el audio, ni un segundo.
+{Bueno,} nunca uses var, usá const.
+No está mal, pero no me convence.
+Cerrá la PR sin mergear, no la mergees.
+{Eh,} sin el flag no arranca.
+Ojo, no es lo mismo cerrar que mergear.
+Nadie tiene permisos de escritura, no se los des.
+{A ver,} probá sin cache y sin proxy.
+No, dejá, lo hago yo.
+Que Claude no toque los tests, solo el código.
+El deploy no, el build sí.
+No muestres el error, {digamos,} al usuario final.
+Prefiero que falle, no que mienta.
+No me mandes el diff, mandame el resumen, no el log.
+Si no hay token, no llames a la API.
+{O sea,} no quiero que lo borres.
+No agregues dependencias, ni siquiera de desarrollo.
+Pausá el job, no lo mates.
+Quiero ninguna animación, cero.
+Eso no va en el README, va en docs.
+Volvé a la rama anterior, no crees otra.
+Sin prisa, no hace falta que sea hoy.
+# comandos y código
+Hacé git stash, git pull y git stash pop.
+Corré cargo test --release, no cargo run.
+Borrá node_modules y el lock, {eh,} y reinstalá.
+Pasale --dry-run primero, después corrélo de verdad.
+Editá config/default.toml, no config/local.toml.
+Abrí un tunnel con ssh -L 8080 a localhost.
+Levantá docker compose up, {este,} en segundo plano.
+Listá los pods, los services y los ingress.
+Cambiá el status a 404, no a 500.
+Corré {el,} el linter en modo estricto.
+Hacé un squash de los últimos cinco commits.
+{Bueno,} tirá un npm ci, no un npm install.
+Filtrá con awk, no con perl.
+Mandá un POST a barra users con el body vacío.
+Usá useMemo, no useEffect.
+Pasá la función a async y sacá los then.
+Escribí la query con left join, no con inner join.
+Agregá un index por fecha, {eh,} y otro por usuario.
+El script hace echo hola, echo chau y termina.
+Revertí {con,} con git revert, no con reset.
+Generá los tipos con tsc y copialos a dist.
+Reiniciá systemd, {digamos,} solamente el servicio de Pi.
+Abrí vim, buscá main y reemplazalo por run.
+El método se llama get get user, con get dos veces.
+Corré los tests, los tests lentos no.
+# nombres raros
+Decile a Iara que revise lo de Keycloak.
+Pasate a Bruno, no a Insomnia.
+Sacá Jotai y poné Zustand, no Redux.
+Preguntale a Mora por lo de Supabase.
+Usá ruff, {eh,} black ya no.
+Probá Deno Deploy, no Fly.
+{Bueno,} instalá starship y direnv.
+Mové el tablero de Trello a Linear, no a Jira.
+Comparalo con Qwen, Gemma y Mistral.
+Bajate Ollama, no LM Studio.
+El server corre Alpine, el mío corre Arch.
+Avisale a Bru, {este,} la de diseño.
+Migrá de Jest a Vitest, no a Mocha.
+Fijate si Syncthing pisa los archivos de Obsidian.
+Pasale el caso a Lautaro, a Lara no.
+Cambiá Moment por dayjs, no por luxon.
+Mirá cómo lo hace Raycast, no Alfred.
+{A ver,} abrí Sentry y buscá el último error.
+Poné ntfy, no Pushover.
+El plugin se llama Ahora, no Ahorro.
+Sumá a Eh Pablo, así se llama, al grupo.
+La marca es Bueno Bueno, con las dos palabras.
+Reemplazá Celery por Temporal, {o sea,} todo el módulo.
+Usá htmx, no Alpine.
+Conectá n8n con Notion, no con Airtable.
+# números, unidades y listas
+Son doce, no veinte.
+Cambiá el padding de 4 a 6 px.
+Pagá el plan de veinte dólares, no el de cien.
+Quiero tres, quizás cuatro, columnas.
+La medida es 5 mm, no 5 cm.
+Dejá la opción uno y la tres.
+{Eh,} el límite son dos megas, no dos gigas.
+Repetilo cinco veces, cinco, no más.
+Subilo al 80 por ciento, no al 90.
+Va a, be, ce, en ese orden.
+Las opciones son sí, no, tal vez.
+Los estados son abierto, viste, cerrado.
+Contá uno, dos, tres y arrancá.
+{Bueno,} agendalo para el martes 14, no el 15.
+Agregá las categorías bueno, malo y feo.
+El puerto es 3000, {eh,} el de Pi.
+Dividilo en dos, y cada mitad en dos.
+Faltan media hora y dos tests.
+La clave tiene ocho, ocho y cuatro caracteres.
+Poné el zoom en 1.5, no en 15.
+# se corrige en voz alta: queda entero
+Pasame el log de ayer, no, perdón, el de hoy.
+Mergeá la de Mail, digo, la del Inbox.
+Cambiale el color a verde, no, mejor a azul.
+Hacelo para Android, perdón, para iOS.
+Son cuatro errores, no, cinco.
+Ponelo arriba, o sea, abajo del título.
+Avisale al equipo, no, esperá, todavía no.
+Usá la clave vieja, digo, la nueva.
+Que arranque a las ocho, mejor a las nueve.
+Borrá el usuario, no, el rol del usuario.
+# muletillas y repeticiones
+{Bueno, eh,} contame cómo venimos.
+{A ver, digamos,} explicame el error.
+Me falta {la,} la parte de los permisos.
+{Eh,} buscá en el código dónde se usa.
+Quiero {que el,} que el menú se cierre solo.
+{Tenemos que,} tenemos que cambiar el logo.
+La lista, {este,} queda muy larga en el celular.
+Mandame {un,} un ejemplo corto.
+Fijate {si, eh,} si el correo salió.
+{O sea,} me gusta más la otra versión.
+Hacelo {con,} con calma y avisame.
+{La sesión,} la sesión se cortó de golpe.
+Está casi listo, {digamos}.
+{Mmm,} cambiá el orden de los botones.
+{Bueno,} cerremos el tema del Inbox.
+{Ehm,} necesito un resumen para mañana.
+Sacá {los,} los bordes redondeados.
+{A ver,} qué dice la documentación.
+Te paso {el, eh,} el link en un rato.
+Quedó lindo, {viste}.
+# palabras que parecen muletillas y no lo son
+Este bug es viejo.
+¿Viste, Ana, lo que pasó?
+Bueno o malo, publicalo.
+Vamos a ver el partido.
+A ver cuándo cerramos.
+Digamos la verdad.
+Mostrame este, este y aquel.
+Lo bueno, bueno, no abunda.
+Dale, dale, mandalo.
+Quizás, quizás no.
+Este, este es el que quiero.
+Bueno.
+Es de verdad, de verdad te digo.
+Si, y solo si, pasa el CI.
+¿Quién fue? Este, el de la gorra.

@@ -345,6 +345,7 @@
 	color: var(--quiet);
 	font: var(--semantic-typography-ui-secondary);
 	text-align: start;
+	text-decoration: none;
 	cursor: pointer;
 	/* A finger that stays or drags to a side asks what can be done (hold.ts); up and down it goes through the list. */
 	touch-action: pan-y;
@@ -585,6 +586,21 @@ b.told {
 .ready svg {
 	block-size: 1.125rem;
 	inline-size: 1.125rem;
+}
+
+.spread {
+	grid-column: 1 / -1;
+	padding-block: 0.125rem 0.5rem;
+	padding-inline-start: 1.25rem;
+}
+
+.chevron {
+	block-size: 1.125rem;
+	inline-size: 1.125rem;
+}
+
+.row[aria-expanded="true"] .chevron {
+	rotate: 180deg;
 }
 
 .choices {

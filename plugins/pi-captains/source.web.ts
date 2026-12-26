@@ -1,0 +1,116 @@
+// What this plugin gives to the Inbox, if there is one: a copy of its `source.web.ts`, bound by the name and the version
+// below. Where there is no Inbox nobody asks for it.
+
+import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ComponentType } from "react";
+
+/** `quiet`: never to be told of who writes there; and `always`, below. Offered once one is `done`. */
+export type SourceAct = "done" | "archive" | "trash" | "mute" | "unmute" | "quiet";
+/** What came later: an Inbox of before doesn't know them, and must not find them among `acts`. */
+export type LaterAct = "read" | "unread" | "always";
+/** From where an answer goes out: a mail's account, a phone. */
+export type SourceAccount = { readonly name: string; readonly address: string };
+export type SourceRow = {
+	/** The conversation, for `View` and `act`. */
+	readonly id: string;
+	readonly who: string;
+	/** A phone or an address, to know them by; `""`: a group, or nobody. */
+	readonly person: string;
+	readonly group: boolean;
+	/** A mail's; left out: it has none, as a chat. */
+	readonly subject?: string;
+	readonly start: string;
+	/** What orders it: not always its last word, as a group that talks goes up once. */
+	readonly at: number;
+	/** How many messages; -1: marked by hand; 0: none. */
+	readonly unread: number;
+	/** Somebody waits for the person, by a rule the service can explain. */
+	readonly waits: boolean;
+	readonly why?: "direct" | "mention" | "agent";
+	/** The same in a few words of the service's own, said in place of `why`. */
+	readonly reason?: string;
+	readonly muted: boolean;
+	/** Somebody new, and it isn't sure that they are a person: it is said, and doesn't count. */
+	readonly first?: boolean;
+	/** How many messages it has, starred, with files, its labels; and the address it came to, when it isn't the usual one. */
+	readonly count?: number;
+	readonly starred?: boolean;
+	readonly files?: boolean;
+	readonly labels?: readonly string[];
+	readonly got?: string;
+	/** An agent left a draft here. */
+	readonly draft?: boolean;
+	/** Something else to say of it, in a few words. */
+	readonly note?: string;
+	/** Where it is: pressed, one goes there, and `View` isn't drawn. */
+	readonly href?: string;
+	/** What it is about, `session:<id>` say: of several rows about the same, from any service, one shows. */
+	readonly about?: string;
+	/** Whose it is, when it is a program that repeats itself: several of one show together. */
+	readonly origin?: string;
+	/** Of a service with `asides`: put aside at this, only a greater one asks again; left out: `at`. */
+	readonly mark?: number;
+	readonly acts: readonly SourceAct[];
+	readonly also?: readonly LaterAct[];
+	/** Found by a message's words: which one, for `View`. */
+	readonly reach?: string;
+	/** Its own, where the service has several (`SourceAnswer.account`). */
+	readonly account?: SourceAccount;
+};
+export type SourceAsk = {
+	readonly view: "all" | "waits" | "unread";
+	readonly words: string;
+	/** Only with these (`SourceRow.person`); none: with anybody. */
+	readonly people: readonly string[];
+	/** Up to 1,000; 0: only how many wait. */
+	readonly limit: number;
+};
+export type SourceAnswer = {
+	/** `late`: it tries again by itself, and what it had is here; `stopped`: it needs its person; `off`: nothing linked. */
+	readonly state: "starting" | "on" | "late" | "stopped" | "off";
+	readonly rows: readonly SourceRow[];
+	readonly more: boolean;
+	/** Conversations, not messages. */
+	readonly waits: number;
+	/** Those with `first`, for a place apart: some of them, newest first, and how many there are. */
+	readonly firsts?: { readonly count: number; readonly rows: readonly SourceRow[] };
+	readonly account: SourceAccount;
+	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` and `also` say. */
+	act(id: string, act: SourceAct | LaterAct): Promise<() => Promise<void>>;
+};
+export type Source = {
+	readonly id: string;
+	readonly name: MessageData;
+	readonly Icon: ComponentType;
+	/** `false`: one can't answer from here yet. */
+	readonly answers?: false;
+	/**
+	 * It has no place of its own for what the person put aside: it says what there is, and the Inbox remembers. `act` hears
+	 * `done` some seconds after, once it isn't taken back, for what else there is to do.
+	 */
+	readonly asides?: true;
+	/**
+	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
+	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.
+	 */
+	readonly Feed: ComponentType<{
+		readonly workspace: WorkspaceId;
+		readonly instead?: boolean;
+		readonly ask: SourceAsk;
+		readonly onAnswer: (answer: SourceAnswer) => void;
+	}>;
+	/** A conversation in the service's own form, with its box to answer in, filling its place. Looking tells nobody. */
+	readonly View: ComponentType<{
+		readonly workspace: WorkspaceId;
+		readonly id: string;
+		readonly reach?: string;
+		/**
+		 * Goes up each time the person looks at it: they have seen what is there then. 0: it is kept, out of sight. Left out:
+		 * it is in sight, and was opened once.
+		 */
+		readonly look?: number;
+		/** Done with from inside: whoever shows it closes it, says `did` and takes it back. Left out: it says so itself. */
+		readonly onClose?: (did?: { readonly says: string; readonly undo?: () => Promise<void> }) => void;
+	}>;
+};
+export const CaptainsSource = plugin("ram4.captains").registry<Source, Source | undefined>("source", { version: 1 });
