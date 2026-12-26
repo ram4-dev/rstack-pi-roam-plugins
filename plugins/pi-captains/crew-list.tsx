@@ -11,7 +11,7 @@ import type { Tracker } from "./github-contract.ts";
 import { messages } from "./messages.ts";
 import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
-import { factOf, seenAs } from "./sheep.ts";
+import { factOf, issueOn, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
 
 const ROLES = ["roles"] as const;
@@ -107,9 +107,7 @@ function CrewItem({
 	const state = useId();
 	const session = sessionOf(row.row);
 	const report = book.reports.findLast((each) => each.session === session);
-	const own = book.issues.filter((each) => each.session === session);
-	const local = own.find((each) => each.status !== "done") ?? own.at(-1);
-	const on = tracker.work.find((each) => each.session === session)?.ref ?? (local && String(local.id));
+	const on = issueOn(session, book, tracker);
 	const status = markOf(row);
 	const stopped = row.summary?.run === "stopped";
 	const { sheep, says } = seenAs(factOf(session, book, tracker, role), { asks, status, stopped });

@@ -1,0 +1,433 @@
+/* The Lobby fills the main area as a collie's page does, its title in the window's title row. */
+[data-coding-hosted]:has([data-lobby]) {
+	--hosted-gutter: 0px;
+
+	margin: calc(-1 * var(--semantic-dimension-space-padding-x-large));
+	margin-block-start: calc(-1 * (var(--semantic-dimension-space-padding-x-large) + var(--title-row-block-size, 0px)));
+	padding: 0;
+}
+
+.lobby {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	margin-inline: var(--semantic-dimension-space-padding-medium);
+	min-block-size: max(var(--title-row-block-size, 0px), var(--semantic-dimension-size-large));
+}
+
+/* The row drags a desktop app's window; its controls don't. */
+.bar button {
+	--app-region: no-drag;
+
+	margin-inline-start: auto;
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+/* With the sidebar out of view Pi writes the page's title in that row itself. */
+:root:has([data-title-bar-title]) .title,
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* The field's own ground until it is drawn, and around it. */
+.stage {
+	position: relative;
+	isolation: isolate;
+	flex: 1;
+	min-block-size: 0;
+	overflow: hidden;
+	background: light-dark(#7ed9a6, #345382);
+}
+
+.field {
+	position: absolute;
+	inset: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.ground {
+	position: relative;
+	overflow: clip;
+}
+
+.canvas {
+	display: block;
+	max-inline-size: none;
+	image-rendering: pixelated;
+}
+
+.names {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.name {
+	position: absolute;
+	inset-block-start: 0;
+	left: 0;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	max-inline-size: 11rem;
+	padding: 1px 7px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: rgb(8 7 15 / 85%);
+	color: #fff;
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: 18px;
+	white-space: nowrap;
+}
+
+.name > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.name[data-waits] {
+	background: #c31432;
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* It failed: a sign beside its name, as bright as it on that ground. */
+.name > b {
+	color: #ff9d9d;
+}
+
+.name[data-chosen] {
+	outline: 2px solid #fff;
+}
+
+.dot {
+	flex: none;
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: 50%;
+	background: #8ccbff;
+}
+
+.notice {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.notice > * {
+	padding: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+}
+
+.lobby .pause {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.strip {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline: 0;
+	pointer-events: none;
+}
+
+.strip > * {
+	pointer-events: auto;
+}
+
+.collies {
+	display: flex;
+	gap: 6px;
+	margin: 0;
+	padding: 6px 10px max(10px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+	overflow-x: auto;
+	list-style: none;
+	scrollbar-width: thin;
+	overscroll-behavior-x: contain;
+	pointer-events: none;
+}
+
+.collies > li {
+	flex: none;
+	pointer-events: auto;
+}
+
+.collie {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 52px;
+	max-inline-size: 15rem;
+	padding: 4px 12px 4px 5px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.collie[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-text-primary);
+	outline-offset: -1px;
+}
+
+.collie:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 1px;
+}
+
+@media (hover: hover) {
+	.collie:hover {
+		background: color-mix(in oklab, var(--semantic-color-background-canvas), var(--semantic-color-text-primary) 7%);
+	}
+}
+
+.face {
+	--face: 2.5rem;
+
+	flex: none;
+}
+
+.collieBody {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.collieName {
+	overflow: hidden;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.state {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.state[data-tone="waits"] {
+	color: var(--ram4-accent, var(--semantic-color-text-negative));
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.state[data-tone="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.unread {
+	flex: none;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--semantic-color-text-information);
+}
+
+.more {
+	min-block-size: 52px;
+}
+
+/* Over the field, on the side away from who it is about; above the row of collies. */
+.card {
+	position: absolute;
+	inset-block: var(--semantic-dimension-space-padding-medium) auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 21rem;
+	max-block-size: calc(100% - 6.5rem);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	box-shadow: 0 6px 24px rgb(8 7 15 / 22%);
+	outline: none;
+}
+
+.card[data-side="left"] {
+	left: var(--semantic-dimension-space-padding-medium);
+}
+
+.card[data-side="right"] {
+	right: var(--semantic-dimension-space-padding-medium);
+}
+
+.cardHead {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+/* Its list is what scrolls: what it is about and the link stay. */
+.cardBody {
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.cardHead > button {
+	align-self: flex-start;
+	margin-inline-start: auto;
+}
+
+.cardTitle {
+	display: grid;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.cardTitle > h3 {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-6);
+	overflow-wrap: anywhere;
+}
+
+/* Why it failed is said whole. */
+.cardTitle > .state {
+	white-space: normal;
+}
+
+.notes {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+}
+
+.notes > div {
+	display: flex;
+	gap: 12px;
+	justify-content: space-between;
+}
+
+.notes dt,
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.notes dd {
+	margin: 0;
+	text-align: end;
+}
+
+.notes a,
+.flock a {
+	color: inherit;
+}
+
+.flock {
+	display: grid;
+	gap: 6px;
+}
+
+.flock > h4,
+.flock > p {
+	margin: 0;
+}
+
+.flock > h4 {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.flock > ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.flock li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-block-size: 44px;
+}
+
+.sheepBody {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.sheepBody > a {
+	overflow: hidden;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sheepBody > a:hover {
+	text-decoration: underline;
+}
+
+/* On a phone it comes up from the foot, over the row of collies, and leaves the field above it. */
+@media (width < 48rem) {
+	.card {
+		inset-block: auto 0;
+		left: 0;
+		right: 0;
+		inline-size: auto;
+		max-block-size: min(58%, 30rem);
+		padding-block-end: max(
+			var(--semantic-dimension-space-padding-medium),
+			var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+		);
+		border-block-end: 0;
+		border-inline: 0;
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+		z-index: 1;
+		animation: up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+
+	.card[data-side] {
+		left: 0;
+		right: 0;
+	}
+}
+
+@keyframes up {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.card {
+		animation: none;
+	}
+}

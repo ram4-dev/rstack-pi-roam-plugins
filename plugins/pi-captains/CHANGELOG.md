@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0]
+
+- **The Lobby:** a page with every collie you can see, herding its sheep in a field, live. It opens from a button beside **+** in the sidebar's **Collies** title.
+- Each session is the sheep the sidebar shows, and does what its state says. What waits for you comes to the front with a red mark; what failed stands apart; what is done goes into the pen. A change is a walk, never a jump.
+- Press a collie or a sheep for its card: its state in words, role, issue, last report, and a link to its session. The row of collies at the foot says how many sheep wait for you in each flock, for the keyboard and a screen reader too.
+- It only looks: nothing is archived, stopped or answered from there. It follows Pi's dark theme as night, stands still under reduced motion, and can be paused.
+- Closed, it asks for nothing, and the sidebar asks for no more than before.
+
 ## [0.14.1]
 
 - With the Inbox on, a collie whose own session failed or answered shows there; and a session of a flock that failed, once its collie hasn't looked at it for half an hour. Nothing else of a flock is told.

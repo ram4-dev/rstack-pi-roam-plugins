@@ -3,16 +3,14 @@
 // (captains.module.css). A crew session's row starts with its sheep, by the panel's own rule (`sheep.ts`).
 
 import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import { bool, mayMake, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, mayMake, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
-	AddThing,
 	ErrorLine,
 	KeyboardArrowDownIcon,
 	plugin,
 	ShapesIcon,
 	useAction,
-	useHeld,
 	useMessages,
 	usePageSlot,
 	useSelection,
@@ -28,29 +26,27 @@ import {
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { markOf, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, createContext, memo, useContext, useEffect, useId, useMemo, useState } from "react";
+import { AddCollie } from "./add-collie.tsx";
 import styles from "./captains.module.css";
-import { Captain, CaptainSessions, Captains, type FlockFact, FlockFacts, type LogbookId } from "./contract.ts";
+import { Captain, Captains } from "./contract.ts";
 import { CaptainOwnIcon } from "./icon.tsx";
 import { IconPicker } from "./icon-picker.tsx";
+import { LobbyButton } from "./lobby-button.tsx";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import drawn from "./sheep.module.css";
-import { type Seen, seenAs } from "./sheep.ts";
+import type { Seen } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
-import { useLogbook, useLogbookId } from "./use-logbook.ts";
+import { type SessionRow, saysOf, seenOf, useFlock } from "./use-flock.ts";
 
 const SCREEN = captainsPlugin.id("rail");
 const MAKES = ["makes"] as const;
-const OWN = ["captain"] as const;
-const FACTS = ["facts"] as const;
 
 /** Whether the person folded the section, kept over a reload. */
 const Folded = plugin(captainsPlugin.name).pageSlot<boolean>("rail-folded", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
-
-type SessionRow = SelectionRow<WorkspaceId>;
 
 /** Opens the picker for a captain, while the section is mounted: a row's menu item has no page of its own to ask. */
 let changeIcon: ((captain: WorkspaceId) => void) | undefined;
@@ -94,6 +90,7 @@ function CaptainsSection({ root, model }: { readonly root: WorkspaceId; readonly
 					<span id={label}>{t("captains")}</span>
 					<KeyboardArrowDownIcon aria-hidden="true" className={styles.sectionChevron} />
 				</Button>
+				<LobbyButton model={model} root={root} />
 				{offers ? (
 					<IconButton
 						aria-label={t("newCaptain")}
@@ -133,15 +130,7 @@ function CaptainsSection({ root, model }: { readonly root: WorkspaceId; readonly
 			{changing === undefined ? null : (
 				<IconPicker key={changing} onClose={() => setChanging(undefined)} workspace={changing} />
 			)}
-			{adding ? (
-				<AddThing
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					opens
-					start={{ kind: Captain.name }}
-					workspace={root}
-				/>
-			) : null}
+			{adding ? <AddCollie onClose={() => setAdding(false)} root={root} /> : null}
 		</div>
 	);
 }
@@ -151,18 +140,12 @@ const NESTED = { "--rail-depth": 1 } as CSSProperties;
 /** One captain: its row, and its crew below while its fold is open. */
 const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
-	const sessions = useSelection(CaptainSessions, { workspace: row.row, screen: SCREEN });
+	const { sessions, own, crew, facts } = useFlock(row.row, SCREEN);
 	const opening = model.state.useOpening(row.row);
 	const action = useAction();
 	const railRow = useMemo(() => railRowOf(row), [row]);
-	const rows = sessions.kind === "ready" ? sessions.rows : [];
-	const logbook = useLogbook(row.row, OWN);
-	const captain = logbook.kind === "ready" ? logbook.held.data.captain : undefined;
-	const own = rows.find((each) => each.row === captain);
-	const crew = captain === undefined ? [] : rows.filter((each) => each !== own);
 	const folded = opening === "folded";
 	const asking = useContext(Asking);
-	const facts = useFacts(row.row, useLogbookId(row.row));
 	const flock = useMemo(() => flockModel(model), [model]);
 	return (
 		<SideNavigation.Item data-captain={row.row}>
@@ -179,7 +162,7 @@ const CaptainItem = memo(function CaptainItem({ row, model }: { readonly row: Se
 							// As Pi draws it where its sheep can't be known.
 							model={facts === "none" ? model : flock}
 							row={each}
-							{...(typeof facts === "string" ? undefined : seenOf(each, asking, facts))}
+							{...seenOf(each, asking, facts)}
 						/>
 					))}
 					{!folded && sessions.kind === "ready" && sessions.moreAfter ? (
@@ -211,9 +194,7 @@ const CrewItem = memo(function CrewItem({
 	const { t } = useMessages(messages);
 	const railRow = useMemo(() => railRowOf(row), [row]);
 	const selected = model.state.useSelected(railRow);
-	const reason = reasonOf(row);
-	const words = says === undefined ? undefined : t(says);
-	const label = sheep === "negra" && reason !== undefined ? `${words}: ${reason}` : words;
+	const label = sheep === undefined || says === undefined ? undefined : saysOf({ sheep, says }, row, t);
 	const drawing = useMemo(() => ({ sheep, label }), [sheep, label]);
 	if (folded && !selected) return null;
 	return (
@@ -224,23 +205,6 @@ const CrewItem = memo(function CrewItem({
 		</SideNavigation.Item>
 	);
 });
-
-/** What the logbook says of each session of a flock; `loading`; `none`: it can't be had. */
-function useFacts(
-	workspace: WorkspaceId,
-	thing: LogbookId | undefined,
-): ReadonlyMap<string, FlockFact> | "loading" | "none" {
-	const params = useMemo(() => (thing === undefined ? undefined : { workspace, thing }), [workspace, thing]);
-	const hold = useHeld(FlockFacts, params, FACTS);
-	const facts = hold.kind === "ready" ? hold.held.data.facts : undefined;
-	const known = useMemo(() => facts && new Map(facts.map((each) => [each.session as string, each])), [facts]);
-	return known ?? (hold.kind === "loading" ? "loading" : "none");
-}
-
-function seenOf(row: SessionRow, asking: ReadonlySet<string>, facts: ReadonlyMap<string, FlockFact>): Seen {
-	const now = { asks: asking.has(row.row), status: markOf(row), stopped: row.summary?.run === "stopped" };
-	return seenAs(facts.get(sessionOf(row.row)), now);
-}
 
 /** A crew row's sheep and its words, none until known: around the row, so only its drawing changes with it. */
 const Drawing = createContext<{ readonly sheep: Seen["sheep"] | undefined; readonly label: string | undefined }>({

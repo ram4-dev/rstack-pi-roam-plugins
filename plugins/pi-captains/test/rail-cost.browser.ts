@@ -1,13 +1,29 @@
 // What a flock of 30 costs the sidebar: how much the page asks for, and what is drawn again when one session changes.
 // COST=1 prints the numbers. It names nothing of the sheep but at its end, so it measures a version before them too.
+// And that the Lobby costs it nothing while it is closed: neither before it is opened nor after.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/pi-roam/v1/testing";
 import { captainPage } from "./issue-page.ts";
+import { makeCollie } from "./more-collies.ts";
 
 const MANY = 30;
 const ROWS = `[...document.querySelectorAll("[data-captains] [data-captain-crew]")]`;
+/** What the page asked for by name with this flock in 0.14.0, before there was a Lobby, on Pi Roam 1.11.0. */
+const BEFORE_LOBBY = {
+	"pi.things.selection-list": 4,
+	"pi.things.things-list": 5,
+	"pi.things.managed-things-list": 3,
+	"ram4.captains.captains": 1,
+	"ram4.captains.sessions": 2,
+	"ram4.captains.logbook": 2,
+	"ram4.captains.flock-facts": 1,
+	"ram4.captains.rail": 2,
+	"ram4.captains.lobby": 0,
+};
 /** Counts what the page sends, by the object a frame names, and the crew rows whose drawing changes. */
 const PROBE = `
 	window.sent = [];
@@ -91,6 +107,55 @@ it("asks once for a flock of 30, and draws again only the session that changes",
 		);
 		assert.equal(names(opened, "flock-facts"), 1);
 		assert.ok(names(opened, "actionablePage") <= 3, "asked by page, never by row");
+		assert.deepEqual(
+			Object.fromEntries(Object.keys(BEFORE_LOBBY).map((name) => [name, names(opened, name)])),
+			BEFORE_LOBBY,
+		);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("holds nothing of the Lobby once it is left", { skip: BROWSER_SKIP }, async () => {
+	const page = await captainPage(DESKTOP, ["ok"]);
+	const { browser, server } = page;
+	const quiet = () =>
+		browser.evaluate(
+			"(async () => { for (let before = -1; before !== sent.length; ) { before = sent.length; await new Promise((done) => setTimeout(done, 1500)); } })()",
+		);
+	const sent = () => browser.evaluate<string[]>("sent");
+	try {
+		await makeCollie(page, { name: "Correo", sessions: [{ name: "Rebotes", does: "answers" }] });
+		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
+		await page.open(`/at/w/${pi}?app=${CodingApp}`);
+		await browser.wait(`document.querySelectorAll("[data-captains] [data-captain]").length === 2`);
+		await quiet();
+		assert.deepEqual(
+			(await sent()).filter((each) => each.includes("lobby")),
+			[],
+		);
+		await browser.evaluate("(sent.length = 0)");
+		await browser.click("[data-captains-lobby]");
+		await browser.wait(`document.querySelector("[data-lobby=ready] canvas") !== null`);
+		await quiet();
+		// A frame of Chord's that holds an object starts with a 1 and the object's number; the one that lets go of it,
+		// with a 2. The list of collies and one of each flock's sessions, beside the page's own thing: nothing else, as
+		// all the rest the sidebar had.
+		const held = (await sent()).filter((each) => each.startsWith("\u0001") && !each.includes("pi.things.locate"));
+		assert.deepEqual(held.map((each) => /"selection":"([^"]+)"/.exec(each)?.[1] ?? "the page").sort(), [
+			"ram4.captains.captains",
+			"ram4.captains.sessions",
+			"ram4.captains.sessions",
+			"the page",
+		]);
+		await browser.evaluate("(sent.length = 0)");
+		await browser.back();
+		await browser.wait(`document.querySelector("[data-lobby]") === null`);
+		// Pi keeps what a page held for half a minute, so Back finds it.
+		await new Promise((done) => setTimeout(done, 32_000));
+		const left = await sent();
+		for (const each of held) assert.ok(left.includes(`\u0002${each[1]}`), `still held: ${each}`);
 	} finally {
 		await page.close(context);
 	}
