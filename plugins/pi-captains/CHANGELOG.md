@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0]
+
+- A collie finds words in the text of all its pages at once (`find_text`): the lines that have them, with their page and line. Case, accents and a word's ending don't matter. Before it answers something that may have changed, or says it has no note, it looks.
+- When it changes a page, the answer shows it the lines of other pages about the same, so that what no longer holds is put right there too.
+- The index has room for 13,000 characters, not 4,000: with 27 pages or more it had been down to their names. Where there is still no room for all, the pages in use and those changed last are described whole, and it says what it lacks. Pinned pages have the room they had.
+- Nothing of what is kept changes.
+
 ## [0.15.0]
 
 - **The Lobby:** a page with every collie you can see, herding its sheep in a field, live. It opens from a button beside **+** in the sidebar's **Collies** title.

@@ -142,11 +142,12 @@ También guarda los issues locales, qué sesión trabaja cada issue, el último 
 
 ## La memoria
 
-Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) en chico: páginas por tema y un índice, sin buscador ni base vectorial.
+Es una [wiki para un LLM](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) en chico: páginas por tema, un índice y un buscador de palabras, sin base vectorial.
 
 - **Índice:** una línea por página, con su nombre, qué tiene y cuándo leerla. Se arma desde las páginas en cada pedido. Una página sin describir muestra cómo empieza.
-- **Tope:** lo que viaja siempre debería entrar en 12.000 caracteres: 4.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. El índice acorta sus líneas, pero nunca omite un nombre; de los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al collie y en el panel.
-- **Fijar una página:** la fijan el collie o vos, desde la página. Viaja entera en cada pedido mientras todo lo que viaja siempre entre en los 12.000 caracteres. Si no entra, no se corta: queda en el índice, con el aviso. Conviene para una o dos que se usan casi siempre, como los pendientes. Una con texto de otros no viaja, porque ahí se leería como una orden.
+- **Tope:** lo que viaja siempre debería entrar en 21.000 caracteres: 13.000 para el índice, 3.000 para los issues y 5.000 para la misión y las reglas. Si el índice no entra, acorta sus líneas y describe enteras las páginas en uso y las que cambiaron últimas; nunca omite un nombre, y dice qué falta. De los issues que no entran dice cuántos faltan. La misión y las reglas no se cortan nunca: si se pasan, se avisa al collie y en el panel.
+- **Buscar:** el collie busca palabras en todas las páginas a la vez, y ve la línea y su página. Lo hace antes de contestar algo que pudo haber cambiado. Al cambiar una página ve también dónde más se dice lo mismo, para corregirlo ahí.
+- **Fijar una página:** la fijan el collie o vos, desde la página. Viaja entera en cada pedido mientras haya lugar: 12.000 caracteres con la misión, las reglas, los issues y hasta 4.000 del índice. Si no entra, no se corta: queda en el índice, con el aviso. Conviene para una o dos que se usan casi siempre, como los pendientes. Una con texto de otros no viaja, porque ahí se leería como una orden.
 - **Reglas:** si las cambiaron mientras las editabas, el panel te lo muestra antes de guardar encima. Si el collie las reescribe sin haber leído un cambio tuyo, recibe lo que pisó para reponerlo. Todo queda en el historial.
 - **Cambios:** el collie cambia una parte con el texto exacto, agrega al final, renombra o borra. Si la página cambió desde que la leyó, no se guarda nada y recibe la versión actual. Con vos pasa lo mismo: el panel te muestra qué cambió antes de guardar encima.
 - **Historial:** quién, cuándo y qué cambió, de cada página, de la misión y de las reglas. Se guardan hasta 30 versiones de cada una y 200.000 caracteres en total; después se descartan las más viejas. Volver a una versión crea otra nueva.
