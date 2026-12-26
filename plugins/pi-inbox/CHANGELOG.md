@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1]
+
+- Un aviso de un plugin, como el de una máquina sin lugar, dice «Te avisa», y qué le falta en tu idioma: no frenó a nadie.
+
 ## [0.5.0]
 
 - **Pull requests que te necesitan,** con GitHub PRs 0.8.0: te pidieron una revisión, pidieron cambios, hay conflictos o fallaron los checks. Una fila por pull request, que se abre ahí mismo. **Listo** la saca hasta que le pase algo nuevo.

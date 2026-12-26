@@ -38,14 +38,18 @@ const fold = (text: string) =>
 /** A session's agent is asked for as "<session>'s agent": people know the session. */
 const askerOf = (view: RequestView) => view.asker.replace(/'s agent$/, "");
 
-const rowOf = (view: RequestView): SourceRow => ({
+/** One no agent asked, a plugin's notice, stopped nobody: `told` says so in place of why it waits. */
+const rowOf = (view: RequestView, told: string): SourceRow => ({
 	...{ id: view.request, who: askerOf(view), person: "", group: false, subject: view.description, start: view.why },
 	...{ at: view.raisedAt, unread: 1, waits: true, why: "agent", muted: false, acts: ["done"], mark: EVER },
 	// Asked at the session, or from it about a place above.
 	about: `session:${view.conversation?.session ?? view.workspace}`,
+	...(view.conversation === undefined ? { reason: told } : {}),
 });
 /** What Automations tells its people by a request: where it gives a source, it tells it itself. */
 const TOLD = "ram4.automations.told";
+/** What Balancer tells of a machine short of room, in English: agents read it so. */
+const STRAINED = "ram4.balancer.strained";
 const fits = ({ who, subject = "", start }: SourceRow, { words, people }: SourceAsk): boolean => {
 	const text = fold(`${who} ${subject} ${start}`);
 	return (
@@ -64,6 +68,7 @@ const NONE = {
 type Open = { readonly rows: readonly RequestView[]; readonly count: number };
 
 const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
+	const { t } = useMessages(messages);
 	const host = useHost();
 	const told = useRegistry(AUTOMATIONS.Registry) !== undefined;
 	const hold = useHeld(RequestInbox, {}, REVISION);
@@ -106,7 +111,12 @@ const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
 		if (open === undefined) return { ...NONE, state: "starting" };
 		if (open === "late" || held === undefined) return { ...NONE, state: "late" };
 		const all = open.rows.filter(({ type }) => !told || type !== TOLD);
-		const rows = all.map(rowOf).filter((row) => fits(row, ask));
+		const said = (view: RequestView): SourceRow => {
+			const row = rowOf(view, t("whyTold"));
+			if (view.type !== STRAINED) return row;
+			return { ...row, subject: t("machineSays", row.subject ?? ""), start: t("machineSays", row.start) };
+		};
+		const rows = all.map(said).filter((row) => fits(row, ask));
 		return {
 			...{ state: "on", rows: rows.slice(0, ask.limit), more: rows.length > ask.limit },
 			// What the person put aside is told apart by who draws this (`asides`), of the rows it has.
