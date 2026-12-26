@@ -311,10 +311,8 @@ it(
 			await one.press("[data-battle-far-switch] [role=switch]");
 			await one.has("[data-battle-far=no]");
 			assert.equal(way.open(), 1);
-			await two.has("[data-battle-gone]");
-			await two.press("[data-battle-give-up]");
-			await two.press("[data-battle-give-up-yes]");
-			await two.has("[data-battle-end=lost]");
+			// Turning it off is giving up.
+			await two.has("[data-battle-end=won]");
 
 			// All that ever left both Pis.
 			const said = way.said().join("\n");
