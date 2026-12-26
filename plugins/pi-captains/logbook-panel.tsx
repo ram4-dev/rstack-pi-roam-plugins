@@ -30,12 +30,14 @@ import { Section } from "./issue-parts.tsx";
 import { MEMORY_READ, type MemoryHeld, MemoryList } from "./memory-list.tsx";
 import { FileForm, History, MemoryPage } from "./memory-page.tsx";
 import { messages } from "./messages.ts";
+import { EVERY, LATE, SILENT } from "./owed-contract.ts";
 import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 export const LOGBOOK_READ = ["book", "tracker"] as const;
 const BOARD_READ = ["board"] as const;
+const OWED_READ = ["owed"] as const;
 
 /** The files in the setup; the notes are the memory's pages. */
 const SHOWN_FILES = FILES.filter((file) => file !== "notes");
@@ -133,7 +135,7 @@ function Panel({
 					view={view}
 				/>
 			) : tab === "crew" ? (
-				<CrewList book={book} crew={crew} home={home} open={open} tracker={held.data.tracker} />
+				<CrewList book={book} crew={crew} home={home} open={open} readOnly={readOnly} tracker={held.data.tracker} />
 			) : tab === "memory" ? (
 				<Memory home={home}>
 					{(memory) => (
@@ -249,6 +251,55 @@ function BoardRow({ home, readOnly }: { readonly home: WorkspaceId; readonly rea
 	);
 }
 
+/** How often what the collie left is sent again, and when its owner is told. */
+function OwedRows({ home, readOnly }: { readonly home: WorkspaceId; readonly readOnly: boolean }) {
+	const { t } = useMessages(messages);
+	const thing = useLogbook(home, OWED_READ);
+	const held = thing.kind === "ready" ? thing.held : undefined;
+	const action = useAction(held);
+	if (held === undefined) return null;
+	const { every, late, silent, lift } = held.data.owed;
+	const edit = readOnly ? undefined : held.can.edit;
+	const row = (
+		key: "every" | "late" | "silent",
+		label: string,
+		hint: string,
+		now: number,
+		given: readonly number[],
+	) => (
+		<PickRow
+			description={hint}
+			label={label}
+			options={[...new Set([...given, now])]
+				.sort((a, b) => a - b)
+				.map((each) => ({ value: String(each), label: each === 0 ? t("owedNever") : t("owedMinutes", each) }))}
+			value={String(now)}
+			{...(edit === undefined
+				? {}
+				: { onPick: (next: string) => action.run((ctx) => edit.setOwed({ [key]: Number(next) }, ctx)) })}
+		/>
+	);
+	return (
+		<>
+			{row("every", t("owedEvery"), t("owedEveryHint"), every, EVERY)}
+			{row("late", t("owedLate"), t("owedLateHint"), late, LATE)}
+			{row("silent", t("owedSilent"), t("owedSilentHint"), silent, SILENT)}
+			{silent === 0 ? null : (
+				<SwitchRow
+					checked={lift}
+					data={{ "data-captain-lift": lift ? "on" : "off" }}
+					description={t("owedLiftHint")}
+					label={t("owedLift")}
+					{...(edit === undefined
+						? {}
+						: { onChange: (next: boolean) => action.run((ctx) => edit.setOwed({ lift: next }, ctx)) })}
+				/>
+			)}
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+
 function Files({ held, home, readOnly }: PanelProps & { readonly home: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const { book } = held.data;
@@ -284,6 +335,7 @@ function Files({ held, home, readOnly }: PanelProps & { readonly home: Workspace
 						: { onPick: (limit: string) => action.run((ctx) => edit.setLimit({ limit: Number(limit) }, ctx)) })}
 				/>
 				<BoardRow home={home} readOnly={readOnly} />
+				<OwedRows home={home} readOnly={readOnly} />
 			</RowList>
 			<ErrorLine text={action.error} />
 			{open === undefined ? null : (

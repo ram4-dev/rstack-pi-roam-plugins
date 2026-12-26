@@ -5,6 +5,7 @@
 import {
 	arr,
 	bool,
+	EpochMs,
 	editor,
 	type IdOf,
 	int,
@@ -34,6 +35,7 @@ import { BoardState, PullSeen } from "./board-contract.ts";
 import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from "./github-contract.ts";
 import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
+import { Attend, Attended, Owed, OwedPast, OwedTimes } from "./owed-contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { ROOM_ASKED, StartedOrWaits, WaitingId, WaitingNews, Waitings } from "./waiting-contract.ts";
 import {
@@ -135,13 +137,19 @@ const CrewRowV5 = obj({ ...CREW_ROW, role: union([CrewRoleV5, nul()]), machine: 
 export const CrewRole = oneOf("worker", "verifier", "validation", "architect");
 export type CrewRole = Static<typeof CrewRole>;
 
-/** A crew session as the captain lists it. */
-export const CrewRow = obj({
+const CREW_ROW_V6 = {
 	...CREW_ROW,
 	/** The role it was started in; `null`: none was given. */
 	role: union([CrewRole, nul()]),
 	/** The name of the machine it works on now. */
 	machine: union([str(), nul()]),
+};
+const CrewRowV6 = obj(CREW_ROW_V6);
+/** A crew session as the captain lists it. */
+export const CrewRow = obj({
+	...CREW_ROW_V6,
+	/** When its newest entry came, its subagents' too: at work, how long nothing new was seen. */
+	lastEntryAt: union([EpochMs, nul()]),
 });
 
 const CrewPost = obj({ session: SessionId, role: CrewRole });
@@ -394,7 +402,7 @@ const LogbookKindV5 = LogbookKindV4.evolve((e) =>
 const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 	e
 		.method("start", obj({ ...START, issue: opt(union([int({ min: 1 }), IssueRef])), ...PLACE_ASKED }), Started)
-		.result("listCrew", arr(CrewRow)),
+		.result("listCrew", arr(CrewRowV6)),
 );
 
 /** Version 7: the way each issue of GitHub came, for the map. */
@@ -511,6 +519,21 @@ const WORK_V9 = [
 	"dropPage",
 	"sawPull",
 ] as const;
+const EDIT_V9 = [
+	"read",
+	"setFile",
+	"setLimit",
+	"setIcon",
+	"icons",
+	"linkRepo",
+	"unlinkRepo",
+	"publish",
+	"putPage",
+	"editPage",
+	"dropPage",
+	"restorePage",
+	"setBoard",
+] as const;
 /** Version 9: the board follows the pull requests of its issues by itself, unless a person turns that off. */
 const LogbookKindV9 = LogbookKindV8.evolve((e) =>
 	e
@@ -519,28 +542,12 @@ const LogbookKindV9 = LogbookKindV8.evolve((e) =>
 		/** Told by the agents' own `gh` as it ran, of the captain or of one of its flock. */
 		.addMethod("sawPull", PullSeen, nul())
 		.changeTick("read", { gives: [...READ_V9] })
-		.changeTick("edit", {
-			gives: [
-				"read",
-				"setFile",
-				"setLimit",
-				"setIcon",
-				"icons",
-				"linkRepo",
-				"unlinkRepo",
-				"publish",
-				"putPage",
-				"editPage",
-				"dropPage",
-				"restorePage",
-				"setBoard",
-			],
-		})
+		.changeTick("edit", { gives: [...EDIT_V9] })
 		.changeTick("work", { gives: [...WORK_V9] }),
 );
 
 /** Version 10: a flock session there is no machine for waits in the balancer's queue. `start` refuses it, as before. */
-export const LogbookKind = LogbookKindV9.evolve((e) =>
+const LogbookKindV10 = LogbookKindV9.evolve((e) =>
 	e
 		.addState("waiting", Waitings)
 		.addMethod(
@@ -553,6 +560,22 @@ export const LogbookKind = LogbookKindV9.evolve((e) =>
 		.addMethod("waitingNews", WaitingNews, nul())
 		.changeTick("read", { gives: [...READ_V9, "waiting"] })
 		.changeTick("work", { gives: [...WORK_V9, "startOrWait", "cancelWaiting", "waitingNews"] }),
+);
+
+/** Version 11: a report waits in the logbook until the collie says what became of it. */
+export const LogbookKind = LogbookKindV10.evolve((e) =>
+	e
+		.addState("owed", Owed)
+		.result("listCrew", arr(CrewRow))
+		/** Those that ended, the newest last. */
+		.addMethod("owedPast", obj({}), arr(OwedPast))
+		.addMethod("attend", obj({ reports: arr(Attend, { min: 1, max: 100 }) }), arr(Attended))
+		/** A person's: the report of `run` is seen to. */
+		.addMethod("markAttended", obj({ run: str({ min: 1, max: 200 }) }), nul())
+		.addMethod("setOwed", OwedTimes, nul())
+		.changeTick("read", { gives: [...READ_V9, "waiting", "owed", "owedPast"] })
+		.changeTick("edit", { gives: [...EDIT_V9, "markAttended", "setOwed"] })
+		.changeTick("work", { gives: [...WORK_V9, "startOrWait", "cancelWaiting", "waitingNews", "attend"] }),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

@@ -30,7 +30,9 @@ import { GithubFailed, openPulls } from "./github-cli.ts";
 import { parseRef, refOf, sameRepo } from "./github-contract.ts";
 import { lines } from "./lines.ts";
 import { Books, sessionsIn } from "./logbook.ts";
+import { FROM_US } from "./owed.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { stoppedNow } from "./signs-desk.ts";
 import { trackerOf } from "./tracker.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -266,6 +268,8 @@ export function boardOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				const own = (await sessionsIn(home, ctx)).find(({ workspace }) => sessionOf(workspace) === captain);
 				// Its own session is archived: it is told once a person restores it.
 				if (own === undefined) return null;
+				// Stopped, it stays so: what waits goes to it once somebody wrote to it.
+				if (own.presence.kind === "present" && stoppedNow(own.presence)) return null;
 				const { notes, sending } = await now(ctx);
 				// Cut off while it was sent: the captain takes it once.
 				if (sending !== null) await send(captain, sending, "followUp", ctx);
@@ -416,7 +420,7 @@ export function boardOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				if (told?.run === run) return told.text;
 				if (notes.length === 0 || home === null || captain === null) return "";
 				const text = await words(notes, home, captain, session, root);
-				const added = text === undefined ? "" : `\n\n---\n(Not from the session, from Collies.) ${text}`;
+				const added = text === undefined ? "" : `\n\n---\n${FROM_US} ${text}`;
 				await change((kept) => {
 					kept.notes = without(kept.notes, notes);
 					kept.told = { run, text: added };

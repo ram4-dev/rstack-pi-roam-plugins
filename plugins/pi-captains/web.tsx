@@ -1,5 +1,5 @@
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { MenuBookIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
+import { MenuBookIcon, requestForm, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { CaptainMake } from "./captain-make.tsx";
 import { CaptainScreen } from "./captain-view.tsx";
@@ -14,6 +14,8 @@ import { LobbyPage } from "./lobby-page.tsx";
 import { lobbyRoute } from "./lobby-route.ts";
 import { LOGBOOK_READ, LogbookSettings } from "./logbook-panel.tsx";
 import { messages } from "./messages.ts";
+import { Unattended } from "./owed-contract.ts";
+import { UnattendedForm, UnattendedLine } from "./owed-form.tsx";
 import { SOURCE } from "./source.tsx";
 import { CaptainsSource } from "./source.web.ts";
 
@@ -52,6 +54,7 @@ export default defineFacet((host, self) => {
 			},
 		],
 	});
+	requestForm(self, Unattended, UnattendedForm, { icon: CaptainIcon, description: UnattendedLine });
 	self.contribute(CodingRailSections, [CAPTAINS_SECTION]);
 	self.contribute(CodingRailActions, [CHANGE_ICON]);
 	self.contribute(CodingRailRows, [CAPTAIN_ROWS]);

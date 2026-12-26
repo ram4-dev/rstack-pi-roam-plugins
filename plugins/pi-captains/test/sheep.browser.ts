@@ -35,6 +35,10 @@ it("shows each session of the flock as its sheep, and says it", { skip: BROWSER_
 			throw new Error(JSON.stringify(await seen()), { cause: error });
 		});
 		for (const [name, , says] of await seen()) assert.match(says, FLOCK.find((each) => each.name === name)!.says);
+		// Those at work say since when nothing new came of them, and no others.
+		await browser.wait(
+			`${LIST}.every((row) => (row.querySelector("[data-captain-last-entry]") !== null) === ["casco", "lentes", "soporte", "minera", "clasica"].includes(row.dataset.captainSheep))`,
+		);
 		// One mark for one thing: Pi's shows only for an answer not read yet.
 		assert.equal(
 			await browser.evaluate(
@@ -42,12 +46,12 @@ it("shows each session of the flock as its sheep, and says it", { skip: BROWSER_
 			),
 			0,
 		);
-		// Each drawing is there, at its size, and the row hardly taller than it.
+		// Each drawing is there, at its size, and the row little taller than its words.
 		const drawn = await browser.evaluate<{ url: string; wide: number; tall: number }[]>(
 			`${LIST}.map((row) => { const s = row.querySelector("[data-sheep]"); return { url: getComputedStyle(s).backgroundImage, wide: s.offsetWidth, tall: row.offsetHeight }; })`,
 		);
 		assert.equal(new Set(drawn.map(({ url }) => url)).size, FLOCK.length);
-		for (const { wide, tall } of drawn) assert.ok(wide === 42 && tall >= 58 && tall <= 110, `${wide} in ${tall}`);
+		for (const { wide, tall } of drawn) assert.ok(wide === 42 && tall >= 58 && tall <= 130, `${wide} in ${tall}`);
 		// The red is only on what waits for whoever looks.
 		const edges = await browser.evaluate<[string, string][]>(
 			`${LIST}.map((row) => [row.dataset.captainSheep, getComputedStyle(row).borderInlineStartColor])`,

@@ -2,8 +2,17 @@
 // hears of all at once, in words of ours; what isn't sure is asked, and nothing is said twice.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
-import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type Reference,
+	type SessionId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, within } from "@earendil-works/pi-roam/v1/testing";
 import { BoardClock, BoardDesk } from "../board-contract.ts";
 import { type Book, LogbookKind } from "../contract.ts";
@@ -180,6 +189,35 @@ describe("a merged pull request", () => {
 		await look();
 		assert.equal(issue(7).state, "OPEN");
 		assert.match((await toldWhen(one, 1))[0]!, /other pull requests open \(octocat\/tienda#42\)/);
+	});
+
+	it("waits with its news while the collie is stopped, until somebody writes to it", async () => {
+		// It answers its first message, and is in a long command from the first report on.
+		const who = await captain("Halted", "Go.", ["ok", callAnswer("bash", { command: "sleep 300" }), "ok"]);
+		await link(who);
+		await crew(who, 7);
+		const control = <T>(fn: (own: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+			asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: who.captain }), ctx));
+		const rests = async (state: "working" | "idle") => {
+			for (let tries = 0; (await control((own, ctx) => own.answer({}, ctx))).state !== state; tries++) {
+				assert.ok(tries < 300, state);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			await new Promise((resolve) => setTimeout(resolve, 700));
+		};
+		await rests("working");
+		await control((own, ctx) => own.stop({}, ctx));
+		await rests("idle");
+		merge(40, { closes: [7] });
+		await look();
+		await rests("idle");
+		assert.equal(issue(7).state, "CLOSED", "its work goes on");
+		assert.equal((await told(who)).length, 0);
+		const author = { kind: "person", person: owner.person, name: "Ana" } as const;
+		await control((own, ctx) => own.send({ text: "Go on.", author, requestId: "go" }, ctx));
+		await rests("idle");
+		await look();
+		assert.match((await toldWhen(who, 1))[0]!, /tienda#40 was merged/);
 	});
 
 	it("closes an issue of the logbook's own", async () => {

@@ -1,14 +1,15 @@
 // The captain's crew: each session as a sheep that shows what it does, the same in words, and what it last said.
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
-import { type EpochMs, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type EpochMs, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useHeld, useLinks, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
-import { markOf, reasonOf, SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { markOf, reasonOf, SessionMark, TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useId } from "react";
 import styles from "./captains.module.css";
 import { type Book, CaptainSessions, type CrewRole, CrewRoles } from "./contract.ts";
 import type { Tracker } from "./github-contract.ts";
 import { messages } from "./messages.ts";
+import type { OwedShown } from "./owed-contract.ts";
 import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
 import { factOf, issueOn, seenAs } from "./sheep.ts";
@@ -16,7 +17,8 @@ import { useAsking } from "./use-asking.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 const ROLES = ["roles"] as const;
-const WAITING = ["waiting"] as const;
+const CONVERSATIONS = ["conversations"] as const;
+const WAITING = ["waiting", "owed"] as const;
 
 /** An issue as a row names it: with its repository only where there are several. */
 export function shortRef(issue: string, repos: number): string {
@@ -41,8 +43,10 @@ export function CrewList({
 	tracker,
 	open,
 	home,
+	readOnly,
 }: {
 	readonly home: WorkspaceId;
+	readonly readOnly: boolean;
 	readonly crew: Crew;
 	readonly book: Book;
 	readonly tracker: Tracker;
@@ -55,7 +59,11 @@ export function CrewList({
 	const roles = posts.kind === "ready" ? posts.held.data.roles : [];
 	// Those with no machine yet, the next one first. Read here alone: no other tab shows them.
 	const logbook = useLogbook(home, WAITING);
-	const waiting = logbook.kind === "ready" ? logbook.held.data.waiting : [];
+	const held = logbook.kind === "ready" ? logbook.held : undefined;
+	const waiting = held?.data.waiting ?? [];
+	const owed = held?.data.owed.rows ?? [];
+	const left = owed.filter(({ state, after }) => state === "open" && after === null).length;
+	const edit = readOnly ? undefined : held?.can.edit;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (rows === undefined) return null;
 	if (rows.length === 0 && waiting.length === 0)
@@ -71,6 +79,11 @@ export function CrewList({
 		);
 	return (
 		<>
+			{left === 0 ? null : (
+				<p className={styles.owedCount} data-captain-owed-count={left}>
+					{t("owedCount", left)}
+				</p>
+			)}
 			<ul className={styles.rows}>
 				{waiting.map(({ id, name, place, why, at }) => (
 					<li className={`${styles.row} ${styles.crewRow}`} data-captain-waiting={id} key={id}>
@@ -90,7 +103,10 @@ export function CrewList({
 						asks={asking.has(row.row)}
 						book={book}
 						key={row.row}
+						mark={edit === undefined ? undefined : (run) => action.run((ctx) => edit.markAttended({ run }, ctx))}
+						onName={(session) => rows.find((each) => each.row === session)?.name ?? ""}
 						open={open}
+						owed={owed.find((each) => each.session === row.row && each.after === null)}
 						role={roles.find((each) => each.session === row.row)?.role ?? null}
 						row={row}
 						tracker={tracker}
@@ -107,6 +123,19 @@ export function CrewList({
 	);
 }
 
+/** Since when a session at work shows nothing new: held only for those, while the tab is looked at. */
+function LastEntry({ session }: { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const agent = useSessionAgent(session, CONVERSATIONS);
+	const rows = agent.kind === "ready" ? agent.held.data.conversations.rows : [];
+	const at = Math.max(0, ...rows.map(({ lastActivityAt }) => lastActivityAt));
+	return at === 0 ? null : (
+		<span data-captain-last-entry={at}>
+			{t("lastEntry")} <TimeAgo at={at as EpochMs} />
+		</span>
+	);
+}
+
 function CrewItem({
 	row,
 	book,
@@ -114,6 +143,9 @@ function CrewItem({
 	open,
 	asks,
 	role,
+	owed,
+	mark,
+	onName,
 }: {
 	readonly row: CrewRow;
 	readonly book: Book;
@@ -121,6 +153,9 @@ function CrewItem({
 	readonly open: (issue: string) => void;
 	readonly asks: boolean;
 	readonly role: CrewRole | null;
+	readonly owed: OwedShown | undefined;
+	readonly mark: ((run: string) => void) | undefined;
+	readonly onName: (session: string) => string;
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -155,11 +190,40 @@ function CrewItem({
 							{shortRef(on, tracker.repos.length)}
 						</button>
 					)}
+					{status === "working" ? <LastEntry session={session} /> : null}
 					{ended && said === "" ? <TimeAgo at={ended.at as EpochMs} /> : null}
 				</span>
 				{report === undefined || said === "" ? null : (
 					<span className={styles.rowText}>
 						<TimeAgo at={report.at as EpochMs} /> · {said}
+					</span>
+				)}
+				{owed === undefined ? null : (
+					<span className={styles.owed} data-captain-owed={owed.state}>
+						<span className={styles.owedState}>
+							{owed.state === "open"
+								? t("owedOpen")
+								: owed.state === "owner"
+									? t("owedOwner")
+									: owed.state === "session"
+										? t("owedSession", onName(owed.on ?? ""))
+										: t("owedDate", owed.until ?? 0)}
+						</span>
+						{owed.state === "date" ? null : <TimeAgo at={owed.since} />}
+						{owed.note === "" || owed.state === "open" ? null : (
+							<span className={styles.owedNote}>{owed.note}</span>
+						)}
+						{mark === undefined ? null : (
+							<button
+								aria-label={t("owedMarkOf", row.name)}
+								className={styles.rowLink}
+								data-captain-owed-mark=""
+								onClick={() => mark(owed.run)}
+								type="button"
+							>
+								{t("owedMark")}
+							</button>
+						)}
 					</span>
 				)}
 			</span>

@@ -342,6 +342,41 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Stopped",
 		sheep_pastando: "Free for more work",
 		neverReported: "Quiet, no report yet",
+		owedCount: (count: number) =>
+			count === 1 ? "1 report not attended to yet" : `${count} reports not attended to yet`,
+		owedOpen: "Not attended to",
+		owedOwner: "Waits for you",
+		owedSession: (name: string) => (name === "" ? "Waits for another session" : `Waits for ${name}`),
+		owedDate: (at: number) => `Comes back ${formatTime(at, WHEN)}`,
+		owedMark: "Mark as attended",
+		owedMarkOf: (name: string) => `Mark the report of ${name} as attended`,
+		owedEvery: "Send reports again",
+		owedEveryHint:
+			"What the collie hasn't attended to goes to it again, all in one message: after this long, then less often. Never while it works.",
+		owedLate: "Warn me",
+		owedLateHint: "Once, when the collie hasn't attended to a report for this long.",
+		owedSilent: "Sessions with no signs",
+		owedSilentHint:
+			"The collie is told once when a session at work shows nothing new for this long, or its process went down. One running a command doesn't count.",
+		owedLift: "Start fallen sessions again",
+		owedLiftHint:
+			"Once for each fall; its work goes on where it was, and the collie is told. If it falls again within the hour, it is only told.",
+		lastEntry: "Last new entry",
+		owedNever: "Never",
+		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
+		unattended: "A collie isn't attending to its flock",
+		unattendedLine: (name: string, count: number) =>
+			count === 1 ? `${name}: 1 report waits` : `${name}: ${count} reports wait`,
+		unattended_working:
+			"It is still on the same work and hasn't got to them. If it is stuck, stop it and write to it: the reports are kept and go to it then.",
+		unattended_idle: "It isn't working, and left them. Ask it about them in its chat.",
+		unattended_stopped: (count: number) =>
+			`It is stopped, and ${count === 1 ? "1 report waits" : `${count} reports wait`}. They aren't sent again until you write to it.`,
+		unattended_down: "Its process went down. Open its chat to start it again: the reports are kept.",
+		unattended_failed: "Its last run failed. Look at its chat to see why.",
+		unattended_away: "Its session is archived. Restore it, or mark the reports as attended in the flock.",
+		unattendedOver: "They were attended to since.",
+		seen: "Got it",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`A field with ${collies === 1 ? "one collie" : `${collies} collies`} and ${sheep === 1 ? "one sheep" : `${sheep} sheep`}. The list of collies says the same.`,
@@ -650,6 +685,40 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Detenida",
 		sheep_pastando: "Libre para más trabajo",
 		neverReported: "Quieta, sin informes todavía",
+		owedCount: (count: number) => (count === 1 ? "Falta atender 1 informe" : `Falta atender ${count} informes`),
+		owedOpen: "Sin atender",
+		owedOwner: "Te espera",
+		owedSession: (name: string) => (name === "" ? "Espera a otra sesión" : `Espera a ${name}`),
+		owedDate: (at: number) => `Vuelve el ${formatTime(at, WHEN)}`,
+		owedMark: "Marcar como atendido",
+		owedMarkOf: (name: string) => `Marcar como atendido el informe de ${name}`,
+		owedEvery: "Reenviar informes",
+		owedEveryHint:
+			"Lo que el collie no atendió le vuelve a llegar, todo en un mensaje: pasado este tiempo, y después más espaciado. Nunca mientras trabaja.",
+		owedLate: "Avisarme",
+		owedLateHint: "Una vez, si el collie no atendió un informe en este tiempo.",
+		owedSilent: "Sesiones sin señales",
+		owedSilentHint:
+			"El collie recibe un aviso cuando una sesión que trabaja no muestra nada nuevo en este tiempo, o si se cayó su proceso. Una que corre un comando no cuenta.",
+		owedLift: "Levantar sesiones caídas",
+		owedLiftHint:
+			"Una vez por caída; el trabajo sigue donde estaba y el collie se entera. Si vuelve a caer dentro de la hora, solo se le avisa.",
+		lastEntry: "Última entrada",
+		owedNever: "Nunca",
+		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
+		unattended: "Un collie no está atendiendo a su rebaño",
+		unattendedLine: (name: string, count: number) =>
+			count === 1 ? `${name}: 1 informe espera` : `${name}: ${count} informes esperan`,
+		unattended_working:
+			"Sigue con el mismo trabajo y no llegó a ellos. Si está trabado, detenelo y escribile: los informes quedan guardados y le llegan entonces.",
+		unattended_idle: "No está trabajando y los dejó. Preguntale por ellos en su chat.",
+		unattended_stopped: (count: number) =>
+			`Está detenido y ${count === 1 ? "1 informe espera" : `${count} informes esperan`}. No se le reenvían hasta que le escribas.`,
+		unattended_down: "Se cayó su proceso. Abrí su chat para que arranque: los informes quedan guardados.",
+		unattended_failed: "Su última ejecución falló. Mirá su chat para ver por qué.",
+		unattended_away: "Su sesión está archivada. Restaurala, o marcá los informes como atendidos en el rebaño.",
+		unattendedOver: "Ya los atendió.",
+		seen: "Entendido",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`Un campo con ${collies === 1 ? "un collie" : `${collies} collies`} y ${sheep === 1 ? "una oveja" : `${sheep} ovejas`}. La lista de collies dice lo mismo.`,

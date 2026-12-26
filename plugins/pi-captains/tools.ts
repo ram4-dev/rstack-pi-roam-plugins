@@ -23,6 +23,7 @@ import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-
 import { CrewRow, type LogbookId, LogbookKind, PLACE_ASKED, TEXT_MAX } from "./contract.ts";
 import { GithubStatus, IssueAnswer, IssueRef, NOTICE, Repo } from "./github-contract.ts";
 import { IssueLists, issueLists } from "./issue-lists.ts";
+import { Attend, Attended, OwedPast, OwedShown } from "./owed-contract.ts";
 import { ROOM_ASKED, StartedOrWaits, WaitingId, Waitings } from "./waiting-contract.ts";
 
 const DONE = obj({ done: lit(true) });
@@ -101,7 +102,8 @@ export function captainTools(
 			name: named("list-crew"),
 			scope: "main",
 			description:
-				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report.",
+				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report. " +
+				"`lastEntryAt`: when anything new last came of it (ms); a long command shows nothing until it ends.",
 			parameters: obj({}),
 			structuredOutputSchema: arr(CrewRow),
 			replay: "safe",
@@ -156,6 +158,41 @@ export function captainTools(
 				await chord(async (ctx) => (await open(ctx)).letGo(args, ctx), context);
 				return done();
 			},
+		}),
+		defineTool({
+			name: named("attend"),
+			scope: "main",
+			description:
+				"Says in your logbook what became of reports of your flock; nothing goes to their sessions. For each: `session`, whose " +
+				"newest report it is; `state`: `done`, or what it waits for: `owner` (your owner sees it, and it isn't sent to you " +
+				"again), `session` (comes back when session `on` of your flock ends, or if it isn't at work), `date` (comes back at " +
+				"`until`, ISO 8601 with its offset); `note`: in a few words, what you did or wait for, which your owner reads. A " +
+				"report whose session you told something or released since you had it needs none. Answers, for each, `ok`, or `why` not.",
+			parameters: obj({ reports: arr(Attend, { min: 1, max: 100 }) }),
+			structuredOutputSchema: arr(Attended),
+			execute: async (args, _api, context) =>
+				answered(await chord(async (ctx) => [...(await (await open(ctx)).attend(args, ctx))], context)),
+		}),
+		defineTool({
+			name: named("list-reports"),
+			scope: "main",
+			description:
+				"Lists the reports of your flock that wait (`waiting`: `state` `open` is for you to see to, else what you said it " +
+				"waits for) with their first lines; `past: true`: also the 50 newest that ended, and how. read_crew gives one whole.",
+			parameters: obj({ past: opt(bool()) }),
+			structuredOutputSchema: obj({ waiting: arr(OwedShown), past: opt(arr(OwedPast)) }),
+			replay: "safe",
+			execute: async ({ past }, _api, context) =>
+				answered(
+					await chord(async (ctx) => {
+						const book = await open(ctx);
+						const { rows } = await until(book.owed, () => true, ctx);
+						return {
+							waiting: [...rows],
+							...(past === true ? { past: (await book.owedPast({}, ctx)).slice(-50) } : {}),
+						};
+					}, context),
+				),
 		}),
 		defineTool({
 			name: named("issue"),

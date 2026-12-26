@@ -44,14 +44,18 @@ export type Desk = {
 /** The longest a machine may take to connect and answer. */
 const REACH_MS = 15_000;
 
-/** Runs `work` for at most `REACH_MS`; what goes on after that is left alone. */
-export async function inTime<T>(work: (context: Context) => Promise<T>, root: Root): Promise<T> {
-	const signal = AbortSignal.timeout(REACH_MS);
+/** Runs `work` for at most `most`; what goes on after that is left alone. */
+export async function inTime<T>(
+	work: (context: Context) => Promise<T>,
+	root: Root,
+	most: number = REACH_MS,
+): Promise<T> {
+	const signal = AbortSignal.timeout(most);
 	const context = withAbortSignal(signal, root);
 	try {
 		return await awaitWithContext(work(context), context);
 	} catch (error) {
-		if (signal.aborted) throw new Error(`no answer in ${REACH_MS / 1_000} s`);
+		if (signal.aborted) throw new Error(`no answer in ${most / 1_000} s`);
 		throw error;
 	}
 }

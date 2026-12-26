@@ -14,13 +14,67 @@ Antes se llamaban **Captains** y su rebaño, **tripulación**. Por dentro siguen
 - Los issues van en una sola lista, vengan de donde vengan: arriba los que te necesitan (bloqueados, con fallas o en revisión), después los que están en curso y los que esperan. Los hechos quedan plegados.
 - Al tocar un issue, se abre en ese mismo panel: estado, qué lo frena, la sesión que lo trabaja con su último informe, y sus PRs. El botón de la esquina lo pasa a pantalla completa y de vuelta; la flecha o **Atrás** vuelven a la lista.
 - En **Rebaño**, cada sesión es una oveja que muestra qué hace, con su estado en palabras al lado ([cuál es cuál](#las-ovejas-del-rebaño)).
-- El collie abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera.
+- El collie abre una sesión por cada trabajo independiente. Cuando una termina una ejecución, su respuesta final le llega sola y lo despierta. Si falló o se detuvo, también se entera. Cada informe [queda pendiente](#informes-pendientes) hasta que lo atiende.
 - El **avatar** se elige al crearlo, tocando el que está arriba del nombre: uno de 14 collies con el color de fondo que quieras, un emoji, o un ícono de [Lucide](https://lucide.dev). Emojis e íconos se buscan en español e inglés. Después se cambia tocando el que está arriba de su chat, o con **Cambiar avatar** en su menú (⋯) de la barra lateral. Uno sin avatar propio recibe siempre el mismo collie.
 - Una sesión que muevas al lugar del collie pasa a ser parte del rebaño.
 - Archivar el collie desde su menú archiva también al rebaño, y se puede restaurar.
 - También se lo podés pedir a cualquier agente. Necesita rol **Editor** en el lugar donde va el collie, y el dueño es quien creó la sesión de ese agente. Si no hay una sola persona clara, por ejemplo en una sesión que abrió otro agente, se rechaza.
 
 ![Crear un collie: el avatar grande, con los 14 collies y sus colores, en claro y en oscuro](docs/avatar.webp)
+
+## Informes pendientes
+
+Un informe queda guardado como pendiente apenas termina la sesión, antes de mandarlo. Sobrevive a un reinicio de Pi, a una actualización y a que detengas al collie.
+
+**Cómo se atiende.** Leerlo no alcanza. Vale cualquiera de estas:
+
+- El collie lo dice con `attend`, con una nota corta: resuelto, te espera a vos, espera a otra sesión o a una fecha.
+- Después de recibirlo, le escribe a esa sesión (`tell`) o la libera (`release`). Un mensaje que se cruzó con el informe no cuenta.
+- Vos lo marcás en la pestaña **Rebaño**.
+
+Nada de eso le llega a la sesión.
+
+**Qué pasa con lo que no se atiende:**
+
+| Cuándo | Qué pasa |
+| --- | --- |
+| A los 10 minutos de recibirlo | Le vuelve a llegar, todo lo pendiente en un mensaje: sesión, desde cuándo, primeras líneas y cómo leerlo entero |
+| Después | Otra vez a los 20 minutos, a los 40 y a la hora: 4 reenvíos como mucho. Desde ahí queda en el panel y en el aviso al dueño |
+| Llega otro informe mientras tanto | Se suma al próximo reenvío, sin adelantar los que ya esperaban |
+| Mientras el collie trabaja, o si ya lo tiene en su cola | Nada |
+| Lo detuvieron | No le llega nada del rebaño, tampoco los informes nuevos, hasta que alguien le escriba. Cuando termina de contestar le llega todo junto, y entero lo que nunca recibió. Los avisos de PRs mergeadas y de la cola de máquinas también esperan |
+| Se cayó su proceso | Cuando toca reenviar, se levanta y sigue donde estaba |
+| Pasó una hora | Te llega un aviso a la bandeja de Pi, uno solo, que dice qué está haciendo el collie |
+
+- **Te espera a vos:** no se le reenvía al collie. Se ve en **Rebaño** y en el plugin Inbox hasta que se resuelve.
+- **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.
+- **Espera a otra sesión:** vuelve junto con el informe de esa sesión, o a los 10 minutos si no está trabajando.
+- **Espera a una fecha:** vuelve ese día y a esa hora.
+- **Un informe que nunca le llegó no se pierde,** aunque la sesión mande otro, se archive, se libere o pase a otro collie: le llegan todos, en orden. Tampoco depende de que el reenvío esté encendido.
+- **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).
+- **Si la sesión se archiva, se borra o pasa a otro collie,** su informe deja de estar pendiente.
+- **Sin pendientes** no se manda nada.
+- Los dos tiempos se cambian en **Ajustes**, o se apagan.
+
+## Sesiones sin señales
+
+Una sesión que se cae no manda informe, y Pi la sigue mostrando «trabajando». El collie recibe **un** mensaje, con lo último que se sabe, cuando una sesión con trabajo:
+
+| Qué pasa | Cuándo se avisa |
+| --- | --- |
+| Se cayó su proceso | Si Pi no lo levanta en unos 5 a 10 minutos. Se la levanta y, dos minutos después, el mensaje dice si sigue trabajando o volvió a caer |
+| Figura trabajando, sin nada nuevo y sin un comando en marcha | A la hora |
+| Dejó de trabajar y nunca informó | A la hora |
+
+- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría se corta; ella se entera y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
+- **Si no se puede levantar, o no contesta en 15 minutos,** el aviso lo dice y sugiere seguir en una sesión nueva. Si después contesta, llega la corrección.
+- **Desde cuándo no hay nada nuevo** se ve en **Rebaño**, junto a cada sesión que trabaja, y el collie lo ve en `list_crew`. Ahí se nota a simple vista un comando que puede estar colgado.
+- **Un comando en marcha no cuenta,** dure lo que dure. Pi no dice si avanza o está trabado, así que uno colgado tampoco se avisa. Vale también si lo corre un subagente suyo.
+- **Si el que se frena es el servidor,** ese tiempo no cuenta como silencio de la sesión, y no se levanta nada hasta un minuto después de que vuelve.
+- **Mirar no cuesta tokens** ni despierta a la sesión: se lee lo que el servidor ya sabe, cada 5 minutos y solo mientras alguna trabaja.
+- **Se vuelve a avisar** solo si dio señales nuevas y las perdió otra vez.
+- **Si una persona le escribe directo** a una sesión y ninguna otra del rebaño trabaja, no se la vigila hasta el próximo encargo del collie o el próximo reinicio.
+- El tiempo se cambia en **Ajustes**, o se apaga todo.
 
 ## Las ovejas del rebaño
 
@@ -141,7 +195,7 @@ El collie es una sesión durable y su bitácora se guarda en la base de datos de
 | Páginas, una por tema | Cuando las lee; las fijadas, en cada pedido | Vos y el collie |
 | `FLOCK.md`, reglas del rebaño | A cada sesión del rebaño, en cada pedido. Al collie, cuando las lee | Vos y el collie |
 
-También guarda los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo del rebaño (5 por defecto; solo lo cambia una persona). No son archivos en disco.
+También guarda los informes pendientes, los issues locales, qué sesión trabaja cada issue, el último reporte y el rol de cada sesión, y el tamaño máximo del rebaño (5 por defecto; solo lo cambia una persona). No son archivos en disco.
 
 ## La memoria
 
@@ -216,6 +270,8 @@ Presupuestos y metas (`/goal`, `/swarm`), Slack, promover una sesión existente 
 ## Desarrollo
 
 `npm install --ignore-scripts`, `npm run check`, `npm test`, `npm run test:browser` (con `CHROMIUM_BIN`). `npm run vendor` rehace `vendor/motion.js`, la parte de [Motion](https://motion.dev) que usa el mapa: Pi no admite plugins que carguen código después, y así nadie tiene que instalar nada. `npm run icons` regenera `lucide/icons.ts` desde `lucide-static`, y `npm run emojis`, `emoji/emojis.ts` desde `emojibase-data`. Los collies son `collies/*.webp`, de 320 px y fondo transparente; uno nuevo se suma también en `avatar.ts`, `avatar.module.css` y `messages.ts`. Las ovejas son `sheep/*.webp`: dibujos de 84 px ampliados 4 veces sin suavizar, en WebP sin pérdida; cuál va la decide `sheep.ts`. Necesita Node 26.15.1 o posterior.
+
+Los **informes pendientes** van por partes: `owed-contract.ts`, lo que se guarda; `owed.ts`, cuándo y con qué palabras; `owed-desk.ts`, los de un collie; `owed-clock.ts`, el reloj, que solo existe mientras hay alguno o alguna sesión tiene trabajo; `signs.ts` y `signs-desk.ts`, las sesiones sin señales; `pauses.ts`, los frenos del servidor; `ear.ts`, en el worker de la sesión, le pregunta a Pi si un mensaje se entregó, espera o se descartó.
 
 El **Lobby** va por partes: `lobby-moves.ts` es la regla de las dos tablas; `lobby-field.ts`, dónde va cada cosa y los caminos; `lobby-world.ts`, quién está dónde, sin dibujar nada; `lobby-draw.ts`, el dibujo; `lobby-stage.ts`, el reloj y el tamaño. Sus tres hojas están en `lobby/`: 14 collies y 14 ovejas en 4 × 4 bloques de 512 × 320, cada uno con 8 columnas (4 de andar, parado, 2 de descanso, echado) y 5 filas (de frente a de espaldas; la izquierda es el espejo).
 
