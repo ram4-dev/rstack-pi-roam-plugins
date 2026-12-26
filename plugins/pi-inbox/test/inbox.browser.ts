@@ -1290,7 +1290,7 @@ it(
 		skip: BROWSER_SKIP,
 	},
 	async () => {
-		const { deepseek } = await import("./deepseek.ts");
+		const { deepseek, endpoint, MODEL } = await import("./deepseek.ts");
 		const { Sorting } = await import("../contract.ts");
 		const says: readonly (readonly [RegExp, string])[] = [
 			[/caída|no anda/, "broken"],
@@ -1321,7 +1321,8 @@ it(
 				// Told at once of what comes: the other one is asked every quarter of an hour.
 				const { gmail } = p.letters;
 				// The model it had been set to before; off, as it comes.
-				const to = { provider: p.provider, model: "faux-1", host: ai.host, zone: "America/Argentina/Buenos_Aires" };
+				const provider = await endpoint(p.server, p.pi, p.page.as, ai.host);
+				const to = { provider, model: MODEL, host: ai.host, zone: "America/Argentina/Buenos_Aires" };
 				await (await p.server.client(p.page.as, context)).root(async (ctx) => {
 					const held = await ctx.get(Sorting, {});
 					await held.turn({ to }, ctx);
@@ -1333,12 +1334,18 @@ it(
 				assert.equal(await p.browser.evaluate(`${q("[data-inbox-sort-line]")} === null`), true);
 				await p.press("[data-inbox-sort]");
 				await p.has(`[data-inbox-sort-to='${ai.host}']`);
+				// Who gets it, by the name the person gave it.
+				await p.browser.wait(`${q("[data-inbox-sort-to]")}.innerText.includes("a nan, en ${ai.host}")`);
 				await p.shot("es-40-ia-apagada");
 				await p.press("[data-inbox-sort-switch]");
 				await p.has("[data-inbox-sorting=on]");
 				await p.press("[data-inbox-sort]");
 				await p.has("[data-inbox-sort-line='']");
 				await quiet();
+				// The session that asks is in no list the person sees.
+				const bar = await p.browser.evaluate<string>(`${q("[data-coding-rail]")}.innerText`);
+				assert.doesNotMatch(bar, /ordenar con IA|Inbox:/i);
+				assert.equal(await p.browser.evaluate(`${q("[data-coding-rail] [data-inbox-engine]")} !== null`), true);
 				assert.deepEqual([ai.got, await p.waits(2)], [[], undefined], "what there was isn't sent");
 
 				const mine = { To: "nadie.de.prueba@gmail.com" };
@@ -1375,13 +1382,13 @@ it(
 				assert.equal(ai.got.length, 6);
 				for (const { path, raw } of ai.got) {
 					const body = JSON.parse(raw) as Record<string, unknown> & { messages: { role: string }[] };
-					assert.equal(path, "POST /chat/completions");
+					assert.equal(path, "POST /v1/chat/completions");
 					assert.deepEqual(
 						body.messages.map(({ role }) => role),
 						["system", "user"],
 					);
 					assert.equal("tools" in body, false);
-					assert.deepEqual([body.max_tokens, body.thinking], [16, { type: "disabled" }]);
+					assert.deepEqual([body.max_completion_tokens, body.reasoning_effort], [16, "none"]);
 				}
 				const all = sent().toSorted((a, b) => (a.text! < b.text! ? -1 : 1));
 				for (const one of all) {

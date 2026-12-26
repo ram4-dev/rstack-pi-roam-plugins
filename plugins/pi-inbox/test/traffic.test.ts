@@ -295,7 +295,7 @@ run("asks from a session of its own, with the key only in what goes out, and not
 	const [place, session] = await p.engine();
 	assert.ok(place !== undefined && session !== undefined);
 	const WORDS = "hormigonera prestada";
-	await p.out.arrive(message(ANA, `te dejé la ${WORDS} en la obra`, { id: "E1" }));
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", `te dejé la ${WORDS} en la obra`, { id: "E1" }));
 	await p.until("asked", () => p.ai.got.length === 1);
 	const { path, headers, raw } = p.ai.got[0]!;
 	assert.equal(path, "POST /v1/chat/completions");

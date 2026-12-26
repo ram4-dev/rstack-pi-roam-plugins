@@ -96,6 +96,11 @@
 	display: none;
 }
 
+/* Where messages are asked about (engine.ts), with the session in it: there is nothing to do there. */
+[data-coding-rail] li:has(> div [data-inbox-engine]) {
+	display: none;
+}
+
 /*
  * What agents ask is in the one list: Pi's own button would say it twice. Only while the list says that it has every one
  * (`whole`, rail.tsx), never while Pi's Inbox is open, and only that button: if Pi changes it, or anything here fails,

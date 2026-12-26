@@ -13,11 +13,13 @@ import type { Sorts } from "./use-sorting.ts";
 
 type Offers = readonly { provider: string; name: string; type: string; models: string[] }[];
 const choiceOf = (provider: string, model: string) => ({ provider, model, thinking: "off" }) as unknown as ModelChoice;
-/** DeepSeek's own small one, where it is; of any other, the person says. */
+/** A small one of DeepSeek's, whoever has it: it is what this was tried with. Of any other, the person says. */
 function firstOf(offers: Offers): ModelChoice | null {
-	const own = offers.find(({ type }) => type === "deepseek");
-	const model = own?.models.find((each) => /flash/i.test(each));
-	return own === undefined || model === undefined ? null : choiceOf(own.provider, model);
+	for (const { provider, models } of offers) {
+		const model = models.find((each) => /deepseek.*flash/i.test(each));
+		if (model !== undefined) return choiceOf(provider, model);
+	}
+	return null;
 }
 
 export function SortingPanel({ sorting, workspace }: { readonly sorting: Sorts; readonly workspace: WorkspaceId }) {

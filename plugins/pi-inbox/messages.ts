@@ -102,7 +102,7 @@ export const messages = inboxPlugin.messages({
 		sortLimits:
 			"A secret written in plain words, with nothing that says it is one, could go. The rest of what is in a message goes as it was written.",
 		sortPick: "Choose who sorts them.",
-		sortNone: "It needs a model Pi can ask directly, DeepSeek say. Add it in Settings, Models.",
+		sortNone: "It needs a model in Pi: DeepSeek, say, or any compatible endpoint. Add it in Settings, Models.",
 		sortOn: (host: string, count: number) => `Sorted with AI by ${host} · ${count} today`,
 		sortOff: "Turn off",
 		sort_model: "The AI doesn't answer: the usual rules go on, and it tries again by itself.",
@@ -231,7 +231,7 @@ export const messages = inboxPlugin.messages({
 			"Un secreto escrito con palabras comunes, sin nada que diga que lo es, puede salir. Lo demás del mensaje sale como está escrito.",
 		sortPick: "Elegí quién los ordena.",
 		sortNone:
-			"Hace falta un modelo al que Pi le pueda preguntar directo, como DeepSeek. Agregalo en Ajustes, Modelos.",
+			"Hace falta un modelo en Pi: DeepSeek, por ejemplo, o cualquiera con una dirección compatible. Agregalo en Ajustes, Modelos.",
 		sortOn: (host: string, count: number) => `Ordenado con IA por ${host} · ${count} hoy`,
 		sortOff: "Apagar",
 		sort_model: "La IA no responde: siguen las reglas de siempre, y vuelve a intentar sola.",
