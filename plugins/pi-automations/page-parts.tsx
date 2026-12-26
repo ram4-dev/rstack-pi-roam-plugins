@@ -72,7 +72,7 @@ export function ToldForm({ input, canAnswer, pending, answer }: RequestFormProps
 			<span>
 				{t(WHAT[what])} {what === "waiting" ? null : t("note", note)}
 			</span>
-			{text === "" ? null : <Prose text={text} />}
+			{text === "" ? null : <Prose text={note === "room" || note === "stopped" ? t("roomReason", text) : text} />}
 			<div className={styles.links}>
 				{section === undefined ? null : (
 					<a className={styles.link} href={section}>

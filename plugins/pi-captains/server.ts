@@ -4,7 +4,7 @@ import { serveForAutomations } from "./automations.ts";
 import { serveBoardClock } from "./board-clock.ts";
 import { serveBoardDesk } from "./board-desk.ts";
 import { serveCaptain } from "./captain.ts";
-import { CrewListeners, CrewPlacers } from "./contract.server.ts";
+import { CrewListeners, CrewPlacers, CrewQueues } from "./contract.server.ts";
 import { CaptainSessions, Captains } from "./contract.ts";
 import { serveFlock } from "./flock.ts";
 import { serveIconLibrary } from "./icon-library.ts";
@@ -12,6 +12,7 @@ import { emojis, library } from "./library.ts";
 import { serveLobby } from "./lobby.ts";
 import { serveLogbook } from "./logbook.ts";
 import { servePosts } from "./posts.ts";
+import { serveWaiting } from "./waiting.ts";
 
 export default defineFacet((host) => {
 	serveCaptain(host);
@@ -22,7 +23,9 @@ export default defineFacet((host) => {
 	serveBoardDesk(host);
 	serveBoardClock(host);
 	serveForAutomations(host);
+	serveWaiting(host);
 	host.serve(CrewPlacers, { compose: ([first]) => first?.value });
+	host.serve(CrewQueues, { compose: ([first]) => first?.value });
 	host.serve(CrewListeners, { compose: (table) => table.map(({ value }) => value) });
 	serveIconLibrary(host, () => [...library().values(), ...emojis().values()]);
 	serveSelections(host, [Captains, CaptainSessions]);

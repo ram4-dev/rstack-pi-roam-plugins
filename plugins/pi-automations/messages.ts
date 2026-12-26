@@ -1,4 +1,5 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
+import { inSpanish } from "./balancer-reasons.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { type When, wallOf } from "./schedule.ts";
 import { dayName, whenWords } from "./words.ts";
@@ -57,6 +58,7 @@ const NOTES_ES: Readonly<Record<string, string>> = {
 
 export const messages = automationsPlugin.messages({
 	en: {
+		roomReason: (why: string) => why,
 		automation: "Automation",
 		automations: "Automations",
 		newAutomation: "New automation",
@@ -181,6 +183,7 @@ export const messages = automationsPlugin.messages({
 		openAutomation: "Open the automation",
 	},
 	es: {
+		roomReason: inSpanish,
 		automation: "Automatización",
 		automations: "Automatizaciones",
 		newAutomation: "Nueva automatización",

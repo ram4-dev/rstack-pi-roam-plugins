@@ -8,13 +8,17 @@ import {
 	type Discarded,
 	type MachineRule,
 	type Measured,
+	type Most,
 	PRIORITIES,
 	type Role,
-	type Wanted,
+	type Wanted as WantedBefore,
 } from "./contract.ts";
 import type { Barred } from "./governed.ts";
-import { braked, cpuStrain, limitOf } from "./limits.ts";
+import { braked, cpuStrain, limitOf, swapping } from "./limits.ts";
 import { OTHER_REPOS } from "./repos.ts";
+
+/** `ramGb`: what the work will need; left out, what a session does. */
+export type Wanted = WantedBefore & { readonly ramGb?: number | undefined };
 
 /** One machine, however many names it has here. */
 export type Candidate<Id extends string = string> = {
@@ -38,6 +42,16 @@ export type Candidate<Id extends string = string> = {
 	readonly sessions: number;
 	/** Those opened so lately that no measure shows them. */
 	readonly fresh: number;
+	/** What those that said it, and heavy commands, are to use there and don't yet, in GB. */
+	readonly promised: number;
+	/** What it may have in use; left out: the usual. */
+	readonly most?: Most | undefined;
+	/** Why it takes nothing just now, whatever it measures: others wait for it, or it just failed. */
+	readonly held?: string | undefined;
+	/** Why it is of no use for this one, whatever room it has: the folder asked for isn't there. */
+	readonly lacks?: string | undefined;
+	/** How much RAM it has, as last told: known also while it doesn't answer. */
+	readonly ramTotalGb?: number | undefined;
 };
 
 const BARRED: Record<Barred, string> = {
@@ -50,31 +64,36 @@ const BARRED: Record<Barred, string> = {
 const FRESH_CORES = 1;
 const FRESH_RAM_GB = 1;
 
-export type Choice<Id extends string> = {
+export type Choice<One extends Candidate> = {
 	/** From the best on. */
-	readonly ranked: readonly Candidate<Id>[];
+	readonly ranked: readonly One[];
 	readonly discarded: readonly Discarded[];
+	/** Of those, the ones it may use once they have room. */
+	readonly later: readonly One[];
 };
 
 /** Whether a session of `role` takes a place where it is opened. */
 export const takesPlace = (role: Role | undefined): boolean => role !== "architect";
 
 /** The machines of `all` that can take what is `wanted`, best first. `worker`: the ids of the worker's machine. */
-export function choose<Id extends string>(
+export function choose<One extends Candidate>(
 	config: Config,
-	all: readonly Candidate<Id>[],
+	all: readonly One[],
 	wanted: Wanted,
 	worker: readonly string[],
-): Choice<Id> {
+): Choice<One> {
 	const discarded: Discarded[] = [];
+	const later: One[] = [];
 	const able = all.filter((one) => {
-		const why = refusal(config, one, wanted, worker);
-		if (why !== null) discarded.push({ machine: one.name, why });
-		return why === null;
+		const no = refused(config, one, wanted, worker);
+		if (no === null) return true;
+		discarded.push({ machine: one.name, why: no.why });
+		if (no.later) later.push(one);
+		return false;
 	});
 	const rank = ({ rule }: Candidate) => PRIORITIES.indexOf(rule.priority);
 	const ranked = able.sort((a, b) => rank(a) - rank(b) || fullness(a) - fullness(b) || (a.name < b.name ? -1 : 1));
-	return { ranked, discarded };
+	return { ranked, discarded, later };
 }
 
 /**
@@ -85,19 +104,35 @@ export function anyway<Id extends string>(config: Config, all: readonly Candidat
 	const best = choose(config, all, {}, []).ranked[0];
 	if (best !== undefined) return best;
 	const loose = { maxSessions: null, minRamGb: null, maxCpuPercent: null, brake: false };
+	const most = { swapPercent: 0, cpuWaitPercent: 0 };
 	return all
-		.filter((one) => refusal(config, { ...one, rule: { ...one.rule, ...loose } }, {}, []) === null)
+		.filter((one) => refusal(config, { ...one, most, rule: { ...one.rule, ...loose } }, {}, []) === null)
 		.sort((a, b) => fullness(a) - fullness(b))[0];
 }
 
 /** Why `one` can't take what is wanted; `null`: it can. */
-export function refusal(
+export const refusal = (...of: Parameters<typeof refused>): string | null => refused(...of)?.why ?? null;
+
+/** Why `one` can't take it, and whether it may `later`: it only lacks room now, no rule keeps it out. */
+export function refused(
 	config: Config,
 	one: Candidate,
-	{ role, repo, complexity }: Wanted,
+	wanted: Wanted,
+	worker: readonly string[],
+): { readonly why: string; readonly later: boolean } | null {
+	const rule = ruledOut(config, one, wanted, worker);
+	if (rule !== null) return { why: rule, later: false };
+	const full = noRoom(one, wanted);
+	return full === null ? null : { why: full, later: true };
+}
+
+function ruledOut(
+	config: Config,
+	one: Candidate,
+	{ role, repo, complexity, ramGb: needs = 0 }: Wanted,
 	worker: readonly string[],
 ): string | null {
-	const { rule, measured, sessions } = one;
+	const { rule, measured } = one;
 	if (one.barred !== null) return BARRED[one.barred];
 	if (rule.receives === "never") return "excluded";
 	if (one.changed) return "another machine answers under this name now: a person has to let it in again";
@@ -118,18 +153,36 @@ export function refusal(
 	}
 	if (role === "verifier" && config.separateVerifier && one.ids.some((id) => worker.includes(id)))
 		return "its worker ran there";
+	if (one.lacks !== undefined) return one.lacks;
+	const total = measured?.ramTotalGb ?? one.ramTotalGb;
+	const kept = rule.minRamGb ?? 0;
+	if (total !== undefined && needs > total - kept)
+		return `${needs} GB never fit there: it has ${total} and keeps ${kept} free`;
+	return null;
+}
+
+function noRoom(one: Candidate, { role, ramGb: asked }: Wanted): string | null {
+	const { rule, measured, sessions } = one;
+	if (one.held !== undefined) return one.held;
 	const limit = limitOf(rule);
 	if (takesPlace(role) && limit !== null && sessions >= limit) return `full: ${sessions} of ${limit} sessions`;
 	if (measured === null) return one.problem ?? "it could not be measured";
 	const { ramGb, cpuPercent } = expected(one, measured);
-	if (rule.minRamGb !== null && ramGb < rule.minRamGb) return `${ramGb} GB of RAM available, needs ${rule.minRamGb}`;
+	// With no minimum a session comes in whatever there is; one that said what it needs, only where there is that.
+	const kept = rule.minRamGb ?? 0;
+	const needs = asked ?? (kept === 0 ? 0 : FRESH_RAM_GB);
+	const least = round(kept + needs);
+	if (ramGb < least)
+		return `${ramGb} GB of RAM available${ramGb < measured.ramGb ? ` of ${measured.ramGb}, the rest promised` : ""}, needs ${least}: ${needs} for it and ${kept} left free`;
+	const swap = swapping(measured, one.most);
+	if (swap !== null) return swap;
 	if (rule.minDiskGb !== null && measured.diskGb < rule.minDiskGb)
 		return `${measured.diskGb} GB of disk free, needs ${rule.minDiskGb}`;
 	for (const when of one.busy) {
 		const why = busyWith(when, { ramGb, cpuPercent });
 		if (why !== null) return why;
 	}
-	const short = rule.brake ? braked(measured) : null;
+	const short = rule.brake ? braked(measured, one.most) : null;
 	if (short !== null) return short;
 	if (rule.maxCpuPercent !== null && cpuPercent > rule.maxCpuPercent)
 		return `CPU at ${cpuPercent}%, takes more up to ${rule.maxCpuPercent}%`;
@@ -150,10 +203,12 @@ function busyWith(when: Busy, { ramGb, cpuPercent }: Pick<Measured, "ramGb" | "c
 	return holds.length === 0 ? null : `busy: ${holds.join(" and ")}`;
 }
 
+const round = (value: number) => Math.round(value * 10) / 10;
+
 /** The measure with what the sessions just opened are taken to use. */
-function expected({ fresh }: Candidate, { ramGb, cpuPercent, cores }: Measured) {
+function expected({ fresh, promised }: Candidate, { ramGb, cpuPercent, cores }: Measured) {
 	return {
-		ramGb: Math.max(0, Math.round((ramGb - fresh * FRESH_RAM_GB) * 10) / 10),
+		ramGb: Math.max(0, round(ramGb - fresh * FRESH_RAM_GB - promised)),
 		cpuPercent: Math.min(100, Math.round(cpuPercent + (fresh * FRESH_CORES * 100) / cores)),
 	};
 }
@@ -170,14 +225,14 @@ export function fullness(one: Candidate): number {
 	const limit = limitOf(rule);
 	return Math.max(
 		cpuPercent / 100,
-		cpuStrain(measured),
+		cpuStrain(measured, one.most),
 		measured.ramTotalGb === 0 ? 1 : 1 - ramGb / measured.ramTotalGb,
 		limit === null ? 0 : sessions / limit,
 	);
 }
 
 /** Why the first of `ranked` was chosen, in one line. */
-export function reason({ ranked }: Choice<string>): string {
+export function reason({ ranked }: Pick<Choice<Candidate>, "ranked">): string {
 	const [best, ...others] = ranked;
 	if (best === undefined) return "no machine can take it now";
 	const { rule, sessions, measured } = best;

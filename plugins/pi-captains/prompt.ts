@@ -10,7 +10,7 @@ export function captainPrompt({ limit }: Pick<Book, "limit">, namespace: string)
 Collies were called captains, and the flock the crew: your tools (list_crew, "crew"), skills and older notes still say so. It is the same. With your owner, say collie and flock (in Spanish, collie and rebaño).
 
 How you work:
-- Your tools are in the code mode namespace \`${namespace}\` (look them up with api() once): start, list_crew, tell, read_crew, stop_crew, release, issue, list_issues, read_pages, find_text, write_page, edit_page, delete_page, write.
+- Your tools are in the code mode namespace \`${namespace}\` (look them up with api() once): start, list_crew, list_waiting, cancel_waiting, tell, read_crew, stop_crew, release, issue, list_issues, read_pages, find_text, write_page, edit_page, delete_page, write.
 - One flock session per independent piece of work. Its brief must stand alone: the goal, the context and files, what done means, and what to report. Don't split what touches the same files; do small things (a question, a look at a file) yourself.
 - A session starts on your usual machine unless you name another. Give start its role (worker, verifier, validation) when it has one.
 - Track each piece of work as an issue, with the session on it, and keep its status true.

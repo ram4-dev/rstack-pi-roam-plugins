@@ -13,8 +13,10 @@ import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
 import { factOf, issueOn, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
+import { useLogbook } from "./use-logbook.ts";
 
 const ROLES = ["roles"] as const;
+const WAITING = ["waiting"] as const;
 
 /** An issue as a row names it: with its repository only where there are several. */
 export function shortRef(issue: string, repos: number): string {
@@ -38,7 +40,9 @@ export function CrewList({
 	book,
 	tracker,
 	open,
+	home,
 }: {
+	readonly home: WorkspaceId;
 	readonly crew: Crew;
 	readonly book: Book;
 	readonly tracker: Tracker;
@@ -49,9 +53,12 @@ export function CrewList({
 	const asking = useAsking();
 	const posts = useHeld(CrewRoles, book.home === null ? undefined : { workspace: book.home }, ROLES);
 	const roles = posts.kind === "ready" ? posts.held.data.roles : [];
+	// Those with no machine yet, the next one first. Read here alone: no other tab shows them.
+	const logbook = useLogbook(home, WAITING);
+	const waiting = logbook.kind === "ready" ? logbook.held.data.waiting : [];
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (rows === undefined) return null;
-	if (rows.length === 0)
+	if (rows.length === 0 && waiting.length === 0)
 		return (
 			<EmptyState.Root>
 				<EmptyState.Body>
@@ -65,6 +72,19 @@ export function CrewList({
 	return (
 		<>
 			<ul className={styles.rows}>
+				{waiting.map(({ id, name, place, why, at }) => (
+					<li className={`${styles.row} ${styles.crewRow}`} data-captain-waiting={id} key={id}>
+						<span aria-hidden="true" className={drawn.sheep} data-sheep="dormida" />
+						<span className={styles.rowBody}>
+							<span>{name}</span>
+							<span className={styles.rowMeta}>
+								<span className={styles.crewState}>{t("inQueue", place)}</span>
+								<TimeAgo at={at} />
+							</span>
+							<span className={styles.rowText}>{t("queueReason", why)}</span>
+						</span>
+					</li>
+				))}
 				{rows.map((row) => (
 					<CrewItem
 						asks={asking.has(row.row)}

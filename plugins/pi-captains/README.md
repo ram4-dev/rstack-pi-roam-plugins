@@ -118,10 +118,13 @@ Sin pedir nada, cada sesión abre donde siempre: la máquina y la carpeta del co
 | `issue` | El issue que trabaja: un número de la bitácora o `"owner/repo#57"` de GitHub. El local pasa a «en curso»; en GitHub no cambia nada |
 | `role` | `worker`, `verifier`, `validation` o `architect`. Se anota y se muestra en `list_crew` |
 | `repo`, `complexity`, `workerMachine` | Solo para el balanceador: `owner/nombre`, `low`/`medium`/`high`, y la máquina donde corrió el worker de un verifier |
+| `ramGb`, `priority` | Solo para el balanceador: los GB que va a necesitar su trabajo, y `high` si es urgente |
 
 Antes de crear nada se comprueba que la máquina exista, que vos y tus agentes puedan trabajar en ella, que responda (hasta 15 segundos) y que la carpeta esté. Si algo falla después, se deshace: la sesión queda archivada y vacía, sin rol anotado, y el issue vuelve a como estaba. Puede quedar una carpeta temporal vacía. Lo que no se deshace solo es un apagado del servidor justo en el medio.
 
-Collies no decide qué máquina conviene ni pone cupos por máquina. Eso es de otro plugin, `ram4.balancer`. Si está instalado y tiene alguna máquina configurada, `start` le pide dónde abrir y responde también `placed`: la máquina, el motivo y lo que descartó. Una máquina pedida a mano vale solo si sus reglas la permiten, y si no hay lugar no se crea la sesión ni se toca el issue. Sin él, apagado o sin configurar, `start` funciona como está descrito arriba y `repo`, `complexity` y `workerMachine` no hacen nada. El contrato entre los dos está en `contract.server.ts`.
+Collies no decide qué máquina conviene ni pone cupos por máquina. Eso es de otro plugin, `ram4.balancer`. Si está instalado y tiene alguna máquina configurada, `start` le pide dónde abrir y responde también `placed`: la máquina, el motivo y lo que descartó. Una máquina pedida a mano vale solo si sus reglas la permiten, y si ninguna puede tomarla no se crea la sesión ni se toca el issue. Sin él, apagado o sin configurar, `start` funciona como está descrito arriba y `repo`, `complexity` y `workerMachine` no hacen nada. El contrato entre los dos está en `contract.server.ts`.
+
+**Si solo falta lugar, la sesión espera.** Con Balancer 0.3.0, `start` responde `queued` con su lugar en la cola y el motivo. El encargo queda guardado y la sesión se abre sola cuando se libera una máquina. El collie recibe un mensaje al abrirse, si pasaron 24 horas o si ya no puede abrirse. Mientras tanto se ve en el rebaño, también en el celular, y él la consulta con `list_waiting` y la saca con `cancel_waiting`, que avisa si ya se abrió. Si apagás el balanceador, el collie se entera en unos 10 minutos y la sesión deja de esperar. El issue pasa a «en curso» recién al abrirse.
 
 **Elegir máquina no aísla.** Una sesión puede mudarse sola a otra donde sus agentes tengan permiso. Para que no lleguen a una máquina, por ejemplo la que guarda la clave que firma diseños, sacales el permiso **Work** sobre ella en Pi.
 

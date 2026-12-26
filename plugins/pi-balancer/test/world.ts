@@ -99,6 +99,20 @@ export async function machine(
 	return id;
 }
 
+/** From now on `machine` says that too, or answers in another way. */
+export const says = (machine: MachineId, now: Partial<Says>, how: "works" | "fails" | "hangs" = "works") => {
+	const { says, how: hows } = shared.balancerTestMachines!;
+	says.set(machine, { ...says.get(machine)!, ...now });
+	hows.set(machine, how);
+};
+
+/** From now on `machine` has none of the folders asked for, or has them again. */
+export const hasFolders = (machine: MachineId, has: boolean) => {
+	const { noFolder } = shared.balancerTestMachines!;
+	if (has) noFolder.delete(machine);
+	else noFolder.add(machine);
+};
+
 /** From now on another machine, `id`, answers as `machine`. */
 export const becomes = (machine: MachineId, id: string) => {
 	const { says } = shared.balancerTestMachines!;
@@ -117,9 +131,16 @@ export const allow = (machine: MachineId, rule: Partial<MachineRule> = {}) =>
 	asOwner((edit, ctx) => edit.setMachine({ machine, rule: { receives: "on", ...rule } }, ctx));
 
 type OpenArgs = Partial<Omit<Parameters<Use["open"]>[0], "workspace">>;
-/** Opens a session as the asker's agents. */
-export const open = (asked: OpenArgs = {}): Promise<Opened> =>
-	asAgents(asker, (use, ctx) => use.open({ workspace: home, name: "Opened", ...asked }, ctx));
+/** Asks for a session as the asker's agents: it waits where there is no room. */
+export const ask = (asked: OpenArgs = {}) =>
+	asAgents(asker, (use, ctx) => use.open({ workspace: home, name: "Asked", ...asked }, ctx));
+/** Opens a session as the asker's agents, or not at all. */
+export const open = async (asked: OpenArgs = {}): Promise<Opened> => {
+	// One from before the queue doesn't know of it, and says no at once anyway.
+	const answer = await ask({ name: "Opened", ...(kind === BalancerKind ? { queue: false } : {}), ...asked });
+	if (answer.opened === "queued") throw new Error("it waits");
+	return answer;
+};
 /** Opens one that must open; its session and machine. */
 export async function opened(asked: OpenArgs = {}) {
 	const answer = await open(asked);
@@ -182,7 +203,7 @@ export async function start(
 	script?: (home: WorkspaceId) => string[],
 ): Promise<void> {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "balancer-")));
-	shared.balancerTestMachines = { home: folder, how: new Map(), says: new Map(), asked: [] };
+	shared.balancerTestMachines = { home: folder, how: new Map(), says: new Map(), noFolder: new Set(), asked: [] };
 	// A plugin lies in no other plugin's folder, and Pi's own are below this one's node_modules: both run from copies.
 	const plugins = [join(folder, "pi-balancer"), join(folder, "test-machines")] as const;
 	await copyPlugin(ROOT, plugins[0]);
@@ -230,5 +251,6 @@ export async function close(): Promise<void> {
 	through(BalancerKind);
 	delete process.env.RSTACK_DISPATCH;
 	await t?.close(context);
-	await rm(folder, { recursive: true, force: true });
+	// Nothing was made yet where the start itself failed: that is what is to be read.
+	if (folder !== undefined) await rm(folder, { recursive: true, force: true });
 }

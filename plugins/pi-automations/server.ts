@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { check, NotAllowed } from "./access.ts";
 import { Clock, placesOf, settingsOf } from "./clock.ts";
-import { AutomationHosts, AutomationPlacers } from "./contract.server.ts";
+import { AutomationHosts, AutomationPlacers, AutomationQueues, Waiters } from "./contract.server.ts";
 import {
 	type Act,
 	type AutomationId,
@@ -65,6 +65,9 @@ function checkWhen(when: When, minMinutes: number, now: number): void {
 	if (nextRuns(when, now, 1).length === 0) throw invalid("args", "automations: that time is gone or doesn't exist");
 }
 
+/** The longest a new automation waits for that: a machine slow to say who it is stops nobody. */
+const NOTED_MS = 10_000;
+
 export default defineFacet((host) => {
 	serveStore(host);
 	serveSelections(host, [Automations, AutomationsHere, Troubled, Targets]);
@@ -77,6 +80,12 @@ export default defineFacet((host) => {
 	let captains: () => ReturnType<ConstructorParameters<typeof Clock>[0]["captains"]> = () => undefined;
 	host.serve(AutomationHosts, { compose: ([first]) => first?.value });
 	host.serve(AutomationPlacers, { compose: ([first]) => first?.value });
+	host.serve(AutomationQueues, { compose: ([first]) => first?.value });
+
+	/** Once it is noted which Pi this is: an automation made before that would make it look like a copy, and none run. */
+	const noted = Promise.withResolvers<void>();
+	const whenNoted = () =>
+		Promise.race([noted.promise, new Promise<void>((resolve) => setTimeout(resolve, NOTED_MS).unref())]);
 
 	/** Refuses a plan its owner may not run, or one that runs too often. */
 	const checkPlan = async (plan: Plan, owner: Owner, place: WorkspaceId, root: Root) => {
@@ -92,12 +101,14 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		const hosts = self.registry(AutomationHosts);
 		const placers = self.registry(AutomationPlacers);
+		const queues = self.registry(AutomationQueues);
 		serveRequestTypes(self, [Told]);
 		captains = () => hosts.value;
 		const ours = new Clock({
 			host: () => runtime.value.host,
 			captains: () => hosts.value,
 			placer: () => placers.value,
+			queue: () => queues.value,
 			room: roomHere,
 		});
 		clock = ours;
@@ -107,6 +118,7 @@ export default defineFacet((host) => {
 				// Before anything runs: whether this is the Pi these automations were made in.
 				const identity = await identityOf(runtime.value.dataDir);
 				const { held } = await store.here({ identity, confirmed: false }, root);
+				noted.resolve();
 				if (held)
 					reportError(
 						"automations: this Pi is a copy or was restored: none runs until a person confirms it",
@@ -115,6 +127,19 @@ export default defineFacet((host) => {
 					);
 				await ours.run(root);
 			}, ctx);
+		});
+	});
+
+	// Apart from the clock: that registry is another plugin's, and the clock starts whether it is there or not.
+	contribute(host, automationsPlugin.id("queue-waiter"), (self) => {
+		self.contribute(Waiters, {
+			origin: automationsPlugin.name,
+			granted: (ticket, root) => ticking().granted(ticket, root),
+			ended: async (ticket, how, why, root) => {
+				const [state, note] =
+					how === "cancelled" ? (["stopped", "stopped"] as const) : (["failed", "room"] as const);
+				await ticking().ended(ticket, state, why, root, note);
+			},
 		});
 	});
 
@@ -132,6 +157,7 @@ export default defineFacet((host) => {
 						: undefined;
 			if (owner === undefined) throw forbidden("automations: a person or a captain makes one");
 			await checkPlan(plan, owner, workspace, ctx);
+			await whenNoted();
 			await (await ctx.get(Store, {})).add({ automation: thing, plan, owner, now: ticking().now() }, ctx);
 		},
 		made: async ({ thing }, ctx) => {

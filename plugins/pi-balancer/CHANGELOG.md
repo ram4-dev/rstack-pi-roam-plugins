@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0]
+
+- **A queue.** A session a collie, an automation or an agent asks for while no machine has room waits, and opens by itself on the first that has: in order, the urgent first, one at a time with a minute between. Whoever asked gets a message when it opens, when a day went by, or when it can't open any more. It outlives a restart, with none lost and none opened twice. One no rule lets in, or that never fits, is still refused at once.
+- The Settings show who waits, for what and why, on a phone too; an Admin moves or cancels one.
+- **Room counts what was promised.** `ramGb` says what a session's work will need: only a machine it fits in takes it, and keeps that for it. What rstack's `heavy-turn` let commands have and they don't use yet counts too.
+- **The minimums are what is left free after opening:** a machine needs its minimum and 1 GB more, or `ramGb`, to take a session. Where nobody set it, that is 1 GB of RAM on a machine of up to 8, 1.5 on a larger one, and 3 of disk; also with a `dispatch.json` that gives no `minFree`. `0` is none. A minimum a machine set here already has stays.
+- A machine more than half into its swap with little memory left takes none. One that says what can't be is taken as not answering, and one where a session could not be opened rests 5 minutes.
+- `dispatch.json` may give each machine its own `minFree` and `max`, and say how long the queue waits (`queue`).
+- Pi's owner is told once when a machine sessions work on is past its limits, with what takes the most memory and of which session where that can be told.
+- More than 50 sessions at work no longer hang the count of them.
+- What to do to keep agents off a machine is said with what Pi has: the agents' role at the place, or Disable here.
+
 ## [0.2.1]
 
 - Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).

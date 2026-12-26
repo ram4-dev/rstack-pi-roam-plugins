@@ -133,7 +133,7 @@ function RunItem({ run, zone }: { readonly run: Run; readonly zone: string }) {
 			{due === null ? <span className={styles.muted}>{t("tried")}</span> : null}
 			{late ? <span className={styles.muted}>{t("late", due, zone)}</span> : null}
 			{note === "" ? null : <span className={styles.muted}>{t("note", note)}</span>}
-			{text === "" ? null : <Prose text={text} />}
+			{text === "" ? null : <Prose text={note === "room" || note === "stopped" ? t("roomReason", text) : text} />}
 			{session === null ? null : (
 				<a className={styles.link} href={links.href({ kind: "workspace", workspace: session })}>
 					{t("openSession")}

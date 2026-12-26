@@ -156,7 +156,7 @@ class Clock {
 }
 
 /** The captains' places: an archived one is in no list. */
-async function homes(root: Root): Promise<readonly WorkspaceId[]> {
+export async function homes(root: Root): Promise<readonly WorkspaceId[]> {
 	const pi = await (await root.get(Things, {})).pi({}, root);
 	const held = await root.get(SelectionList, {
 		screen: captainsPlugin.id("board-watch"),
@@ -173,7 +173,7 @@ async function homes(root: Root): Promise<readonly WorkspaceId[]> {
 	}
 }
 
-async function logbookOf(home: WorkspaceId, root: Root): Promise<string | undefined> {
+export async function logbookOf(home: WorkspaceId, root: Root): Promise<string | undefined> {
 	const { list } = await root.get(ThingsList, { workspace: home, kind: LogbookKind.name, from: "" });
 	const { rows } = await until(list, () => true, root);
 	const row = rows.findLast((each) => each.from === null);

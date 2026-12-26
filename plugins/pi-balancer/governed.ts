@@ -2,7 +2,8 @@
 // for which repos; what rstack doesn't have (priority, pause, CPU) stays as set here, and so does a person's `never`.
 
 import { foldName } from "@earendil-works/pi-roam/v1";
-import { type Config, type FileView, MACHINE_ROLES, type MachineRule, NEW_MACHINE } from "./contract.ts";
+import { type Config, type FileView, MACHINE_ROLES, type MachineRule, type Most, NEW_MACHINE } from "./contract.ts";
+import { usualMinRam } from "./limits.ts";
 
 /** Why a machine receives nothing by the file: only a captain's there, not in it, or it was never valid. */
 export type Barred = "captain" | "absent" | "invalid";
@@ -12,6 +13,8 @@ export type Governed = {
 	readonly barred: Readonly<Record<string, Barred>>;
 	/** Names of the file that no machine of this Pi has, or more than one. */
 	readonly unmatched: readonly string[];
+	/** What each may have in use, by machine id; one that isn't here has the usual (`limits.ts`). */
+	readonly most: Readonly<Record<string, Most>>;
 };
 
 /** `config` as `file` leaves it for machines `rows` of this Pi, matched by name. */
@@ -19,8 +22,10 @@ export function governed(
 	config: Config,
 	file: FileView | null,
 	rows: readonly { readonly machine: string; readonly name: string }[],
+	/** How much RAM a machine has, where it told. */
+	ramOf: (machine: string) => number | undefined = () => undefined,
 ): Governed {
-	if (file === null) return { config, barred: {}, unmatched: [] };
+	if (file === null) return { config, barred: {}, unmatched: [], most: {} };
 	const { dispatch } = file;
 	const own = (id: string) => config.machines[id] ?? NEW_MACHINE;
 	const closed = (id: string): MachineRule => ({
@@ -31,7 +36,7 @@ export function governed(
 		rows.map(({ machine }) => [machine, dispatch === null ? "invalid" : "absent"]),
 	);
 	const machines = Object.fromEntries(rows.map(({ machine }) => [machine, closed(machine)]));
-	if (dispatch === null) return { config: { ...config, machines, repos: [] }, barred, unmatched: [] };
+	if (dispatch === null) return { config: { ...config, machines, repos: [] }, barred, unmatched: [], most: {} };
 
 	const found = new Map(
 		dispatch.machines.flatMap(({ name }) => {
@@ -39,7 +44,8 @@ export function governed(
 			return named.length === 1 ? [[name, named[0]!.machine] as const] : [];
 		}),
 	);
-	for (const { name, roles, maxSessions } of dispatch.machines) {
+	const mosts: Record<string, Most> = {};
+	for (const { name, roles, maxSessions, minRamGb, minDiskGb, most } of dispatch.machines) {
 		const id = found.get(name);
 		if (id === undefined) continue;
 		const works = MACHINE_ROLES.filter((role) => roles.includes(role));
@@ -51,9 +57,10 @@ export function governed(
 			receives: never ? "never" : "on",
 			roles: works,
 			maxSessions: maxSessions ?? "auto",
-			minRamGb: dispatch.minRamGb,
-			minDiskGb: dispatch.minDiskGb,
+			minRamGb: minRamGb ?? usualMinRam(ramOf(id)),
+			minDiskGb,
 		};
+		mosts[id] = most;
 	}
 	return {
 		config: {
@@ -70,6 +77,7 @@ export function governed(
 			})),
 		},
 		barred,
+		most: mosts,
 		unmatched: dispatch.machines.map(({ name }) => name).filter((name) => !found.has(name)),
 	};
 }
