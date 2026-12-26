@@ -136,7 +136,12 @@ it("a picture, and what an ability is, come through Pi's own server, to who play
 		const play = withTicks(arena, "play")!;
 		const { data } = await play.picture({ id: Number(art), kind: "front" }, ctx);
 		assert.equal(Buffer.from(data, "base64").subarray(1, 4).toString(), "PNG");
-		const count = net.asked.length;
+		// The machine's two are drawn meanwhile: until they are, others are asked for.
+		let count = -1;
+		while (count !== net.asked.length) {
+			count = net.asked.length;
+			await pause(600);
+		}
 		const about = await play.about({ creature: Number(art), move: -1 }, ctx);
 		assert.deepEqual([about.name, about.reached], [ability, true]);
 		assert.match(about.text.en, /^What gift/);
