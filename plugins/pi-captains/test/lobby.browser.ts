@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { APP, BESIDE, FLOCK, flockGithub, startFlock } from "./flock.ts";
 import { captainPage } from "./issue-page.ts";
-import { makeCollie } from "./more-collies.ts";
+import { BROKEN, makeCollie } from "./more-collies.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SPACES = fileURLToPath(new URL("../../pi-workspaces/", import.meta.url));
@@ -161,6 +161,12 @@ it("says of each session what the sidebar does, live, and links to it", { skip: 
 			// By night what waits is in the same red.
 			await browser.wait(`${RED} > 20`);
 		}
+		// With the sidebar away Pi writes the page's title in that row: it isn't there twice, nor over the button.
+		await browser.click("[data-coding-rail-collapse]");
+		await browser.wait(`document.querySelector("[data-title-bar-title]")?.innerText.includes("Lobby")`);
+		assert.ok(await browser.evaluate(`document.querySelector("[data-lobby] h2").offsetWidth <= 1`));
+		await browser.click("[data-lobby-pause]");
+		await browser.wait(`document.querySelector("[data-lobby-pause=paused]") !== null`);
 		assert.deepEqual(errors(browser), []);
 		assert.deepEqual(github.writes(), []);
 	} finally {
@@ -332,6 +338,7 @@ it("fills a phone, and its card comes up from the foot beside who it is about", 
 			icon: "collie:auris:3a62c4",
 			sessions: [{ name: "Rebotes", does: "works" }],
 		});
+		await makeCollie(page, { name: "Datos", mission: "Go.", script: [BROKEN] });
 		await browser.call("Emulation.setUserAgentOverride", {
 			userAgent: await browser.evaluate<string>("navigator.userAgent"),
 			acceptLanguage: "es-AR",
@@ -351,6 +358,16 @@ it("fills a phone, and its card comes up from the foot beside who it is about", 
 		// The one that waits, at the field's foot, is above the card about it.
 		const mobile = `[...document.querySelectorAll("[data-lobby-collie]")].find((each) => each.innerText.startsWith("Mobile"))`;
 		assert.match(await browser.evaluate<string>(`${mobile}.innerText`), /\n1 oveja te espera$/);
+		// A collie that failed says why, and has a sign in the field too.
+		const failed = `[...document.querySelectorAll("[data-lobby-name]")].filter((each) => each.querySelector("[data-lobby-failed]")).map((each) => each.innerText.replace(/\\s+/g, " "))`;
+		await browser.wait(`${failed}.length === 1`);
+		assert.deepEqual(await browser.evaluate(failed), ["✕ Datos"]);
+		assert.match(
+			await browser.evaluate<string>(
+				`[...document.querySelectorAll("[data-lobby-collie]")].find((each) => each.innerText.startsWith("Datos")).innerText`,
+			),
+			/\nFalló: ./,
+		);
 		const crew = await page.lead((book, ctx) => book.listCrew({}, ctx));
 		const { session } = crew.find(({ name }) => name === "Pago con tarjeta")!;
 		await choose(browser, session);

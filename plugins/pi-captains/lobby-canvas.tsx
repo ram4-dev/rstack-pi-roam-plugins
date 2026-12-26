@@ -80,6 +80,7 @@ export function LobbyField({ flocks, told, paused, still, chosen, foot, covered,
 							data-waits={flock.asks ? "" : undefined}
 							key={flock.id}
 						>
+							{flock.status === "failed" ? <b data-lobby-failed="">✕</b> : null}
 							<span>{flock.name}</span>
 							{flock.status === "unread" ? <i className={styles.dot} data-lobby-unread="" /> : null}
 						</span>

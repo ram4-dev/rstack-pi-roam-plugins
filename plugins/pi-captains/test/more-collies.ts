@@ -16,6 +16,8 @@ import { Captain, type CaptainInput, type CrewRole, LogbookKind } from "../contr
 import type { captainPage } from "./issue-page.ts";
 
 export type Does = "works" | "asks" | "fails" | "answers" | "stops";
+/** Cut off: the test model can't read it, so the run fails. */
+export const BROKEN = "\u0001call bash {";
 const SCRIPTS: Record<Does, string[]> = {
 	works: [callAnswer("bash", { command: "sleep 200" })],
 	stops: [callAnswer("bash", { command: "sleep 200" })],
@@ -25,8 +27,7 @@ const SCRIPTS: Record<Does, string[]> = {
 		}),
 		"Pregunté.",
 	],
-	/** Cut off: the test model can't read it. */
-	fails: ["\u0001call bash {"],
+	fails: [BROKEN],
 	answers: ["Listo."],
 };
 export type Made = { readonly name: string; readonly does: Does; readonly role?: CrewRole };

@@ -69,7 +69,7 @@ El collie hace lo primero que valga:
 | Te espera | Viene al frente, con la marca roja. Si tiene ovejas trabajando, siguen sin él |
 | Tiene ovejas trabajando | Las arrea |
 | Trabaja él | De pie, atento |
-| Falló | Sentado. No se duerme |
+| Falló | Sentado, con una ✕ junto a su nombre. No se duerme |
 | Quieto | Sentado |
 | Quieto, y nada de su rebaño cambió en la última hora | Duerme al lado de la cucha |
 

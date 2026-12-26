@@ -110,6 +110,11 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+/* It failed: a sign beside its name, as bright as it on that ground. */
+.name > b {
+	color: #ff9d9d;
+}
+
 .name[data-chosen] {
 	outline: 2px solid #fff;
 }
