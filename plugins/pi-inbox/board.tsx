@@ -1,12 +1,11 @@
 // The section: the list at one side and what is open at the other, in Pi's own tabs. On a phone, one or the other.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	plugin,
 	type ThingViewProps,
-	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -24,16 +23,14 @@ import {
 	panesOf,
 	paneTree,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type ComponentProps, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import { requestsBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
 import { type Service, useAnswers, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
 import styles from "./inbox.module.css";
-import { Last } from "./last.ts";
-import { type Act, type Filter, List, PAGE } from "./list.tsx";
+import { type Act, type Filter, List, NO_FILTER, PAGE } from "./list.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
@@ -55,6 +52,15 @@ const DID = {
 	read: "didRead",
 	unread: "didUnread",
 } as const;
+
+const ATTENTION: SourceAsk = { view: "waits", words: "", limit: 500, people: [] };
+
+/** What scrolls it: Pi's own page. */
+function scrollerOf(element: Element | null): Element | null {
+	for (let at = element; at !== null; at = at.parentElement)
+		if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+	return document.scrollingElement;
+}
 
 /** The keys of Mail, by what they press: in the row one is at, or in the conversation that is open. */
 const KEYS: Readonly<Record<string, readonly [inRow: string, inOpen: string]>> = {
@@ -104,31 +110,25 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const narrow = useNarrowViewport();
 	const [bar, room] = useRowRoom();
 	const { services, apart } = useServices(workspace);
-	const host = useHost();
-	const [last, setLast] = usePreference(Last);
-	const [mine, setMine] = useState<Partial<Filter>>({});
-	const filter: Filter = { words: "", limit: PAGE, ...last, ...mine };
-	const narrowTo = (part: Partial<Filter>) => {
-		const next = { ...filter, limit: PAGE, ...part };
-		setMine(next);
-		if (part.view === undefined && part.service === undefined) return;
-		// Not kept is no harm: it is only where the next page starts.
-		host
-			.root((ctx) => setLast({ view: next.view, service: next.service }, ctx), BACKGROUND_CONTEXT)
-			.catch(() => undefined);
-	};
+	/** Gone with the page: next time, everything is there again. */
+	const [filter, setFilter] = useState<Filter>({ ...NO_FILTER, limit: PAGE });
+	const narrowTo = (part: Partial<Filter>) => setFilter((before) => ({ ...before, limit: PAGE, ...part }));
 	const { view, words, limit } = filter;
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
 	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }));
+	/** Asked for apart: however old, all of it is on top. */
+	const { answers: attention, feeds: more } = useAnswers(workspace, services, () => ({ ask: ATTENTION }));
 	/** Each row that was seen: what a tab is called and where its answer goes out, also once it left the list. */
 	const [known, setKnown] = useState<Readonly<Record<string, Row>>>({});
 	useEffect(() => {
-		const rows = Object.entries(answers).flatMap(([source, each]) => each.rows.map((row) => ({ ...row, source })));
+		const rows = [answers, attention].flatMap((all) =>
+			Object.entries(all).flatMap(([source, each]) => each.rows.map((row) => ({ ...row, source }))),
+		);
 		setKnown((before) => ({
 			...before,
 			...Object.fromEntries(rows.map((row) => [paneName(row.source, row.id), row])),
 		}));
-	}, [answers]);
+	}, [answers, attention]);
 	const [did, setDid] = useState<{
 		readonly says: string;
 		readonly act: Act | "closed";
@@ -143,6 +143,8 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	}, [did]);
 
 	const whole = useRef<HTMLDivElement>(null);
+	/** On a phone a conversation takes the list's place: back from it, the list is where it was. */
+	const place = useRef(0);
 	const at = route.value;
 	const shown = at.kind === "open" ? (paneName(at.source, at.id) as PaneId) : undefined;
 	const [{ tree: kept }, keep] = usePageSlot(Tabs, workspace);
@@ -166,6 +168,11 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		setLeaving(shown);
 		route.replace(next === undefined ? { kind: "list" } : { kind: "open", ...ofPane(next) });
 	};
+	useLayoutEffect(() => {
+		if (!narrow || shown !== undefined || place.current === 0) return;
+		scrollerOf(whole.current)?.scrollTo({ top: place.current, behavior: "instant" });
+		place.current = 0;
+	}, [narrow, shown]);
 	// The keys work from the moment it shows.
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
@@ -187,6 +194,22 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 				}),
 			failed(what),
 		);
+	/** Each is one of its own: what one refuses is said, and the others go. */
+	const all = async (rows: readonly Row[]) => {
+		const undos = await Promise.allSettled(
+			rows.map((row) => answers[row.source]?.act(row.id, "done") ?? Promise.reject(new Error())),
+		);
+		const done = undos.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
+		setDid({
+			act: "done",
+			says: t("didAll", done.length, rows.length - done.length),
+			undo: async () => {
+				await Promise.all(done.map((undo) => undo()));
+			},
+		});
+	};
+	/** How many times the person asked for what is in sight: again, of one already open, is to look again. */
+	const [look, setLook] = useState(1);
 	const contentOf = (pane: PaneId) => {
 		const { source, id } = ofPane(pane);
 		const service = services.find((each) => each.id === source);
@@ -194,6 +217,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			<Conversation
 				account={answers[source]?.account}
 				id={id}
+				look={shown === pane ? look : 0}
 				reach={at.kind === "open" && shown === pane ? at.reach : undefined}
 				row={known[pane]}
 				onClose={(done) => {
@@ -208,13 +232,17 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const list = (
 		<List
 			answers={answers}
+			attention={attention}
 			filter={filter}
 			apart={apart}
 			onAct={act}
+			onAll={(rows) => void all(rows)}
 			onFilter={narrowTo}
-			onOpen={({ source, id, reach }) =>
-				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) })
-			}
+			onOpen={({ source, id, reach }) => {
+				place.current = scrollerOf(whole.current)?.scrollTop ?? 0;
+				setLook((before) => before + 1);
+				route.go({ kind: "open", source, id, ...(reach === undefined ? {} : { reach }) });
+			}}
 			open={at.kind === "open" ? `${at.source} ${at.id}` : ""}
 			services={services}
 			workspace={workspace}
@@ -249,6 +277,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
 			<div className={styles.phone} data-inbox-board="phone" onKeyDown={pressed} ref={whole} tabIndex={-1}>
 				{feeds}
+				{more}
 				{shown === undefined ? null : (
 					<div className={styles.back}>
 						<IconButton
@@ -286,6 +315,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		// biome-ignore lint/a11y/noStaticElementInteractions: its keys are short ways to the buttons in it.
 		<div className={styles.board} data-inbox-board="desktop" onKeyDown={pressed} ref={whole} tabIndex={-1}>
 			{feeds}
+			{more}
 			<header
 				className={styles.head}
 				ref={bar}
@@ -337,6 +367,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 function Conversation({
 	service: { id: name, title, source },
 	id,
+	look,
 	reach,
 	row,
 	account,
@@ -345,6 +376,7 @@ function Conversation({
 }: {
 	readonly service: Service;
 	readonly id: string;
+	readonly look: number;
 	readonly reach: string | undefined;
 	readonly row: Row | undefined;
 	readonly account: SourceAccount | undefined;
@@ -364,6 +396,7 @@ function Conversation({
 				<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
 					<source.View
 						id={id}
+						look={look}
 						{...(onClose === undefined ? {} : { onClose })}
 						{...(reach === undefined ? {} : { reach })}
 						workspace={workspace}

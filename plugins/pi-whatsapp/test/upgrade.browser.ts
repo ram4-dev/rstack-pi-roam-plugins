@@ -107,7 +107,7 @@ it("updates with a page and a session open, and goes back", { skip: BROWSER_SKIP
 			await read.seen({ chat: ANA }, ctx);
 		});
 		await page.open(`/at/w/${w.pi}?app=${CodingApp}`);
-		await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "2"`);
+		await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "1"`);
 		await ask("segundo", "dos");
 
 		// Back to 0.1.2.
