@@ -1,7 +1,8 @@
 #!/bin/bash
 # Mira por qué se frena un proceso, sin tocarlo:  bash mirar-freno.sh <pid del servidor de Pi> [segundos, 3600]
 # Escribe una línea por cada segundo en que esperó al disco: en qué esperaba el núcleo (wchan) y cuántas páginas trajo
-# del disco (cargas). Muchas cargas: memoria en swap. fsync, jbd2 o wait_on_page_writeback: escritura.
+# del disco (cargas). Muchas cargas: memoria que volvió del disco, en general de swap. jbd2: un guardado que espera al
+# diario. rq_qos_wait: el disco no da abasto con las escrituras. folio_wait_bit_common puede ser lectura o escritura.
 pid=$1; end=$((SECONDS + ${2:-3600}))
 [ -r "/proc/$pid/stat" ] || { echo "No puedo leer el proceso $pid" >&2; exit 1; }
 before=
