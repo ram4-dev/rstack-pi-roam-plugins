@@ -124,4 +124,4 @@ corta los procesos de sesión; las que trabajaban retoman cuando Pi vuelve. Se c
 setsid nohup bash aplicar-con-guardia.sh <install>/current > ~/arreglo-pi.log 2>&1 < /dev/null &
 ```
 
-En [`upstream/`](upstream/README.md) está qué ya se sabe de estas fallas en el repo de Pi, y cómo proponer lo que falta.
+[`upstream/latido.md`](upstream/latido.md) tiene lo necesario para informar a Pi Roam la que falta: el corte por un freno.
