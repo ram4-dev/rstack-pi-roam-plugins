@@ -60,20 +60,22 @@ type Takes = {
 	readonly pick?: typeof MAY;
 	readonly spends?: typeof MAY;
 };
+/** One image at most: of what is asked, tried or told. */
+const ONE_IMAGE = [0, 1] as const;
 /** What each kind has besides what they all may: a title, a text, a short name, a session and a report. */
 const TAKES: { readonly [kind in Kind]: Takes } = {
-	text: {},
+	text: { files: ONE_IMAGE },
 	job: { stage: NEEDED },
-	decision: { actions: [2, 3], spends: MAY },
-	question: { actions: [2, 3] },
+	decision: { files: ONE_IMAGE, actions: [2, 3], spends: MAY },
+	question: { files: ONE_IMAGE, actions: [2, 3] },
 	choice: { files: [2, 4], pick: MAY },
-	trouble: { value: MAY },
+	trouble: { files: ONE_IMAGE, value: MAY },
 	compare: { files: [2, 2] },
 	images: { files: [1, 6] },
 	video: { files: [1, 1] },
 	audio: {},
 	number: { value: NEEDED, series: [2, 8] },
-	try: { url: NEEDED, actions: [1, 1] },
+	try: { files: ONE_IMAGE, url: NEEDED, actions: [1, 1] },
 };
 const OWN = ["stage", "files", "actions", "series", "value", "url", "pick", "spends"] as const;
 
@@ -194,7 +196,7 @@ export function readPiece(given: unknown): Read {
 				"files label",
 				files.map(({ label }) => label),
 			);
-		put("files", files);
+		if (files.length > 0) put("files", files);
 	}
 	if (takes.actions !== undefined) {
 		const actions = list("actions", takes.actions).map(

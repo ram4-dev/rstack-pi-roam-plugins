@@ -57,7 +57,7 @@ export const showTool = (own: () => Held | undefined) =>
 			files: opt(
 				described(
 					arr(obj({ path: str(), label: opt(str()) })),
-					"Images or a video on your machine; compare: before, after; choice: one each",
+					"Images or a video on your machine. compare: before, after; choice: one each; decision, question, try, trouble, text: may have one image",
 				),
 			),
 			actions: opt(described(arr(str()), "The buttons. decision, question: 2 or 3; try: 1")),

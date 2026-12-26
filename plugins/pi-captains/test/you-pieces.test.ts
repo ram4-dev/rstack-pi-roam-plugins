@@ -83,6 +83,19 @@ describe("what a piece may be", () => {
 		assert.equal(pieceOf(given("images", { files: files(...many(6)) })).files?.length, 6);
 	});
 
+	it("may have one image of what is asked, tried or told", () => {
+		for (const kind of ["decision", "question", "try", "trouble", "text"] as const) {
+			const image = [{ path: "/work/cobro.png" }];
+			assert.deepEqual(pieceOf(given(kind, { files: image })), given(kind, { files: image }));
+			assert.deepEqual(pieceOf(given(kind, { files: files("El cobro") })).files, files("El cobro"));
+			assert.equal("files" in pieceOf(given(kind, { files: [] })), false);
+			refuses(given(kind, { files: files("a", "b") }), /^files: 0 to 1, not 2/);
+		}
+		for (const kind of ["job", "audio", "number"] as const) refuses(given(kind, { files: files("a") }), /^files: a /);
+		// It is no answer of its own.
+		assert.deepEqual(choicesOf(pieceOf(given("question", { files: files("Pesos") }))), ["Pesos", "Dólares"]);
+	});
+
 	it("counts characters as they are seen", () => {
 		const family = "👨‍👩‍👧‍👦";
 		assert.equal(pieceOf(given("job", { title: family.repeat(60) })).title, family.repeat(60));
