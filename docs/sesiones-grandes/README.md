@@ -124,4 +124,4 @@ corta los procesos de sesión; las que trabajaban retoman cuando Pi vuelve. Se c
 setsid nohup bash aplicar-con-guardia.sh <install>/current > ~/arreglo-pi.log 2>&1 < /dev/null &
 ```
 
-[`UPSTREAM.md`](UPSTREAM.md) es el borrador, en inglés, para proponer las correcciones a Pi Roam.
+En [`upstream/`](upstream/README.md) está qué ya se sabe de estas fallas en el repo de Pi, y cómo proponer lo que falta.
