@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.limits",
+	"version": "9.0.0",
+	"title": "Limits of another shape",
+	"description": "A stand-in for a Limits that counts in another way, for this plugin's tests."
+}
