@@ -20,7 +20,7 @@ Solo Chrome, Edge y los demás basados en Chromium doblan la luz en el canto. Sa
 
 ## Con RAM4 look
 
-Encendidos los dos, se ve este. Quedan de RAM4 los íconos y el collie mini. Al apagarlo, RAM4 vuelve como estaba, sin recargar.
+Encendidos los dos, se ve este. Quedan de RAM4 los íconos, el inicio y el collie mini; elegir otra paleta no cambia nada mientras tanto. Al apagarlo, RAM4 vuelve como estaba, sin recargar.
 
 ## Cómo está hecho
 

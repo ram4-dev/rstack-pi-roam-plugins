@@ -90,7 +90,7 @@ function draw(w: number, h: number, { radius, bezel }: Lens): { readonly map: st
 			map.data[at + 1] = 128 - ny * moved * 127;
 			map.data[at + 2] = Math.min(1, facing(nx, ny) * (line + glow)) * 255;
 			map.data[at + 3] = 255;
-			middle.data[at + 3] = (0.12 + 0.88 * part * part * (3 - 2 * part)) * 255;
+			middle.data[at + 3] = (0.3 + 0.7 * part * part * (3 - 2 * part)) * 255;
 		}
 	}
 	paint.putImageData(map, 0, 0);

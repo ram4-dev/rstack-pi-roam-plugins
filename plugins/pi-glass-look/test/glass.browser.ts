@@ -95,7 +95,7 @@ for (const [name, beside] of [
 	["Pi's own look", []],
 ] as const)
 	it(`on it wins over ${name}, off it leaves no trace, and nothing loads again`, { skip: BROWSER_SKIP }, async () => {
-		const p = await dressed({ plugins: [...APPS, ...beside, GLASS], post: false, flock: [] });
+		const p = await dressed({ plugins: [...APPS, ...beside], post: false, flock: [] });
 		const { browser, turn } = p;
 		try {
 			const look = () => browser.evaluate(LOOK_OF_PAGE);
@@ -103,12 +103,13 @@ for (const [name, beside] of [
 				await browser.wait(`(${WORN} !== null) === ${worn}`);
 				await rest(1500);
 			};
+			await p.install();
 			await p.talk(1);
-			await turn(false, "ram4.glass");
+			await rest(3000);
 			await settle(false);
 			const before = await look();
 			await browser.evaluate(`window.stays = true`);
-			await turn(true, "ram4.glass");
+			await turn(true);
 			await settle(true);
 			assert.equal(
 				await browser.evaluate(
@@ -117,7 +118,7 @@ for (const [name, beside] of [
 				await browser.evaluate(`getComputedStyle(document.body).getPropertyValue("--glass-ground")`),
 			);
 			assert.notDeepEqual(await look(), before);
-			await turn(false, "ram4.glass");
+			await turn(false);
 			await settle(false);
 			assert.deepEqual(await look(), before);
 			assert.equal(await browser.evaluate(`window.stays`), true, "the same page all along");
@@ -132,6 +133,8 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 	const behind = `getComputedStyle(document.querySelector("[data-composer]")).backdropFilter`;
 	try {
 		await p.talk(1);
+		// Automatic may have gone down a step already: the machine that tests is a slow one.
+		await p.glass(1);
 		await browser.wait(`${WORN} === "lens" && ${behind}.includes("url(")`);
 		for (const [name, value] of [
 			["prefers-reduced-transparency", "reduce"],

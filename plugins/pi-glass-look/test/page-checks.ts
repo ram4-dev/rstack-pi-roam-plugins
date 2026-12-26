@@ -62,36 +62,51 @@ export const DIM_TEXTS = `(() => {
 	return [...new Set(dim)];
 })()`;
 
-/** What can be pressed in view, by its name, and whether a press at its middle reaches it. */
+/**
+ * What can be pressed in view, by its name, and whether a press at its middle reaches it. With a window or a menu open,
+ * only what is in it; what a list has scrolled past its edge, or under the field, is not in view.
+ */
 export const PRESSABLE = `(() => {
 	const all = {};
 	const seen = {};
+	const open = [...document.querySelectorAll("[data-base-ui-portal]")].filter((each) => each.querySelector("[role=dialog], [role=menu]") !== null).at(-1);
 	for (const each of document.querySelectorAll("button, a[href], input, [role=textbox], [role=menuitem], [role=tab], [role=combobox], [role=switch]")) {
 		const box = each.getBoundingClientRect();
 		const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 		if (box.width < 4 || box.height < 4 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
 		if (!each.checkVisibility({ visibilityProperty: true })) continue;
+		if (open !== undefined && !open.contains(each)) continue;
+		const dock = document.querySelector("[data-main-foot] [data-composer]")?.getBoundingClientRect().top ?? innerHeight;
+		let clipped = each.closest("[data-transcript-scroller]") !== null && box.bottom > dock;
+		for (let at = each.parentElement; at !== null; at = at.parentElement) {
+			if (getComputedStyle(at).overflowY === "visible") continue;
+			const edge = at.getBoundingClientRect();
+			clipped ||= y < edge.top || y > edge.bottom || x < edge.left || x > edge.right;
+		}
+		if (clipped) continue;
 		const short = each.getAttribute("aria-label") ?? each.textContent.trim().slice(0, 40);
 		const name = short + " #" + (seen[short] = (seen[short] ?? 0) + 1);
 		const hit = document.elementFromPoint(x, y);
-		all[name] = hit !== null && (each.contains(hit) || hit.contains(each));
+		all[name] = hit !== null && (each.contains(hit) || hit.contains(each) || each.closest("label")?.contains(hit) === true);
 	}
 	return all;
 })()`;
 
-/** How the page is: the root's marks and styles, what hangs from the body, and how a hundred pieces look. */
+/** How the page is: the root's marks and styles, what hangs from the body, and how each kind of piece looks. */
 export const LOOK_OF_PAGE = `(() => {
 	const root = document.documentElement;
-	const names = ["color", "background-color", "background-image", "border-radius", "font-family", "font-style", "box-shadow", "backdrop-filter", "padding", "margin"];
-	const pieces = [...document.querySelectorAll("body *")].filter((each) => each.getClientRects().length > 0 && each.closest("[role=status], [role=tooltip]") === null);
+	const names = ["color", "background-color", "background-image", "border", "border-radius", "font", "letter-spacing", "box-shadow", "backdrop-filter", "padding", "margin", "transition", "scale"];
+	const kinds = ["html", "body", "main", "[data-coding-sidebar]", "[data-coding-rail-foot]", "[data-coding-rail] a", "[data-coding-rail] [data-current], [data-coding-rail] :has(> a[data-active])", "[data-coding-splitter]", "[data-pane-tabs]", "[data-pane-tab]", "[role=tab]", "[data-transcript]", "[data-transcript-scroller]", "[data-transcript-scroller] > *", "[data-transcript-markdown] p", "[data-transcript-markdown] table", "[data-transcript-markdown] :not(pre) > code", "[data-code-snippet]", "[data-transcript-user] > div", "[data-main-foot]", "[data-composer]", "[data-composer-field]", "[data-composer-send]", "[data-composer-footer]", "time", "[data-account]", "button[data-hierarchy]"];
+	const looks = (style) => names.map((name) => style.getPropertyValue(name)).join(" | ");
 	return {
 		root: [...root.attributes].map(({ name, value }) => name + "=" + value).sort(),
 		body: document.body.children.length,
 		glass: document.querySelectorAll("[style*='--glass'], [data-glass], [data-glass-filters]").length,
-		pieces: pieces.filter((_, at) => at % Math.ceil(pieces.length / 150) === 0).map((each) => {
-			const style = getComputedStyle(each);
+		pieces: Object.fromEntries(kinds.map((kind) => {
+			const each = document.querySelector(kind);
+			if (each === null) return [kind, "none"];
 			const { x, y, width, height } = each.getBoundingClientRect();
-			return each.tagName + " " + [x, y, width, height].map(Math.round) + " " + names.map((name) => style.getPropertyValue(name)).join(" | ");
-		}),
+			return [kind, [[x, y, width, height].map(Math.round), ...[null, "::before", "::after"].map((part) => looks(getComputedStyle(each, part)))].join(" || ")];
+		})),
 	};
 })()`;

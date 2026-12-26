@@ -1,8 +1,8 @@
 // A Pi with all that the look dresses, for its browser tests: a collie with its flock, a chat full of code, mail, WhatsApp
 // and an agent that asks. Everything in it is invented, by the fakes of the plugins beside this one: they are imported by
 // path, as their types need packages this plugin doesn't have.
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, mkdir, realpath, symlink } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -174,16 +174,26 @@ export async function dressed({
 			await has(selector);
 			await browser.evaluate(`${q(selector)}.click()`);
 		},
-		/** Turns plugins on or off as the Plugins page does, and waits for the page to have them so. */
-		turn: (on: boolean, ...names: string[]) =>
-			server.host.root(
-				async (ctx) =>
-					(await server.host.registry(ServerRuntime, ctx)).value.plugins.change(
-						{ kind: "switch", request: { plugins: names, on } } as never,
-						ctx,
-					),
-				context,
-			),
+		/** This plugin as a person's own, installed and off: one the server starts with can't be turned off. */
+		install: async () => {
+			const own = (path: string) => !["node_modules", "test"].includes(basename(path));
+			const to = join(server.userRoot, "pi-glass-look");
+			await cp(GLASS, to, { recursive: true, filter: own });
+			await mkdir(join(to, "node_modules"));
+			const pi = "node_modules/@earendil-works";
+			await symlink(await realpath(join(GLASS, pi)), join(to, pi));
+			await server.apply(context);
+		},
+		/** Turns this plugin on or off as the Plugins page does. */
+		turn: async (on: boolean) => {
+			const answer: Fake = await asServer(async (ctx) =>
+				(await server.host.registry(ServerRuntime, context)).value.plugins.change(
+					{ kind: "switch", request: { plugins: ["ram4.glass"], on } } as never,
+					ctx,
+				),
+			);
+			if (answer.kind === "refused") throw new Error(JSON.stringify(answer));
+		},
 		/** The collie's screen: its chat, with its flock and its issues beside it. */
 		collie: async () => {
 			await page.open(`/at/w/${page.home}?app=${CodingApp}`);
@@ -196,7 +206,9 @@ export async function dressed({
 			await has(FIELD);
 			for (let n = 1; n <= times; n += 1) {
 				await browser.type(FIELD, n % 2 === 1 ? "¿Por qué no baja el total?" : "Que usen todos la misma cuenta.");
-				await browser.enter();
+				// On a phone Enter is a new line.
+				await browser.wait(`${q("[data-composer-send]:not([disabled], [data-disabled])")} !== null`);
+				await browser.evaluate(`${q("[data-composer-send]")}.click()`);
 				await browser.wait(`document.querySelectorAll("[data-transcript-answer-foot]").length >= ${n}`);
 			}
 		},
@@ -217,9 +229,9 @@ export async function dressed({
 			await browser.evaluate(
 				`(${q(row)}.matches("button, [role=combobox]") ? ${q(row)} : ${q(row)}.querySelector("button, [role=combobox]")).click()`,
 			);
-			await has("[role=option]");
-			await browser.evaluate(`document.querySelectorAll("[role=option]")[${amount}].click()`);
-			await browser.wait(`${q("[role=option]")} === null`);
+			await has("[role=option], [role=menuitemradio]");
+			await browser.evaluate(`document.querySelectorAll("[role=option], [role=menuitemradio]")[${amount}].click()`);
+			await browser.wait(`${q("[role=option], [role=menuitemradio]")} === null`);
 		},
 		shot: async (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)),
 		end: async () => {
