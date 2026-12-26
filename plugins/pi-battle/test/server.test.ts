@@ -29,8 +29,10 @@ import { arenaOf, asServer, BATTLE, LIMITS, piOf, session, used } from "./world.
 
 let t: TestServer;
 let pi: WorkspaceId;
+let net: ReturnType<typeof api>;
 let [ana, beto]: PagePerson[] = [];
 before(async () => {
+	net = api();
 	t = await testServer({ plugins: [BATTLE, LIMITS] }, context);
 	pi = await piOf(t);
 	ana = await machineOwner(t, context);
@@ -39,6 +41,7 @@ before(async () => {
 after(async () => {
 	assert.deepEqual(t.errors, []);
 	await t.close(context);
+	net.stop();
 });
 
 type Arena = Reference<typeof ArenaKind.contract>;
@@ -84,14 +87,6 @@ it("the level is of who made the sessions, also by its agents; not of who may re
 	assert.equal(mine.team.length, 2);
 });
 
-it("only who runs Pi turns PokéAPI on; it is off until then", async () => {
-	await playing(beto, async (arena, ctx) => {
-		assert.equal(withTicks(arena, "configure"), undefined);
-		assert.equal((await seen(arena, "a team", ({ ready }) => ready, ctx)).api, false);
-	});
-	await playing(ana, async (arena) => assert.notEqual(withTicks(arena, "configure"), undefined));
-});
-
 it("two people, on the server; and it is there after Pi starts again", async () => {
 	const id = await playing(ana, async (hers, one) =>
 		playing(beto, async (his, two) => {
@@ -134,25 +129,25 @@ it("without Limits, everybody is level 5 and plays", async () => {
 	}
 });
 
-it("a picture comes through Pi's own server, to who plays, and only with PokéAPI on", async () => {
-	const fake = api();
-	const ask = { id: 7, kind: "front" } as const;
-	try {
-		await playing(beto, async (arena, ctx) =>
-			assert.deepEqual(await withTicks(arena, "play")!.picture(ask, ctx), { data: "" }),
-		);
-		await playing(ana, async (arena, ctx) => {
-			await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
-			const { team } = await seen(arena, "PokéAPI's", ({ from, ready }) => from === "api" && ready, ctx);
-			assert.match(team[0]!.creature.name.es, /^Criatura/);
-		});
-		await playing(beto, async (arena, ctx) => {
-			const { data } = await withTicks(arena, "play")!.picture(ask, ctx);
-			assert.equal(Buffer.from(data, "base64").subarray(1, 4).toString(), "PNG");
-		});
-	} finally {
-		fake.stop();
-	}
+it("a picture, and what an ability is, come through Pi's own server, to who plays", async () => {
+	await playing(beto, async (arena, ctx) => {
+		const { team } = await seen(arena, "a team", ({ ready }) => ready, ctx);
+		const { art, ability, moves } = team[0]!.creature;
+		const play = withTicks(arena, "play")!;
+		const { data } = await play.picture({ id: Number(art), kind: "front" }, ctx);
+		assert.equal(Buffer.from(data, "base64").subarray(1, 4).toString(), "PNG");
+		const count = net.asked.length;
+		const about = await play.about({ creature: Number(art), move: -1 }, ctx);
+		assert.deepEqual([about.name, about.reached], [ability, true]);
+		assert.match(about.text.en, /^What gift/);
+		const hit = await play.about({ creature: Number(art), move: 1 }, ctx);
+		assert.deepEqual(hit.name, moves[1]!.name);
+		assert.match(hit.text.es, /^Pega el golpe/);
+		// Of one that isn't theirs, nothing; and nobody is asked for it.
+		const other = [1, 2, 3].find((id) => team.every(({ creature }) => creature.art !== `${id}`))!;
+		assert.equal((await play.about({ creature: other, move: -1 }, ctx)).name.en, "");
+		assert.equal(net.asked.length, count);
+	});
 });
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -183,16 +178,13 @@ async function apart(
 		[t, pi, ana] = [own, await piOf(own), await machineOwner(own, context)];
 		await fn(own, net);
 	} finally {
+		// It may have been started again meanwhile.
+		const last = t;
 		[t, pi, ana, beto] = kept;
 		net.stop();
-		await own.close(context);
+		await last.close(context);
 	}
 }
-const turnApi = (on: boolean) =>
-	playing(ana, async (arena, ctx) => {
-		await withTicks(arena, "configure")!.setApi({ on }, ctx);
-	});
-
 it("files that were cut in its cache don't stop Pi, nor the game", async () => {
 	const all = await uncaught(() =>
 		apart([BATTLE], async (own) => {
@@ -206,8 +198,7 @@ it("files that were cut in its cache don't stop Pi, nor the game", async () => {
 			await mkdir(cache, { recursive: true });
 			for (const file of ["whole.json", "type-1.json", `${CREATURE}-7.json`]) await writeFile(join(cache, file), "");
 			await playing(ana, async (arena, ctx) => {
-				await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
-				const { team } = await seen(arena, "a team", ({ ready, from }) => ready && from === "api", ctx);
+				const { team } = await seen(arena, "a team", ({ ready }) => ready, ctx);
 				assert.equal(team.length, 2);
 			});
 			assert.deepEqual(JSON.parse(await readFile(join(cache, "whole.json"), "utf8")).length >= 2, true);
@@ -219,7 +210,6 @@ it("files that were cut in its cache don't stop Pi, nor the game", async () => {
 
 it("somebody with no role isn't there: nothing is asked for them, nor kept", () =>
 	apart([BATTLE], async (own, net) => {
-		await turnApi(true);
 		await playing(ana, async (arena, ctx) => seen(arena, "a team", ({ ready }) => ready, ctx));
 		const nobody = await person(own, { name: "Nadie" }, context);
 		const viewer = await person(own, { name: "Mira", in: [pi], role: "viewer" }, context);
@@ -243,7 +233,7 @@ it("somebody with no role isn't there: nothing is asked for them, nor kept", () 
 		await playing(viewer, async (arena, ctx) => seen(arena, "a team", ({ ready }) => ready, ctx));
 	}));
 
-it("nothing more is asked for once the setting is off, the game closed, or the plugin gone", async () => {
+it("nothing is asked for before the game is open, once it is closed, or with the plugin gone", async () => {
 	const all = await uncaught(() =>
 		apart([LIMITS], async (own, net) => {
 			// As a person's own plugin: it can be taken away.
@@ -263,16 +253,9 @@ it("nothing more is asked for once the setting is off, the game closed, or the p
 				const count = net.asked.length;
 				while (net.asked.length < count + 3) await pause(10);
 			};
-			await turnApi(true);
-			await playing(ana, async (arena, ctx) => {
-				await loading();
-				await withTicks(arena, "configure")!.setApi({ on: false }, ctx);
-				await quiet("the setting is off");
-				const { from } = await seen(arena, "a team", ({ ready }) => ready, ctx);
-				assert.equal(from, "own");
-				await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
-				await loading();
-			});
+			await quiet("nobody opened it");
+			assert.equal(net.asked.length, 0);
+			await playing(ana, loading);
 			await quiet("the game is closed");
 			await playing(ana, async (arena, ctx) => {
 				await loading();
@@ -304,3 +287,81 @@ it("a Limits that counts in another way: level 5, and it plays", async () => {
 	await rm(folder, { recursive: true });
 	assert.deepEqual(all, []);
 });
+
+it("PokéAPI out of reach with nothing kept: it is told, and tried again when asked; then it is played without it", () =>
+	apart([BATTLE], async (own, net) => {
+		net.down(true);
+		await playing(ana, async (arena, ctx) => {
+			const play = withTicks(arena, "play")!;
+			const view = await seen(arena, "it to be told", ({ unreachable }) => unreachable, ctx);
+			assert.deepEqual([view.ready, view.team], [false, []]);
+			await play.askAgain({}, ctx);
+			assert.equal((await seen(arena, "the same", ({ drawing }) => !drawing, ctx)).unreachable, true);
+			net.down(false);
+			await play.askAgain({}, ctx);
+			assert.equal((await seen(arena, "a team", ({ ready }) => ready, ctx)).unreachable, false);
+			// The machine's two are kept by now.
+			while ((await seen(arena, "a team", () => true, ctx)).match === null) await play.machine(ctx);
+			net.down(true);
+			const { match } = await seen(arena, "a battle", ({ match }) => match !== null, ctx);
+			await play.giveUp({ match: match!.id }, ctx);
+			await play.leave({ match: match!.id }, ctx);
+			for (let times = 0; times < 2; times++) {
+				await play.machine(ctx);
+				const { match, unreachable } = await seen(arena, "another", ({ match }) => match !== null, ctx);
+				assert.equal(unreachable, false, "with those that are kept");
+				await play.giveUp({ match: match!.id }, ctx);
+				await play.leave({ match: match!.id }, ctx);
+			}
+		});
+		assert.deepEqual(own.errors, []);
+	}));
+
+it("a Pi that kept what 0.1 did: its setting and its own creatures go, and what was won stays", () =>
+	apart([BATTLE], async (own) => {
+		const creature = (n: number) => ({
+			...{ id: `own-${n}`, name: { es: "Uno", en: "One" }, types: ["x"], moves: [], ability: { es: "", en: "" } },
+			...{ stats: { hp: 80, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 }, art: "own:x" },
+		});
+		const team = { creatures: [creature(1), creature(2)], types: { x: { es: "X", en: "X" } }, chart: {} };
+		const past = [{ at: 5, rival: "Beto", machine: false, won: true, why: "fainted" }];
+		const row = { person: ana.person, own: team, api: null, drawnOn: "", won: 2, lost: 1, past };
+		const side = {
+			level: 5,
+			active: 0,
+			seen: [true, false],
+			team: team.creatures.map((creature) => ({ creature, hp: 9, most: 9 })),
+		};
+		const seat = (person: string) => ({ person, name: person, level: 5, goneAt: 0, again: false, left: false });
+		const battle = { dice: 1, turn: 3, chart: {}, sides: [side, side], happened: [], end: null };
+		const playing_ = {
+			id: "b",
+			seats: [seat(ana.person), seat("")],
+			battle,
+			types: {},
+			choices: [null, null],
+			at: 1,
+			endsAt: 2,
+		};
+		const kept = (kind: "person" | "battle" | "setting") =>
+			asServer(t, async (ctx) => (await ctx.get(Store, {})).all({ kind }, ctx));
+		await asServer(own, async (ctx) => {
+			const rows = [
+				{ kind: "person" as const, id: ana.person, body: JSON.stringify(row) },
+				{ kind: "battle" as const, id: "b", body: JSON.stringify(playing_) },
+				{ kind: "setting" as const, id: "api", body: '{"api":false}' },
+			];
+			await (await ctx.get(Store, {})).put({ rows }, ctx);
+		});
+		const again = await own.restart(context);
+		t = again;
+		await playing(ana, async (arena, ctx) => {
+			const view = await seen(arena, "a team", ({ ready }) => ready, ctx);
+			assert.deepEqual([view.match, view.won, view.lost, view.past.length], [null, 2, 1, 1]);
+			assert.ok(view.team.every(({ creature }) => /^Criatura/.test(creature.name.es)));
+		});
+		assert.deepEqual([await kept("battle"), await kept("setting")], [[], []]);
+		const [person] = (await kept("person")).map((body) => JSON.parse(body) as object);
+		assert.ok(person !== undefined && !("own" in person) && !("api" in person));
+		assert.deepEqual(again.errors, []);
+	}));

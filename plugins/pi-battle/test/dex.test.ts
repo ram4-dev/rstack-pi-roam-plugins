@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { Cancelled, Dex, Unreachable } from "../dex.ts";
-import { effectOn } from "../engine.ts";
+import { type Creature, effectOn } from "../engine.ts";
 import { api, CREATURE } from "./api.ts";
 
 let folder: string;
@@ -88,9 +88,31 @@ it("a picture comes from where they are kept, or not at all", async () => {
 	assert.equal(fake.asked.filter((url) => url.includes("elsewhere")).length, count);
 });
 
+it("what an ability or an attack is: in a line, the one told most, in Spanish or else in English", async () => {
+	const dex = new Dex(folder);
+	const { creatures } = await dex.team(7);
+	const count = fake.asked.length;
+	for (const { id, ability, moves } of creatures) {
+		const at = Number(/\d+/.exec(ability.en)![0]);
+		assert.deepEqual(await dex.about(Number(id)), {
+			name: ability,
+			about: { es: at % 2 ? "" : `Lo que hace el don ${at}.`, en: `What gift ${at} does.` },
+		});
+		for (const { name } of moves) {
+			const n = /\d+/.exec(name.en)![0];
+			assert.deepEqual(await dex.about(Number(id), name.en), {
+				name,
+				about: { es: `Pega el golpe ${n}.`, en: `Lands hit ${n}.` },
+			});
+		}
+		assert.deepEqual((await dex.about(Number(id), "Nobody's")).about, { es: "", en: "" });
+	}
+	assert.equal(fake.asked.length, count, "all of it came when they were drawn");
+});
+
 /** A folder and an API of its own, whose answers `change` may put its hands in. */
 async function apart(
-	fn: (dex: () => Dex, folder: string, net: { asked: string[] }) => Promise<void>,
+	fn: (dex: () => Dex, folder: string, net: ReturnType<typeof api>) => Promise<void>,
 	change: (url: string, answer: () => Promise<Response>, init?: RequestInit) => Promise<Response> = (_url, answer) =>
 		answer(),
 ): Promise<void> {
@@ -274,3 +296,50 @@ it("called off: what is on its way is cut, and nothing else is asked for; later 
 				init?.signal?.addEventListener("abort", cut, { once: true });
 			}),
 	));
+
+it("kept before there were descriptions: it is played with, and each is asked for once, when somebody looks", () =>
+	apart(async (dex, own, net) => {
+		const { creatures } = await dex().team(3);
+		const [one] = creatures as [Creature];
+		for (const file of await readdir(own)) {
+			if (!/^(ability|move)-/.test(file)) continue;
+			const { about: _about, ...before } = JSON.parse(await readFile(join(own, file), "utf8"));
+			await writeFile(join(own, file), JSON.stringify(before));
+		}
+		const count = net.asked.length;
+		net.down(true);
+		const later = dex();
+		assert.deepEqual((await later.team(3)).creatures, creatures);
+		await assert.rejects(later.about(Number(one.id)), Unreachable);
+		assert.deepEqual((await dex().team(3)).creatures, creatures, "what was kept still is");
+		net.down(false);
+		await assert.rejects(later.about(Number(one.id)), Unreachable, "it doesn't insist by itself");
+		later.wake();
+		const [a, b] = await Promise.all([later.about(Number(one.id)), later.about(Number(one.id))]);
+		assert.deepEqual(a, b);
+		assert.match(a.about.en, /^What gift/);
+		assert.match((await later.about(Number(one.id), one.moves[0]!.name.en)).about.es, /^Pega/);
+		await dex().about(Number(one.id));
+		assert.equal(net.asked.length, count + 3, "one out of reach, and one for each");
+	}));
+
+it("a description that isn't one: too long, or not a text, is none or isn't kept", async () => {
+	for (const [text, is] of [
+		["x".repeat(5_000), ""],
+		["  a\u0000b\n\nc ", "a b c"],
+		["<img src=x>", "<img src=x>"],
+	] as const)
+		await apart(
+			async (dex) => {
+				const one = dex();
+				const [first] = (await one.team(3)).creatures as [Creature];
+				assert.equal((await one.about(Number(first.id))).about.en, is);
+			},
+			async (url, answer) => {
+				const said = await answer();
+				if (!url.includes("/ability/")) return said;
+				const entry = { flavor_text: text, language: { name: "en" } };
+				return Response.json({ ...((await said.json()) as object), flavor_text_entries: [entry] });
+			},
+		);
+});

@@ -17,7 +17,6 @@ import {
 	type Seat,
 } from "../engine.ts";
 import { levelFor, tokensFor } from "../level.ts";
-import { OWN, OWN_CHART, ownTeam } from "../own.ts";
 import { invented } from "./invented.ts";
 
 type Teams = (seed: number) => readonly Creature[];
@@ -36,7 +35,7 @@ function many(
 	level: number,
 	more: number,
 	teams: Teams,
-	chart = OWN_CHART,
+	chart = invented.chart,
 	players = [machine, machine],
 ) {
 	let [won, turns, time, tired] = [0, 0, 0, 0];
@@ -65,43 +64,39 @@ function many(
 	return { won: percent(won), turns: turns / count, seconds: time / count / 1000, tired: percent(tired) };
 }
 
-const SETS: readonly (readonly [string, Teams, typeof OWN_CHART])[] = [
-	["ours", ownTeam, OWN_CHART],
-	["151 invented ones", invented.team, invented.chart],
-];
-for (const [name, teams, chart] of SETS)
-	it(`${name}: always ends, in minutes, and the level is an edge and not the battle`, () => {
-		const same = many(4000, 25, 0, teams, chart);
-		const ten = many(4000, 25, 10, teams, chart);
-		const hundredfold = many(4000, 16, 22, teams, chart);
-		const most = many(1000, 5, 55, teams, chart);
-		console.log(name, { same, ten, hundredfold, most });
-		assert.ok(same.won > 47 && same.won < 53, `even: ${same.won}`);
-		assert.ok(ten.won > 56 && ten.won < 78, `ten more: ${ten.won}`);
-		assert.ok(hundredfold.won > ten.won && hundredfold.won < 92, `a hundred times the tokens: ${hundredfold.won}`);
-		assert.ok(same.turns > 6 && same.turns < 15, `turns: ${same.turns}`);
-		assert.ok(same.tired < 1);
-	});
+it("always ends, in minutes, and the level is an edge and not the battle", () => {
+	const { team: teams, chart } = invented;
+	const same = many(4000, 25, 0, teams, chart);
+	const ten = many(4000, 25, 10, teams, chart);
+	const hundredfold = many(4000, 16, 22, teams, chart);
+	const most = many(1000, 5, 55, teams, chart);
+	console.log({ same, ten, hundredfold, most });
+	assert.ok(same.won > 47 && same.won < 53, `even: ${same.won}`);
+	assert.ok(ten.won > 56 && ten.won < 78, `ten more: ${ten.won}`);
+	assert.ok(hundredfold.won > ten.won && hundredfold.won < 92, `a hundred times the tokens: ${hundredfold.won}`);
+	assert.ok(same.turns > 6 && same.turns < 15, `turns: ${same.turns}`);
+	assert.ok(same.tired < 1);
+});
 
 it("ends too when both only do anything", () => {
-	const { tired } = many(3000, 5, 0, ownTeam, OWN_CHART, [anything, anything]);
+	const { tired } = many(3000, 5, 0, invented.team, invented.chart, [anything, anything]);
 	assert.ok(tired < 2);
 	const change: Player = (battle, seat) =>
 		canChange(battle.sides[seat]) ? { kind: "change" } : { kind: "attack", move: 0 };
-	assert.equal(many(20, 5, 0, ownTeam, OWN_CHART, [change, change]).tired, 100);
+	assert.equal(many(20, 5, 0, invented.team, invented.chart, [change, change]).tired, 100);
 });
 
 it("the machine plays better than chance", () => {
-	const { won } = many(3000, 25, 0, ownTeam, OWN_CHART, [machine, machine]);
+	const { won } = many(3000, 25, 0, invented.team, invented.chart, [machine, machine]);
 	let better = 0;
 	for (let seed = 1; seed <= 3000; seed++) {
 		const random = dicer(seed);
 		let battle = begin(
 			[
-				{ level: 25, team: ownTeam(seed) },
-				{ level: 25, team: ownTeam(seed * 31) },
+				{ level: 25, team: invented.team(seed) },
+				{ level: 25, team: invented.team(seed * 31) },
 			],
-			OWN_CHART,
+			invented.chart,
 			seed,
 		);
 		while (battle.end === null) battle = play(battle, [machine(battle, 0, random), anything(battle, 1, random)]);
@@ -113,10 +108,10 @@ it("the machine plays better than chance", () => {
 it("same dice, same battle; the one before isn't touched", () => {
 	const start = begin(
 		[
-			{ level: 20, team: [OWN[0]!, OWN[1]!] },
-			{ level: 20, team: [OWN[2]!, OWN[3]!] },
+			{ level: 20, team: [invented.all[0]!, invented.all[1]!] },
+			{ level: 20, team: [invented.all[2]!, invented.all[3]!] },
 		],
-		OWN_CHART,
+		invented.chart,
 		42,
 	);
 	const kept = structuredClone(start);
@@ -139,8 +134,8 @@ it("types: twice, half, none, and both of a creature's count", () => {
 		[["b"], ["c"], ["d"], ["b", "b"], ["b", "c"], ["z"]].map((types) => effectOn(chart, "a", types)),
 		[2, 0.5, 0, 4, 1, 1],
 	);
-	const immune = { ...OWN[0]!, types: ["d"] };
-	const attacker = { ...OWN[1]!, moves: [{ ...OWN[1]!.moves[0]!, type: "a", accuracy: 100 }] };
+	const immune = { ...invented.all[0]!, types: ["d"] };
+	const attacker = { ...invented.all[1]!, moves: [{ ...invented.all[1]!.moves[0]!, type: "a", accuracy: 100 }] };
 	const entry = (creature: Creature) => ({ level: 20, team: [creature, creature] });
 	const { happened } = play(begin([entry(attacker), entry(immune)], chart, 1), [
 		{ kind: "attack", move: 0 },
@@ -152,10 +147,10 @@ it("types: twice, half, none, and both of a creature's count", () => {
 it("gone or given up: the other wins, once", () => {
 	const battle = begin(
 		[
-			{ level: 5, team: ownTeam(1) },
-			{ level: 5, team: ownTeam(2) },
+			{ level: 5, team: invented.team(1) },
+			{ level: 5, team: invented.team(2) },
 		],
-		OWN_CHART,
+		invented.chart,
 		1,
 	);
 	const end = endFor(battle, 0, "left");
