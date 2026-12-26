@@ -2,8 +2,8 @@ import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 
 export type MailRoute =
 	| { readonly kind: "list" }
-	/** The accounts, and signing in to one. */
-	| { readonly kind: "accounts" }
+	/** The accounts, and signing in to one; `again`: that one, at once. */
+	| { readonly kind: "accounts"; readonly again?: string }
 	/** What agents read and left (`agent-parts.web.ts`). */
 	| { readonly kind: "agents" }
 	| { readonly kind: "thread"; readonly id: string }
@@ -29,10 +29,15 @@ export function threadOf(id: string): { readonly account: string; readonly threa
 export const mailRoute: RouteShape<MailRoute> = {
 	parse: ([first, id, ...more]) => {
 		if (first === undefined) return { value: { kind: "list" }, inner: [] };
-		if (first === "accounts" && id === undefined) return { value: { kind: "accounts" }, inner: [] };
+		if (first === "accounts" && more.length === 0)
+			return { value: { kind: "accounts", ...(id === undefined ? {} : { again: id }) }, inner: [] };
 		if (first === "agents" && id === undefined) return { value: { kind: "agents" }, inner: [] };
 		if ((first !== "thread" && first !== "letter") || id === undefined || more.length > 0) return undefined;
 		return { value: { kind: first, id }, inner: [] };
 	},
-	format: (value) => (value.kind === "list" ? [] : "id" in value ? [value.kind, value.id] : [value.kind]),
+	format: (value) => {
+		if (value.kind === "list") return [];
+		const id = "id" in value ? value.id : value.kind === "accounts" ? value.again : undefined;
+		return id === undefined ? [value.kind] : [value.kind, id];
+	},
 };

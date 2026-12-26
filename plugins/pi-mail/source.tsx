@@ -2,19 +2,20 @@
 // and its pictures and links go as there.
 
 import { Button } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type IdOf } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useAction, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import { BACKGROUND_CONTEXT, type IdOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, useAction, useHost, useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
-import { type Account, DeskKind, type Reason, type WaitRow } from "./contract.ts";
+import { type Account, DeskKind, type LetterLine, type Reason, type WaitRow } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
+import type { AnswerWithNeeds, SourceNeed } from "./needs.web.ts";
 import { Outbox } from "./outbox.tsx";
-import { MailIcon, REASON_WORDS, useTrouble } from "./parts.tsx";
-import { threadId, threadOf } from "./route.ts";
+import { MailIcon, REASON_WORDS, useSendTrouble, useTrouble } from "./parts.tsx";
+import { type MailRoute, mailRoute, threadId, threadOf } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { asksPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
+import { asksPerson, type Held, needsPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
 
 const LIST = ["mine", "waiting", "firsts", "letters"] as const;
 const FIRSTS = 200;
@@ -30,14 +31,93 @@ function stateOf(ready: boolean, accounts: readonly Account[]): SourceAnswer["st
 	return accounts.some(({ state }) => state === "waiting") ? "late" : "on";
 }
 
+/** What of the mail needs its person, each with what puts it right; and the ways into its section. */
+function useNeeds(workspace: WorkspaceId, desk: ThingId | undefined, held: Held | undefined) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const host = useHost();
+	const say = useTrouble();
+	const sayWhy = useSendTrouble();
+	if (held === undefined || desk === undefined) return {};
+	const { letters, mine } = held.data;
+	const { read, write } = held.can;
+	const { accounts, ready } = mine;
+	const to = (route: MailRoute) =>
+		links.href({ kind: "thing", workspace, thing: desk }, { kind: "piece", piece: mailRoute.format(route) });
+	const asPerson = <T,>(fn: Parameters<typeof host.root<T>>[0]) => host.root(fn, BACKGROUND_CONTEXT);
+	const nameOf = (account: string) => accounts.find(({ id }) => id === account)?.name ?? "";
+	const ofAccount = ({ id, name: who, kind, state, trouble, refused }: Account): SourceNeed[] => [
+		...(state === "stopped"
+			? [
+					{
+						...{ id: `account ${id}`, who, says: trouble === undefined ? t("needsYou") : say(trouble, kind) },
+						fix: { label: t("again"), href: to({ kind: "accounts", again: id }) },
+					},
+				]
+			: []),
+		...(state === "waiting" && trouble !== undefined
+			? [
+					{
+						...{ id: `account ${id}`, who, says: `${say(trouble, kind)} ${t("retrying")}`, quiet: true as const },
+						fix: { label: t("retryNow"), run: () => asPerson((ctx) => read!.refresh({}, ctx)) },
+					},
+				]
+			: []),
+		...(refused > 0
+			? [
+					{
+						...{ id: `refused ${id}`, who, says: t("refused", who) },
+						fix: { label: t("seen"), run: () => asPerson((ctx) => read!.noted({ account: id }, ctx)) },
+					},
+				]
+			: []),
+	];
+	const ofLetter = (line: LetterLine): SourceNeed => {
+		const { id, subject, state, trouble, people, went, from, thread, home } = line;
+		const about = `«${subject === "" ? t("noSubject") : subject}»`;
+		const of = { id: `letter ${id}`, who: nameOf(line.account) };
+		if (!needsPerson(line))
+			return {
+				...{ ...of, says: `${about}: ${t("wentSwapped", went, from)}` },
+				fix: { label: t("seen"), run: () => asPerson((ctx) => write!.noticed({ id }, ctx)) },
+			};
+		const why = state === "unknown" ? t("maybeGone") : t("didntGo");
+		// Where it was being written, as from Mail's own list.
+		const there = thread !== "" && accounts.some((each) => each.id === home);
+		return {
+			...{
+				...of,
+				says: [`${about}: ${why}`, trouble === undefined ? "" : sayWhy(trouble, people)].join(" ").trim(),
+			},
+			fix: {
+				label: t("seeIt"),
+				href: to(there ? { kind: "thread", id: threadId(home, thread) } : { kind: "letter", id }),
+			},
+		};
+	};
+	return {
+		needs: [...accounts.flatMap(ofAccount), ...letters.filter(asksPerson).map(ofLetter)],
+		places: [
+			...(accounts.length === 0 ? [] : [{ id: "folders", name: t("placeFolders"), href: to({ kind: "list" }) }]),
+			{
+				id: "accounts",
+				name: t(ready && accounts.length === 0 ? "placeFirst" : "placeAccounts"),
+				href: to({ kind: "accounts" }),
+			},
+		],
+	};
+}
+
 const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => {
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	const host = useHost();
-	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const desk = useDesk(workspace);
+	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const read = held?.can.read;
+	const needs = useNeeds(workspace, desk, held);
 	const { ready, beat, accounts } = held?.data.mine ?? { ready: false, beat: 0, accounts: [] };
 	const waits = held?.data.waiting ?? 0;
 	useLookAgain(ask.limit === 0 ? undefined : read?.refresh);
@@ -84,7 +164,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	};
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
 	const [first] = accounts;
-	const answer: SourceAnswer = {
+	const answer: AnswerWithNeeds = {
+		...needs,
 		// One that didn't go needs its person as much as an account does.
 		state: !loaded ? "starting" : held?.data.letters.some(asksPerson) ? "stopped" : stateOf(ready, accounts),
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },

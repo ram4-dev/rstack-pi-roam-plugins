@@ -1,15 +1,23 @@
 // What `source.web.ts` promises, over the desk.
 
-import type { IdOf } from "@earendil-works/pi-roam/v1";
-import { useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type IdOf,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { useHost, useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef } from "react";
 import { ChatView } from "./chat.tsx";
 import { DeskKind, type Found, type Line, type Row } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import { messages } from "./messages.ts";
+import type { AnswerWithNeeds, SourceNeed } from "./needs.web.ts";
 import { WhatsappIcon } from "./rail.tsx";
+import { type ChatRoute, chatRoute } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
-import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
+import { RETRIED, useActs, useAnswer, useDesk, useKind, useTrouble } from "./use-desk.ts";
 
 const LIST = ["mine", "waiting"] as const;
 const CHAT = ["mine"] as const;
@@ -17,17 +25,57 @@ const STATES = {
 	...{ on: "on", waiting: "late", connecting: "late", stopped: "stopped", linking: "off", off: "off" },
 } as const satisfies Record<Line["state"], SourceAnswer["state"]>;
 
+/** What the phone needs of its person, with what puts it right; and the ways into the section. */
+function useNeeds(
+	workspace: WorkspaceId,
+	desk: ThingId | undefined,
+	line: Line | undefined,
+	again: ((ctx: Context) => Promise<unknown>) | undefined,
+) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const host = useHost();
+	const say = useTrouble();
+	if (line === undefined || desk === undefined) return {};
+	const { state, trouble, phone: who } = line;
+	const to = (route: ChatRoute) =>
+		links.href({ kind: "thing", workspace, thing: desk }, { kind: "piece", piece: chatRoute.format(route) });
+	const phone = { id: "phone", name: t(state === "off" ? "linkTitle" : "settings"), href: to({ kind: "phone" }) };
+	const retry = { label: t("retry"), run: async () => again && host.root(again, BACKGROUND_CONTEXT) };
+	const needs: SourceNeed[] =
+		state === "stopped"
+			? [
+					{
+						...{ id: "phone", who, says: trouble === undefined ? t("needsYou") : say(trouble) },
+						fix:
+							trouble !== undefined && RETRIED.has(trouble)
+								? retry
+								: { label: t("linkAgain"), href: phone.href },
+					},
+				]
+			: state === "waiting"
+				? [{ id: "phone", who, says: t("tNetwork"), quiet: true, fix: retry }]
+				: [];
+	const linked = STATES[state] !== "off" && state !== "stopped";
+	return {
+		needs,
+		places: [...(linked ? [{ id: "chats", name: t("placeChats"), href: to({ kind: "list" }) }] : []), phone],
+	};
+}
+
 const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => {
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const sayKind = useKind();
-	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
+	const desk = useDesk(workspace);
+	const hold = useThing(DeskKind, workspace, desk as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const { act } = useActs(held);
 	const read = held?.can.read;
 	const beat = held?.data.mine.beat ?? 0;
 	const line = held?.data.mine.line;
 	const waits = held?.data.waiting ?? 0;
+	const needs = useNeeds(workspace, desk, line, read && ((ctx) => read.again({}, ctx)));
 	const linked = line !== undefined && !["off", "linking"].includes(line.state);
 	const asked = { ...ask, people: [...ask.people], pins: false };
 	const { value: page } = useAnswer(
@@ -52,7 +100,8 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		...{ start: who === "" ? text : `${who}: ${text}`, unread: 0, waits: false, muted: false },
 	});
 	const ready = held?.data.mine.ready === true && (!linked || ask.limit === 0 || page !== undefined);
-	const answer: SourceAnswer = {
+	const answer: AnswerWithNeeds = {
+		...needs,
 		state: !ready || line === undefined ? "starting" : STATES[line.state],
 		rows: [...(page?.rows.map(rowOf) ?? []), ...(page?.found.map(foundOf) ?? [])],
 		...{ more: page?.more ?? false, waits, account: { name: line?.name ?? "", address: line?.phone ?? "" } },

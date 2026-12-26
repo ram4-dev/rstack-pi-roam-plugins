@@ -96,6 +96,8 @@ export function useActs(held: Held | undefined) {
 	return { act };
 }
 
+/** Those that may be over by trying again, without linking the phone anew. */
+export const RETRIED: ReadonlySet<Trouble> = new Set(["replaced", "outdated", "vault"]);
 const WORDS = {
 	network: "tNetwork",
 	qrOver: "tQrOver",

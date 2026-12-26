@@ -94,8 +94,8 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The Inbox shows the mail: only a draft of an agent that waits, or an account that needs its person, brings it back. */
-.ceded:not(:has([data-mail-signs] > *)) {
+/* The Inbox shows the mail, and what of it needs its person. */
+.ceded {
 	display: none;
 }
 

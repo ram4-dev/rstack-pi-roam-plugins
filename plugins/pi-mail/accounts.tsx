@@ -34,6 +34,7 @@ export function Accounts({
 	connect,
 	isRoot,
 	adding,
+	again,
 	onConnected,
 }: {
 	readonly held: Held;
@@ -42,14 +43,21 @@ export function Accounts({
 	readonly isRoot: boolean;
 	/** The kind the person chose on the way here. */
 	readonly adding: Kind | undefined;
+	/** The account they came to sign in to again, by its id. */
+	readonly again: string | undefined;
 	readonly onConnected: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	const { accounts, elsewhere } = held.data.mine;
 	const action = useAction();
+	const stopped = accounts.find(({ id }) => id === again);
 	const [form, setForm] = useState<Form | undefined>(
-		adding === undefined ? undefined : { kind: "sign-in", of: adding },
+		stopped !== undefined
+			? { kind: "sign-in", of: stopped.kind, account: stopped }
+			: adding === undefined
+				? undefined
+				: { kind: "sign-in", of: adding },
 	);
 	const [removing, setRemoving] = useState<Account>();
 	const close = () => setForm(undefined);

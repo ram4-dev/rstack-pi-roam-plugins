@@ -33,7 +33,7 @@ type EntryProps = Props & {
 function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	/** Shown by the Inbox: out of the bar, but for a sign that something here needs the person (`ceded`). */
+	/** Shown by the Inbox: out of the bar, whatever happens here, which the Inbox tells (`needs`, source.tsx). */
 	const elsewhere = useElsewhere();
 	const parts = useRegistry(MailAgentParts);
 	const hold = useThing(DeskKind, root, desk as IdOf<typeof DeskKind>, MINE);
@@ -84,7 +84,7 @@ function Entry({ root, desk, model, was, onSeen }: EntryProps) {
 							!
 						</span>
 					) : null}
-					{waits === 0 || elsewhere ? null : (
+					{waits === 0 ? null : (
 						<span aria-label={t("waitCount", waits)} className={styles.count} data-mail-waits={waits} role="img">
 							{waits > 99 ? "99+" : waits}
 						</span>

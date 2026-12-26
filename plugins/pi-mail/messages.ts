@@ -268,6 +268,10 @@ export const messages = mailPlugin.messages({
 		connecting: "Connecting…",
 		upToDate: "Up to date",
 		retrying: "It tries again by itself.",
+		retryNow: "Try now",
+		placeFolders: "Sent and other folders",
+		placeAccounts: "Accounts: see or add",
+		placeFirst: "Connect an account",
 		tPassword: "The password was refused.",
 		tPasswordIcloud:
 			"Apple refused the address or the password. The password has to be an app-specific one, made in the Apple Account of this address; changing that account's password cancels them all.",
@@ -545,6 +549,10 @@ export const messages = mailPlugin.messages({
 		connecting: "Conectando…",
 		upToDate: "Al día",
 		retrying: "Vuelve a intentar sola.",
+		retryNow: "Probar ahora",
+		placeFolders: "Enviados y otras carpetas",
+		placeAccounts: "Cuentas: ver o agregar",
+		placeFirst: "Conectar una cuenta",
 		tPassword: "La contraseña fue rechazada.",
 		tPasswordIcloud:
 			"Apple rechazó la dirección o la contraseña. La contraseña tiene que ser una específica de app, creada en la cuenta de Apple de esta dirección; si cambiás la de esa cuenta, se anulan todas.",

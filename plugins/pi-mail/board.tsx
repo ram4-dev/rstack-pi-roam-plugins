@@ -164,11 +164,14 @@ export function Board({
 					}}
 				/>
 			);
-		if (at.kind === "accounts")
+		if (at.kind === "accounts") {
+			const again = route.value.kind === "accounts" ? route.value.again : undefined;
 			return (
 				<Accounts
 					adding={adding}
-					key={adding}
+					again={again}
+					// Drawn again once the accounts are known: which one it is about is found among them.
+					key={`${adding ?? ""} ${again ?? ""} ${held.data.mine.ready}`}
 					connect={connect}
 					held={held}
 					isRoot={isRoot}
@@ -176,6 +179,7 @@ export function Board({
 					workspace={workspace}
 				/>
 			);
+		}
 		if (at.kind === "agents")
 			return parts === undefined ? null : (
 				<parts.Overview

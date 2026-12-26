@@ -1,5 +1,5 @@
 // Whether another list shows the mail in place of the bar's entry (`instead`, source.web.ts): counted by who is drawn.
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 let shown = 0;
 const heard = new Set<() => void>();
@@ -8,7 +8,8 @@ const change = (by: number) => {
 	for (const each of heard) each();
 };
 export function useInstead(instead: boolean): void {
-	useEffect(() => {
+	// Before anything is painted: the entry must not show for a moment.
+	useLayoutEffect(() => {
 		if (!instead) return;
 		change(1);
 		return () => change(-1);

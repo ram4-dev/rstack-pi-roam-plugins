@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { Line } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { phoneIn, shown } from "./phone-number.ts";
-import { type Held, type useConnect, useTrouble } from "./use-desk.ts";
+import { type Held, RETRIED, type useConnect, useTrouble } from "./use-desk.ts";
 import styles from "./whatsapp.module.css";
 
 export function Phone({ held, connect }: { readonly held: Held; readonly connect: ReturnType<typeof useConnect> }) {
@@ -123,7 +123,7 @@ export function Phone({ held, connect }: { readonly held: Held; readonly connect
 			</div>
 		);
 	const again = state === "stopped";
-	const waits = trouble === "replaced" || trouble === "outdated" || trouble === "vault";
+	const waits = trouble !== undefined && RETRIED.has(trouble);
 	const showQr = (
 		<Button
 			data-wa-link=""

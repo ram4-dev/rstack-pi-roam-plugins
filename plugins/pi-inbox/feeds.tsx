@@ -9,6 +9,7 @@ import { requestsBroke } from "./broken.ts";
 import { Guard } from "./guard.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
+import type { AnswerWithNeeds, SourceNeed } from "./needs.web.ts";
 import { once, putOf, quieted, type Told } from "./notices.ts";
 import {
 	ACCESS,
@@ -153,5 +154,14 @@ const FAILED: SourceAnswer = {
 	...{ state: "late", rows: [], more: false, waits: 0, account: { name: "", address: "" } },
 	act: async () => async () => undefined,
 };
-/** One number: conversations that wait, each once, however many messages it has. */
-export const waiting = (answers: Answers): number => Object.values(answers).reduce((sum, { waits }) => sum + waits, 0);
+/** What of a service's own needs the person. One of before only says that something does: `undefined`, what it says of it. */
+export function needsOf(answer: SourceAnswer | undefined): readonly (SourceNeed | undefined)[] {
+	const { needs, state } = (answer ?? {}) as Partial<AnswerWithNeeds>;
+	return needs ?? (state === "stopped" ? [undefined] : []);
+}
+/** How many of those: not what a service tries again by itself. */
+export const needing = (answers: Answers): number =>
+	Object.values(answers).reduce((sum, each) => sum + needsOf(each).filter((need) => need?.quiet !== true).length, 0);
+/** One number: conversations that wait, each once, however many messages it has; and what of an account needs the person. */
+export const waiting = (answers: Answers): number =>
+	Object.values(answers).reduce((sum, { waits }) => sum + waits, needing(answers));
