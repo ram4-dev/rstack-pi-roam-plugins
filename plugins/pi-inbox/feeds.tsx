@@ -25,7 +25,7 @@ import {
 } from "./services.ts";
 import { SESSIONS_SOURCE } from "./sessions.tsx";
 import { SORTED, sortedBy, type Verdicts, withErrands } from "./sorted.ts";
-import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk } from "./source.web.ts";
+import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk, SourceRow } from "./source.web.ts";
 import { useErrands } from "./use-errands.ts";
 
 /** `desk`: its own section, if the person has it. */
@@ -171,11 +171,27 @@ export function useAnswers(
 			if (source.asides !== true) return [[id, answer] as const];
 			const rest = quieted(id, answer, aside, id === AGENTS ? t("notAnswered") : undefined);
 			const now = verdicts !== undefined && told(id) ? sortedBy(id, rest, verdicts, words, NOTHING) : rest;
+			// What a session says of an errand is told where it was asked of, and not twice.
+			if (id === SESSIONS) {
+				const twice = (row: SourceRow) =>
+					errands.some(
+						({ session, conversation, ended }) =>
+							session === row.id && conversation !== row.id && (ended === 0 || row.at <= ended + SAME_MS),
+					);
+				const rows = now.rows.filter((row) => !twice(row));
+				const out = now.rows.filter((row) => row.waits && twice(row)).length;
+				return [
+					[
+						id,
+						{ ...now, rows: whole ? rows : rows.filter(({ waits }) => waits), waits: now.waits - out },
+					] as const,
+				];
+			}
 			// It gives all there is: what was put aside isn't what is asked for, but in the whole list.
 			return [[id, whole ? now : { ...now, rows: now.rows.filter(({ waits }) => waits) }] as const];
 		});
 		return once(Object.fromEntries(said), FIRST, waited.split(" "));
-	}, [waited, services, answers, unread, verdicts, told, aside, view, whole, t]);
+	}, [waited, services, answers, unread, verdicts, told, errands, aside, view, whole, t]);
 	return { answers: here, feeds };
 }
 /** Of the page, not of a list: opened again, one that says nothing isn't waited for again. */
@@ -183,6 +199,8 @@ const patience = new Patience();
 /** As many that wait, and that aren't read, as sorting looks through in a page. */
 const SORT_WAITS = 500;
 const SORT_UNREAD = 200;
+/** An errand is told to be over a little after its session said its last word. */
+const SAME_MS = 30_000;
 /** Takes back `done` for as long as the page offers to, and a little more. */
 const SURE_MS = 9_000;
 /**

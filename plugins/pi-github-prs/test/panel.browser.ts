@@ -35,11 +35,16 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PANEL = "section[aria-labelledby]";
 
 /** A session whose answer links the PR, with the panel open beside it. */
-async function panel(viewport: Viewport, colorScheme: "light" | "dark" = "light") {
+/** Beside this one: whoever has it has one way to ask an agent. */
+const INBOX = fileURLToPath(new URL("../../pi-inbox/", import.meta.url));
+async function panel(viewport: Viewport, colorScheme: "light" | "dark" = "light", beside: readonly string[] = []) {
 	await mkdir(SHOTS, { recursive: true });
 	const github = fakeGithub();
 	const restore = await fakeGh(github);
-	const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport, colorScheme }, context);
+	const page = await openPage(
+		{ plugins: [ROOT, TEST_MODEL_PROVIDER, ...beside], as: owner, viewport, colorScheme },
+		context,
+	);
 	const { browser } = page;
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => page.server.host.root(fn, context);
 	const close = async () => {
@@ -132,119 +137,131 @@ const key = async (
 	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...each });
 };
 
-it(
-	"reviews on a desktop: a range, drafts that stay, an agent's beside them, one review, a session asked",
-	{ skip: BROWSER_SKIP },
-	async () => {
-		const page = await panel(DESKTOP);
-		const { browser, github, press, shows, shot, text } = page;
-		try {
-			await press("Files\n2");
-			await shows("Why three?");
-			await shows("Open", "table article");
-			// With the keyboard alone: a line, Shift for the lines up to another, the words, and Enter on the button.
-			await press("Comment on new line 2 of src/knock.ts");
-			await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
-			await browser.evaluate(
-				`document.querySelector('[aria-label="Comment on new line 4 of src/knock.ts"]').focus()`,
-			);
-			await browser.call("Input.dispatchKeyEvent", {
-				type: "keyDown",
-				key: "Enter",
-				code: "Enter",
-				windowsVirtualKeyCode: 13,
-				text: "\r",
-				modifiers: 8,
-			});
-			await browser.call("Input.dispatchKeyEvent", {
-				type: "keyUp",
-				key: "Enter",
-				code: "Enter",
-				windowsVirtualKeyCode: 13,
-				modifiers: 8,
-			});
-			await shows("src/knock.ts:2–4 (new)");
-			await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
-			await browser.call("Input.insertText", { text: "These three belong in the config." });
-			await shot("escritorio-1-comentar-rango");
-			await key(browser, "Tab");
-			await browser.enter();
-			await shows("1 pending comment");
-
-			await press("Comment on old line 2 of src/knock.ts");
-			await browser.type("form textarea", "Why did this go?");
-			await press("Add to review");
-			await shows("2 pending comments");
-			assert.deepEqual(github.at.writes, [], "nothing goes to GitHub yet");
-
-			// An agent's own, shown as such the moment it writes it.
-			await page.asServer(async (ctx) => {
-				const conversation = ids.conversation("1");
-				const who = { kind: "agent", session: page.session, conversation, name: "Reviewer" } as const;
-				const range = { path: "src/knock.ts", side: "RIGHT", startLine: 22, line: 22 } as const;
-				const store = await ctx.get(ReviewStore, {});
-				await reviews(github.request).add({ store, ref: REF, ctx }, who, {
-					range,
-					sha: SHA,
-					body: "Log it as a debug line.",
+for (const inbox of [false, true])
+	it(
+		`reviews on a desktop: a range, drafts that stay, an agent's beside them, one review, a session asked (${inbox ? "with the Inbox" : "alone"})`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const page = await panel(DESKTOP, undefined, inbox ? [INBOX] : []);
+			const { browser, github, press, shows, shot, text } = page;
+			try {
+				await press("Files\n2");
+				await shows("Why three?");
+				await shows("Open", "table article");
+				// With the keyboard alone: a line, Shift for the lines up to another, the words, and Enter on the button.
+				await press("Comment on new line 2 of src/knock.ts");
+				await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
+				await browser.evaluate(
+					`document.querySelector('[aria-label="Comment on new line 4 of src/knock.ts"]').focus()`,
+				);
+				await browser.call("Input.dispatchKeyEvent", {
+					type: "keyDown",
+					key: "Enter",
+					code: "Enter",
+					windowsVirtualKeyCode: 13,
+					text: "\r",
+					modifiers: 8,
 				});
-			});
-			await shows("Agent · Reviewer");
-			await shows("1 from agents");
+				await browser.call("Input.dispatchKeyEvent", {
+					type: "keyUp",
+					key: "Enter",
+					code: "Enter",
+					windowsVirtualKeyCode: 13,
+					modifiers: 8,
+				});
+				await shows("src/knock.ts:2–4 (new)");
+				await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
+				await browser.call("Input.insertText", { text: "These three belong in the config." });
+				await shot("escritorio-1-comentar-rango");
+				await key(browser, "Tab");
+				await browser.enter();
+				await shows("1 pending comment");
 
-			await browser.reload();
-			await shows("2 pending comments");
-			await press("Files\n2");
-			await shows("These three belong in the config.");
-			await press("Edit");
-			await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
-			await browser.call("Input.insertText", { text: "Please: " });
-			await press("Save");
-			await shows("Please: These three");
-			assert.ok(await page.fits());
-			await shot("escritorio-2-borradores");
+				await press("Comment on old line 2 of src/knock.ts");
+				await browser.type("form textarea", "Why did this go?");
+				await press("Add to review");
+				await shows("2 pending comments");
+				assert.deepEqual(github.at.writes, [], "nothing goes to GitHub yet");
 
-			await press("Finish review…");
-			await shows("Request changes", "[data-finish-review]");
-			await browser.type("[data-finish-review] textarea", "Nearly there.");
-			await browser.click('[data-finish-review] input[value="REQUEST_CHANGES"]');
-			await browser.settled("[data-finish-review]");
-			await shot("escritorio-3-enviar-review");
-			await press("Send review with 2 comments");
-			await shows("Review sent with 2 comments.");
-			assert.equal(github.at.writes.length, 1);
-			assert.deepEqual([github.at.reviews[0]?.event, github.at.threads.length], ["REQUEST_CHANGES", 3]);
-			await shows("No pending comments");
-			await shows("1 from agents");
+				// An agent's own, shown as such the moment it writes it.
+				await page.asServer(async (ctx) => {
+					const conversation = ids.conversation("1");
+					const who = { kind: "agent", session: page.session, conversation, name: "Reviewer" } as const;
+					const range = { path: "src/knock.ts", side: "RIGHT", startLine: 22, line: 22 } as const;
+					const store = await ctx.get(ReviewStore, {});
+					await reviews(github.request).add({ store, ref: REF, ctx }, who, {
+						range,
+						sha: SHA,
+						body: "Log it as a debug line.",
+					});
+				});
+				await shows("Agent · Reviewer");
+				await shows("1 from agents");
 
-			await press("Ask a session for changes…");
-			await shows("Fix the door", "[data-ask-session]");
-			await browser.evaluate(
-				`[...document.querySelectorAll("[data-ask-session] label")].find((each) => each.innerText.includes("Fix the door")).setAttribute("data-door", "")`,
-			);
-			await browser.click("[data-door]");
-			await browser.settled("[data-ask-session]");
-			await shot("escritorio-4-elegir-sesion");
-			await press("Ask “Fix the door”");
-			await shows("Asked “Fix the door” for the changes.");
-			// Its agent took it as the person's message.
-			await page.asServer(async (ctx) => {
-				const door = await ctx.get(SessionControl, { session: page.other });
-				for (;;) {
-					const { answers } = await door.answer({}, ctx);
-					if (answers.length > 0) return assert.equal(answers[0]!.author?.kind, "person");
-					await new Promise((done) => setTimeout(done, 200));
+				await browser.reload();
+				await shows("2 pending comments");
+				await press("Files\n2");
+				await shows("These three belong in the config.");
+				await press("Edit");
+				await browser.wait(`document.activeElement?.tagName === "TEXTAREA"`);
+				await browser.call("Input.insertText", { text: "Please: " });
+				await press("Save");
+				await shows("Please: These three");
+				assert.ok(await page.fits());
+				await shot("escritorio-2-borradores");
+
+				await press("Finish review…");
+				await shows("Request changes", "[data-finish-review]");
+				await browser.type("[data-finish-review] textarea", "Nearly there.");
+				await browser.click('[data-finish-review] input[value="REQUEST_CHANGES"]');
+				await browser.settled("[data-finish-review]");
+				await shot("escritorio-3-enviar-review");
+				await press("Send review with 2 comments");
+				await shows("Review sent with 2 comments.");
+				assert.equal(github.at.writes.length, 1);
+				assert.deepEqual([github.at.reviews[0]?.event, github.at.threads.length], ["REQUEST_CHANGES", 3]);
+				await shows("No pending comments");
+				await shows("1 from agents");
+
+				await press("Ask a session for changes…");
+				if (inbox) {
+					// The Inbox's way to ask, the same as everywhere: with the review in sight before it goes.
+					await shows("These three belong in the config.", "[data-inbox-given]");
+					await shows("Make the changes the review asks for", "[data-inbox-errand]");
+					await browser.evaluate(`document.querySelector("[data-inbox-who='Fix the door']").click()`);
+					await browser.settled("[data-inbox-errand]");
+					await shot("escritorio-4-pedir-a-un-agente");
+					await press("Send to Fix the door");
+					await shows("Sent to Fix the door.");
+				} else {
+					await shows("Fix the door", "[data-ask-session]");
+					await browser.evaluate(
+						`[...document.querySelectorAll("[data-ask-session] label")].find((each) => each.innerText.includes("Fix the door")).setAttribute("data-door", "")`,
+					);
+					await browser.click("[data-door]");
+					await browser.settled("[data-ask-session]");
+					await shot("escritorio-4-elegir-sesion");
+					await press("Ask “Fix the door”");
+					await shows("Asked “Fix the door” for the changes.");
 				}
-			});
-			await press("Overview");
-			await shows("requested changes on aaaaaaa");
-			assert.match(await text(), /Reviews sent from Pi/);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await page.close();
-		}
-	},
-);
+				// Its agent took it as the person's message.
+				await page.asServer(async (ctx) => {
+					const door = await ctx.get(SessionControl, { session: page.other });
+					for (;;) {
+						const { answers } = await door.answer({}, ctx);
+						if (answers.length > 0) return assert.equal(answers[0]!.author?.kind, "person");
+						await new Promise((done) => setTimeout(done, 200));
+					}
+				});
+				await press("Overview");
+				await shows("requested changes on aaaaaaa");
+				assert.match(await text(), /Reviews sent from Pi/);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close();
+			}
+		},
+	);
 
 it("after new commits it keeps the outdated comments and says so", { skip: BROWSER_SKIP }, async () => {
 	const page = await panel(DESKTOP, "dark");
