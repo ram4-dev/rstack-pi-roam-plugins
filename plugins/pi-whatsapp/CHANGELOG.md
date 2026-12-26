@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- **Mirar un chat lo saca de Te esperan,** en Pi o en el teléfono, aunque no contestes. Vuelve si escriben de nuevo o si lo marcás como no leído en el teléfono. En Pi sigue sin avisarle a nadie que lo leíste.
+- En Inbox, un chat que ya miraste se ve leído, y se puede marcar como no leído. Eso queda solo en Pi.
+
 ## [0.2.2]
 
 - La entrada de la barra aparece con la barra al volver a abrir Pi, con los que te esperaban, y se pone al día sola. Antes esperaba dos respuestas del servidor.

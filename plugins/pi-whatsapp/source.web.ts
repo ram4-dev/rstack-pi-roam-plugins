@@ -9,6 +9,8 @@ import { type MessageData, plugin, type WorkspaceId } from "@earendil-works/pi-r
 import type { ComponentType } from "react";
 
 export type SourceAct = "done" | "archive" | "mute" | "unmute";
+/** What came later: who keeps an older copy of this doesn't know them. */
+export type LaterAct = "read" | "unread";
 export type SourceRow = {
 	/** The chat, for `View` and `act`. */
 	readonly id: string;
@@ -26,6 +28,8 @@ export type SourceRow = {
 	readonly why?: "direct" | "mention";
 	readonly muted: boolean;
 	readonly acts: readonly SourceAct[];
+	/** Only here: nobody is told, and the phone neither. */
+	readonly also?: readonly LaterAct[];
 	/** Found by a message's words: which one, for `View`. */
 	readonly reach?: string;
 };
@@ -47,7 +51,7 @@ export type SourceAnswer = {
 	/** From where an answer goes out. */
 	readonly account: { readonly name: string; readonly address: string };
 	/** Answers what takes it back; fails with words for the person. */
-	readonly act: (id: string, act: SourceAct) => Promise<() => Promise<void>>;
+	readonly act: (id: string, act: SourceAct | LaterAct) => Promise<() => Promise<void>>;
 };
 export type Source = {
 	readonly id: "whatsapp";
@@ -68,6 +72,11 @@ export type Source = {
 		readonly workspace: WorkspaceId;
 		readonly id: string;
 		readonly reach?: string;
+		/**
+		 * Goes up each time the person looks at it: they have seen what is there then. 0: it is kept, out of sight. Left out:
+		 * it is in sight, and was opened once.
+		 */
+		readonly look?: number;
 	}>;
 };
 export const WhatsappSource = plugin("ram4.whatsapp").registry<Source, Source | undefined>("source", { version: 1 });

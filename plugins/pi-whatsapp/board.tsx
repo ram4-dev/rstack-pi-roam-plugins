@@ -59,6 +59,7 @@ export function Board({ held, workspace, route }: ThingViewProps<typeof DeskKind
 				held={held}
 				id={at.id}
 				key={`${at.id} ${at.reach ?? ""}`}
+				look={1}
 				reach={at.reach}
 				workspace={workspace}
 			/>
