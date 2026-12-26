@@ -6,7 +6,11 @@ import { contrast, over, type Rgb } from "./contrast.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const sheet = (name: string) => readFileSync(`${ROOT}${name}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const TOKENS = sheet("tokens.module.css");
+/** How strong the page's lights are. `AMBIENCE=1.3 npm test` says whether another strength reads. */
+const AMBIENCE = Number(process.env.AMBIENCE ?? /--glass-ambience:\s*([\d.]+);/.exec(sheet("tokens.module.css"))?.[1]);
+const TOKENS = sheet("tokens.module.css").replace(/calc\(([\d.]+) \* var\(--glass-ambience\)\)/g, (_, alpha) =>
+	String(Math.min(1, Number(alpha) * AMBIENCE)),
+);
 
 /** A color token of the sheet, on the light (0) or the dark (1) theme. */
 function color(name: string, theme: 0 | 1): { readonly rgb: Rgb; readonly alpha: number } {
