@@ -2,7 +2,7 @@
 
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages, useRegistry, useThings } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AGENTS_SOURCE } from "./agents.tsx";
 import { useAside } from "./aside.ts";
 import { requestsBroke } from "./broken.ts";
@@ -125,6 +125,11 @@ export function useAnswers(
 				: []),
 		];
 	});
+	const [patient, setPatient] = useState(true);
+	useEffect(() => {
+		const timer = setTimeout(() => setPatient(false), PATIENT_MS);
+		return () => clearTimeout(timer);
+	}, []);
 	const { view } = ask(AGENTS, undefined).ask;
 	const whole = view === "all";
 	/** Of those that are still here, with what the person put aside, and one of what several say. */
@@ -143,10 +148,15 @@ export function useAnswers(
 			// It gives all there is: what was put aside isn't what is asked for, but in the whole list.
 			return [[id, whole ? now : { ...now, rows: now.rows.filter(({ waits }) => waits) }] as const];
 		});
-		return once(Object.fromEntries(said), FIRST);
-	}, [services, answers, unread, verdicts, aside, view, whole, t]);
+		const starting = services
+			.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting")
+			.map(({ id }) => id);
+		return once(Object.fromEntries(said), FIRST, patient ? starting : []);
+	}, [patient, services, answers, unread, verdicts, aside, view, whole, t]);
 	return { answers: here, feeds };
 }
+/** One that takes longer to say what it has keeps nothing of the others back. */
+const PATIENT_MS = 5_000;
 /** As many that wait, and that aren't read, as sorting looks through in a page. */
 const SORT_WAITS = 500;
 const SORT_UNREAD = 200;

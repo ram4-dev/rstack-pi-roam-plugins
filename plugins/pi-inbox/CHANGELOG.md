@@ -7,6 +7,7 @@
 - **Tiene tope:** 300 mensajes y 3 centavos de dólar por día. Al llegar, o si la IA falla, siguen las reglas de siempre.
 - **Se corrige:** **Es importante** y **No es importante**, en el menú de cada fila, ganan y se recuerdan para ese remitente. **Siempre** y **Nunca** no se consultan con la IA.
 - Se apaga con un toque, desde la línea que avisa que está prendido.
+- Al abrir, la pregunta de una sesión ya no aparece un instante como «Te contestó» antes de mostrarse.
 
 ## [0.5.0]
 

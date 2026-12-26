@@ -26,9 +26,27 @@ export function quieted(source: string, answer: SourceAnswer, aside: readonly Pu
 	return { ...answer, rows, waits: answer.waits - count(answer.rows) + count(rows) };
 }
 
-/** Of several rows `about` the same, one: the first in `order` that waits, or the first. */
-export function once(answers: Given, order: readonly string[]): Given {
-	const rank = (source: string) => (order.includes(source) ? order.indexOf(source) : order.length);
+const rankIn = (order: readonly string[]) => (source: string) =>
+	order.includes(source) ? order.indexOf(source) : order.length;
+/** Without what one that is still `starting` could say better, so that no row turns into another. */
+function settled(given: Given, order: readonly string[], starting: readonly string[]): Given {
+	const missing = order.findIndex((source) => starting.includes(source));
+	if (missing < 0) return given;
+	const rank = rankIn(order);
+	return Object.fromEntries(
+		Object.entries(given).map(([source, answer]) => {
+			if (rank(source) <= missing) return [source, answer];
+			const rows = answer.rows.filter(({ about }) => about === undefined);
+			const out = answer.rows.filter(({ about, waits }) => about !== undefined && waits).length;
+			return [source, { ...answer, rows, waits: answer.waits - out }];
+		}),
+	);
+}
+
+/** Of several rows `about` the same, one: the first in `order` that waits, or the first. `starting`: who hasn't said yet. */
+export function once(given: Given, order: readonly string[], starting: readonly string[] = []): Given {
+	const answers = settled(given, order, starting);
+	const rank = rankIn(order);
 	const about = new Map<string, { source: string; row: SourceRow }[]>();
 	for (const [source, { rows }] of Object.entries(answers))
 		for (const row of rows)
