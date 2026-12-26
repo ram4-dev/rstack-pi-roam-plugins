@@ -1,8 +1,18 @@
 // Mail as agents may read it: through the Agent access plugin alone, which knows whom its person let in. A scope is a
 // conversation (`thread:`) or a whole folder or label (`place:`) of one account.
 
-import { contribute, type FacetHost, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	contribute,
+	deny,
+	type FacetHost,
+	forbidden,
+	type PersonId,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { Sources } from "./agent-access.contract.ts";
+import { Given } from "./contract.ts";
 import type { Hub } from "./hub.ts";
 import { IncomingSources } from "./inbox.contract.ts";
 import { mailPlugin } from "./plugin.ts";
@@ -22,6 +32,22 @@ export function serveForAgents(host: FacetHost<PiRoamPrincipal>, running: () => 
 			read: async (person, scope, asked) => running().said(person, parsed(scope)!, asked),
 		});
 	});
+}
+
+/** What a person gives an agent of a conversation of theirs, by their own hand. */
+export function serveGiven(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	host.serve(
+		Given,
+		(_params, principal) => {
+			if (principal.kind !== "person") throw forbidden("mail: a person's own");
+			return { of: ({ account, thread, whole }) => running().given(principal.person, account, thread, whole) };
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("mail: a person's own")),
+			untraced: true,
+		},
+	);
 }
 
 /** What isn't read, for the Inbox to say what needs the person: only while they have it sort (`inbox.contract.ts`). */

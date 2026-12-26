@@ -844,3 +844,10 @@ b.told {
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.75rem;
 }
+
+/* Over the conversation, at the side of what is done with it: seeing to it can be somebody else's. */
+.hand {
+	display: flex;
+	justify-content: flex-end;
+	padding: 0.375rem 0.625rem 0;
+}

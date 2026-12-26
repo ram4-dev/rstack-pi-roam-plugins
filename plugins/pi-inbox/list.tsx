@@ -10,6 +10,7 @@ import {
 	CloseIcon,
 	DeleteIcon,
 	KeyboardArrowDownIcon,
+	SmartToyIcon,
 	useLinks,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -48,15 +49,15 @@ export const NO_FILTER = { view: "all", words: "", service: "" } as const satisf
 export const PAGE = 50;
 
 /** The Inbox's own: what the person says of a conversation, while it sorts. */
-type OwnAct = "important" | "unimportant";
+type OwnAct = "important" | "unimportant" | "ask";
 export type Act = SourceAct | LaterAct | OwnAct;
 const ACT_ICONS: Readonly<Record<Act, ComponentType>> = {
 	...{ quiet: CheckIcon, done: CheckIcon, archive: ArchiveIcon, trash: DeleteIcon, mute: MuteIcon, unmute: MuteIcon },
 	...{ read: MarkEmailReadIcon, unread: MarkEmailUnreadIcon, always: CheckIcon },
-	...{ important: PriorityHighIcon, unimportant: CloseIcon },
+	...{ important: PriorityHighIcon, unimportant: CloseIcon, ask: SmartToyIcon },
 };
 /** The keys that press them, in the row one is at (`KEYS`, board.tsx). */
-const SHORT: Partial<Record<Act, string>> = { archive: "E", trash: "#", read: "U", unread: "U" };
+const SHORT: Partial<Record<Act, string>> = { ask: "A", archive: "E", trash: "#", read: "U", unread: "U" };
 const WHY = { direct: "whyDirect", mention: "whyMention", agent: "whyAgent" } as const;
 
 /** A service's own section: its settings, and all that isn't in this list. */
@@ -535,9 +536,12 @@ function ListRow({
 	// One this Inbox doesn't know, of a service that came after it, is left out.
 	const known = [...also, ...acts].filter((act) => act in ACT_ICONS);
 	const ready = known.includes("done");
-	const quick = known.filter((act) => act !== "done" && act !== "quiet" && act !== "always");
+	/** Of what an agent asks, the person is who sees to it. */
+	const own: readonly Act[] = row.source === AGENTS ? [] : ["ask"];
+	const quick = [...own, ...known.filter((act) => act !== "done" && act !== "quiet" && act !== "always")];
 	const every: readonly Act[] = [
 		...(ready ? (["done"] as const) : []),
+		...own,
 		...(corrects ? ([waits ? "unimportant" : "important"] as const) : []),
 		...known.filter((act) => act !== "done"),
 	];

@@ -13,6 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Server,
 	type Static,
 	str,
 	union,
@@ -462,3 +463,27 @@ export const DeskKind = DeskKindV4.evolve(
 	// Said here, as an edit can't: left out, it would be agents' too.
 	{ for: { write: "people" }, atLeast: { write: viewer } },
 );
+
+/**
+ * A conversation in words, for the person themselves: what they give an agent when they ask one to see to it, from the
+ * Inbox. `whole`: all of it, as far as it fits; if not, only its last message.
+ */
+export const Given = mailPlugin.remote("given", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		of: method(
+			obj({ ...One, whole: bool() }),
+			obj({
+				messages: arr(obj({ who: str(), at: int(), text: str() })),
+				/** Some were left out. */
+				cut: bool(),
+				/** The names of their files. */
+				files: arr(str()),
+			}),
+		),
+	},
+});

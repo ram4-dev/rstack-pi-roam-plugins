@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0]
+
+- Desde Inbox 0.8.0 podés darle un mail o toda la conversación a un agente, y su respuesta queda acá como borrador. Correo no le manda nada a nadie, y el agente no entra a tu cuenta.
+
 ## [0.6.3]
 
 - Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, sin lo que cada mail cita ni su firma. Apagado, nada cambia.

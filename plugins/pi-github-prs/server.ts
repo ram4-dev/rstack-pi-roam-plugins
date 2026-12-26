@@ -9,9 +9,18 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { serveReviewTools } from "./agent-review.ts";
-import { askForChanges } from "./ask.ts";
+import { askForChanges, reviewWords } from "./ask.ts";
 import { CrewListeners } from "./captains.contract.ts";
-import { PrNeeds, PrRemote, PrReview, PrSessions, type Recent, type Snapshot, type Who } from "./contract.ts";
+import {
+	PrNeeds,
+	PrRemote,
+	PrReview,
+	PrReviewText,
+	PrSessions,
+	type Recent,
+	type Snapshot,
+	type Who,
+} from "./contract.ts";
 import { github, requestGithub } from "./github.ts";
 import { merging } from "./merge.ts";
 import { keyOf } from "./needs.ts";
@@ -123,6 +132,20 @@ export default defineFacet((host) => {
 						const sent = await review.sentReview(at(ctx), submission);
 						await askForChanges(runtime.value.host, { ref, review: sent, session, requestId }, ctx);
 						return null;
+					}),
+			};
+		},
+		{ admit: admitOwner, untraced: true },
+	);
+	host.serve(
+		PrReviewText,
+		(ref, _principal, _admitted, self) => {
+			const store = self.get(ReviewStore, {});
+			return {
+				of: ({ submission }, ctx) =>
+					safely(async () => {
+						const sent = await review.sentReview({ store, ref, ctx }, submission);
+						return { text: reviewWords(ref, sent).slice(0, 50_000), url: sent.submission.url };
 					}),
 			};
 		},

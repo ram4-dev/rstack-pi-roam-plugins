@@ -59,7 +59,11 @@ async function made(server: TestServer, place: WorkspaceId, by: Person, host: st
 
 export type Request = { readonly path: string; readonly headers: Record<string, unknown>; readonly raw: string };
 
-export async function deepseek(answer: (message: { from: string; subject?: string; text: string }) => string) {
+/** `read`: what it is asked, for `answer`: the JSON that sorting sends. */
+export async function deepseek<T = { from: string; subject?: string; text: string }>(
+	answer: (message: T) => string,
+	read: (text: string) => T = JSON.parse,
+) {
 	const got: Request[] = [];
 	/** `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
 	const state = { status: 200, to: "", usage: true, late: 0, finish: "stop", error: "Insufficient Balance" };
@@ -84,7 +88,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 				`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "x", ...more })}\n\n`,
 			);
 		response.writeHead(200, { "content-type": "text/event-stream" });
-		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(JSON.parse(text)) } }] });
+		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(read(text)) } }] });
 		chunk({ choices: [{ index: 0, delta: {}, finish_reason: state.finish }] });
 		if (state.usage)
 			chunk({

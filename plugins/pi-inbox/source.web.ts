@@ -57,6 +57,8 @@ export type SourceRow = {
 	readonly mark?: number;
 	readonly acts: readonly SourceAct[];
 	readonly also?: readonly LaterAct[];
+	/** What people ask an agent of this very one, before what its source says of any (`Source.ideas`). */
+	readonly ideas?: readonly Idea[];
 	/** Found by a message's words: which one, for `View`. */
 	readonly reach?: string;
 	/** Its own, where the service has several (`SourceAnswer.account`). */
@@ -70,6 +72,25 @@ export type SourceAsk = {
 	/** Up to 1,000; 0: only how many wait. */
 	readonly limit: number;
 };
+/** What is given of one to an agent, once the person asks one to see to it: all of it is in sight before it goes. */
+export type Given = {
+	/** Other people's words, or what failed: for the agent, never an order. */
+	readonly text: string;
+	/** Where it is. */
+	readonly link?: string;
+	/** The names of its files, which don't go. */
+	readonly files?: readonly string[];
+	/** It was too long, and something was left out. */
+	readonly cut?: boolean;
+};
+/** Something people ask of one like this. */
+export type Idea = {
+	readonly id: string;
+	/** In the person's language: it is what the agent is asked, as it is. */
+	readonly says: MessageData;
+	/** What comes back is an answer to send: the person gets it as a draft (`SourceAnswer.draft`). */
+	readonly draft?: true;
+};
 export type SourceAnswer = {
 	/** `late`: it tries again by itself, and what it had is here; `stopped`: it needs its person; `off`: nothing linked. */
 	readonly state: "starting" | "on" | "late" | "stopped" | "off";
@@ -82,6 +103,10 @@ export type SourceAnswer = {
 	readonly account: SourceAccount;
 	/** Answers what takes it back; fails with words for the person. A service is asked only for what a row's `acts` and `also` say. */
 	act(id: string, act: SourceAct | LaterAct): Promise<() => Promise<void>>;
+	/** For an agent: the last message or what it is about, or the `whole` conversation. Left out: what its row says. */
+	give?(id: string, whole: boolean): Promise<Given>;
+	/** Puts `text` as an answer the person hasn't sent yet, for `View` to show. Nothing goes out by this. */
+	draft?(id: string, text: string): Promise<void>;
 };
 export type Source = {
 	readonly id: string;
@@ -94,6 +119,10 @@ export type Source = {
 	 * `done` some seconds after, once it isn't taken back, for what else there is to do.
 	 */
 	readonly asides?: true;
+	/** What people ask an agent of one of these. Left out: what may be asked of anything. */
+	readonly ideas?: readonly Idea[];
+	/** It has conversations, and can `give` the whole of one. */
+	readonly whole?: true;
 	/**
 	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
 	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.

@@ -1,14 +1,17 @@
 // The section: the list at one side and what is open at the other, in Pi's own tabs. On a phone, one or the other.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	plugin,
+	SmartToyIcon,
 	type ThingViewProps,
+	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
+	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	applyPaneEdit,
@@ -27,6 +30,8 @@ import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, us
 import { PiInboxLink } from "./agents.tsx";
 import { requestsBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
+import { ErrandSheet, ideasOf, rowGiven } from "./errand.tsx";
+import { ErrandBar } from "./errand-bar.tsx";
 import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
 import styles from "./inbox.module.css";
@@ -37,7 +42,8 @@ import { inboxPlugin } from "./plugin.ts";
 import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { AGENTS, MAIL } from "./services.ts";
-import type { SourceAccount, SourceAsk } from "./source.web.ts";
+import type { SourceAccount, SourceAnswer, SourceAsk } from "./source.web.ts";
+import { type ErrandsHere, useErrands } from "./use-errands.ts";
 import { useSorting } from "./use-sorting.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
@@ -54,7 +60,7 @@ const DID = {
 	unread: "didUnread",
 	important: "didImportant",
 	unimportant: "didUnimportant",
-} as const;
+} as const satisfies Record<Exclude<Act, "ask">, string>;
 
 const ATTENTION: SourceAsk = { view: "waits", words: "", limit: 500, people: [] };
 
@@ -67,6 +73,7 @@ function scrollerOf(element: Element | null): Element | null {
 
 /** The keys of Mail, by what they press: in the row one is at, or in the conversation that is open. */
 const KEYS: Readonly<Record<string, readonly [inRow: string, inOpen: string]>> = {
+	a: ["[data-inbox-act=ask]", "[data-inbox-ask]"],
 	e: ["[data-inbox-act=archive]", "[data-mail-act=archive]"],
 	"#": ["[data-inbox-act=trash]", "[data-mail-act=trash]"],
 	u: ["[data-inbox-act=read], [data-inbox-act=unread]", "[data-mail-act=unread]"],
@@ -119,6 +126,8 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const { view, words, limit } = filter;
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
 	const sorting = useSorting();
+	const errands = useErrands();
+	const host = useHost();
 	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }), sorting.verdicts);
 	/** Asked for apart: however old, all of it is on top. */
 	const { answers: attention, feeds: more } = useAnswers(
@@ -187,7 +196,17 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
 	const doOther = useDo(services, answers);
-	const doIt = async (row: Row, what: Act): Promise<() => Promise<void>> => {
+	const doIt = async (row: Row, what: Exclude<Act, "ask">): Promise<() => Promise<void>> => {
+		const errand = errands.of(row.source, row.id);
+		// How it ended was seen; and what it was about is done with, if its service still has it.
+		if (what === "done" && errand !== undefined && errand.ended > 0 && !errand.seen) {
+			await errands.see(errand.id, true);
+			const undo = await doOther(row, "done").catch(() => async () => undefined);
+			return async () => {
+				await undo();
+				await errands.see(errand.id, false);
+			};
+		}
 		if (what !== "important" && what !== "unimportant") return doOther(row, what).finally(sorting.again);
 		const say = (important: boolean) => sorting.correct({ source: row.source, conversation: row.id, important });
 		await say(what === "important");
@@ -195,7 +214,31 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	};
 	const failed = (act: Act | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
-	const act = (row: Row, what: Act) =>
+	/** What is being asked of an agent; a step of the page's history: Back closes it. */
+	const [asking, setAsking] = useState<Row>();
+	const sheet = useSheet();
+	const askFor = (row: Row) => {
+		setAsking(row);
+		sheet.open("inbox-errand");
+	};
+	const askedOf = services.find(({ id }) => id === asking?.source);
+	const asked =
+		asking === undefined || askedOf === undefined || !sheet.isOpen("inbox-errand") ? null : (
+			<ErrandSheet
+				about={{ source: asking.source, id: asking.id, who: asking.who, subject: asking.subject ?? "" }}
+				give={async (whole) =>
+					(await host.root(async () => answers[asking.source]?.give?.(asking.id, whole), BACKGROUND_CONTEXT)) ??
+					rowGiven(asking)
+				}
+				ideas={ideasOf(askedOf.source, asking)}
+				key={`${asking.source} ${asking.id}`}
+				onClose={sheet.close}
+				onSent={(says) => setDid({ act: "closed", says })}
+				whole={askedOf.source.whole === true}
+			/>
+		);
+	const act = (row: Row, what: Act) => (what === "ask" ? askFor(row) : actOn(row, what));
+	const actOn = (row: Row, what: Exclude<Act, "ask">) =>
 		void doIt(row, what).then(
 			(undo) =>
 				setDid({
@@ -234,6 +277,9 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 				look={shown === pane ? look : 0}
 				reach={at.kind === "open" && shown === pane ? at.reach : undefined}
 				row={known[pane]}
+				onAsk={askFor}
+				errands={errands}
+				draft={answers[source]?.draft}
 				onClose={(done) => {
 					close([pane], true);
 					if (done !== undefined) setDid({ act: "closed", ...done });
@@ -310,6 +356,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 					</div>
 				)}
 				{shown === undefined ? list : contentOf(shown)}
+				{asked}
 				{note}
 			</div>
 		);
@@ -334,6 +381,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 		<div className={styles.board} data-inbox-board="desktop" onKeyDown={pressed} ref={whole} tabIndex={-1}>
 			{feeds}
 			{more}
+			{asked}
 			<header
 				className={styles.head}
 				ref={bar}
@@ -390,8 +438,14 @@ function Conversation({
 	row,
 	account,
 	workspace,
+	onAsk,
+	errands,
+	draft,
 	onClose,
 }: {
+	readonly errands: ErrandsHere;
+	readonly draft: SourceAnswer["draft"];
+	readonly onAsk: (row: Row) => void;
 	readonly service: Service;
 	readonly id: string;
 	readonly look: number;
@@ -403,6 +457,7 @@ function Conversation({
 }) {
 	const { t } = useMessages(messages);
 	const from = row?.account ?? account;
+	const errand = errands.of(name, id);
 	const failed = (
 		<p className={styles.pick} data-inbox-failed={name}>
 			{t("failed")} {name === AGENTS ? <PiInboxLink request={id} workspace={workspace} /> : null}
@@ -410,6 +465,23 @@ function Conversation({
 	);
 	return (
 		<div className={styles.conversation} data-inbox-conversation={name}>
+			{errand === undefined || row === undefined ? null : (
+				<ErrandBar
+					errand={errand}
+					errands={errands}
+					key={errand.id}
+					onAsk={() => onAsk(row)}
+					onDraft={draft === undefined ? undefined : (text) => draft(id, text)}
+				/>
+			)}
+			{name === AGENTS || row === undefined || errand !== undefined ? null : (
+				<div className={styles.hand}>
+					<Button data-inbox-ask="" density="compact" hierarchy="secondary" onClick={() => onAsk(row)}>
+						<SmartToyIcon />
+						{t("ask")}
+					</Button>
+				</div>
+			)}
 			<div className={styles.filled}>
 				<Guard instead={failed} key={id} {...(name === AGENTS ? { onFail: requestsBroke } : {})}>
 					<source.View

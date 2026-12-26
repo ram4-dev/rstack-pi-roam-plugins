@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0]
+
+- **Pedir a un agente** en cada aviso que no sea la pregunta de uno: un mail, un chat, una pull request, un límite o algo que falló. Está en la fila, en su menú y arriba de lo abierto. Tecla `a`.
+- Elegís qué querés, con sugerencias según el aviso, y quién lo hace: una sesión nueva, un collie o una sesión. Recuerda lo último que elegiste. Antes de mandar ves todo lo que recibe.
+- El aviso dice quién lo tiene y sale de **Necesitan tu atención**. Vuelve cuando el agente contesta o falla, y la respuesta se lee ahí mismo.
+- **Preparame una respuesta** vuelve como borrador: lo mirás y lo mandás vos. Necesita Correo 0.7.0 y WhatsApp 0.4.0.
+
 ## [0.7.0]
 
 - **Ordenar con IA con cualquier proveedor de tu Pi,** también uno compatible, como nan. Usa el que ya cargaste: no hay que volver a poner la clave.

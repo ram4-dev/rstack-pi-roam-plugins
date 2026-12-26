@@ -371,3 +371,13 @@ export const ReviewToolsKind = githubPrsPlugin.thing("review", {
 	seed: { name: "GitHub PR reviews", input: { disabled: [] } },
 });
 export type ReviewToolsId = IdOf<typeof ReviewToolsKind>;
+
+/** A review sent from here in words, for its owner to give to an agent from the page. */
+export const PrReviewText = githubPrsPlugin.remote("pr-review-text", {
+	version: 1,
+	params: RefFields,
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: { of: method(obj({ submission: DraftId }), obj({ text: str(), url: str() })) },
+});

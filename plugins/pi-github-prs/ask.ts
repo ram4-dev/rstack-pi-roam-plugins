@@ -78,6 +78,21 @@ export function requestText(ref: Ref, { submission, body, comments }: SentReview
 	return whole;
 }
 
+/** The same in plain words, for the Inbox to show to its person and mark as data (`asker.web.ts`). */
+export function reviewWords(ref: Ref, { submission, body, comments }: SentReview): string {
+	return [
+		`Pull request: ${prUrl(ref)}`,
+		`Commit reviewed: ${submission.sha}`,
+		...(body === "" ? [] : ["", body]),
+		...comments.flatMap(({ path, side, startLine, line, quote, body: said }) => [
+			"",
+			`${path}:${startLine === line ? line : `${startLine}-${line}`}${side === "LEFT" ? " (old)" : ""}`,
+			...quote.map((each) => `> ${each}`),
+			said,
+		]),
+	].join("\n");
+}
+
 function escaped(text: string): string {
 	return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }

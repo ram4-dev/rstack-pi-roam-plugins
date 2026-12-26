@@ -3,18 +3,29 @@
 // that is kept knows the number of the question and nothing else.
 
 import {
+	AssistantEntry,
 	allow,
 	type Context,
 	constant,
 	defineFacet,
 	deny,
+	type FacetHost,
 	invalid,
+	type PiRoamPrincipal,
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { defineExtension, defineTask } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { conversationId, drawnInput } from "@earendil-works/pi-roam/v1/harness";
+import { SAID_MAX } from "@earendil-works/pi-roam/v1/sessions";
+import { defineExtension, defineTask, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
+import {
+	HarnessPlugins,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Answer, Asking, type Question } from "./engine.ts";
+import { type ErrandData, ErrandEntry, Heard } from "./errand-contract.ts";
 import { onlyTo, quiet } from "./model-request.ts";
 import { inboxPlugin } from "./plugin.ts";
 
@@ -140,4 +151,70 @@ export default defineFacet((host, self) => {
 			untraced: true,
 		},
 	);
+	serveHeard(host);
 });
+
+/** As many entries back as it is looked for: an errand of long ago is told by how it ended then. */
+const PAGE = 100;
+const PAGES = 30;
+/** How an errand goes in this session: by what the person gave (`ErrandEntry`), and the first answer after it. */
+function serveHeard(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		Heard,
+		(_params, _principal, _admitted, object) => {
+			const harness = object.registry(SessionHarness);
+			const settings = object.registry(SessionSettings);
+			return {
+				of: async ({ id }, ctx) => {
+					const within = withAbortSignal(AbortSignal.timeout(READY_MS), ctx);
+					const { durable } = (await until(harness, (value) => value !== undefined, within))!;
+					const known = await until(settings, (value) => value !== undefined, within);
+					if (known == null || !known.known) return { state: "unknown", text: "" };
+					const found = await durable.conversation(conversationId(known.main), within);
+					if (found === undefined) return { state: "unknown", text: "" };
+					return found.commit(async (tx) => {
+						const { run } = await tx.doc(LiveDoc, found.id);
+						const query = { conversationId: found.id, order: "descending" } as const;
+						/** The first one after it, as they come newest first. */
+						let answer = "";
+						let cursor: Parameters<typeof tx.scanEntries>[2];
+						for (let pages = 0; pages < PAGES; pages += 1) {
+							const page = await tx.scanEntries(query, PAGE, cursor);
+							for (const entry of page.items) {
+								// The harness keeps this plugin's data beside its author.
+								const given = entry.kind === ErrandEntry.kind ? drawnInput(entry)?.data : undefined;
+								if (given !== undefined) {
+									if ((given as ErrandData).id === id)
+										return answer !== ""
+											? { state: "answered" as const, text: answer }
+											: { state: run === undefined ? ("ended" as const) : ("working" as const), text: "" };
+									// What was said after another one isn't this one's.
+									answer = "";
+									continue;
+								}
+								answer = finalAnswer(entry) ?? answer;
+							}
+							cursor = page.next;
+							if (cursor === undefined) break;
+						}
+						// It isn't in its transcript: it waits for what runs now to end.
+						return { state: "waiting" as const, text: "" };
+					}, within);
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "server" ? allow({}) : deny("inbox: the server's own")),
+			untraced: true,
+		},
+	);
+}
+/** What an agent said to end its run, in words. */
+function finalAnswer(entry: Parameters<typeof AssistantEntry.is>[0]): string | undefined {
+	if (!AssistantEntry.is(entry)) return undefined;
+	const message = entry.model?.[0];
+	if (message?.role !== "assistant" || message.stopReason !== "stop") return undefined;
+	const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+	return text.trim() === "" ? undefined : text.slice(0, SAID_MAX);
+}

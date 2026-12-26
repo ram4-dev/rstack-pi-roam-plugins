@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- Desde Inbox 0.8.0 podés darle un mensaje o el chat a un agente, y su respuesta queda escrita en la caja del chat para que la mandes vos.
+
 ## [0.3.1]
 
 - Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, menos los chats silenciados o archivados. Apagado, nada cambia.

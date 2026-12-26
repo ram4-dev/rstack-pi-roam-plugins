@@ -2,25 +2,27 @@
 // and its pictures and links go as there.
 
 import { Button } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type IdOf } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useAction, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import { BACKGROUND_CONTEXT, formatTime, type IdOf } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, useAction, useHeld, useHost, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
-import { type Account, DeskKind, type Reason, type WaitRow } from "./contract.ts";
+import { type Account, DeskKind, Given, type Reason, type WaitRow } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import styles from "./mail.module.css";
 import { messages } from "./messages.ts";
 import { Outbox } from "./outbox.tsx";
-import { MailIcon, REASON_WORDS, useTrouble } from "./parts.tsx";
+import { MailIcon, REASON_WORDS, useSendTrouble, useTrouble } from "./parts.tsx";
 import { threadId, threadOf } from "./route.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { type Done, ThreadView } from "./thread.tsx";
-import { asksPerson, useAnswer, useDesk, useLookAgain } from "./use-mail.ts";
+import { asksPerson, useAnswer, useDesk, useLookAgain, useTongue } from "./use-mail.ts";
 
 const LIST = ["mine", "waiting", "firsts", "letters"] as const;
 const FIRSTS = 200;
 const NO_REASONS: readonly { account: string; thread: string; why: Reason }[] = [];
 const NO_ROWS: readonly WaitRow[] = [];
 const ONE = ["mine", "letters"] as const;
+const NOTHING = [] as const;
+const WHEN = { dateStyle: "short", timeStyle: "short" } as const;
 
 /** One that is on is enough to go on; one that needs its person is told, whatever the others do. */
 function stateOf(ready: boolean, accounts: readonly Account[]): SourceAnswer["state"] {
@@ -34,10 +36,15 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	useInstead(instead);
 	const { t } = useMessages(messages);
 	const say = useTrouble();
+	const sayWhy = useSendTrouble();
 	const host = useHost();
 	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const read = held?.can.read;
+	const write = held?.can.write;
+	const tongue = useTongue();
+	const giving = useHeld(Given, {}, NOTHING);
+	const words = giving.kind === "ready" ? giving.held.plain : undefined;
 	const { ready, beat, accounts } = held?.data.mine ?? { ready: false, beat: 0, accounts: [] };
 	const waits = held?.data.waiting ?? 0;
 	useLookAgain(ask.limit === 0 ? undefined : read?.refresh);
@@ -129,6 +136,29 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 					throw new Error(t("tooLateToUndo"));
 			};
 		},
+		give: async (id, whole) => {
+			const one = threadOf(id);
+			if (words === undefined || one === undefined) throw new Error(t("gone"));
+			const {
+				messages: all,
+				cut,
+				files,
+			} = await host.root((ctx) => words.of({ ...one, whole }, ctx), BACKGROUND_CONTEXT);
+			const text = all.map(({ who, at, text }) => `${who} · ${formatTime(at, WHEN)}\n${text}`).join("\n\n");
+			return { text, cut, files };
+		},
+		draft: async (id, text) => {
+			const one = threadOf(id);
+			if (read === undefined || write === undefined || one === undefined) throw new Error(t("gone"));
+			await host.root(async (ctx) => {
+				const thread = await read.thread(one, ctx);
+				const last = "kind" in thread ? undefined : thread.messages.at(-1);
+				if (last === undefined) throw new Error(t("gone"));
+				const asked = { account: one.account, message: last.id, how: "answer", text, ...tongue } as const;
+				const letter = await write.begin(asked, ctx);
+				if ("kind" in letter) throw new Error(sayWhy(letter.trouble));
+			}, BACKGROUND_CONTEXT);
+		},
 	};
 	const latest = useRef({ answer, onAnswer });
 	latest.current = { answer, onAnswer };
@@ -201,4 +231,10 @@ const View: Source["View"] = ({ workspace, id, look = 1, onClose }) => {
 };
 export const SOURCE: Source = {
 	...{ id: "mail", name: messages.message("mail"), Icon: MailIcon, Feed, View },
+	whole: true,
+	ideas: [
+		{ id: "reply", says: messages.message("askReply"), draft: true },
+		{ id: "sum", says: messages.message("askSum") },
+		{ id: "see", says: messages.message("askSee") },
+	],
 };

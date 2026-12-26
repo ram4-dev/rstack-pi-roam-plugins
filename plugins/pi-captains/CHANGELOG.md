@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.16.1]
+
+- Tells Inbox 0.8.0 which session is each collie's, to ask it for something from there.
+
 ## [0.15.0]
 
 - **The Lobby:** a page with every collie you can see, herding its sheep in a field, live. It opens from a button beside **+** in the sidebar's **Collies** title.

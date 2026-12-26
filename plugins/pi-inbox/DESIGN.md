@@ -56,6 +56,16 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 - **La barra y la lista** pasan por las mismas funciones, así que cuentan igual.
 - **Un collie que contestó no suma.** Pi no dice a quién le contestó, y la mayoría de las veces es a su rebaño.
 
+## Pedir a un agente
+
+- **Una sola forma** (`errand.tsx`), también para otros plugins: la publica `asker.web.ts`, y GitHub PRs la usa para una review. Sin Inbox, GitHub PRs conserva la suya.
+- **Sumar un tipo de aviso:** en `source.web.ts` todo es opcional. `ideas` son las sugerencias (de la fuente o de una fila), `give` lo que recibe el agente, `whole` si hay conversación, `draft` dónde queda un borrador. Sin nada, va lo que dice la fila.
+- **Va como mensaje de la persona,** con los permisos de ella (`errands.server.ts`). El texto ajeno viaja aparte y escapado, así no puede cerrar su marca (`errand-text.ts`).
+- **Una vez:** el panel tiene un id desde que se abre. Los pedidos de una persona van de a uno, y si la sesión se hizo y el mensaje no salió, se reintenta en esa misma.
+- **Cómo va:** Pi dice si la sesión trabaja, sin despertarla. Cuando para, su worker busca nuestra entrada y la primera respuesta final que le sigue. Que esté quieta no alcanza.
+- **En la lista** es una capa sobre lo que da cada servicio (`withErrands`), y gana sobre **Ordenar con IA**. Un mensaje posterior vuelve a pedir atención.
+- **La sesión no repite el aviso:** su «Te contestó» se saca, porque ya lo dice el aviso.
+
 ## Ordenar con IA
 
 - **Quién hace qué:** cada servicio da lo que no se leyó, mensaje por mensaje (`incoming.ts`, copiado como `inbox.contract.ts`). `private.ts` dice qué puede salir, `rules.ts` decide lo seguro, `ask.ts` lo que se le dice al modelo, `model.ts` el pedido, `engine.ts` y `worker.ts` la sesión que lo hace, y `sorter.ts` el orden, los topes y las fallas.
