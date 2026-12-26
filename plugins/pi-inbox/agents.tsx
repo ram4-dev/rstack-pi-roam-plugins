@@ -114,7 +114,7 @@ const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
 		const said = (view: RequestView): SourceRow => {
 			const row = rowOf(view, t("whyTold"));
 			if (view.type !== STRAINED) return row;
-			return { ...row, subject: t("machineSays", row.subject ?? ""), start: t("machineSays", row.start) };
+			return { ...row, subject: "", start: t("machineSays", row.subject ?? "") };
 		};
 		const rows = all.map(said).filter((row) => fits(row, ask));
 		return {
