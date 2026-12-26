@@ -3,6 +3,8 @@ import { deflateSync } from "node:zlib";
 import { dicer } from "../engine.ts";
 
 const ROOT = "https://pokeapi.co/api/v2/";
+/** What PokéAPI calls a creature: in its addresses, and so in the names of what is kept. */
+export const CREATURE = "pokemon";
 const PICTURES = "https://raw.githubusercontent.com/PokeAPI/sprites/";
 const link = (what: string, name: string) => ({ name, url: `${ROOT}${what}/${name}/` });
 const inBoth = (es: string | undefined, en: string) => [
@@ -41,7 +43,7 @@ function answerOf(path: string): unknown {
 			...{ type: link("type", kindOf(Math.ceil(at / EACH))), meta: at % 17 === 0 ? { drain: 50 } : null },
 		};
 	}
-	if (what === "ability" || what === "pokemon-species")
+	if (what === "ability" || what === `${CREATURE}-species`)
 		return {
 			name: id,
 			names: what === "ability" ? inBoth(`Don ${at}`, `Gift ${at}`) : inBoth(`Criatura ${at}`, `Creature ${at}`),

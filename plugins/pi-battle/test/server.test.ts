@@ -24,7 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { ArenaKind, Here, type View } from "../contract.ts";
 import { Store } from "../store.ts";
-import { api } from "./api.ts";
+import { api, CREATURE } from "./api.ts";
 import { arenaOf, asServer, BATTLE, LIMITS, piOf, session, used } from "./world.ts";
 
 let t: TestServer;
@@ -204,7 +204,7 @@ it("files that were cut in its cache don't stop Pi, nor the game", async () => {
 					() => folder,
 				);
 			await mkdir(cache, { recursive: true });
-			for (const file of ["whole.json", "type-1.json", "pokemon-7.json"]) await writeFile(join(cache, file), "");
+			for (const file of ["whole.json", "type-1.json", `${CREATURE}-7.json`]) await writeFile(join(cache, file), "");
 			await playing(ana, async (arena, ctx) => {
 				await withTicks(arena, "configure")!.setApi({ on: true }, ctx);
 				const { team } = await seen(arena, "a team", ({ ready, from }) => ready && from === "api", ctx);
