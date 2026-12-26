@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.test-you",
+	"version": "0.0.1",
+	"title": "Test you",
+	"description": "Connects the owner's chat beside the collies, by the two lines their own plugin will have."
+}
