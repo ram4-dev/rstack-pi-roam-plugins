@@ -26,12 +26,20 @@ export type Signs = {
 };
 /** By the first of them, which is the last that was put: the ones under it came with the mail. */
 function isProved(head: string, from: string): boolean {
-	const [, said = ""] = /^authentication-results:[ \t]*mx\.google\.com;(.*)$/im.exec(head) ?? [];
-	const first = /^authentication-results:.*$/im.exec(head)?.[0] ?? "";
-	const [, of = ""] = /\bheader\.from=([\w.-]+)/i.exec(said) ?? [];
+	const [, first = ""] = /^authentication-results:(.*)$/im.exec(head) ?? [];
+	// What is quoted or in brackets is the sender's own to write, as the name before the «@».
+	let said = first.replace(/"(?:\\.|[^"\\])*"/g, "");
+	for (let before = ""; before !== said; ) {
+		before = said;
+		said = said.replace(/\([^()]*\)/g, " ");
+	}
+	if (/["()]/.test(said)) return false;
+	const [by, ...all] = said.split(";").map((part) => part.trim().toLowerCase());
+	const results = all.filter((part) => /^dmarc\s*=/.test(part));
+	const [, of = ""] = /^dmarc=pass(?:\s[^=]*)?\sheader\.from=([\w.-]+)$/.exec(results[0] ?? "") ?? [];
 	const domain = from.split("@").at(-1)!.toLowerCase();
-	const same = of !== "" && (domain === of.toLowerCase() || domain.endsWith(`.${of.toLowerCase()}`));
-	return first.includes(said) && /\bdmarc=pass\b/i.test(said) && same;
+	const same = of !== "" && (domain === of || domain.endsWith(`.${of}`));
+	return by === "mx.google.com" && results.length === 1 && same;
 }
 /** Who it is by: the person themselves (`own`), or as `SORTS`, where `person` is what is left. */
 export type By = "machine" | "list" | "person" | "own";

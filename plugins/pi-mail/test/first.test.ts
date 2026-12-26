@@ -536,12 +536,27 @@ for (const [name, text, html] of [
 	["sent on", `Dale, perfecto\n\n-----Mensaje original-----\n${PRIVATE}`, false],
 	["a name and a colon", `Dale, perfecto\n2027-01-03 10:00 GMT-3 Rama <r@x.example>:\n${PRIVATE}`, false],
 	["signed", `Dale, perfecto\n\nSaludos,\nJuan Paz\nGerente de ${PRIVATE}\n> ayer`, false],
+	["signed in the same line", `Dale, perfecto\n\nSaludos, Juan Paz\nGerente de ${PRIVATE}\n> ayer`, false],
+	["signed with only a name", `Dale, perfecto\n\nJuan Paz\nGerente de Obras\n+54 11 5555-0101\n> ayer`, false],
+	[
+		"signed in HTML with no marks",
+		`<div>Dale, perfecto</div><div>Juan Paz</div><div>Gerente de Obras</div><div>www.obras.example</div><blockquote>${PRIVATE}</blockquote>`,
+		true,
+	],
 	["signed with a line", `Dale, perfecto\n-- \n${PRIVATE}\n> ayer`, false],
 ] as const)
 	it(`of an answer, only what its sender wrote now: ${name}`, () => {
 		const { text: own, sure } = ownWords(text, { html });
 		assert.deepEqual([own, sure], ["Dale, perfecto", true]);
 	});
+it("what only looks like a signature stays", () => {
+	for (const text of [
+		"Hola Juan\nNecesito el plano",
+		"Hola,\nMandame el plano\nMañana paso",
+		"Thanks for the file\nIt works",
+	])
+		assert.equal(ownWords(text, { answers: false }).text, text.replaceAll("\n", " "));
+});
 it("of an answer where nobody can tell where the quote begins, it isn't sure", () => {
 	assert.equal(ownWords(`Dale, perfecto. ${PRIVATE}`).sure, false);
 	assert.equal(ownWords(`<p>Dale</p><p>${PRIVATE}</p>`, { html: true }).sure, false);

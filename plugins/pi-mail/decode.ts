@@ -94,7 +94,29 @@ const HEADER_MORE =
 const SAID_BY = /<[^<>\s]+@[^<>\s]+>[^\n]{0,40}:\s*$/;
 const SENT_FROM = /^\s*(?:enviado desde|sent from|sent with|get outlook|obtener outlook|enviado com|enviado do)\b/i;
 const BYE =
-	/^\s*(?:(?:muchas |many )?(?:gracias|thanks|thank you)|(?:un |muchos )?(?:saludos?|abrazos?|besos?)(?: cordiales)?|atte|atentamente|cordialmente|(?:best|kind|warm)?\s*regards|best|cheers|sincerely)[\s,.!]*$/i;
+	/^\s*(?:(?:desde ya,? )?(?:muchas |muchísimas |many )?(?:gracias|thanks|thank you)|(?:un |muchos )?(?:cordial(?:es)? )?(?:saludos?|abrazos?|besos?)(?: cordiales| grandes?)?|slds|abz|atte|atentamente|cordialmente|quedo atent[oa]|(?:best|kind|warm)?\s*regards|best|cheers|sincerely)(?![\p{L}\p{N}])/iu;
+const NAME = /^[\s,.!-]*(?:\p{Lu}[\p{L}.'-]*(?:\s+|$)){0,4}$/u;
+/** A goodbye, with the name of whoever says it or none. */
+const isBye = (each: string): boolean => {
+	const [bye] = BYE.exec(each) ?? [];
+	return bye !== undefined && NAME.test(each.slice(bye.length));
+};
+/** A line as those a signature has: short, a name, a post or a number, and no sentence. */
+const SIGNS_OFF = /^\s*[\p{Lu}\p{N}+(|*_@].{0,69}$/u;
+const CONTACT = /\S@\S+\.\S|\bwww\.|https?:|(?:\d[\s().-]*){7}/i;
+/** With no goodbye before it: from the name or the number in the last lines, if they are such lines. */
+function unsigned(lines: readonly string[]): readonly string[] {
+	let cut = lines.length;
+	for (let at = lines.length - 1; at >= 0; at -= 1) {
+		const each = lines[at]!.trim();
+		if (each === "") continue;
+		const contact = CONTACT.test(each) && each.length < 90;
+		if (!contact && (!SIGNS_OFF.test(each) || /[.?!…,:;]$/.test(each))) break;
+		if (contact || (NAME.test(each) && /\p{L}/u.test(each))) cut = at;
+	}
+	const left = lines.slice(0, cut);
+	return left.some((each) => each.trim() !== "") ? left : lines;
+}
 
 export type Own = {
 	readonly text: string;
@@ -122,11 +144,11 @@ export function ownOf(raw: Buffer, encoding: string, charset: string, html: bool
 	const own: string[] = [];
 	for (const each of (quote < 0 ? whole : whole.slice(0, quote)).split("\n")) {
 		const said = own.some((before) => before.trim() !== "");
-		if (each === SIGNATURE || /^--\s*$/.test(each) || SENT_FROM.test(each) || (said && BYE.test(each))) break;
+		if (each === SIGNATURE || /^--\s*$/.test(each) || SENT_FROM.test(each) || (said && isBye(each))) break;
 		own.push(each);
 	}
 	return {
-		text: line(own.join(" "), 2_000),
+		text: line(unsigned(own).join(" "), 2_000),
 		sure: quote >= 0 || !answers,
 		near: quote < 0 ? "" : line(whole.slice(quote), 1_500),
 	};

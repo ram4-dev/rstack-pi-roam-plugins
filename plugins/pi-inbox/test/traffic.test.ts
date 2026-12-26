@@ -245,6 +245,29 @@ run("goes to that machine alone; and what came while it wasn't here isn't sent",
 	assert.equal(p.ai.got.length, before);
 });
 
+run("one it refuses to answer keeps nobody else's waiting, and costs all that was put aside", async (p) => {
+	await p.link();
+	await p.on();
+	p.ai.state.finish = "content_filter";
+	await p.out.arrive(message(ANA, "esto no lo contesta", { id: "Q1" }));
+	await p.until("the first", () => p.ai.got.length === 1);
+	await wait(600);
+	Object.assign(p.ai.state, { finish: "stop", status: 400, error: "Content Exists Risk" });
+	await p.out.arrive(message(ANA, "esto tampoco lo contesta", { id: "Q2" }));
+	await p.until("the second", () => p.ai.got.length === 2);
+	await wait(600);
+	const { trouble, micros } = await p.state();
+	assert.equal(trouble, "");
+	assert.ok(micros > 0);
+	p.ai.state.status = 200;
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das una mano con la obra?", { id: "Q3" }));
+	await p.until("the third", () => p.ai.got.length === 3);
+	// The same words of an account with no money are of all of them.
+	Object.assign(p.ai.state, { status: 402, error: "Insufficient Balance" });
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das otra mano con la obra?", { id: "Q4" }));
+	await p.until("told", async () => (await p.state()).trouble === "model");
+});
+
 run("off wins over an on that was pressed before, however they cross", async (p) => {
 	await p.link();
 	for (const gap of [0, 2, 10, 40]) {

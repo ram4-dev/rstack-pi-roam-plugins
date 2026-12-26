@@ -115,12 +115,16 @@ export async function whereTo(place: WorkspaceId, choice: Choice, ctx: Root): Pr
 
 /** Asks that machine and no other: whoever answers from there can't send the words on to somebody else. */
 const onlyTo =
-	(host: string): typeof fetch =>
+	(host: string, heard: (response: Response) => void): typeof fetch =>
 	async (to, init) => {
 		const url = new URL(to instanceof Request ? to.url : to);
 		if (url.host !== host) throw new NotSent("host");
-		return fetch(to, { ...init, redirect: "error" });
+		const response = await fetch(to, { ...init, redirect: "error" });
+		heard(response);
+		return response;
 	};
+/** It answers, but not to this: it is of the message, and the others need not wait. */
+const REFUSED = /finish_reason|content|policy|risk|safety|moderat|filter/i;
 
 /** Sorts one message. Nothing goes out before `may`, nor to another machine than `host`. */
 export async function sortOne(
@@ -162,6 +166,7 @@ export async function sortOne(
 	const price = priceOf(model);
 	const text = asked(sent);
 	await may(Math.ceil(((RULES.length + text.length) / LETTERS) * price.input + MOST_TOKENS * price.output));
+	let status = 0;
 	const said = await models.completeSimple(
 		{ ...model, provider: choice.provider },
 		{ systemPrompt: RULES, messages: [{ role: "user", content: text, timestamp: Date.now() }], tools: [] },
@@ -169,11 +174,23 @@ export async function sortOne(
 			signal: AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]),
 			maxTokens: MOST_TOKENS,
 			maxRetries: 0,
-			fetch: onlyTo(host),
+			fetch: onlyTo(host, (response) => {
+				status = response.status;
+			}),
 		},
 	);
 	signal.throwIfAborted();
-	if (said.stopReason === "error" || said.stopReason === "aborted") throw new Error(said.errorMessage ?? "no answer");
+	if (said.stopReason === "error" || said.stopReason === "aborted") {
+		const why = said.errorMessage ?? "no answer";
+		if (
+			said.stopReason === "error" &&
+			(status === 200 || status === 400) &&
+			REFUSED.test(why) &&
+			!/network/i.test(why)
+		)
+			return { label: undefined, micros: undefined };
+		throw new Error(why);
+	}
 	const { input, output, cacheRead, cacheWrite } = said.usage;
 	const micros = Math.ceil(
 		input * price.input + output * price.output + cacheRead * price.cacheRead + cacheWrite * price.cacheWrite,

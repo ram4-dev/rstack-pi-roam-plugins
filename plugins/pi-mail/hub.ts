@@ -291,8 +291,8 @@ export class Hub {
 	#unreadOf(open: Open, { thread, at, msgid, id, addr, who, said, older }: Fresh): Unread {
 		return {
 			...{ conversation: threadId(open.row.id, thread), at, said, older },
-			// Its own name when it has one: the copy can be made again, and it is the same mail.
-			message: `${open.row.id} ${msgid || id}`,
+			// Its own name when it has one: the copy, or the account, can be made again, and it is the same mail.
+			message: `${plain(open.row.address)} ${msgid || id}`,
 			// Who an answer would go to can be anybody: that says nothing of who sends it.
 			who: plain(addr) === who ? who : `${plain(addr)} ${who}`,
 		};
@@ -306,7 +306,7 @@ export class Hub {
 	/** One of those as it is now; `undefined`: read, put aside, or gone. */
 	unreadOne(owner: PersonId, message: string): Incoming | undefined {
 		const cut = message.indexOf(" ");
-		const open = this.#mine(owner, this.#root).find(({ row }) => row.id === message.slice(0, cut));
+		const open = this.#mine(owner, this.#root).find(({ row }) => plain(row.address) === message.slice(0, cut));
 		if (open === undefined) return undefined;
 		const [found] = this.#index.fresh(open.acc, this.#places(open, "inbox"), 0, message.slice(cut + 1));
 		const row = found === undefined ? undefined : this.#index.row(found.id);

@@ -132,7 +132,7 @@ it("turned off while one is out, the answer is let go of and no other goes", asy
 	const sorter = await w.open();
 	await sorter.turn(RAMA, TO);
 	w.arrive("¿uno?");
-	w.arrive("¿dos?");
+	w.arrive("¿vos?");
 	const looking = sorter.look();
 	while (w.sent.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
 	const off = sorter.turn(RAMA, undefined);
@@ -234,7 +234,7 @@ it("a day has a most, of messages and of money: then the rules alone, until tomo
 	// Dear ones: never over the day's, counting what the next may cost.
 	w.time.now += 24 * HOUR;
 	Object.assign(w.price, { most: 4_000, real: 3_500 });
-	for (let n = 0; n < 40; n += 1) w.arrive("sale caro", { conversation: `d${n}` });
+	for (let n = 0; n < 40; n += 1) w.arrive("sale muy caro", { conversation: `d${n}` });
 	await sorter.look();
 	const { micros } = sorter.view(RAMA);
 	assert.ok(micros <= DAILY.micros && micros > DAILY.micros - 8_000, String(micros));
@@ -250,7 +250,7 @@ it("one that fails isn't sent again, the next waits, it is told once, and it goe
 	const sorter = await w.open();
 	await sorter.turn(RAMA, TO);
 	w.arrive("¿uno?");
-	w.arrive("¿dos?", { conversation: "bruno" });
+	w.arrive("¿vos?", { conversation: "bruno" });
 	await sorter.look();
 	const told = w.changes();
 	for (let n = 0; n < 5; n += 1) await sorter.look();
@@ -259,23 +259,23 @@ it("one that fails isn't sent again, the next waits, it is told once, and it goe
 	fails = undefined;
 	w.time.now += 11 * 60_000;
 	await sorter.look();
-	assert.deepEqual([texts(w.sent), sorter.view(RAMA).trouble], [["¿uno?", "¿dos?"], ""]);
+	assert.deepEqual([texts(w.sent), sorter.view(RAMA).trouble], [["¿uno?", "¿vos?"], ""]);
 	assert.deepEqual(await brief(sorter), [["bruno", true, "question"]]);
 	// Hours later, one that never went stays as it was.
 	fails = new NotSent("login");
-	w.arrive("¿tres?");
+	w.arrive("¿ellos?");
 	await sorter.look();
 	w.time.now += 7 * HOUR;
 	fails = undefined;
 	await sorter.look();
-	assert.ok(!texts(w.sent).slice(3).includes("¿tres?"));
+	assert.ok(!texts(w.sent).slice(3).includes("¿ellos?"));
 });
 
 it("a sender whose messages get no good answer is let be that day, and nobody else waits for it", async () => {
 	const w = start(({ text }) => (text.startsWith("raro") ? undefined : "question"));
 	const sorter = await w.open();
 	await sorter.turn(RAMA, TO);
-	for (let n = 0; n < 9; n += 1) w.arrive("raro che", { conversation: "h", who: "h" });
+	for (let n = 0; n < 9; n += 1) w.arrive("raro che, mirá esto", { conversation: "h", who: "h" });
 	w.arrive("se cayó el sitio, ¿me ayudás?", { conversation: "cliente", who: "cliente" });
 	await sorter.look();
 	assert.deepEqual([texts(w.sent).length, sorter.view(RAMA).trouble], [4, ""]);
@@ -286,7 +286,7 @@ it("one conversation that talks all day leaves room for the others", async () =>
 	const w = start(() => "chatter");
 	const sorter = await w.open();
 	await sorter.turn(RAMA, TO);
-	for (let n = 0; n < 200; n += 1) w.arrive("bla bla", { conversation: "grupo", group: true });
+	for (let n = 0; n < 200; n += 1) w.arrive("hablan de la obra", { conversation: "grupo", group: true });
 	w.arrive("te escribo de la obra", { conversation: "obra" });
 	await sorter.look();
 	assert.deepEqual([w.sent.length, texts(w.sent).at(-1)], [61, "te escribo de la obra"]);
@@ -355,11 +355,18 @@ it("a warning by itself is believed only of who is proved and has written for lo
 	send("banco", { who: "banco", proved: true });
 	// What the model calls a warning, of a stranger, is told with a doubt.
 	send("modelo", { who: "nadie", subject: "Aviso", text: "Alguien usó tu tarjeta" });
+	// Nor is one of a known name that nobody proved, nor any in a chat.
+	send("modelo sin prueba", { who: "banco", subject: "Aviso", text: "Alguien usó tu tarjeta" });
+	send("modelo probado", { who: "banco", proved: true, subject: "Aviso", text: "Alguien usó tu tarjeta" });
+	send("chat", { who: "banco", mail: false, subject: "", text: "Alguien usó tu tarjeta" });
 	await sorter.look();
-	assert.equal(w.sent.length, 1);
+	assert.equal(w.sent.length, 4);
 	assert.deepEqual((await brief(sorter)).sort(), [
 		["banco sin prueba", true, "careful"],
 		["banco", true, "security"],
+		["chat", true, "careful"],
+		["modelo probado", true, "security"],
+		["modelo sin prueba", true, "careful"],
 		["modelo", true, "careful"],
 	]);
 });

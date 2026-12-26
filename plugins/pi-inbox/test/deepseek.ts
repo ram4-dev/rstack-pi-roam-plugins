@@ -10,8 +10,8 @@ export type Request = { readonly path: string; readonly headers: Record<string, 
 
 export async function deepseek(answer: (message: { from: string; subject?: string; text: string }) => string) {
 	const got: Request[] = [];
-	/** `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. */
-	const state = { status: 200, to: "", usage: true, late: 0 };
+	/** `to`: it sends whoever asks to another machine. `usage`: it says what it took. `late`: how long it takes. `finish`: why it ended. */
+	const state = { status: 200, to: "", usage: true, late: 0, finish: "stop", error: "Insufficient Balance" };
 	const server = createServer(async (request, response) => {
 		let raw = "";
 		for await (const part of request) raw += part;
@@ -23,7 +23,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 		}
 		if (state.status !== 200) {
 			response.writeHead(state.status, { "content-type": "application/json" });
-			return response.end(JSON.stringify({ error: { message: "Insufficient Balance" } }));
+			return response.end(JSON.stringify({ error: { message: state.error } }));
 		}
 		const { messages } = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
 		const said = messages.at(-1)!.content;
@@ -34,7 +34,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 			);
 		response.writeHead(200, { "content-type": "text/event-stream" });
 		chunk({ choices: [{ index: 0, delta: { role: "assistant", content: answer(JSON.parse(text)) } }] });
-		chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+		chunk({ choices: [{ index: 0, delta: {}, finish_reason: state.finish }] });
 		if (state.usage)
 			chunk({
 				choices: [],

@@ -25,8 +25,6 @@ const PRUNE_MS = 86_400_000;
 const SALES: ReadonlySet<Label> = new Set(["ad", "scam"]);
 const asksThem = ({ mail, group, text }: Incoming): boolean =>
 	!mail && text.includes("?") && (!group || text.includes("@you"));
-/** What a stranger says to be believed at once. */
-const ALARMS: ReadonlySet<Label> = new Set(["security", "money"]);
 
 /** `model`: it failed or was late. `login`: it can't be used from here. `host`: it isn't where the person agreed. `most`: the day's. */
 export const TROUBLES = ["", "model", "login", "host", "most"] as const;
@@ -297,7 +295,13 @@ export class Sorter {
 					// Asked something in person, it isn't taken out by a guess: the rule of always stays.
 					if (!isImportant(label) && !SALES.has(label) && asksThem(now)) return;
 					// A stranger that says it is a bank isn't believed; one that has written for long isn't hidden.
-					const doubted = label === "scam" ? await known() : ALARMS.has(label) && now.mail && !(await known());
+					// And a warning of an account is only one if it is proved whose it is: in a chat it never is.
+					const doubted =
+						label === "scam"
+							? await known()
+							: label === "security"
+								? !(now.proved && (await known()))
+								: label === "money" && now.mail && !(await known());
 					await say(doubted ? "careful" : label);
 				},
 			});
