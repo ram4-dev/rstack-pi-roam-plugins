@@ -3,17 +3,19 @@
 
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ArchiveIcon, CheckIcon, DeleteIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ArchiveIcon, CheckIcon, CloseIcon, DeleteIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import type { Answers, Apart, Service } from "./feeds.tsx";
-import { AttachFileIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, MuteIcon, StarIcon } from "./icons.tsx";
+import { useHold } from "./hold.ts";
+import { AttachFileIcon, FilterIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, MuteIcon, StarIcon } from "./icons.tsx";
 import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
 import { AGENTS, VIEWS, type View } from "./services.ts";
 import type { LaterAct, SourceAct } from "./source.web.ts";
 
+/** What is looked for: only while the person looks for it. Without one, everything there is. */
 export type Filter = {
 	readonly view: View;
 	readonly words: string;
@@ -21,6 +23,7 @@ export type Filter = {
 	readonly service: string;
 	readonly limit: number;
 };
+export const NO_FILTER = { view: "all", words: "", service: "" } as const satisfies Partial<Filter>;
 export const PAGE = 50;
 
 export type Act = SourceAct | LaterAct;
@@ -48,22 +51,28 @@ export function List({
 	services,
 	apart,
 	answers,
+	attention,
 	filter,
 	open,
 	onFilter,
 	onOpen,
 	onAct,
+	onAll,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly services: readonly Service[];
 	readonly apart: readonly Apart[];
+	/** What the filter gives; and, whatever it is, all that needs attention. */
 	readonly answers: Answers;
+	readonly attention: Answers;
 	readonly filter: Filter;
 	/** The one shown beside it: `<source> <id>`. */
 	readonly open: string;
 	readonly onFilter: (part: Partial<Filter>) => void;
 	readonly onOpen: (row: Row) => void;
 	readonly onAct: (row: Row, act: Act) => void;
+	/** Done with, all of them at once. */
+	readonly onAll: (rows: readonly Row[]) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { view, words, limit } = filter;
@@ -71,26 +80,51 @@ export function List({
 	// The one used last may be off now.
 	const chosen = byId.get(filter.service);
 	const asked = chosen === undefined ? services : [chosen];
-	const given = Object.fromEntries(asked.flatMap(({ id }) => (answers[id] === undefined ? [] : [[id, answers[id]]])));
-	const { rows, more } = merged(given);
-	const waits = Object.values(answers).reduce((sum, each) => sum + each.waits, 0);
+	const of = (all: Answers): Answers =>
+		Object.fromEntries(asked.flatMap(({ id }) => (all[id] === undefined ? [] : [[id, all[id]]])));
+	const given = of(answers);
+	const found = merged(given);
+	const { more } = found;
 	const waited = asked.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting");
+	/** One list of all there is: first what needs attention, and the rest by its time. Looking for something, only that. */
+	const whole = view !== "unread" && words.trim() === "";
+	const top = whole ? of(attention) : {};
+	const waiting = merged(top).rows.filter(({ waits }) => waits);
+	const waits = Object.values(top).reduce((sum, each) => sum + each.waits, 0);
+	const keyOf = (row: Row) => `${row.source} ${row.id} ${row.reach ?? ""}`;
+	const above = new Set(waiting.map(keyOf));
+	const rows = view === "waits" ? [] : found.rows.filter((row) => !whole || (!above.has(keyOf(row)) && !row.waits));
 	const firsts = merged(
 		Object.fromEntries(
-			Object.entries(given).flatMap(([id, { firsts }]) =>
+			Object.entries(top).flatMap(([id, { firsts }]) =>
 				firsts === undefined ? [] : [[id, { rows: firsts.rows, more: false }]],
 			),
 		),
 	).rows;
-	const firstCount = Object.values(given).reduce((sum, each) => sum + (each.firsts?.count ?? 0), 0);
+	const firstCount = Object.values(top).reduce((sum, each) => sum + (each.firsts?.count ?? 0), 0);
+	const filtered = [
+		...(view === "all" ? [] : [t(view)]),
+		...(chosen === undefined ? [] : [chosen.title]),
+		...(words.trim() === "" ? [] : [`«${words.trim()}»`]),
+	];
+	const [choosing, setChoosing] = useState(false);
+	/** The one whose choices are open, and whether all are about to be done with. */
+	const [chosenRow, setChosenRow] = useState<string>();
+	const [sure, setSure] = useState(false);
 	const drawn = (row: Row) => {
+		const key = keyOf(row);
 		const { title, source } = byId.get(row.source)!;
 		return (
 			<ListRow
 				account={(row.account ?? answers[row.source]!.account).name}
 				Icon={source.Icon}
-				key={`${row.source} ${row.id} ${row.reach ?? ""}`}
-				onAct={(act) => onAct(row, act)}
+				key={key}
+				asked={chosenRow === key}
+				onAct={(act) => {
+					setChosenRow(undefined);
+					onAct(row, act);
+				}}
+				onAsk={(on) => setChosenRow(on ? key : undefined)}
 				onOpen={() => onOpen(row)}
 				open={open === `${row.source} ${row.id}`}
 				row={row}
@@ -109,65 +143,76 @@ export function List({
 					rootClassName={styles.search!}
 					value={words}
 				/>
-				<SegmentedControl.Root
-					aria-label={t("show")}
-					onValueChange={([value]) => value !== undefined && onFilter({ view: value as View })}
-					value={[view]}
+				<IconButton
+					aria-expanded={choosing}
+					aria-label={t("filter")}
+					data-inbox-filter=""
+					hierarchy="tertiary"
+					onClick={() => setChoosing(!choosing)}
+					title={t("filter")}
 				>
-					{VIEWS.map((each) => (
-						<SegmentedControl.Item data-inbox-view={each} key={each} value={each}>
-							<span className={styles.viewName}>
-								{each === "waits" ? (
-									<>
-										<span className={styles.long}>{t("waits")}</span>
-										<span aria-label={t("waits")} className={styles.short} role="img">
-											{t("waitsShort")}
-										</span>
-									</>
-								) : (
-									t(each)
-								)}
-								{each === "waits" && waits > 0 ? <span className={styles.count}>{waits}</span> : null}
-							</span>
-						</SegmentedControl.Item>
-					))}
-				</SegmentedControl.Root>
-				<fieldset aria-label={t("services")} className={styles.services}>
-					{services.map(({ id, title, source: { Icon } }) => (
-						<button
-							aria-pressed={chosen?.id === id}
-							className={styles.service}
-							data-inbox-service={id}
-							key={id}
-							onClick={() => onFilter({ service: chosen?.id === id ? "" : id })}
-							type="button"
-						>
-							<Icon />
-							{title}
-						</button>
-					))}
-				</fieldset>
-				{chosen === undefined ? null : (
-					<p className={styles.home}>
-						{chosen.id === AGENTS ? (
-							<PiInboxLink workspace={workspace} />
-						) : chosen.desk === undefined ? null : (
-							<Home desk={chosen.desk} title={chosen.title} workspace={workspace} />
-						)}
-					</p>
-				)}
+					<FilterIcon />
+				</IconButton>
 			</div>
+			{choosing ? (
+				<div className={styles.filters} data-inbox-filters="">
+					<SegmentedControl.Root
+						aria-label={t("show")}
+						onValueChange={([value]) => value !== undefined && onFilter({ view: value as View })}
+						value={[view]}
+					>
+						{VIEWS.map((each) => (
+							<SegmentedControl.Item data-inbox-view={each} key={each} value={each}>
+								{t(each === "waits" ? "waitsShort" : each)}
+							</SegmentedControl.Item>
+						))}
+					</SegmentedControl.Root>
+					<fieldset aria-label={t("services")} className={styles.services}>
+						{services.map(({ id, title, source: { Icon } }) => (
+							<button
+								aria-pressed={chosen?.id === id}
+								className={styles.service}
+								data-inbox-service={id}
+								key={id}
+								onClick={() => onFilter({ service: chosen?.id === id ? "" : id })}
+								type="button"
+							>
+								<Icon />
+								{title}
+							</button>
+						))}
+					</fieldset>
+				</div>
+			) : null}
+			{filtered.length === 0 ? null : (
+				<div className={styles.filtered} data-inbox-filtered={filtered.join(" · ")}>
+					<span>{t("only", filtered.join(" · "))}</span>
+					<Button
+						data-inbox-unfilter=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => {
+							setChoosing(false);
+							onFilter(NO_FILTER);
+						}}
+					>
+						<CloseIcon />
+						{t("unfilter")}
+					</Button>
+					{chosen === undefined ? null : (
+						<span className={styles.home}>
+							{chosen.id === AGENTS ? (
+								<PiInboxLink workspace={workspace} />
+							) : chosen.desk === undefined ? null : (
+								<Home desk={chosen.desk} title={chosen.title} workspace={workspace} />
+							)}
+						</span>
+					)}
+				</div>
+			)}
 			{asked.map(({ id, title, desk }) => {
 				const state = answers[id]?.state;
-				if (state === undefined || state === "on" || state === "starting") return null;
-				// Nothing linked is no trouble: it is said quietly.
-				if (state === "off")
-					return (
-						<p className={styles.apart} data-inbox-off={id} key={id}>
-							{t("off", title)}{" "}
-							{desk === undefined ? null : <Home desk={desk} title={title} workspace={workspace} />}
-						</p>
-					);
+				if (state !== "late" && state !== "stopped") return null;
 				return (
 					<Notice.Root data-inbox-trouble={id} key={id} live={false} semantic="warning">
 						<Notice.Icon />
@@ -182,13 +227,57 @@ export function List({
 					</Notice.Root>
 				);
 			})}
-			{chosen !== undefined
-				? null
-				: apart.map(({ id, title, desk }) => (
-						<p className={styles.apart} data-inbox-apart={id} key={id}>
-							{t("apart", title)} <Home desk={desk} title={title} workspace={workspace} />
-						</p>
-					))}
+			{waiting.length === 0 ? null : (
+				<section aria-label={t("waits")} data-inbox-attention={waits}>
+					<header className={styles.section}>
+						<h3 className={styles.sectionName}>{t("waits")}</h3>
+						<span className={styles.count}>{waits > 99 ? "99+" : waits}</span>
+						{waiting.length < 2 ? null : (
+							<div className={styles.all} data-inbox-all={sure ? "sure" : ""}>
+								{sure ? (
+									<>
+										<span>{t("sureAll", waiting.length)}</span>
+										<Button
+											data-inbox-all-yes=""
+											density="compact"
+											onClick={() => {
+												setSure(false);
+												onAll(waiting);
+											}}
+										>
+											{t("yesAll")}
+										</Button>
+										<Button density="compact" hierarchy="tertiary" onClick={() => setSure(false)}>
+											{t("cancel")}
+										</Button>
+									</>
+								) : (
+									<Button
+										data-inbox-all-ask=""
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => setSure(true)}
+									>
+										<CheckIcon />
+										<span className={styles.long}>{t("doneAll")}</span>
+										<span aria-label={t("doneAll")} className={styles.short} role="img">
+											{t("doneAllShort")}
+										</span>
+									</Button>
+								)}
+							</div>
+						)}
+					</header>
+					<ul className={styles.rows}>{waiting.map(drawn)}</ul>
+				</section>
+			)}
+			{view !== "waits" || firstCount === 0 ? null : (
+				<details className={styles.firsts} data-inbox-firsts={firstCount}>
+					<summary>{t("firsts", firstCount)}</summary>
+					<p className={styles.apart}>{t("firstsLine")}</p>
+					<ul className={styles.rows}>{firsts.map(drawn)}</ul>
+				</details>
+			)}
 			<ul className={styles.rows}>
 				{rows.map((row, at) => {
 					const before = rows[at - 1];
@@ -201,7 +290,7 @@ export function List({
 					);
 				})}
 			</ul>
-			{rows.length > 0 ? null : (
+			{rows.length > 0 || waiting.length > 0 ? null : (
 				<p className={styles.muted} data-inbox-empty={waited.length > 0 ? "starting" : ""}>
 					{t(
 						waited.length > 0
@@ -214,18 +303,27 @@ export function List({
 					)}
 				</p>
 			)}
-			{view !== "waits" || words.trim() !== "" || firstCount === 0 ? null : (
-				<details className={styles.firsts} data-inbox-firsts={firstCount}>
-					<summary>{t("firsts", firstCount)}</summary>
-					<p className={styles.apart}>{t("firstsLine")}</p>
-					<ul className={styles.rows}>{firsts.map(drawn)}</ul>
-				</details>
-			)}
-			{more && limit < 1_000 ? (
+			{more && view !== "waits" && limit < 1_000 ? (
 				<Button data-inbox-more="" hierarchy="tertiary" onClick={() => onFilter({ limit: limit + PAGE })}>
 					{t("more")}
 				</Button>
 			) : null}
+			{/* Quietly, at the end: neither is any trouble. */}
+			{asked.map(({ id, title, desk }) =>
+				answers[id]?.state !== "off" ? null : (
+					<p className={styles.apart} data-inbox-off={id} key={id}>
+						{t("off", title)}{" "}
+						{desk === undefined ? null : <Home desk={desk} title={title} workspace={workspace} />}
+					</p>
+				),
+			)}
+			{chosen !== undefined
+				? null
+				: apart.map(({ id, title, desk }) => (
+						<p className={styles.apart} data-inbox-apart={id} key={id}>
+							{t("apart", title)} <Home desk={desk} title={title} workspace={workspace} />
+						</p>
+					))}
 		</div>
 	);
 }
@@ -240,7 +338,9 @@ function ListRow({
 	service,
 	account,
 	open,
+	asked,
 	onOpen,
+	onAsk,
 	onAct,
 }: {
 	readonly row: Row;
@@ -248,11 +348,28 @@ function ListRow({
 	readonly service: string;
 	readonly account: string;
 	readonly open: boolean;
+	/** All that can be done with it is in sight, in words. */
+	readonly asked: boolean;
 	readonly onOpen: () => void;
+	readonly onAsk: (on: boolean) => void;
 	readonly onAct: (act: Act) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { who, subject = "", start, at, unread, waits, why = "direct", first, muted, draft, acts, also = [] } = row;
+	const {
+		who,
+		subject = "",
+		start,
+		at,
+		unread,
+		waits,
+		why = "direct",
+		first,
+		muted,
+		draft,
+		acts,
+		also = [],
+		note,
+	} = row;
 	const reason = row.reason ?? t(WHY[why]);
 	const { count = 0, starred, files, labels = [], got = "" } = row;
 	const isUnread = unread !== 0 && !muted;
@@ -267,18 +384,28 @@ function ListRow({
 		...(first === true ? [t("firstContact")] : []),
 		...(draft === true ? [t("draft")] : []),
 		...(muted ? [t("muted")] : []),
+		...(note === undefined ? [] : [note]),
 	];
 	// One this Inbox doesn't know, of a service that came after it, is left out.
-	const all: readonly Act[] = [
-		...acts.filter((act) => act === "done"),
-		...also,
-		...acts.filter((act) => act !== "done" && act !== "quiet"),
-	].filter((act) => act in ACT_ICONS && act !== "always");
+	const known = [...also, ...acts].filter((act) => act in ACT_ICONS);
+	const ready = known.includes("done");
+	const quick = known.filter((act) => act !== "done" && act !== "quiet" && act !== "always");
+	const every = [...(ready ? (["done"] as const) : []), ...known.filter((act) => act !== "done")];
+	const nameOf = (act: Act) => t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
+	const hold = useHold(() => onAsk(!asked));
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
-		<li className={styles.item} onFocus={() => setNear(true)} onPointerEnter={() => setNear(true)} ref={item}>
+		<li
+			className={styles.item}
+			data-asked={asked ? "" : undefined}
+			data-ready={ready ? "" : undefined}
+			onFocus={() => setNear(true)}
+			onPointerEnter={() => setNear(true)}
+			ref={item}
+		>
 			<button
+				{...hold}
 				aria-current={open ? "true" : undefined}
 				className={styles.row}
 				data-inbox-row={name}
@@ -342,10 +469,10 @@ function ListRow({
 				</span>
 			</button>
 			<div className={styles.acts}>
-				{(near ? all : []).map((act) => {
+				{(near && !asked ? quick : []).map((act) => {
 					const ActIcon = ACT_ICONS[act];
 					const key = SHORT[act];
-					const label = t(act === "unread" ? "markUnread" : act);
+					const label = nameOf(act);
 					return (
 						<IconButton
 							aria-label={`${label}: ${name}`}
@@ -360,6 +487,42 @@ function ListRow({
 					);
 				})}
 			</div>
+			{/* Always in sight, for a finger too: one press, and it needs no more. */}
+			{ready ? (
+				<button
+					aria-label={`${t("done")}: ${name}`}
+					className={styles.ready}
+					data-inbox-act="done"
+					data-waits={waits ? "" : undefined}
+					onClick={() => onAct("done")}
+					type="button"
+				>
+					<CheckIcon />
+					<span>{t("done")}</span>
+				</button>
+			) : null}
+			{asked ? (
+				<div className={styles.choices} data-inbox-choices="">
+					{every.map((act) => {
+						const ActIcon = ACT_ICONS[act];
+						return (
+							<Button
+								data-inbox-choice={act}
+								density="compact"
+								hierarchy="secondary"
+								key={act}
+								onClick={() => onAct(act)}
+							>
+								<ActIcon />
+								{nameOf(act)}
+							</Button>
+						);
+					})}
+					<Button density="compact" hierarchy="tertiary" onClick={() => onAsk(false)}>
+						{t("close")}
+					</Button>
+				</div>
+			) : null}
 		</li>
 	);
 }

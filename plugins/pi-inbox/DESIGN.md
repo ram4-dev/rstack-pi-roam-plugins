@@ -32,6 +32,13 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 
 `test/inbox.browser.ts` mide 4,5:1 en cada texto, en cada nivel, en claro y oscuro, con RAM4 y con el tema de Pi. Falla si dos niveles comparten fondo o si cada uno no resalta más que el anterior.
 
+## Salir de atención
+
+- **Correo y WhatsApp** guardan cada uno lo suyo. Un pedido no tiene dónde: sus identificadores van en una preferencia (`requests-aside`, `aside.ts`), igual en todas tus páginas. Se limpian solos cuando el pedido se cierra.
+- **`look`** le dice a un servicio cuándo mirás una conversación: sube cada vez que la tocás y es 0 si su pestaña está oculta. Sin eso, un mail nuevo en una pestaña ya abierta quedaba pegado.
+- **Lo que necesita atención se pide aparte,** entero: puede ser más viejo que las primeras 50 filas.
+- **Deslizar a la derecha** es de Pi: abre su barra. Por eso las opciones salen hacia la izquierda.
+
 ## Correo solo y Correo acá
 
 | En Correo | Acá |

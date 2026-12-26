@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.inbox",
-	"version": "0.2.4",
+	"version": "0.3.0",
 	"title": "Inbox",
 	"description": "One list for what waits for you: your mail, your WhatsApp chats and what your agents ask, each person their own.",
 	"default": "off",
