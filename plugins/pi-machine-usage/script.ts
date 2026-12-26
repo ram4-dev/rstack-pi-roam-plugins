@@ -1,6 +1,9 @@
 // What runs on a machine: one shell that stays while someone looks and tells its counters every few seconds, as the
 // system gives them. The sums are done here (`read.ts`). On Linux only `sleep` starts at each turn: the rest are the
 // shell's own `read`s. It ends by itself after its turns, so a connection cut off leaves nothing running.
+//
+// It runs in dash, in newer bash and in macOS's `sh`, bash 3.2, which ends a `$( )` at the first `)` it finds, that of a
+// `case` pattern too: a `case` goes in a function, never inside `$( )`.
 
 const SCRIPT = String.raw`exec 2>/dev/null
 LC_ALL=C; PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin; export LC_ALL PATH
@@ -43,13 +46,16 @@ linux() {
 	done < $stat
 }
 mac_slow() { add "$(sysctl hw.logicalcpu hw.memsize kern.boottime)"; }
+pages() {
+	vm_stat | while read -r l; do
+		case $l in Mach*|"Pages free:"*|"Pages speculative:"*|"Pages inactive:"*) printf '%s\n' "$l" ;; esac
+	done
+}
 mac() {
 	l=$(iostat -n 0 -c 2 -w $1 | tail -n 1)
 	if [ -n "$l" ]; then add "iostat $l"; else sleep $1; fi
 	add "$(sysctl vm.loadavg vm.swapusage kern.memorystatus_vm_pressure_level)"
-	add "$(vm_stat | while read -r l; do
-		case $l in Mach*|"Pages free:"*|"Pages speculative:"*|"Pages inactive:"*) printf '%s\n' "$l" ;; esac
-	done)"
+	add "$(pages)"
 }
 pause=1
 [ $turns -eq 1 ] && pause=$every
