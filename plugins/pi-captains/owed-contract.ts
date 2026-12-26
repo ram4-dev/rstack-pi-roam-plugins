@@ -162,13 +162,14 @@ export const Unattended = captainsPlugin.request("unattended", {
 		collie: SessionId,
 		name: str(),
 		/** What the collie was doing. */
-		doing: oneOf("working", "idle", "stopped", "failed", "away"),
+		doing: oneOf("working", "idle", "stopped", "failed", "down", "away"),
 		since: EpochMs,
 		reports: arr(obj({ run: str(), session: SessionId, name: str(), at: EpochMs })),
 	}),
 	answer: obj({ seen: lit(true) }),
 	answeredBy: { atLeast: viewer },
 	title: messages.message("unattended"),
-	describe: ({ name }) => `${name}: reports of its flock wait`,
+	describe: ({ name, doing, reports }) =>
+		`${name}: ${doing === "stopped" ? "stopped, " : ""}${reports.length} ${reports.length === 1 ? "report waits" : "reports wait"}`,
 	lasts: 7 * 24 * 60 * 60 * 1000,
 });

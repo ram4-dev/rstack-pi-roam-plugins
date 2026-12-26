@@ -41,10 +41,13 @@ Nada de eso le llega a la sesión.
 | A los 10 minutos de recibirlo | Le vuelve a llegar, todo lo pendiente en un mensaje: sesión, desde cuándo, primeras líneas y cómo leerlo entero |
 | Después | Otra vez a los 20 minutos, a los 40 y luego cada hora |
 | Mientras el collie trabaja, o si ya lo tiene en su cola | Nada |
-| Nunca le llegó, por ejemplo porque lo detuvieron | Le llega entero, no antes de 10 minutos después de detenerlo |
+| Lo detuvieron | No se le reenvía nada hasta que alguien le escriba. Cuando termina de contestar le llega todo, y entero lo que nunca recibió |
+| Se cayó su proceso | Cuando toca reenviar, se levanta y sigue donde estaba |
 | Pasó una hora | Te llega un aviso a la bandeja de Pi, uno solo, que dice qué está haciendo el collie |
 
 - **Te espera a vos:** no se le reenvía al collie. Se ve en **Rebaño** y en el plugin Inbox hasta que se resuelve.
+- **Detenido por otro agente:** Pi no dice quién lo detuvo, así que vale lo mismo que si fue una persona. Quien lo destrabe tiene que escribirle después.
+- **Un informe nuevo** sí le llega a un collie detenido, y lo pone a trabajar, como siempre.
 - **Espera a otra sesión:** vuelve junto con el informe de esa sesión, o a los 10 minutos si no está trabajando.
 - **Espera a una fecha:** vuelve ese día y a esa hora.
 - **Un informe nuevo de la misma sesión** toma el lugar del anterior, que queda en la historia (`list_reports`, las últimas 200).

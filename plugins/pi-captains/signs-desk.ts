@@ -24,7 +24,7 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, type WorkerRunner } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { LogbookKind } from "./contract.ts";
 import { Books, sessionsIn } from "./logbook.ts";
@@ -62,6 +62,19 @@ const downAt = new Map<SessionId, number>();
 /** Those that could not be read, so that it is reported once. */
 const unread = new Set<SessionId>();
 
+/** Whether its newest run was stopped, and nobody wrote to it since. */
+export const stoppedNow = (own: {
+	readonly attention: string;
+	readonly summary?: { readonly run?: unknown } | null | undefined;
+}) => own.attention === "none" && own.summary?.run === "stopped";
+
+/** The process of `session`, as Pi's runner has it now. */
+export function processOf(runner: WorkerRunner | undefined, session: SessionId): Pick<Known, "process" | "why"> {
+	const state = runner?.state()[session];
+	if (state?.status === "failed") return { process: "failed", why: state.reason };
+	return { process: runner !== undefined && state === undefined ? "none" : "up", why: "" };
+}
+
 export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKind>) {
 	const value = Signs.at(self, thing);
 	const book = Books.at(self, thing);
@@ -84,8 +97,6 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			const { rows } = await until(list, (all) => all.rows.length > 0, root);
 			const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
 			const { rows: conversations } = await until(agent.conversations, () => true, root);
-			const runner = await runtime.value.runner(root);
-			const state = runner?.state()[session];
 			return {
 				given,
 				busy: conversations.flatMap(({ run, lastActivityAt }) => {
@@ -100,9 +111,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						},
 					];
 				}),
-				process:
-					runner === undefined ? "up" : state === undefined ? "none" : state.status === "failed" ? "failed" : "up",
-				why: state?.status === "failed" ? state.reason : "",
+				...processOf(await runtime.value.runner(root), session),
 			};
 		}, ctx);
 
@@ -137,7 +146,10 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			if (captain === null || kept.silent === 0) return null;
 			const flock = new Map((await sessionsIn(home, ctx)).map((row) => [sessionOf(row.workspace), row] as const));
 			// Put away, all of it or the collie alone: nobody to tell.
+			const own = flock.get(captain)?.presence;
 			if (!flock.delete(captain)) return kept.given.length === 0 ? null : 60 * MINUTE;
+			// Stopped, nothing of this starts it again: it is told once somebody wrote to it.
+			if (own?.kind === "present" && stoppedNow(own)) return LOOK_MS;
 			if (kept.sending !== null) await send(captain, kept.sending, ctx);
 			const given = new Map(kept.given.map(({ session, at }) => [session, at]));
 			// A report may be of the run before what it was given last: what it does then says the rest.

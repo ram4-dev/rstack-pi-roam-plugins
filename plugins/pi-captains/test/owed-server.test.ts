@@ -126,6 +126,21 @@ async function stuck(name: string) {
 	}
 	return { who, free: () => writeFileSync(go, "") };
 }
+/** A person writes to the collie. */
+const writes = (who: Aboard, text: string) =>
+	asServer(async (ctx) =>
+		(await ctx.get(SessionControl, { session: who.captain })).send(
+			{ text, author: { kind: "person", person: owner.person, name: "Ana" }, requestId: `person-${++runs}` },
+			ctx,
+		),
+	);
+/** All that waits for the owner in Pi's Inbox. */
+const inbox = () =>
+	t.host.root(
+		async (ctx) => JSON.stringify(await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 100 }, ctx)),
+		context,
+		{ principal: owner },
+	);
 const alerts = () =>
 	t.host.root(
 		async (ctx) => {
@@ -336,18 +351,57 @@ describe("a collie at work", () => {
 		// The Stop drops what other sessions sent it.
 		await asServer(async (ctx) => (await ctx.get(SessionControl, { session: who.captain })).stop({}, ctx));
 		await rests(who);
-		await look(who, 401);
-		assert.equal((await again(who)).length, 0, "a person stopped it: not at once");
-		await look(who, 411);
+		// Stopped, it stays so, whatever time goes by.
+		for (const minutes of [401, 411, 900]) await look(who, minutes);
+		await rests(who);
+		assert.equal((await again(who)).length, 0);
+		await writes(who, "Go on.");
+		await rests(who);
+		await look(who, 901);
 		await rests(who);
 		const [text, ...more] = await again(who);
 		assert.match(text!, /never reached you[\s\S]*THE END/);
 		assert.equal(more.length, 0);
-		await look(who, 412);
+		await look(who, 902);
 		await tell(who, session);
 		assert.deepEqual(await states(who), []);
 		assert.equal(await alerts(), 1);
 		free();
+	});
+
+	it("tells its owner that it is stopped and how many wait", async () => {
+		const { who, free } = await stuck("Halted");
+		for (const name of ["A", "B"]) await reports(who, await sheep(who, name), `${name} is done.`);
+		await asServer(async (ctx) => (await ctx.get(SessionControl, { session: who.captain })).stop({}, ctx));
+		await rests(who);
+		for (const minutes of [11, 59]) await look(who, minutes);
+		assert.equal(await alerts(), 0);
+		await look(who, 61);
+		await look(who, 500);
+		assert.equal(await alerts(), 1);
+		const told = await inbox();
+		assert.match(told, /stopped, 2 reports wait|"doing":"stopped"/);
+		assert.match(told, /A, B/);
+		assert.equal((await given(who)).length, 1, "nothing started it");
+		free();
+	});
+
+	it("is started again where its process fell, and reads what waited", async () => {
+		const { who, free } = await stuck("Fallen");
+		const session = await sheep(who, "A");
+		await reports(who, session, "Done meanwhile.");
+		const worker = (await t.workers(context))[who.captain];
+		assert.ok(worker !== undefined && "pid" in worker);
+		process.kill(worker.pid, "SIGKILL");
+		await pause(3_000);
+		assert.equal((await t.workers(context))[who.captain], undefined, "nothing starts it");
+		await look(who, 9);
+		assert.equal((await t.workers(context))[who.captain], undefined);
+		free();
+		await look(who, 11);
+		await rests(who);
+		assert.equal((await given(who)).filter((text) => text.includes("Done meanwhile.")).length, 1);
+		assert.equal((await again(who)).length, 0);
 	});
 
 	it("reads what waited in its queue as it ends, and is not told of it twice", async () => {

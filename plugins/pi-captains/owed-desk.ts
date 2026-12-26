@@ -38,7 +38,7 @@ import {
 } from "./owed-contract.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { signsOf } from "./signs-desk.ts";
+import { processOf, signsOf, stoppedNow } from "./signs-desk.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -60,9 +60,8 @@ const LATEST_WAIT_MS = 5 * 365 * 86_400_000;
 export const reportCarrier = (session: SessionId, run: string) => `inputs:agent:${session}:report:${run}`;
 const AGAIN = `inputs:plugin:${captainsPlugin.name}:owed:`;
 
-/** Of each collie, one look at a time; and when it was last seen at work, how often in a row it could not be told. */
+/** Of each collie, one look at a time; and how often in a row it could not be told. */
 const looking = lines<string>();
-const busyAt = new Map<string, number>();
 const failing = new Map<string, number>();
 
 let wake: ((desk: { home: WorkspaceId; thing: string }) => void) | undefined;
@@ -109,6 +108,9 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const asServer = <T>(work: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
 		inTime((context) => runtime.value.host.root(work, context), ctx);
 
+	const fatesOf = (captain: SessionId, ids: string[], ctx: Root) =>
+		asServer(async (root) => (await root.get(CollieEar, { session: captain })).fates({ ids }, root), ctx);
+
 	/**
 	 * Asks Pi for the messages the reports of `runs` went with, and keeps what it says: those that arrived did. Answers
 	 * the runs that still wait in the collie's queue.
@@ -119,10 +121,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			...new Set(rows.flatMap(({ run, carriers }) => (runs.includes(run) ? carriers.map(({ id }) => id) : []))),
 		];
 		if (ids.length === 0) return [];
-		const fates = await asServer(
-			async (root) => (await root.get(CollieEar, { session: captain })).fates({ ids }, root),
-			ctx,
-		);
+		const fates = await fatesOf(captain, ids, ctx);
 		const known = new Map(fates.map((each) => [each.id, each]));
 		return change((kept) => {
 			const queued: string[] = [];
@@ -179,7 +178,6 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const own = here.get(captain);
 		const works = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
 		const busy = works(captain);
-		if (busy) busyAt.set(thing, now);
 		const kept = await change((all) => {
 			const every = (all.every || DEFAULT_EVERY) * MINUTE;
 			for (const row of [...all.rows]) {
@@ -203,7 +201,10 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
 		}
 		const open = kept.rows.filter(({ state }) => state === "open");
-		const stopped = !busy && own?.summary?.run === "stopped";
+		const stopped = own !== undefined && stoppedNow(own);
+		// Its process fell: it reads nothing until something starts it.
+		const down =
+			busy && open.length > 0 && (await processOf(await runtime.value.runner(ctx), captain)).process !== "up";
 
 		const late = kept.late * MINUTE;
 		if (late > 0 && open.length > 0 && kept.warned.length === 0) {
@@ -214,13 +215,15 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				const doing =
 					own === undefined
 						? "away"
-						: busy
-							? "working"
-							: own.attention === "failed"
-								? "failed"
-								: stopped
-									? "stopped"
-									: "idle";
+						: down
+							? "down"
+							: busy
+								? "working"
+								: own.attention === "failed"
+									? "failed"
+									: stopped
+										? "stopped"
+										: "idle";
 				const name = await nameOf(home, ctx);
 				await raiseAsServer(
 					things,
@@ -249,7 +252,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		}
 
 		if (open.length > 0 && kept.every > 0 && own !== undefined) {
-			const wait = await again(captain, open, { every: kept.every * MINUTE, busy, stopped, now }, ctx);
+			const wait = await again(captain, open, { every: kept.every * MINUTE, busy, stopped, down, now }, ctx);
 			waits.push(wait);
 		}
 		return Math.max(MINUTE / 60, Math.min(...waits));
@@ -259,17 +262,28 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const again = async (
 		captain: SessionId,
 		open: readonly OwedKept[],
-		{ every, busy, stopped, now }: { every: number; busy: boolean; stopped: boolean; now: EpochMs },
+		{
+			every,
+			busy,
+			stopped,
+			down,
+			now,
+		}: Record<"busy" | "stopped" | "down", boolean> & { every: number; now: EpochMs },
 		ctx: Root,
 	): Promise<number> => {
 		const next = (rows: readonly OwedKept[]) => Math.max(0, Math.min(...rows.map((row) => dueAt(row, every))) - now);
 		// Only a look sends these, one at a time: one Pi didn't take by now was cut off.
 		const cut = (row: OwedKept) => row.carriers.some(({ id, sent }) => !sent && id.startsWith(AGAIN));
-		const hold = stopped ? (busyAt.get(thing) ?? Number.NEGATIVE_INFINITY) + every - now : 0;
 		if (!open.some(cut) && next(open) > 0) return next(open);
+		if (down) {
+			// Asked for its messages, its process starts, goes on with its work and reads what waits in its queue. One that
+			// can't start is tried again.
+			await fatesOf(captain, [], ctx).catch(() => ctx.abortSignal?.throwIfAborted());
+			return 2 * MINUTE;
+		}
 		if (busy) return BUSY_MS;
-		// A person just stopped it: it isn't started again at once.
-		if (hold > 0) return hold;
+		// Stopped, it stays so until somebody writes to it. Pi doesn't say who stopped it: a person is taken for granted.
+		if (stopped) return MINUTE;
 		const runs = open.map(({ run }) => run);
 		const queued = await settle(captain, runs, ctx);
 		const rows = (await change((all) => {

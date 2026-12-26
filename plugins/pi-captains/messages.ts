@@ -362,9 +362,11 @@ export const messages = captainsPlugin.messages({
 		unattendedLine: (name: string, count: number) =>
 			count === 1 ? `${name}: 1 report waits` : `${name}: ${count} reports wait`,
 		unattended_working:
-			"It is still on the same work and hasn't got to them. If it is stuck, stop it: the reports are kept and go to it again.",
+			"It is still on the same work and hasn't got to them. If it is stuck, stop it and write to it: the reports are kept and go to it then.",
 		unattended_idle: "It isn't working, and left them. Ask it about them in its chat.",
-		unattended_stopped: "It was stopped. Write to it to go on: the reports are kept.",
+		unattended_stopped: (count: number) =>
+			`It is stopped, and ${count === 1 ? "1 report waits" : `${count} reports wait`}. They aren't sent again until you write to it.`,
+		unattended_down: "Its process went down. Open its chat to start it again: the reports are kept.",
 		unattended_failed: "Its last run failed. Look at its chat to see why.",
 		unattended_away: "Its session is archived. Restore it, or mark the reports as attended in the flock.",
 		unattendedOver: "They were attended to since.",
@@ -697,9 +699,11 @@ export const messages = captainsPlugin.messages({
 		unattendedLine: (name: string, count: number) =>
 			count === 1 ? `${name}: 1 informe espera` : `${name}: ${count} informes esperan`,
 		unattended_working:
-			"Sigue con el mismo trabajo y no llegó a ellos. Si está trabado, detenelo: los informes quedan guardados y le vuelven a llegar.",
+			"Sigue con el mismo trabajo y no llegó a ellos. Si está trabado, detenelo y escribile: los informes quedan guardados y le llegan entonces.",
 		unattended_idle: "No está trabajando y los dejó. Preguntale por ellos en su chat.",
-		unattended_stopped: "Lo detuvieron. Escribile para que siga: los informes quedan guardados.",
+		unattended_stopped: (count: number) =>
+			`Está detenido y ${count === 1 ? "1 informe espera" : `${count} informes esperan`}. No se le reenvían hasta que le escribas.`,
+		unattended_down: "Se cayó su proceso. Abrí su chat para que arranque: los informes quedan guardados.",
 		unattended_failed: "Su última ejecución falló. Mirá su chat para ver por qué.",
 		unattended_away: "Su sesión está archivada. Restaurala, o marcá los informes como atendidos en el rebaño.",
 		unattendedOver: "Ya los atendió.",

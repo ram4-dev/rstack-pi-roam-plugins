@@ -18,7 +18,7 @@ type Input = {
 	readonly home: WorkspaceId;
 	readonly collie: SessionId;
 	readonly name: string;
-	readonly doing: "working" | "idle" | "stopped" | "failed" | "away";
+	readonly doing: "working" | "idle" | "stopped" | "failed" | "down" | "away";
 	readonly since: EpochMs;
 	readonly reports: readonly {
 		readonly run: string;
@@ -44,7 +44,13 @@ export function UnattendedForm({ input, canAnswer, pending, answer }: RequestFor
 	const left = input.reports.filter(({ run }) => open === undefined || open.some((each) => each.run === run));
 	return (
 		<Stack align="stretch" data-captain-unattended="" gap="small">
-			<span>{left.length === 0 ? t("unattendedOver") : t(`unattended_${input.doing}`)}</span>
+			<span>
+				{left.length === 0
+					? t("unattendedOver")
+					: input.doing === "stopped"
+						? t("unattended_stopped", left.length)
+						: t(`unattended_${input.doing}`)}
+			</span>
 			{left.length === 0 ? null : (
 				<RowList>
 					{left.slice(0, MOST).map(({ run, session, name, at }) => (
