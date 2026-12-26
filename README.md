@@ -21,6 +21,7 @@ Necesitan Pi Roam 1.10.0 o posterior.
 | [Workspaces](plugins/pi-workspaces/README.md) | Varios espacios en un Pi, cada uno con sus collies y sesiones |
 | [Dictado](plugins/pi-dictado/README.md) | Hablar en vez de escribir: lo transcribe Hex en una máquina tuya y nunca se envía solo. **Viene apagado** |
 | [Limits](plugins/pi-limits/README.md) | Los límites de uso de cada proveedor de modelos, siempre arriba, y los tokens y el costo que hay detrás |
+| [Machine usage](plugins/pi-machine-usage/README.md) | La CPU, la memoria y el disco de cada máquina conectada, en vivo en la barra, con un gráfico chico |
 | [Working sessions](plugins/pi-working-sessions/README.md) | Las sesiones que están trabajando, juntas en la barra |
 | [Side full screen](plugins/pi-side-fullscreen/README.md) | Pantalla completa para lo que está abierto al lado del chat |
 | [RAM4 look](plugins/pi-ram4-look/README.md) | Viste todo Pi con la identidad de RAM4: íconos, siete paletas y el collie mini contando en qué anda el agente |
