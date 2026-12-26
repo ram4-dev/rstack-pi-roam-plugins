@@ -14,6 +14,7 @@ import {
 import type { Team } from "./dex.ts";
 import type { Battle, Choice, End } from "./engine.ts";
 import { battlePlugin } from "./plugin.ts";
+import type { CreatureSet } from "./wire.ts";
 
 export type Past = { at: number; rival: string; machine: boolean; won: boolean; why: End["why"] };
 export type Person = {
@@ -27,6 +28,8 @@ export type Person = {
 	lost: number;
 	/** The last ones, the newest first. */
 	past: Past[];
+	/** Playing with other Pis; left out: never turned on. */
+	far?: { on: boolean; name: string; match?: { id: string; secret: string } };
 };
 /** `person` is `""` for the machine. */
 export type Seated = { person: string; name: string; level: number; goneAt: number; again: boolean; left: boolean };
@@ -39,9 +42,11 @@ export type Playing = {
 	/** When its last turn was played, and when the one going on ends. */
 	at: number;
 	endsAt: number;
+	/** Of one between two Pis: which creatures, for each Pi to know them by. */
+	drawn?: { set: CreatureSet; seeds: [number, number] };
 };
 
-/** `body`: JSON, a `Person`, a `Playing`, or whether the API is on (`id` is `"api"`). */
+/** `body`: JSON, a `Person`, a `Playing`, or a setting: whether the API is on (`api`), the referee's address (`referee`). */
 const KeptTable = battlePlugin.table("kept", {
 	version: 1,
 	columns: { kind: str(), id: str(), body: str() },

@@ -97,6 +97,11 @@ it("asked: yes, no, or no answer; and a no isn't a battle a moment later", () =>
 	w.arena.seek("beto", true);
 	assert.equal(w.view("beto").match, null);
 	w.arena.seek("beto", false);
+	// Nor by asking again while she looks; when she looks anew, yes.
+	w.arena.ask("beto", "ana");
+	assert.deepEqual([w.view("beto").refused, w.view("ana").asked.length], ["no", 0]);
+	w.arena.seek("ana", false);
+	w.arena.seek("ana", true);
 	w.arena.ask("beto", "ana");
 	mock.timers.tick(ASK_MS + 50);
 	assert.deepEqual([w.view("beto").refused, w.view("ana").asked.length], ["silent", 0]);

@@ -10,8 +10,10 @@ export default defineFacet((_host, self) => {
 	thingPage(self, ArenaKind, {
 		title: messages.message("title"),
 		icon: BattleIcon,
-		views: [{ id: ArenaView, title: messages.message("title"), area: "main", component: Game, read: ["view"] }],
-		settings: { component: GameSettings, read: ["view"] },
+		views: [
+			{ id: ArenaView, title: messages.message("title"), area: "main", component: Game, read: ["view", "far"] },
+		],
+		settings: { component: GameSettings, read: ["view", "far"] },
 	});
 	command(self, OpenBattle);
 	self.contribute(CodingRailSections, [RAIL_SECTION]);

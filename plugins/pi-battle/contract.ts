@@ -115,7 +115,7 @@ const Choice = oneOf("0", "1", "2", "3", "change");
 export type Pick = Static<typeof Choice>;
 
 export const ArenaView = battlePlugin.view("arena");
-export const ArenaKind = battlePlugin.thing("arena", {
+const ArenaKindV1 = battlePlugin.thing("arena", {
 	version: 1,
 	state: { view: whileFollowed(View) },
 	methods: {
@@ -159,6 +159,47 @@ export const ArenaKind = battlePlugin.thing("arena", {
 	seed: { name: "Battle", input: {} },
 	input: obj({}),
 });
+
+/** Playing with people of other Pis: nothing of it is connected until each one turns it on. */
+export const FarView = obj({
+	on: bool(),
+	/** What the others see. */
+	name: str(),
+	/** Where the referee is; `""`: nowhere, so there is nobody to play with. */
+	referee: str(),
+	line: oneOf("off", "connecting", "on", "down", "old", "full", "crowded"),
+	seeking: int(),
+	seekers: arr(Rival),
+	asked: arr(obj({ ...{ person: str(), name: str(), level: int() }, until: int() })),
+	asking: union([nul(), obj({ name: str(), until: int() })]),
+	refused: str(),
+	/** Paired: the creatures are being got ready. */
+	preparing: union([nul(), obj({ id: str(), name: str() })]),
+	match: union([nul(), Match]),
+	/** Which creatures it is played with. */
+	set: oneOf("", "own", "api"),
+	types: arr(obj({ type: str(), name: Words })),
+	/** Those of the rival: both Pis know them from the start, so they are told. */
+	theirs: arr(Words),
+});
+export type FarView = Static<typeof FarView>;
+
+/** Version 2: other Pis. */
+export const ArenaKind = ArenaKindV1.evolve((e) =>
+	e
+		.addState("far", whileFollowed(FarView))
+		/** Whether they play with other Pis, and the name they are seen by there. */
+		.addMethod("setFar", obj({ on: bool(), name: str({ max: 200 }) }), nul())
+		/** Where the referee is; `""`: nowhere. */
+		.addMethod("setReferee", obj({ address: str({ max: 300 }) }), nul())
+		.changeTick("play", {
+			gives: [
+				...(["view", "clock", "picture", "draw", "seek", "ask", "answer", "machine", "choose"] as const),
+				...(["giveUp", "again", "leave", "far", "setFar"] as const),
+			],
+		})
+		.changeTick("configure", { gives: ["setApi", "setReferee"] }),
+);
 
 /** Held by a page while it shows the game: holding it is being there. */
 export const Here = battlePlugin.remote(

@@ -39,6 +39,8 @@ export type Happened =
 			kind: "attack";
 			seat: Seat;
 			move: Words;
+			/** Which of its attacks. */
+			at: number;
 			type: string;
 			hit: boolean;
 			/** What the type did: 0 none, under 1 little, over 1 a lot. */
@@ -156,12 +158,14 @@ export function play(before: Battle, choices: readonly [Choice, Choice], late: r
 		const choice = choices[seat];
 		if (choice.kind !== "attack") return [];
 		const fighter = activeOf(sides[seat]);
-		const move = movesOf(fighter.creature)[choice.move] ?? movesOf(fighter.creature)[0]!;
+		const moves = movesOf(fighter.creature);
+		const at = moves[choice.move] === undefined ? 0 : choice.move;
+		const move = moves[at]!;
 		const speed = statOf(fighter.creature.stats.spe, sides[seat].level);
-		return [{ seat, fighter, move, speed, luck: next() }];
+		return [{ seat, fighter, move, at, speed, luck: next() }];
 	});
 	attacks.sort((a, b) => b.move.priority - a.move.priority || b.speed - a.speed || b.luck - a.luck);
-	for (const { seat, fighter, move } of attacks) {
+	for (const { seat, fighter, move, at } of attacks) {
 		if (fighter.hp <= 0) continue;
 		const [side, rival] = [sides[seat], sides[other(seat)]];
 		const target = activeOf(rival);
@@ -177,7 +181,7 @@ export function play(before: Battle, choices: readonly [Choice, Choice], late: r
 		const back = Math.round((damage * move.drain) / 100);
 		fighter.hp = Math.min(fighter.most, Math.max(0, fighter.hp + back));
 		happened.push({
-			...{ kind: "attack", seat, move: move.name, type: move.type, hit, effect, critical, damage },
+			...{ kind: "attack", seat, move: move.name, at, type: move.type, hit, effect, critical, damage },
 			hp: [activeOf(sides[0]).hp, activeOf(sides[1]).hp],
 		});
 		for (const fallen of [other(seat), seat] as const) {

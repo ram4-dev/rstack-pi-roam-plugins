@@ -1,6 +1,6 @@
 # Batalla
 
-Una batalla corta por turnos, con dos criaturas cada uno, contra otra persona de tu Pi o contra la máquina. **Viene apagado**: se enciende en Plugins.
+Una batalla corta por turnos, con dos criaturas cada uno, contra otra persona de tu Pi, gente de otros Pis o la máquina. **Viene apagado**: se enciende en Plugins.
 
 ## Cómo se juega
 
@@ -33,13 +33,29 @@ El plugin trae cuatro criaturas propias. Un Admin de Pi puede encender **Usar cr
 
 Nada de eso viene en este repo.
 
+## Jugar con gente de otros Pis
+
+**Buscar partida** puede mostrar también a quien busca en otros Pis. Hace falta un árbitro en internet:
+
+1. Alguien lo publica: [cómo montarlo](referee/README.md). Este plugin no trae la dirección de ninguno.
+2. Un Admin de Pi escribe la dirección al pie del juego.
+3. Cada persona enciende **Jugar también con gente de otros Pis** y elige con qué nombre la ven.
+
+Apagado, no hay ninguna conexión. Encendido:
+
+- Los dos pelean en nivel 30, y las criaturas se sortean para cada partida. El nivel de cada Pi no se puede comprobar.
+- Si los dos Pis usan PokéAPI, juegan con esas. Si no, con las del plugin.
+- Si se corta la conexión, hay un minuto para volver.
+
+Qué viaja, qué ve Cloudflare y cómo se evitan las trampas: [docs/entre-pis.md](docs/entre-pis.md).
+
 ## Qué hace y qué no
 
 - El servidor decide todo: el sorteo, el nivel, los turnos y el daño. La página muestra y pide. Lo que eligió tu rival no te llega hasta que se juega el turno.
 - Guarda tu equipo, cuántas ganaste, tus últimas 8 batallas y las que están en curso, que siguen si Pi se reinicia.
 - Con el juego cerrado no pide datos, no dibuja y no tiene relojes andando. No usa ningún modelo ni gasta tokens.
 - Con «reducir movimiento», nada se mueve y todo se cuenta igual.
-- Todavía no se juega entre dos Pis distintos: [las opciones](docs/entre-pis.md).
+- Con otros Pis solo se conecta quien lo enciende, y mientras tiene el juego abierto.
 
 ## Cómo está hecho
 
@@ -47,4 +63,6 @@ Nada de eso viene en este repo.
 - `arena.ts` es quién está, quién busca, quién desafía y las partidas. Conoce a cada uno por un nombre y un nivel que le dan.
 - `dex.ts` pide y guarda lo de PokéAPI. `own.ts` y `pixels.ts` tienen las criaturas propias.
 - `tokens.ts` lee la cuenta de Limits por el nombre de su contrato. Si Limits lo cambia, `test/server.test.ts` lo dice.
+- `far.ts` es la conexión con el árbitro, `wire.ts` lo que se dicen, y `referee/` el árbitro, que usa `arena.ts` y `engine.ts` tal como están.
+- `npm run test:browser` prueba también dos Pis con el simulador local de Cloudflare, si antes corriste `npm install` en `referee/`.
 - Las pruebas usan una API falsa, con criaturas inventadas (`test/api.ts`): no salen a internet.

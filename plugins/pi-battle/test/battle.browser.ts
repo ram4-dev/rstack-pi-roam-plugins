@@ -4,17 +4,11 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	LocaleChoice,
-	SIGN_IN_STORAGE,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, LocaleChoice, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
-	Browser,
+	type Browser,
 	DESKTOP,
 	openPage,
 	owner,
@@ -26,48 +20,9 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Here } from "../contract.ts";
 import { api } from "./api.ts";
-import { asServer, BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
+import { another, fits, type Hands, hands, pause, q } from "./hands.ts";
+import { BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
 
-const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
-const fits = "document.documentElement.scrollWidth <= innerWidth";
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** `browser`, as somebody plays with it. */
-function hands(browser: Browser) {
-	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
-	const press = async (selector: string) => {
-		await browser.wait(`${q(selector)} !== null && !${q(selector)}.disabled`);
-		await browser.evaluate(`${q(selector)}.click()`);
-	};
-	return {
-		...{ browser, has, press },
-		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
-		text: (selector: string) => browser.evaluate<string>(`${q(selector)}?.innerText ?? ""`),
-		shot: (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)),
-		open: async () => {
-			await has("[data-battle-open]");
-			await browser.evaluate(`${q("[data-battle-open]")}.click()`);
-			await has("[data-battle-page]");
-		},
-	};
-}
-type Hands = ReturnType<typeof hands>;
-
-/** The second person's browser, signed in as openPage signs in the first's. */
-async function another(t: TestServer, who: PagePerson): Promise<Browser> {
-	const { person, name } = who;
-	const { token } = await asServer(t, async (ctx) =>
-		(await ctx.get(SignIns, {})).issue(
-			{ person, name, provider: "test", subject: person, label: "browser test", kind: "browser" },
-			ctx,
-		),
-	);
-	const browser = await Browser.start();
-	await browser.size(PHONE);
-	await browser.open(`http://127.0.0.1:${t.port}/_pi-roam/signed-in`);
-	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
-	return browser;
-}
 const speak = async (t: TestServer, who: PagePerson, language: string) =>
 	(await t.client(who, context)).root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context);
 const path = (pi: WorkspaceId) => `/at/w/${pi}?app=${CodingApp}`;
