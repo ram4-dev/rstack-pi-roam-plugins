@@ -22,10 +22,14 @@ it("says what is true of one's access", () => {
 	assert.deepEqual(said({ may: true, trouble: "admin" }), { text: "notCutAdmin", loud: true });
 	assert.deepEqual(said({ may: true, trouble: "refused" }), { text: "notCut: refused", loud: true });
 	assert.deepEqual(said({ may: true, how: "given" }), { text: "", loud: false });
-	assert.deepEqual(said({ may: true, trouble: "changed" }), { text: "changedState", loud: true });
+	assert.deepEqual(said({ may: true, trouble: "still" }), { text: "notCutStill", loud: true });
+	for (const may of [true, false])
+		assert.deepEqual(said({ may, how: "back", trouble: "no answer" }), { text: "notGiven: no answer", loud: true });
+	assert.deepEqual(said({ how: "back" }), { text: "givingState", loud: false });
 	assert.deepEqual(said({ how: "heir", opener: "Boss" }), { text: "heirState: Boss", loud: false });
 	assert.deepEqual(said({ how: "away" }), { text: "awayState", loud: true });
-	for (const how of ["free", "denied"] as const) assert.deepEqual(said({ how }), { text: "notMine", loud: false });
+	assert.deepEqual(said({ how: "free" }), { text: "notMine", loud: false });
+	assert.deepEqual(said({ how: "denied" }), { text: "deniedState", loud: false });
 });
 
 it("says that it is cut for everyone only when it is, for each, and all are known", () => {

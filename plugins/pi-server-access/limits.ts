@@ -30,6 +30,23 @@ export async function each<T>(all: Iterable<T>, work: (one: T) => Promise<unknow
 	);
 }
 
+/** One thing at a time about each `K`; the others go on. */
+export class Lines<K> {
+	readonly #last = new Map<K, Promise<unknown>>();
+
+	in<T>(key: K, work: () => Promise<T>): Promise<T> {
+		const turn = (this.#last.get(key) ?? Promise.resolve()).then(work, work);
+		const quiet = turn.catch(() => undefined);
+		this.#last.set(key, quiet);
+		void quiet.then(() => {
+			if (this.#last.get(key) === quiet) this.#last.delete(key);
+		});
+		return turn;
+	}
+
+	has = (key: K): boolean => this.#last.has(key);
+}
+
 export const over = (context: Context): boolean => context.abortSignal?.aborted === true;
 export const soon = (ms: number, context: Context) =>
 	new Promise<void>((resolve) => {

@@ -30,12 +30,12 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { McpServerId, McpServerKind, McpTransport } from "@earendil-works/pi-roam/v1/mcp";
-import { each, over, within } from "./limits.ts";
+import { each, Lines, over, within, words } from "./limits.ts";
 import { accessPlugin } from "./plugin.ts";
 import type { Roles, Root } from "./roles.ts";
 import type { Noted, Stopped } from "./store.ts";
 
-type Server = { readonly server: ThingId; readonly name: string; readonly place: WorkspaceId };
+type Server = { readonly server: ThingId; readonly name: string };
 /** Those without the machine now: the ones there, and the ones in the archive. */
 export type Without = { readonly here: readonly SessionId[]; readonly away: readonly SessionId[] };
 type Doors = Map<ThingId, { readonly name: string; readonly users: ReadonlySet<SessionId> }>;
@@ -91,11 +91,17 @@ export class Mcp {
 	/** Those that run programs here still, for all that sessions without the machine may use them. */
 	readonly #doors: Doors = new Map();
 	/** One thing at a time about one server: turning it off and giving it back never cross. */
-	readonly #lines = new Map<ThingId, Promise<unknown>>();
+	readonly #lines = new Lines<ThingId>();
 	/** The change of a server that Pi hasn't answered yet: it may still come, so nothing is decided over it. */
 	readonly #pending = new Map<ThingId, Promise<unknown>>();
 
-	constructor(roles: Roles, write: Write) {
+	/** Why those that were given back are not on again. */
+	readonly #stuck = new Map<ThingId, string>();
+	/** Where each is now: a person may move it while it is off. */
+	readonly #placeOf: (server: ThingId) => WorkspaceId | undefined;
+
+	constructor(roles: Roles, write: Write, placeOf: (server: ThingId) => WorkspaceId | undefined) {
+		this.#placeOf = placeOf;
 		this.#roles = roles;
 		this.#write = write;
 	}
@@ -112,9 +118,11 @@ export class Mcp {
 	}
 
 	/** Changes how `server` is reached, and answers whether it is seen so. */
-	async #reach({ server, place }: Pick<Server, "server" | "place">, transport: McpTransport): Promise<boolean> {
+	async #reach(server: ThingId, transport: McpTransport): Promise<boolean> {
+		const workspace = this.#placeOf(server);
+		if (workspace === undefined) throw new Error("it is in no place that is open now");
 		const change = this.#roles.asOwnerUnbound(async (own) => {
-			const held = await own.get(McpServerKind.contract, { workspace: place, thing: server as McpServerId });
+			const held = await own.get(McpServerKind.contract, { workspace, thing: server as McpServerId });
 			await withTicks(held, "configure")!.setTransport({ transport }, own);
 		});
 		const settled = change.then(
@@ -143,43 +151,53 @@ export class Mcp {
 	async shut(servers: readonly Server[], cut: () => Without): Promise<void> {
 		const there = new Set(servers.map(({ server }) => server));
 		for (const server of this.#doors.keys()) if (!there.has(server)) this.#doors.delete(server);
-		await each(servers, (one) =>
-			this.#look(one, cut, false).catch((error) => {
-				if (over(this.#root)) return;
-				if (!this.#doors.has(one.server))
-					reportError("server access: an MCP server is not as it should be yet", error, this.#root);
-				// Not known: whoever is without the machine may use it.
-				this.#doors.set(one.server, { name: one.name, users: new Set(cut().here) });
-			}),
-		);
+		const others = [...this.#stopped.values()].filter(({ server }) => !there.has(server));
+		await each([...servers, ...others], (one) => this.#look(one, cut).catch(() => undefined));
 	}
 
-	/** By a person's word: puts back each that nobody without the machine could use. */
+	/** Keeps a person's word: what is off is to be on again, unless one without the machine may use it. */
+	async release(only?: ThingId): Promise<void> {
+		await each([...this.#stopped.keys()], async (server) => {
+			if (only !== undefined && only !== server) return;
+			await this.#lines.in(server, async () => {
+				const noted = this.#stopped.get(server);
+				if (noted !== undefined && noted.phase !== "back") await this.#keep({ ...noted, phase: "back" });
+			});
+		});
+	}
+
+	/** The same, and does it. */
 	async giveBack(cut: () => Without, only?: ThingId): Promise<void> {
+		await this.release(only);
 		const those = [...this.#stopped.values()].filter(({ server }) => only === undefined || only === server);
 		await each(those, (one) =>
-			this.#look(one, cut, true).catch((error) => {
-				// Still noted: it is gone on with.
-				reportError("server access: an MCP server is not on again yet", error, this.#root);
+			this.#look(one, cut).catch((error) => {
 				if (only !== undefined) throw error;
 			}),
 		);
 	}
 
-	#look(one: Server, cut: () => Without, give: boolean): Promise<void> {
-		const { server } = one;
-		const work = () => this.#settle({ server, name: one.name, place: one.place }, cut(), give);
-		const turn = (this.#lines.get(server) ?? Promise.resolve()).then(work, work);
-		this.#lines.set(
-			server,
-			turn.catch(() => undefined),
-		);
-		return turn;
+	/** Settles one. What fails is told, and tried again at the next round. */
+	#look({ server, name }: Server, cut: () => Without): Promise<void> {
+		return this.#lines.in(server, async () => {
+			try {
+				await this.#settle({ server, name }, cut());
+				this.#stuck.delete(server);
+			} catch (error) {
+				if (over(this.#root)) return;
+				const back = this.#stopped.get(server)?.phase === "back";
+				if (!(back ? this.#stuck : this.#doors).has(server))
+					reportError("server access: an MCP server is not as it should be yet", error, this.#root);
+				if (back) this.#stuck.set(server, words(error));
+				// Not known: whoever is without the machine may use it.
+				else this.#doors.set(server, { name, users: new Set(cut().here) });
+				throw error;
+			}
+		});
 	}
 
 	/** Makes one server be as it should, by who is without the machine now. In its line. */
-	async #settle(one: Server, { here, away }: Without, give: boolean): Promise<void> {
-		const { server, name } = one;
+	async #settle({ server, name }: Server, { here, away }: Without): Promise<void> {
 		await within("an MCP server's last change", this.#pending.get(server) ?? Promise.resolve());
 		const noted = this.#stopped.get(server);
 		if (noted === undefined && here.length === 0) {
@@ -188,53 +206,47 @@ export class Mcp {
 		}
 		const now = await this.#transportOf(server);
 		const users = noted !== undefined || now?.kind === "stdio" ? await this.#usersOf(server, here) : [];
+		const were = noted?.users.split("\n") ?? [];
 		if (users.length === 0) {
 			this.#doors.delete(server);
 			// One in the archive can't be asked for: what was noted says whether it is off for it too.
-			const waits = noted?.users.split("\n").some((session) => away.includes(session as SessionId));
-			if (noted !== undefined && !waits && (give || noted.phase === "back")) await this.#back(noted, now);
+			if (noted?.phase !== "back") return;
+			if (were.some((session) => away.includes(session as SessionId))) await this.#keep({ ...noted, phase: "off" });
+			else await this.#back(noted, now);
 			return;
 		}
 		const door = () => this.#doors.set(server, { name, users: new Set(users) });
-		let stopped = noted;
-		if (stopped === undefined) {
-			// One that a config file keeps is that file's.
-			if ((await within("an MCP server", this.#roles.things.keptOf({ thing: server }, this.#root))) !== null) {
-				door();
-				return;
-			}
-			stopped = { ...one, transport: JSON.stringify(now), users: users.join("\n"), phase: "turning" };
-			await this.#keep(stopped);
+		// One that a config file keeps is that file's.
+		if (
+			noted === undefined &&
+			(await within("an MCP server", this.#roles.things.keptOf({ thing: server }, this.#root))) !== null
+		) {
+			door();
+			return;
 		}
-		const all = [...new Set([...stopped.users.split("\n"), ...users])].join("\n");
-		const phase = stopped.phase === "back" ? "turning" : stopped.phase;
-		if (all !== stopped.users || phase !== stopped.phase) {
-			stopped = { ...stopped, users: all, phase };
-			await this.#keep(stopped);
-		}
+		const was = noted === undefined ? now! : (JSON.parse(noted.transport) as McpTransport);
+		const stopped: Stopped = {
+			...{ server, name, transport: JSON.stringify(was), users: [...new Set([...were, ...users])].join("\n") },
+			phase: noted?.phase === "off" || isOff(now) ? "off" : "turning",
+		};
+		if (stopped.users !== noted?.users || stopped.phase !== noted.phase) await this.#keep(stopped);
 		if (!isOff(now)) {
-			const was = JSON.parse(stopped.transport) as McpTransport;
 			// Someone reaches it some other way by now: that is not this plugin's to undo.
 			if (stopped.phase === "off" || !same(now, was)) {
 				if (now?.kind === "stdio") door();
 				else this.#doors.delete(server);
 				return;
 			}
-			if (!(await this.#reach(stopped, OFF))) throw new Error(`${name} is still on`);
+			if (!(await this.#reach(server, OFF))) throw new Error(`${name} is still on`);
+			await this.#keep({ ...stopped, phase: "off" }, [{ act: "mcpOff", who: "", name }]);
 		}
 		this.#doors.delete(server);
-		if (stopped.phase === "off") return;
-		await this.#keep({ ...stopped, phase: "off" }, [{ act: "mcpOff", who: "", name }]);
 	}
 
 	/** Its note goes only once it is seen to be as it was, or as someone else put it. */
-	async #back(stopped: Stopped, now: McpTransport | null): Promise<void> {
-		const { server, name } = stopped;
-		const was = JSON.parse(stopped.transport) as McpTransport;
-		if (isOff(now)) {
-			if (stopped.phase !== "back") await this.#keep({ ...stopped, phase: "back" });
-			if (!(await this.#reach(stopped, was))) throw new Error(`${name} is not as it was yet`);
-		}
+	async #back({ server, name, transport }: Stopped, now: McpTransport | null): Promise<void> {
+		const was = JSON.parse(transport) as McpTransport;
+		if (isOff(now) && !(await this.#reach(server, was))) throw new Error(`${name} is not as it was yet`);
 		const act = isOff(now) || same(now, was) ? "mcpOn" : "mcpChanged";
 		await this.#write({ started: [server], notes: [{ act, who: "", name }] });
 		this.#stopped.delete(server);
@@ -263,12 +275,13 @@ export class Mcp {
 	}
 
 	/** Those that are off; `free`: nobody of `cut` is left for whom it was turned off. */
-	off(cut: readonly SessionId[]): { server: ThingId; name: string; free: boolean }[] {
+	off(cut: readonly SessionId[]): { server: ThingId; name: string; free: boolean; why: string }[] {
 		return [...this.#stopped.values()]
-			.filter(({ server }) => !this.#doors.has(server))
+			.filter(({ server, phase }) => phase === "back" || !this.#doors.has(server))
 			.map(({ server, name, users }) => {
 				const noted = new Set(users.split("\n"));
-				return { server, name, free: !cut.some((session) => noted.has(session)) };
+				const free = !cut.some((session) => noted.has(session));
+				return { server, name, free, why: this.#stuck.get(server) ?? "" };
 			});
 	}
 }

@@ -227,7 +227,7 @@ export async function world(beside: readonly string[] = [], installed = false) {
 		restore: () => w.access((access, ctx) => access.restore({}, ctx)),
 		give: (session: SessionId) => w.access((access, ctx) => access.give({ session }, ctx)),
 		/** What a person does in Pi itself, and not here: a role of its own on the machine. */
-		inPi: (session: SessionId, role: "none" | "editor" | "unset") =>
+		inPi: (session: SessionId, role: "none" | "editor" | "admin" | "unset") =>
 			w.share(owner, pi, (share, ctx) => {
 				const party = { kind: "agent", session } as const;
 				return role === "unset"

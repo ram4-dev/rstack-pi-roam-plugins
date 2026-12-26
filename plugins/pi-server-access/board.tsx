@@ -77,6 +77,8 @@ function Who({ held }: { readonly held: Held }) {
 	if (view === undefined) return null;
 	const { agents, everyone, loose, log, plugins, mcpOff } = view;
 	const may = agents.filter((agent) => agent.may);
+	const above = may.flatMap(({ name, trouble }) => (everyone.at > 0 && trouble === "admin" ? [name] : []));
+	const trying = everyone.missing.filter((name) => !above.includes(name));
 	const waiting = mcpOff.flatMap(({ name, free }) => (free ? [] : [name]));
 	const sure = everyone.at > 0 && may.length === 0 && view.whole;
 	const cut = agents
@@ -114,7 +116,8 @@ function Who({ held }: { readonly held: Held }) {
 			{everyone.at === 0 ? null : (
 				<section className={styles.everyone} data-server-access-everyone="">
 					<output data-server-access-sure={sure ? "" : undefined}>{everyoneWords(view, may.length, t)}</output>
-					{everyone.missing.length === 0 ? null : <span>{t("everyoneMissing", everyone.missing)}</span>}
+					{trying.length === 0 ? null : <span>{t("everyoneMissing", trying)}</span>}
+					{above.length === 0 ? null : <span>{t("everyoneAbove", above)}</span>}
 					<span>{t("everyoneNew")}</span>
 					<div className={styles.all}>
 						<Button
@@ -131,15 +134,17 @@ function Who({ held }: { readonly held: Held }) {
 			{mcpOff.length === 0 ? null : (
 				<div className={styles.words} data-server-access-mcp="">
 					{waiting.length === 0 ? null : <p className={styles.words}>{t("mcpOff", waiting)}</p>}
-					{mcpOff.map(({ server, name, free }) =>
+					{mcpOff.map(({ server, name, free, why }) =>
 						free ? (
 							<div className={styles.foot} key={server}>
-								<span>{t("mcpFree", name)}</span>
+								<span className={why === "" ? undefined : styles.warning}>
+									{why === "" ? t("mcpFree", name) : t("mcpStuck", name, why)}
+								</span>
 								<Button
 									hierarchy="secondary"
 									onClick={() => void action.run((ctx) => held.mcpOn({ server }, ctx))}
 								>
-									{t("mcpOn")}
+									{t(why === "" ? "mcpOn" : "mcpRetry")}
 								</Button>
 							</div>
 						) : null,

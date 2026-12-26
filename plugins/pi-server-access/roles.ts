@@ -24,17 +24,17 @@ export type Root = Ctx<PiRoamPrincipal>;
 /** How one is Admin of all of Pi: by a role, with these plugin roles; or for a while (an elevation). */
 export type Admin = { readonly role: boolean; readonly lent: boolean; readonly extras: readonly string[] };
 /**
- * What one has on the machine of its own. `row`: its role; `""`: none; `none`: kept out. `person`: a person wrote it. A row
- * that keeps one out is in no list of Pi's: it is what is left when the machine isn't hidden in the session's place, and
- * Pi still doesn't give it.
+ * What one has on the machine of its own. `row`: its role; `""`: none; `none`: kept out. A row that keeps one out is in no
+ * list of Pi's: it is what is left when the machine isn't hidden in the session's place, and Pi still doesn't give it.
  */
-export type Own = { readonly row: string; readonly person: boolean; readonly may: boolean };
+export type Own = { readonly row: string; readonly may: boolean };
 
 /** What a list of roles calls the place itself. */
 const PLACE = "" as ThingId;
 
 export class Roles {
 	readonly #runtime: () => ServerRuntime;
+	readonly #late = new Map<SessionId, Promise<unknown>>();
 	#root!: Root;
 	owner!: PersonId;
 	things!: Reference<typeof Things>;
@@ -86,14 +86,14 @@ export class Roles {
 					party.kind === "agent" && party.session === session && rowHere && from === null,
 			);
 			if (found !== undefined) {
-				const { elevation, set, by } = found;
-				return { row: elevation?.decides === true ? elevation.under : set, person: by.kind === "person", may };
+				const { elevation, set } = found;
+				return { row: elevation?.decides === true ? elevation.under : set, may };
 			}
-			if (may) return { row: "", person: false, may };
+			if (may) return { row: "", may };
 			const things = await own.get(ThingsList, { workspace: session, kind: ThisDevice.name, from: "" });
 			const { rows } = await until(things.list, () => true, own);
 			const hidden = rows.some((row) => row.thing === this.device && row.hidden);
-			return { row: hidden ? "" : "none", person: false, may };
+			return { row: hidden ? "" : "none", may };
 		});
 	}
 
@@ -105,7 +105,8 @@ export class Roles {
 				const { list } = await own.get(ShareList, { workspace: this.pi, thing });
 				for (const { party, set, elevation, extrasHere } of (await until(list, () => true, own)).rows) {
 					if (party.kind !== "agent") continue;
-					const role = (elevation?.decides === true ? elevation.under : set) === "admin";
+					// One over the machine alone is its own role there, and goes with it.
+					const role = thing === PLACE && (elevation?.decides === true ? elevation.under : set) === "admin";
 					if (!role && elevation === null) continue;
 					const had = admins.get(party.session);
 					admins.set(party.session, {
@@ -119,28 +120,29 @@ export class Roles {
 		});
 	}
 
-	/** Whether the agents of `session` have a role of their own over all of Pi, whichever. */
-	onPi(session: SessionId): Promise<boolean> {
-		return this.asOwner("a role over Pi", async (own) => {
-			const { list } = await own.get(ShareList, { workspace: this.pi, thing: PLACE });
-			return (await until(list, () => true, own)).rows.some(
-				({ party, rowHere }) => party.kind === "agent" && party.session === session && rowHere,
-			);
-		});
-	}
+	/** Ends once Pi answered all that was asked of it about the roles of `session`: until then, any may still be written. */
+	late = (session: SessionId): Promise<unknown> | undefined => this.#late.get(session);
 
-	#share<T>(fn: (share: NonNullable<ReturnType<typeof shareOf>>, own: Root) => Promise<T>): Promise<T> {
-		return this.asOwner("a role", async (own) => {
+	#share(
+		session: SessionId,
+		fn: (share: NonNullable<ReturnType<typeof shareOf>>, own: Root) => Promise<unknown>,
+	): Promise<unknown> {
+		const change = this.asOwnerUnbound(async (own) => {
 			const share = shareOf(await own.get(Workspace, { workspace: this.pi }));
 			if (share === undefined) throw new Error("Pi's owner has no Share there");
 			return fn(share, own);
 		});
+		const all = Promise.allSettled([this.#late.get(session), change]).then(() => {
+			if (this.#late.get(session) === all) this.#late.delete(session);
+		});
+		this.#late.set(session, all);
+		return within("a role", change);
 	}
 
 	/** Writes `session`'s own role on the machine: `""` leaves what Pi gives every session. */
 	setRow(session: SessionId, row: string): Promise<unknown> {
 		const party = { kind: "agent", session } as const;
-		return this.#share((share, own) =>
+		return this.#share(session, (share, own) =>
 			row === ""
 				? share.unsetRole({ party, thing: this.device }, own)
 				: share.setRole({ party, role: row as "none", thing: this.device }, own),
@@ -149,7 +151,7 @@ export class Roles {
 
 	lower(session: SessionId, { role, lent }: Admin): Promise<unknown> {
 		const party = { kind: "agent", session } as const;
-		return this.#share(async (share, own) => {
+		return this.#share(session, async (share, own) => {
 			if (lent) await share.takeBack({ party }, own);
 			if (role) await share.unsetRole({ party }, own);
 		});
@@ -157,7 +159,7 @@ export class Roles {
 
 	raise(session: SessionId, extras: readonly string[]): Promise<unknown> {
 		const party = { kind: "agent", session } as const;
-		return this.#share(async (share, own) => {
+		return this.#share(session, async (share, own) => {
 			await share.setRole({ party, role: "admin" }, own);
 			for (const extra of extras) await share.setRoleExtra({ party, extra, on: true }, own);
 		});

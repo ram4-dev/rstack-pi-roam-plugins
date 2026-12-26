@@ -1,6 +1,6 @@
 // An MCP server that is a program on Pi's machine is a door for whoever may use it.
 import assert from "node:assert/strict";
-import { cp, writeFile } from "node:fs/promises";
+import { cp, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { type SessionId, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
@@ -254,6 +254,41 @@ it("one cut that is moved, or comes back from the archive, to where there is one
 	await watched(away, () => w.archive(away, false, place));
 	await w.give(away);
 	await eventually("as it was", async () => !(await isOff(thing, place)), 5_000);
+});
+
+it("moved while it was off, and with its folder gone: it is on again where it is, or the page says why not", async () => {
+	const [from, to] = [await w.place("From"), await w.place("To")];
+	const s = await w.session("Follows", ["ok"], from);
+	const thing = await make("Moves on", "moves-on", from);
+	const folder = w.file("its-folder");
+	await mkdir(folder);
+	await w.as(w.owner, async (ctx) =>
+		configure(await ctx.get(McpServerKind.contract, { workspace: from, thing }))!.setTransport(
+			{
+				transport: {
+					kind: "stdio",
+					command: process.execPath,
+					args: [program, w.file("moves-on")],
+					folder,
+				} as never,
+			},
+			ctx,
+		),
+	);
+	const was = await reached(thing, from);
+	await w.cut(s);
+	await eventually("off", () => isOff(thing, from));
+	await w.as(w.owner, async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: to }), "move")!.moveThing({ thing, from }, ctx),
+	);
+	await rename(folder, `${folder}-away`);
+	await w.give(s);
+	const said = async () => (await w.view()).mcpOff.find(({ name }) => name === "Moves on");
+	assert.deepEqual([(await said())?.free, (await said())?.why !== ""], [true, true]);
+	await assert.rejects(w.access((access, ctx) => access.mcpOn({ server: thing }, ctx)));
+	await rename(`${folder}-away`, folder);
+	await w.access((access, ctx) => access.mcpOn({ server: thing }, ctx));
+	assert.deepEqual([await said(), await reached(thing, to)], [undefined, was]);
 });
 
 const configure = (held: Awaited<ReturnType<typeof holdServer>>) => withTicks(held, "configure");

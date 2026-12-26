@@ -52,18 +52,23 @@ export const messages = accessPlugin.messages({
 		endingState: "Without access. What it may still use on this machine is being looked at and ended…",
 		doorState: (names: Names) =>
 			`Without access, but it can still make programs here do things, through MCP: ${en(names)}. They couldn't be turned off from here.`,
-		notMine: "Pi doesn't give it access, and it wasn't taken here: there is nothing to give back.",
+		notMine:
+			"Pi doesn't give it access, and nothing here says that it was taken. If it should have it, give it in Pi.",
+		deniedState:
+			"It was without access before everyone was cut: giving it back to everyone doesn't give it any. If you want, give it in Pi afterwards.",
+		givingState: "You gave it back. It is being written in Pi…",
+		notGiven: (why: string) => `You gave it back, but that isn't done yet: ${why}. It is tried again by itself.`,
+		notCutStill: "NOT taken back yet: Pi still lets it in. It is tried again by itself.",
 		notCutAdmin: "NOT taken back: it is Admin of all of Pi, and that role passes over this.",
 		notCut: (why: string) => `NOT taken back: ${why}`,
 		notStopped: (why: string) => `Without access, but not everything could be stopped: ${why}`,
-		changedState:
-			"It was taken back, but then you changed its access in Pi: it may use the machine, and that is left as it is.",
 		everyoneCut: (at: number) => `Taken from everyone since ${when(at)}`,
 		everyoneBut: (at: number, count: number) => `Taken from everyone since ${when(at)}, but ${count} may use it now`,
 		everyoneSome: (at: number, done: number, all: number) =>
 			`NOT everyone yet: taken from ${done} of ${all} since ${when(at)}`,
-		everyoneMissing: (names: Names) =>
-			`Missing: ${en(names)}. It is tried again by itself, but not from those that administer Pi.`,
+		everyoneMissing: (names: Names) => `Missing: ${en(names)}. It is tried again by itself.`,
+		everyoneAbove: (names: Names) =>
+			`Not taken from those that administer Pi: ${en(names)}. To take it, cut them below with that role too.`,
 		everyonePartly: (at: number, done: number) =>
 			`Taken from ${done} since ${when(at)}, but Pi hasn't told all its sessions yet: it goes on`,
 		everyoneEnding: (at: number) =>
@@ -80,6 +85,9 @@ export const messages = accessPlugin.messages({
 		mcpFree: (name: string) =>
 			`The MCP server “${name}” is still off, and nobody without access is left who could use it.`,
 		mcpOn: "Turn it on",
+		mcpStuck: (name: string, why: string) =>
+			`The MCP server “${name}” couldn't be turned on again: ${why}. It is tried again by itself.`,
+		mcpRetry: "Try again",
 		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
 		command: (name: string) => `Command: ${name}`,
 		program: (name: string) => `Program left running: ${name}`,
@@ -115,13 +123,13 @@ export const messages = accessPlugin.messages({
 			`${en(names)}: Admin of all of Pi. With that role the machine is kept, and can be given to others.`,
 		giveTitle: (name: string) => `Give the machine back to “${name}”?`,
 		giveText:
-			"It has again what it had when it was taken, and no more. If you changed its access in Pi since, that is left as it is.",
+			"It has again what it had when it was taken, and no more. Whatever it was given since, by anyone, is not added.",
 		giveAdmin: "It administers all of Pi again.",
 		giveOpener: (names: string) =>
 			`${names} could have opened it, and has no access: it could work through this one.`,
 		restoreTitle: "Leave it as it was before?",
 		restoreText: (at: number) =>
-			`Each session has again what was taken from it at ${when(at)}, and nobody gets more. What you changed in Pi since is left as it is.`,
+			`Each session has again what was taken from it at ${when(at)}, and nobody gets more. Whatever changed since, by anyone, is not added.`,
 		restoreStay: (names: Names) => `Still without it, cut by hand or opened by one that was: ${en(names)}.`,
 		restoreAway: (names: Names) =>
 			`In the archive, where nothing can be given back: ${en(names)}. When you restore them they say so, with a button to give it back.`,
@@ -168,18 +176,24 @@ export const messages = accessPlugin.messages({
 		endingState: "Sin permiso. Todavía reviso y cierro lo que puede usar en este equipo…",
 		doorState: (names: Names) =>
 			`Sin permiso, pero todavía puede hacer que corran cosas en este equipo por MCP: ${es(names)}. No pude apagarlo desde acá.`,
-		notMine: "Pi no le da permiso, y no se lo quité yo: acá no hay nada que devolver.",
+		notMine:
+			"Pi no le da permiso, y no tengo anotado que se lo haya quitado yo. Si tiene que tenerlo, dáselo desde Pi.",
+		deniedState:
+			"Ya estaba sin permiso antes del corte: Devolver a todos no se lo da. Si querés, dáselo después desde Pi.",
+		givingState: "Se lo devolviste. Lo estoy escribiendo en Pi…",
+		notGiven: (why: string) => `Se lo devolviste, pero todavía no quedó: ${why}. Sigo intentando solo.`,
+		notCutStill: "Todavía NO quedó cortada: Pi la sigue dejando. Sigo intentando solo.",
 		notCutAdmin: "NO quedó cortada: administra todo Pi, y ese rol pasa por encima de esto.",
 		notCut: (why: string) => `NO quedó cortada: ${why}`,
 		notStopped: (why: string) => `Sin permiso, pero no pude detener todo: ${why}`,
-		changedState: "La corté, pero después cambiaste su permiso desde Pi: puede usar el equipo, y no lo toco.",
 		everyoneCut: (at: number) => `Cortado para todos desde ${desde(at)}`,
 		everyoneBut: (at: number, count: number) =>
 			`Cortado para todos desde ${desde(at)}, menos ${count} que ahora ${count === 1 ? "puede" : "pueden"} usarlo`,
 		everyoneSome: (at: number, done: number, all: number) =>
 			`Todavía NO está cortado para todos: corté a ${done} de ${all} desde ${desde(at)}`,
-		everyoneMissing: (names: Names) =>
-			`Me faltan: ${es(names)}. Sigo intentando solo, salvo con las que administran Pi.`,
+		everyoneMissing: (names: Names) => `Me faltan: ${es(names)}. Sigo intentando solo.`,
+		everyoneAbove: (names: Names) =>
+			`No corté a las que administran Pi: ${es(names)}. Para cortarlas, tocá Cortar abajo y sacales también ese rol.`,
 		everyonePartly: (at: number, done: number) =>
 			`Corté a ${done} desde ${desde(at)}, pero Pi todavía no me dijo todas sus sesiones: sigo`,
 		everyoneEnding: (at: number) =>
@@ -196,6 +210,9 @@ export const messages = accessPlugin.messages({
 		mcpFree: (name: string) =>
 			`El servidor MCP «${name}» sigue apagado, y ya no queda ninguna sin permiso que lo pueda usar.`,
 		mcpOn: "Prenderlo",
+		mcpStuck: (name: string, why: string) =>
+			`No pude volver a prender el servidor MCP «${name}»: ${why}. Sigo intentando solo.`,
+		mcpRetry: "Reintentar",
 		terminal: (name: string) => (name === "" ? "Terminal" : `Terminal ${name}`),
 		command: (name: string) => `Comando: ${name}`,
 		program: (name: string) => `Programa suelto: ${name}`,
@@ -232,12 +249,12 @@ export const messages = accessPlugin.messages({
 			`${es(names)}: administra todo Pi. Con ese rol no se corta, y le puede dar permiso a otros.`,
 		giveTitle: (name: string) => `¿Devolverle el permiso a «${name}»?`,
 		giveText:
-			"Vuelve a tener lo que tenía cuando se lo quité, y nada más. Si después cambiaste su permiso desde Pi, no lo toco.",
+			"Vuelve a tener lo que tenía cuando se lo quité, y nada más. Lo que le hayan dado después, quien sea, no se suma.",
 		giveAdmin: "Vuelve a administrar todo Pi.",
 		giveOpener: (names: string) => `La pudo abrir ${names}, que no tiene permiso: podría trabajar a través de esta.`,
 		restoreTitle: "¿Dejarlo como estaba antes?",
 		restoreText: (at: number) =>
-			`Cada sesión vuelve a tener lo que le quité desde ${desde(at)}, y ninguna recibe de más. Lo que hayas cambiado desde Pi no lo toco.`,
+			`Cada sesión vuelve a tener lo que le quité desde ${desde(at)}, y ninguna recibe de más. Lo que haya cambiado después, por quien sea, no se suma.`,
 		restoreStay: (names: Names) =>
 			`Siguen sin permiso, porque las cortaste a mano o las pudo abrir una cortada: ${es(names)}.`,
 		restoreAway: (names: Names) =>
@@ -258,13 +275,14 @@ const EN: Acts = {
 	cutAll: () => "Taken back from everyone",
 	bornCut: (name) => `“${name}” was born without access`,
 	heirCut: (name) => `“${name}” was born without access: one without it could have opened it`,
-	cutAgain: (name) => `“${name}” had got it back some other way: taken again`,
+	cutAgain: (name) =>
+		`“${name}” was given access some other way while cut: taken again, and not added to what is given back`,
 	adminGone: (name) => `“${name}” no longer administers all of Pi`,
 	given: (name) => `Given back to “${name}”`,
 	restored: () => "Given back to everyone, as it was before",
-	changed: (name) => `“${name}”: you changed its access in Pi, so it was left as it is`,
+	changed: (name) =>
+		`“${name}” was given access some other way while cut, and still has it: it is not added to what is given back`,
 	adminBack: (name) => `“${name}” administers all of Pi again`,
-	adminChanged: (name) => `“${name}”: you changed its role over Pi, so it was left as it is`,
 	ended: (name) => `Ended: ${name}`,
 	mcpOff: (name) => `MCP server turned off: ${name}`,
 	mcpOn: (name) => `MCP server on again: ${name}`,
@@ -275,13 +293,14 @@ const ES: Acts = {
 	cutAll: () => "Cortado a todos",
 	bornCut: (name) => `«${name}» nació sin permiso`,
 	heirCut: (name) => `«${name}» nació sin permiso: la pudo abrir una que no lo tiene`,
-	cutAgain: (name) => `«${name}» lo había recuperado por otro lado: cortado de nuevo`,
+	cutAgain: (name) =>
+		`«${name}» recibió permiso por otro lado estando cortada: cortada de nuevo, y Devolver no lo suma`,
 	adminGone: (name) => `«${name}» ya no administra todo Pi`,
 	given: (name) => `Devuelto a «${name}»`,
 	restored: () => "Devuelto a todos, como estaba antes",
-	changed: (name) => `«${name}»: cambiaste su permiso desde Pi, así que no lo toqué`,
+	changed: (name) =>
+		`«${name}» recibió permiso por otro lado estando cortada, y todavía lo tiene: Devolver no lo suma`,
 	adminBack: (name) => `«${name}» vuelve a administrar todo Pi`,
-	adminChanged: (name) => `«${name}»: cambiaste su rol desde Pi, así que no lo toqué`,
 	ended: (name) => `Cerrado: ${name}`,
 	mcpOff: (name) => `Servidor MCP apagado: ${name}`,
 	mcpOn: (name) => `Servidor MCP prendido de nuevo: ${name}`,

@@ -1,4 +1,4 @@
-// It gives only what it took, only when a person presses, and only where Pi is still as it left it.
+// It gives back what one had when it was cut, no less and no more, and only when a person presses.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {
@@ -84,28 +84,30 @@ it("each has again its own role, its Admin role and nothing else; twice cut, the
 	await w.cut(boss, true);
 });
 
-it("what a person changed in Pi meanwhile is left alone, and told", async () => {
-	const [let_, raised] = [await w.session("Let in"), await w.session("Raised")];
+it("what is given in Pi while all are cut is taken again and logged, and not given back: each has what it had", async () => {
+	const [let_, raised, seen] = [await w.session("Let in"), await w.session("Raised"), await w.session("Seen")];
 	await w.role(raised, "admin");
 	await w.cutAll();
 	await w.inPi(let_, "editor");
-	await eventually("told", async () => (await w.row(let_)).trouble === "changed");
-	assert.equal(await w.may(let_), true);
-	assert.equal((await w.view()).everyone.missing.length, 0);
-	await w.role(raised, "editor");
+	await eventually("taken again", async () => !(await w.may(let_)));
+	await w.role(seen, "admin");
+	await eventually("told", async () => (await w.row(seen)).trouble === "admin");
 	await w.restore();
-	assert.equal(await rowOnMachine(let_), "editor");
+	assert.deepEqual([await w.may(let_), await rowOnMachine(let_)], [true, undefined]);
 	const { log, agents } = await w.view();
-	assert.equal(agents.find(({ session }) => session === raised)?.admin, false);
+	assert.equal(agents.find(({ session }) => session === raised)?.admin, true);
 	for (const [act, name] of [
-		["changed", "Let in"],
-		["adminChanged", "Raised"],
+		["cutAgain", "Let in"],
+		["changed", "Seen"],
+		["adminBack", "Raised"],
 	])
 		assert.equal(
 			log.some((row) => row.act === act && row.name === name),
 			true,
 			act,
 		);
+	await w.cut(seen, true);
+	await w.cut(raised, true);
 });
 
 it("one opened by a cut one stays without it, though who opened it went to the archive", async () => {
@@ -174,16 +176,32 @@ it("given back and cut by hand while all are cut, it stays cut", async () => {
 	await w.give(a);
 });
 
-it("kept out in Pi before, let in there while all are cut: it is cut, and given back what it had then", async () => {
-	const [a, b] = [await w.session("Denied"), await w.session("Denied still")];
-	for (const one of [a, b]) await w.inPi(one, "none");
+it("kept out in Pi before, whoever lets it in while all are cut: it is kept out when all is given back", async () => {
+	const all = [await w.session("Denied"), await w.session("Denied, role"), await w.session("Denied, Admin")];
+	for (const one of all) await w.inPi(one, "none");
 	await w.cutAll();
-	assert.equal((await w.row(a)).how, "denied");
-	await w.inPi(a, "unset");
-	await eventually("cut", async () => (await w.row(a)).how === "all" && !(await w.may(a)));
+	assert.equal((await w.row(all[0]!)).how, "denied");
+	for (const [at, role] of (["unset", "editor", "admin"] as const).entries()) await w.inPi(all[at]!, role);
+	await eventually("cut", async () => !(await mays(all)).some(Boolean));
 	await w.restore();
 	await pause(ROUND_MS);
-	assert.deepEqual(await mays([a, b]), [true, false]);
+	assert.deepEqual(await mays(all), [false, false, false]);
+	// What its person says afterwards stands.
+	await w.inPi(all[0]!, "unset");
+	await pause(ROUND_MS);
+	assert.equal(await w.may(all[0]!), true);
+});
+
+it("one born while all are cut is as Pi makes it, whatever it was given meanwhile, and one kept out meanwhile stays so", async () => {
+	const place = await w.place("Nursery");
+	await w.cutAll();
+	const [born, raised] = [await w.session("Born", ["ok"], place), await w.session("Born, raised", ["ok"], place)];
+	await eventually("cut", async () => !(await mays([born, raised])).some(Boolean));
+	await w.inPi(raised, "editor");
+	await eventually("cut again", async () => !(await w.may(raised)));
+	await w.restore();
+	assert.deepEqual(await mays([born, raised]), [true, true]);
+	assert.equal(await rowOnMachine(raised), undefined);
 });
 
 it("cut by hand while all are cut, one that still had it stays cut when all is given back", async () => {

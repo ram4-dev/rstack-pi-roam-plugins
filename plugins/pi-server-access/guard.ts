@@ -1,13 +1,10 @@
-// Takes the machine from sessions' agents, and gives back what it took. Three things, and no more:
+// Takes the machine from sessions' agents, and gives back what it took. Two rules:
 //
-// - A note per session (`Cut`), written before anything is taken: what it had. While it stands, what it says never changes.
-// - `#owed`: whether a session should be without the machine now. It has a note, or it is taken from everyone, or one
-//   without it could have opened it.
-// - `#settle`: makes one session be as it should. It only ever takes. Whoever shows up goes through it, and all do again
-//   from time to time.
-//
-// It never gives on its own. Only `give` and `restore`, which a person presses, write back what a note says, and only
-// where Pi still is as this left it; what a person changed in Pi meanwhile is left alone, and told.
+// - A picture of what a session has is kept before anything is taken from it, and never changes. What comes to it later,
+//   from whomever, is taken again and logged, and never added to the picture. One born while others are cut has none: it
+//   is to be as Pi makes one in its place.
+// - What a person decided is kept before it is done, and `#settle` makes Pi be so: it takes, or gives back the picture and
+//   no more. Whoever shows up goes through it, and all do again from time to time: what was left halfway is gone on with.
 //
 // Taking waits for nothing but Pi's own answer, each session in a line of its own; ending what one runs comes after, apart.
 
@@ -25,7 +22,7 @@ import {
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { AgentRow, Live, Preview, View } from "./contract.ts";
-import { each, over, soon, within, words } from "./limits.ts";
+import { each, Lines, over, soon, within, words } from "./limits.ts";
 import { AllMcp, Mcp, type Without } from "./mcp.ts";
 import { accessPlugin } from "./plugin.ts";
 import { canLook, type Seen } from "./processes.ts";
@@ -57,9 +54,12 @@ export const EMPTY: View = {
 /** When a session was made: its id is a UUIDv7, which begins with it. */
 export const madeAt = (session: string): number => Number.parseInt(session.replaceAll("-", "").slice(0, 12), 16) || 0;
 const bare = ({ id, kind, name, folder, since, sure }: Live): Live => ({ id, kind, name, folder, since, sure });
-/** Whether the note says that it was taken: the others say that it is not this plugin's to take, or not now. */
-const isCut = (note: Cut | undefined): note is Cut =>
-	note !== undefined && note.how !== "given" && note.how !== "denied";
+/** Whether something was taken from it that isn't back yet. */
+const isCut = (note: Cut | undefined): note is Cut => note !== undefined && note.how !== "given";
+/** Whether it is to be without the machine. */
+const isOut = (note: Cut | undefined): note is Cut => isCut(note) && note.how !== "back";
+/** Whether it was without it already when everyone was cut: there is nothing to give back. */
+const isDenied = ({ row, admin }: Cut): boolean => row === "none" && !admin;
 
 export class Guard {
 	readonly #runtime: () => ServerRuntime;
@@ -69,21 +69,20 @@ export class Guard {
 	readonly #listeners = new Set<() => void>();
 	readonly #sessions = new Rows(AllSessions.name, () => this.#arrived());
 	readonly #servers = new Rows(AllMcp.name, () => this.#heardServers());
-	readonly #lines = new Map<SessionId, Promise<unknown>>();
+	readonly #lines = new Lines<SessionId>();
 	readonly #places = new Map<WorkspaceId, { name: string; kind: string }>();
 	readonly #ending = new Set<SessionId>();
 	/** Those there now that were looked at when they showed up, and where each was. */
 	#here = new Map<SessionId, WorkspaceId>();
-	/** Those without the machine for which the MCP servers were looked at, and where each was then. */
-	readonly #checked = new Map<SessionId, WorkspaceId>();
-	/** Those cut since the last look at the MCP servers began. */
-	readonly #unlooked = new Set<SessionId>();
+	/** Counts what happens. When each was cut or moved last, when an MCP server was, and when the last whole look at them began. */
+	#clock = 0;
+	readonly #stirred = new Map<SessionId, number>();
+	#serversStirred = 0;
+	#serversLooked = -1;
 	#serversSeen = "";
 	/** Those that nobody without the machine could have opened. */
 	readonly #free = new Set<SessionId>();
 	readonly #poke = { patrol: () => {}, mcp: () => {} };
-	/** What persons decide comes one after the other. */
-	#queue: Promise<unknown> = Promise.resolve();
 	#root: Root | undefined;
 	#store!: Reference<typeof Store>;
 	/** What the store has, which only this writes. */
@@ -94,7 +93,11 @@ export class Guard {
 		this.#runtime = runtime;
 		this.#roles = new Roles(runtime);
 		this.#running = new Running(runtime, this.#roles);
-		this.#mcp = new Mcp(this.#roles, (write) => this.#write(write));
+		this.#mcp = new Mcp(
+			this.#roles,
+			(write) => this.#write(write),
+			(server) => this.#servers.rows.find(({ row }) => (row as string) === server)?.parent,
+		);
 	}
 
 	/** Tells `listener` when something here changed; answers how to stop. */
@@ -165,21 +168,9 @@ export class Guard {
 		}));
 	}
 
+	/** What persons decide comes one after the other. */
 	#inTurn<T>(work: () => Promise<T>): Promise<T> {
-		const turn = this.#queue.then(work, work);
-		this.#queue = turn.catch(() => undefined);
-		return turn.finally(() => this.#changed());
-	}
-
-	/** One thing at a time about one session; the others go on. */
-	#line<T>(session: SessionId, work: () => Promise<T>): Promise<T> {
-		const turn = (this.#lines.get(session) ?? Promise.resolve()).then(work, work);
-		const quiet = turn.catch(() => undefined);
-		this.#lines.set(session, quiet);
-		void quiet.then(() => {
-			if (this.#lines.get(session) === quiet) this.#lines.delete(session);
-		});
-		return turn;
+		return this.#lines.in("" as SessionId, work).finally(() => this.#changed());
 	}
 
 	/** Kept in the store first: what this believes is never more than what it would know after a restart. */
@@ -190,45 +181,39 @@ export class Guard {
 		if (write.everyoneAt !== undefined) this.#everyoneAt = write.everyoneAt;
 	}
 
-	/** Notes what `row` has now, before it is taken. One that Pi gives nothing has nothing to be taken, nor given back. */
-	async #note(row: Pick<Row, "session" | "name">, how: Cut["how"], openers = ""): Promise<Cut> {
+	/**
+	 * Keeps what `row` has now, before anything is taken. `openers`: it was born while others were cut, and has nothing of its
+	 * own but, maybe, that it is kept out. Nothing is noted of one kept out already, unless everyone is cut.
+	 */
+	async #picture(row: Row, how: Cut["how"], openers?: string): Promise<Cut | undefined> {
 		const { session, name } = row;
 		const [own, admins] = await Promise.all([this.#roles.own(session), this.#roles.admins()]);
-		const admin = admins.get(session);
+		const born = openers !== undefined;
+		const admin = born ? undefined : admins.get(session);
 		const note: Cut = {
-			...{ session, name, at: Date.now(), how: own.row === "none" && !own.may ? "denied" : how, row: own.row },
-			...{
-				admin: admin?.role === true,
-				extras: admin?.extras.join("\n") ?? "",
-				lowered: false,
-				openers,
-				taken: false,
-			},
-			...{ trouble: own.may ? "still" : "", unfinished: true },
+			...{ session, name, at: Date.now(), how, row: born && own.row !== "none" ? "" : own.row },
+			...{ admin: admin?.role === true, extras: admin?.extras.join("\n") ?? "", lowered: false },
+			...{ openers: openers ?? "", trouble: "still", unfinished: true },
 		};
+		if (how !== "all" && isDenied(note)) return undefined;
 		await this.#write({ cuts: [note] });
 		return note;
 	}
 
 	/** Takes the machine from the session of `note`; `lower`: a person said to take its role over all of Pi too. */
-	async #take(
-		note: Cut,
-		{ lower, who, act }: { lower: boolean; who: string; act: Noted["act"] | null },
-	): Promise<Cut> {
+	async #take(note: Cut, act: Noted["act"] | null, { lower = false, who = "" } = {}): Promise<Cut> {
 		const { session, name } = note;
 		const said: Noted[] = [];
 		let now = note;
 		let trouble = "";
+		this.#stirred.set(session, ++this.#clock);
 		try {
 			await this.#roles.setRow(session, "none");
-			now = { ...note, taken: true };
 			const admin = lower ? (await this.#roles.admins()).get(session) : undefined;
 			if (admin !== undefined) {
-				if (admin.role) {
-					// Noted before it goes. One that a person gave it since the note is taken by a person too.
-					now = { ...now, admin: true, extras: admin.extras.join("\n"), lowered: true };
-					await this.#write({ cuts: [now] });
-				}
+				// Kept before it goes. One that isn't in the picture goes for good.
+				if (admin.role) now = { ...note, lowered: note.admin };
+				await this.#write({ cuts: [now] });
 				await this.#roles.lower(session, admin);
 				said.push({ act: "adminGone", who, name });
 			}
@@ -236,11 +221,10 @@ export class Guard {
 		} catch (error) {
 			trouble = words(error);
 		}
-		if (trouble === "" && act !== null) said.push({ act, who, name });
-		now = { ...now, trouble };
+		if (act === "cutAgain") said.push({ act: trouble === "" ? act : "changed", who, name });
+		else if (act !== null && trouble === "") said.push({ act, who, name });
+		now = { ...now, trouble, unfinished: true };
 		await this.#write({ cuts: [now], notes: said });
-		this.#checked.delete(session);
-		this.#unlooked.add(session);
 		this.#changed();
 		return now;
 	}
@@ -250,18 +234,12 @@ export class Guard {
 		const made = madeAt(row.session);
 		const found: SessionId[] = [];
 		await each(
-			[...this.#notes.values()].filter((note) => isCut(note) && note.at <= made && note.session !== row.session),
+			[...this.#notes.values()].filter((note) => isOut(note) && note.at <= made && note.session !== row.session),
 			async ({ session }) => {
 				if (await this.#couldOpen(session, row.parent)) found.push(session);
 			},
 		);
 		return found;
-	}
-
-	/** Whoever opened it may be in the archive when all is given back: kept from its birth on. */
-	async #keepOpeners(row: Row): Promise<void> {
-		const openers = (await this.#openersOf(row)).join("\n");
-		await this.#write({ cuts: [{ ...this.#notes.get(row.session)!, openers }] });
 	}
 
 	/** Whether the agents of `session` could open one in `parent`. */
@@ -286,83 +264,85 @@ export class Guard {
 		return place;
 	}
 
-	/**
-	 * Makes one session be as it should: without the machine if it is owed. It takes, and never gives. A person's change in
-	 * Pi of one that was cut is left alone.
-	 */
-	#settle(row: Row): Promise<void> {
+	/** Makes Pi be as it was decided of one session, or as follows from what was of others. `who` pressed for it. */
+	#settle(row: Row, who = ""): Promise<void> {
 		const { session } = row;
-		return this.#line(session, async () => {
+		return this.#lines.in(session, async () => {
 			let note = this.#notes.get(session);
-			const quiet = { lower: false, who: "" };
+			let act: Noted["act"] | null = note?.trouble === "" ? "cutAgain" : null;
+			const fresh = note === undefined;
+			const everyoneAt = this.#everyoneAt;
+			const late = fresh && madeAt(session) > everyoneAt;
 			if (note === undefined) {
-				if (this.#everyoneAt > 0) {
-					const late = madeAt(session) > this.#everyoneAt;
-					let cut = await this.#note(row, "all", late ? "?" : "");
-					if (cut.how === "all") cut = await this.#take(cut, { ...quiet, act: late ? "bornCut" : null });
-					if (late) await this.#keepOpeners(row);
-					if (isCut(cut) && cut.trouble === "") this.#end([session], !late);
-					return;
-				}
-				if (this.#free.has(session)) return;
-				const openers = await this.#openersOf(row);
-				if (openers.length === 0) {
-					this.#free.add(session);
-					return;
-				}
-				const heir = await this.#note(row, "heir", openers.join("\n"));
-				if (heir.how === "heir") await this.#take(heir, { ...quiet, act: "heirCut" });
-				this.#end([session], false);
-				return;
+				if (everyoneAt === 0 && this.#free.has(session)) return;
+				const openers = everyoneAt === 0 ? (await this.#openersOf(row)).join("\n") : late ? "?" : undefined;
+				if (openers === "") this.#free.add(session);
+				else note = await this.#picture(row, everyoneAt === 0 ? "heir" : "all", openers);
+				act = everyoneAt === 0 ? "heirCut" : late ? "bornCut" : null;
 			}
-			if (note.how === "given") return;
+			if (!isCut(note)) return;
+			if (isOut(note)) {
+				const may = fresh || (await this.#roles.may(session));
+				const above = may && note.trouble === "admin" && (await this.#roles.admins()).has(session);
+				if (may && !above) note = await this.#take(note, act);
+				if (may ? note.trouble === "" : note.unfinished) this.#end([session], !late);
+			}
 			if (note.openers === "?") {
-				await this.#keepOpeners(row);
-				note = this.#notes.get(session)!;
+				// Whoever opened it may be in the archive when all is given back: kept from its birth on.
+				note = { ...note, openers: (await this.#openersOf(row)).join("\n") };
+				await this.#write({ cuts: [note] });
 			}
-			const own = await this.#roles.own(session);
-			if (!own.may) {
-				if (isCut(note) && (note.unfinished || note.trouble !== "")) this.#end([session], true);
-				return;
+			if (note.how === "all" && this.#everyoneAt === 0) {
+				// All was given back while this one was being cut.
+				note = { ...note, how: this.#stays(note) ? "heir" : "back" };
+				await this.#write({ cuts: [note] });
 			}
-			if (own.person && note.taken) {
-				// This kept it out and never writes one that lets in while a note stands: it is a person's word.
-				if (note.trouble !== "changed") await this.#write({ cuts: [{ ...note, trouble: "changed" }] });
-				return;
-			}
-			if (note.trouble === "admin" && (await this.#roles.admins()).has(session)) return;
-			if (note.how === "denied") {
-				// Pi didn't give it before and does now. Only while it is taken from everyone is it cut: from now, with what it
-				// has now.
-				if (this.#everyoneAt === 0 || own.person) return;
-				note = await this.#note(row, "all");
-				if (!isCut(note)) return;
-			}
-			// It was never taken: what it has now is what it had.
-			else if (!note.taken) note = { ...note, row: own.row };
-			const again = await this.#take(note, { ...quiet, act: note.taken ? "cutAgain" : null });
-			if (again.trouble === "") this.#end([session], true);
+			if (note.how === "back") await this.#giveBack(note, who);
 		});
+	}
+
+	/** Writes back the picture. Its note stands until that is done, and all that comes of it is kept. In its line. */
+	async #giveBack(note: Cut, who: string): Promise<void> {
+		const { session, name, row, lowered, extras } = note;
+		const said: Noted[] = [];
+		let trouble = "";
+		try {
+			const late = this.#roles.late(session);
+			await this.#roles.setRow(session, row);
+			if (late !== undefined) {
+				// One that Pi hadn't answered may have been written over it.
+				await within("an earlier change of its role", late);
+				await this.#roles.setRow(session, row);
+			}
+			if (lowered) {
+				await this.#roles.raise(session, extras === "" ? [] : extras.split("\n"));
+				said.push({ act: "adminBack", who, name });
+			}
+			await this.#mcp.release();
+		} catch (error) {
+			trouble = words(error);
+		}
+		// While others are without it, that this one was given it is a person's word, kept.
+		const how = trouble === "" ? "given" : "back";
+		await this.#write({ cuts: [{ ...note, how, trouble, unfinished: false }], notes: trouble === "" ? said : [] });
+		this.#poke.patrol();
 	}
 
 	/** Whoever showed up is looked at at once, and waits for nobody. */
 	#arrived(): void {
 		if (this.#root === undefined || over(this.#root)) return;
 		const rows = this.#rows();
-		let moved = false;
-		for (const row of rows) {
-			if (this.#here.get(row.session) === row.parent) continue;
-			void this.#look(row);
-			moved = true;
-		}
+		const moved = rows.filter(({ session, parent }) => this.#here.get(session) !== parent);
 		// Back from the archive, one is new again; somewhere else, it may use other MCP servers.
 		this.#here = new Map([
 			...(this.#sessions.whole ? [] : this.#here),
 			...rows.map(({ session, parent }) => [session, parent] as const),
 		]);
-		for (const [session, parent] of this.#checked)
-			if (this.#here.get(session) !== parent) this.#checked.delete(session);
-		if (moved) this.#poke.mcp();
+		for (const row of moved) {
+			this.#stirred.set(row.session, ++this.#clock);
+			void this.#look(row);
+		}
+		if (moved.length > 0) this.#poke.mcp();
 		this.#changed();
 	}
 
@@ -372,14 +352,14 @@ export class Guard {
 			.map(({ row, parent }) => `${row} ${parent}`)
 			.sort()
 			.join("\n");
-		if (seen !== this.#serversSeen) this.#checked.clear();
+		if (seen !== this.#serversSeen) this.#serversStirred = ++this.#clock;
 		this.#serversSeen = seen;
 		this.#poke.mcp();
 	}
 
 	/** Settles one, now or at the next round. */
-	#look(row: Row): Promise<void> {
-		return this.#settle(row).catch((error) => {
+	#look(row: Row, who?: string): Promise<void> {
+		return this.#settle(row, who).catch((error) => {
 			const root = this.#ready();
 			if (!over(root)) reportError("server access: one session is not as it should be yet", error, root);
 		});
@@ -387,6 +367,7 @@ export class Guard {
 
 	async #patrol(): Promise<void> {
 		await each(this.#rows(), (row) => this.#look(row));
+		await this.#tidy();
 	}
 
 	/** Ends what `sessions` run, without holding up anybody. */
@@ -402,10 +383,10 @@ export class Guard {
 					.end(those, turns, root)
 					.catch((error) => new Map(those.map((session) => [session as string, words(error)])));
 				for (const session of those)
-					await this.#line(session, async () => {
+					await this.#lines.in(session, async () => {
 						const note = this.#notes.get(session);
 						const trouble = failed.get(session) ?? "";
-						if (isCut(note)) await this.#write({ cuts: [{ ...note, trouble, unfinished: trouble !== "" }] });
+						if (isOut(note)) await this.#write({ cuts: [{ ...note, trouble, unfinished: trouble !== "" }] });
 					});
 			} catch (error) {
 				if (!over(root)) reportError("server access: what one runs was not ended", error, root);
@@ -417,31 +398,37 @@ export class Guard {
 	}
 
 	/** By a person's word: takes it from `rows`, whatever was given back before. What a standing note says stays. */
-	async #cutThose(rows: readonly Pick<Row, "session" | "name">[], how: "one" | "all", lower: boolean, who: string) {
+	async #cutThose(rows: readonly Row[], how: "one" | "all", lower: boolean, who: string) {
 		const done: SessionId[] = [];
 		await each(rows, (row) =>
-			this.#line(row.session, async () => {
-				const old = this.#notes.get(row.session);
-				const stands = isCut(old);
-				let note = stands ? old : await this.#note(row, how);
-				// Cut by hand, it stays so when all is given back.
-				if (how === "one" && isCut(note)) note = { ...note, how };
-				// A person let it in since, in Pi, and cuts it again: what they gave it is what it had.
-				if (note.trouble === "changed") note = { ...note, row: (await this.#roles.own(row.session)).row };
-				if (!isCut(note)) return;
-				const cut = await this.#take(note, { lower, who, act: how === "one" ? "cut" : null });
-				if (cut.trouble === "") done.push(row.session);
-			}).catch((error) => reportError("server access: one was not cut yet", error, this.#ready())),
+			this.#lines
+				.in(row.session, async () => {
+					const old = this.#notes.get(row.session);
+					let note = isCut(old) ? old : await this.#picture(row, how);
+					if (note === undefined) return;
+					// Cut by hand, it stays so when all is given back.
+					const by = how === "one" ? !isDenied(note) : !isOut(note) || note.how === "away";
+					if (by && note.how !== how) {
+						note = { ...note, how };
+						await this.#write({ cuts: [note] });
+					}
+					const cut = await this.#take(note, how === "one" ? "cut" : null, { lower, who });
+					if (cut.trouble === "") done.push(row.session);
+				})
+				.catch((error) => reportError("server access: one was not cut yet", error, this.#ready())),
 		);
 		this.#end(done, true);
 	}
 
 	cut(sessions: readonly SessionId[], lower: boolean, who: string): Promise<void> {
-		return this.#inTurn(() => {
-			const names = new Map(this.#rows().map(({ session, name }) => [session, name]));
-			const rows = sessions.map((session) => ({ session, name: names.get(session) ?? "" }));
-			return this.#cutThose(rows, "one", lower, who);
-		});
+		return this.#inTurn(() =>
+			this.#cutThose(
+				this.#rows().filter(({ session }) => sessions.includes(session)),
+				"one",
+				lower,
+				who,
+			),
+		);
 	}
 
 	cutAll(lower: boolean, who: string): Promise<void> {
@@ -453,124 +440,90 @@ export class Guard {
 		});
 	}
 
-	/**
-	 * Gives one back what its note says it had, no more, and only where Pi is as this left it. What a person changed since is
-	 * left as it is, and told in the log. In its line.
-	 */
-	async #give(note: Cut, who: string, quiet = false): Promise<void> {
-		const { session, name, row, lowered, extras } = note;
-		const said: Noted[] = [];
-		const [own, admins] = await Promise.all([this.#roles.own(session), this.#roles.admins()]);
-		// What administers Pi gets in over the row this wrote, which is there still.
-		const left = !note.taken || (!own.person && (!own.may || admins.has(session)));
-		if (left && note.taken && row !== "none") await this.#roles.setRow(session, row);
-		if (!left || !quiet) said.push({ act: left ? "given" : "changed", who, name });
-		if (lowered) {
-			const changed = admins.has(session) || (await this.#roles.onPi(session));
-			if (!changed) await this.#roles.raise(session, extras === "" ? [] : extras.split("\n"));
-			said.push({ act: changed ? "adminChanged" : "adminBack", who, name });
-		}
-		// While others are without it, that this one was given it is a person's word, kept.
-		const given: Cut = { ...note, how: "given", at: Date.now(), trouble: "", unfinished: false };
-		await this.#write({ cuts: [given], notes: said });
+	/** Does what a person decided of `rows`, and lets go of what no longer matters. What fails is told, and tried again. */
+	async #finish(rows: readonly Row[], who: string): Promise<void> {
+		await each(rows, (row) => this.#look(row, who));
+		await this.#tidy();
+		await this.#mcp.giveBack(() => this.#without());
 	}
 
 	give(session: SessionId, who: string): Promise<void> {
 		return this.#inTurn(async () => {
-			await this.#line(session, async () => {
+			const row = this.#rows().find((one) => one.session === session);
+			await this.#lines.in(session, async () => {
 				const note = this.#notes.get(session);
-				if (!isCut(note)) throw invalid("args", "server access: nothing was taken from it here");
-				await this.#give(note, who);
+				if (!isCut(note) || isDenied(note) || row === undefined)
+					throw invalid("args", "server access: nothing was taken from it here");
+				if (note.how === "back") return;
+				await this.#write({
+					cuts: [{ ...note, how: "back", trouble: "" }],
+					notes: [{ act: "given", who, name: note.name }],
+				});
 			});
-			await this.#tidy();
+			await this.#finish([row!], who);
 		});
 	}
 
 	/** Whether `note` stays without the machine when all is given back: cut by hand, or opened by one that stays. */
 	#stays(note: Cut | undefined, seen = new Set<string>()): boolean {
-		if (!isCut(note) || seen.has(note.session)) return false;
+		if (!isOut(note) || isDenied(note) || seen.has(note.session)) return false;
 		if (note.how !== "all") return true;
 		seen.add(note.session);
 		// Not known yet: it stays, rather than be given what it shouldn't have.
 		return note.openers.split("\n").some((id) => id === "?" || this.#stays(this.#notes.get(id as SessionId), seen));
 	}
 
-	/** Undoes `cutAll`, and nothing else. Stopped halfway, it goes on when it is pressed again. */
+	/** Undoes `cutAll`, and nothing else. */
 	restore(who: string): Promise<void> {
 		return this.#inTurn(async () => {
 			if (this.#everyoneAt === 0) return;
 			if (!this.#sessions.whole) throw invalid("args", "server access: Pi's sessions are not all known yet");
-			const failed: unknown[] = [];
-			// Those that go on being born are given it too, until none is left.
-			for (let round = 0; round < 5; round++) {
-				const here = new Set(this.#rows().map(({ session }) => session));
-				const back = [...this.#notes.values()].filter(
-					(note) => note.how === "all" && here.has(note.session) && !this.#stays(note),
-				);
-				if (back.length === 0 || failed.length > 0) break;
-				await each(back, ({ session }) =>
-					this.#line(session, async () => {
-						const note = this.#notes.get(session);
-						if (note?.how === "all") await this.#give(note, who, true);
-					}).catch((error) => {
-						failed.push(error);
-					}),
-				);
-			}
-			if (failed.length > 0) throw failed[0];
 			const here = new Set(this.#rows().map(({ session }) => session));
-			const rest = [...this.#notes.values()].filter(({ how }) => how === "all");
+			const all = [...this.#notes.values()].filter(({ how }) => how === "all");
+			// In the archive nothing can be given: it is told when one comes back, unless there is nothing to give.
 			await this.#write({
 				everyoneAt: 0,
-				// One in the archive can't be given anything there: it is told when it comes back. The others stay for whom
-				// opened them.
-				cuts: rest.map((note) => ({
+				cuts: all.map((note) => ({
 					...note,
-					how: this.#stays(note) ? "heir" : here.has(note.session) ? "all" : "away",
+					how: this.#stays(note) ? "heir" : isDenied(note) || here.has(note.session) ? "back" : "away",
 				})),
 				notes: [{ act: "restored", who, name: "" }],
 			});
-			await this.#tidy();
+			// Those that were being cut right then too.
+			await this.#finish(
+				this.#rows().filter(({ session }) => this.#notes.has(session) || this.#lines.has(session)),
+				who,
+			);
 		});
 	}
 
-	/** Forgets what no longer matters, and turns on the MCP servers that nobody without the machine could use. */
+	/** Once nobody is without it, forgets whom it was given back. */
 	async #tidy(): Promise<void> {
 		const notes = [...this.#notes.values()];
-		if (this.#everyoneAt === 0 && !notes.some(isCut))
+		if (notes.length > 0 && this.#everyoneAt === 0 && !notes.some(isCut))
 			await this.#write({ gone: notes.map(({ session }) => session) });
-		await this.#mcp.giveBack(() => this.#without());
 	}
 
 	/** Those without the machine now, by what was taken. */
 	#without(): Without {
 		const there = new Set(this.#rows().map(({ session }) => session));
-		const cut = [...this.#notes.values()].filter(isCut).map(({ session }) => session);
+		const cut = [...this.#notes.values()].filter(isOut).map(({ session }) => session);
 		return { here: cut.filter((one) => there.has(one)), away: cut.filter((one) => !there.has(one)) };
 	}
 
 	/** Turns off each MCP server with a program here that one without the machine could use. */
 	async #shut(): Promise<void> {
 		if (!this.#servers.whole) return;
-		const servers = this.#servers.rows.map(({ row, name, parent }) => ({
-			...{ server: row as string as ThingId, name, place: parent },
-		}));
-		const seen = this.#serversSeen;
-		this.#unlooked.clear();
-		const were = this.#rows().filter(({ session }) => isCut(this.#notes.get(session)));
+		const servers = this.#servers.rows.map(({ row, name }) => ({ server: row as string as ThingId, name }));
+		const began = ++this.#clock;
 		await this.#mcp.shut(servers, () => this.#without());
-		// Unless one moved, or a server did, meanwhile.
-		if (seen === this.#serversSeen)
-			for (const { session, parent } of were)
-				if (this.#here.get(session) === parent && !this.#unlooked.has(session)) this.#checked.set(session, parent);
+		this.#serversLooked = began;
 		this.#changed();
 	}
 
 	/** Turns one MCP server on again, once nobody without the machine is left for whom it was turned off. */
 	mcpOn(server: ThingId): Promise<void> {
-		return this.#inTurn(async () => {
-			await this.#mcp.giveBack(() => this.#without(), server);
-		});
+		return this.#inTurn(() => this.#mcp.giveBack(() => this.#without(), server));
 	}
 
 	/** Ends one thing a person pressed in the list. It holds up nobody. */
@@ -664,24 +617,27 @@ export class Guard {
 		const agents: AgentRow[] = new Array(rows.length);
 		await each(rows.entries(), async ([at, { session, name, parent, working }]) => {
 			const note = this.#notes.get(session);
+			const out = isOut(note);
+			const denied = isCut(note) && isDenied(note);
 			// Not known, it may: never told as taken.
 			const may = await or(this.#roles.may(session), true);
 			const left = [...(seen.of.get(session) ?? []), ...(terminals ?? []).filter((one) => one.session === session)];
 			agents[at] = {
 				...{ session, name, may, working, admin: admins.has(session), left: may ? [] : left.map(bare) },
 				place: parent === this.#roles.pi ? "" : (await or(this.#placeOf(parent), { name: "", kind: "" })).name,
-				how: note?.how ?? "free",
-				since: isCut(note) ? note.at : madeAt(session),
+				how: denied ? "denied" : (note?.how ?? "free"),
+				since: isCut(note) && !denied ? note.at : madeAt(session),
 				lowered: isCut(note) && note.lowered,
 				opener: (note?.openers.split("\n") ?? [])
 					.flatMap((id) => (id === "" ? [] : [this.#notes.get(id as SessionId)?.name ?? ""]))
 					.join(", "),
 				ending:
 					!may &&
-					isCut(note) &&
+					out &&
 					(this.#ending.has(session) ||
-						(!(this.#servers.whole && this.#servers.rows.length === 0) && this.#checked.get(session) !== parent)),
-				doors: isCut(note) ? this.#mcp.doorsOf(session) : [],
+						(!(this.#servers.whole && this.#servers.rows.length === 0) &&
+							Math.max(this.#stirred.get(session) ?? 0, this.#serversStirred) > this.#serversLooked)),
+				doors: out ? this.#mcp.doorsOf(session) : [],
 				trouble: note === undefined || note.how === "given" ? "" : note.trouble,
 			};
 		});
@@ -694,20 +650,22 @@ export class Guard {
 		return {
 			...{ ready: true, log, trouble: [...new Set(troubles)].join(". "), agents, whole: this.#sessions.whole },
 			...{ seesPrograms: canLook, seesTerminals: terminals !== undefined },
-			mcpOff: this.#mcp.off([...this.#notes.values()].filter(isCut).map(({ session }) => session)),
+			mcpOff: this.#mcp.off([...this.#notes.values()].filter(isOut).map(({ session }) => session)),
 			everyone:
 				this.#everyoneAt === 0
 					? NOBODY
 					: {
 							at: this.#everyoneAt,
-							missing: agents.flatMap(({ may, how, trouble, name }) =>
-								may && how !== "given" && trouble !== "changed" ? [name] : [],
+							missing: agents.flatMap(({ may, how, name }) =>
+								may && how !== "given" && how !== "back" ? [name] : [],
 							),
 							admins: names(all.filter((note) => note.lowered && known.has(note.session) && !this.#stays(note))),
 							stay: names(
 								[...this.#notes.values()].filter((note) => known.has(note.session) && this.#stays(note)),
 							),
-							away: names(all.filter((note) => !known.has(note.session) && !this.#stays(note))),
+							away: names(
+								all.filter((note) => !known.has(note.session) && !this.#stays(note) && !isDenied(note)),
+							),
 						},
 			loose: [...lost, ...orphans, ...seen.nobodys].map(bare),
 			plugins: this.#runtime()

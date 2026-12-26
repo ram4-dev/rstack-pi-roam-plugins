@@ -1,5 +1,5 @@
-// What this plugin took and has not given back, one note per session, and the log. A note is written before anything is
-// taken, and what it says one had never changes while it stands: it is all that can be given back.
+// What was decided of each session, with a picture of what it had, and the log. The picture is kept before anything is
+// taken and never changes while the note stands: it is all that can be given back.
 import {
 	arr,
 	bool,
@@ -15,7 +15,6 @@ import {
 	str,
 	type ThingId,
 	uuidv7,
-	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ACTS, HOWS, LogRow } from "./contract.ts";
 import { accessPlugin } from "./plugin.ts";
@@ -33,16 +32,15 @@ const CUT = {
 	lowered: bool(),
 	/** Those without the machine that could have opened it, when it was born: ids, one a line. */
 	openers: str(),
-	/** This wrote on the machine that it is kept out: before that, what is there is not a change of anybody's. */
-	taken: bool(),
-	/** Why it still may use the machine; `""`: it may not. */
+	/** Why it isn't as it was decided; `""`: it is. */
 	trouble: str(),
 	/** What it ran was not ended yet, as far as is known. */
 	unfinished: bool(),
 };
 export const Cut = obj({ ...CUT, how: oneOf(...HOWS) });
 export type Cut = Static<typeof Cut>;
-const Cuts = accessPlugin.table("cuts", {
+// `cuts`, `mcp-off` and `state` were tried under these names in other shapes, before this was published: Pi would refuse them.
+const Cuts = accessPlugin.table("notes", {
 	version: 1,
 	columns: { ...CUT, how: str<Cut["how"]>() },
 	key: ["session"],
@@ -50,13 +48,13 @@ const Cuts = accessPlugin.table("cuts", {
 
 /**
  * An MCP server that this turns off: how it was reached, as JSON, and the sessions it is off for, one a line. It stands
- * until the server is seen to be as it was. `turning`: it is to be off, and wasn't seen so yet; `back`: a person gave it
- * back, and it wasn't seen on yet. Either is gone on with after Pi starts again.
+ * until the server is seen to be as it was. `turning`: it is to be off, and wasn't seen so yet; `back`: a person gave
+ * back, so it is to be on unless one without the machine may use it. Either is gone on with after Pi starts again.
  */
-const STOPPED = { server: str<ThingId>(), place: WorkspaceId, name: str(), transport: str(), users: str() };
+const STOPPED = { server: str<ThingId>(), name: str(), transport: str(), users: str() };
 export const Stopped = obj({ ...STOPPED, phase: oneOf("turning", "off", "back") });
 export type Stopped = Static<typeof Stopped>;
-const StoppedTable = accessPlugin.table("mcp-off", {
+const StoppedTable = accessPlugin.table("servers-off", {
 	version: 1,
 	columns: { ...STOPPED, phase: str<Stopped["phase"]>() },
 	key: ["server"],
@@ -71,7 +69,7 @@ const LOGGED = 200;
 const SHOWN = 30;
 
 /** `everyoneAt`: since when it is taken from everyone; 0: it is not. */
-const State = accessPlugin.table("state", { version: 1, columns: { id: str(), everyoneAt: int() }, key: ["id"] });
+const State = accessPlugin.table("everyone", { version: 1, columns: { id: str(), everyoneAt: int() }, key: ["id"] });
 const ID = { id: "pi" } as const;
 
 const Noted = obj({ act: oneOf(...ACTS), who: str(), name: str() });

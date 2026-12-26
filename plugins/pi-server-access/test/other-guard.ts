@@ -4,10 +4,13 @@ import { type Context, BACKGROUND_CONTEXT as context, Workspace, withCancel } fr
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Guard } from "../guard.ts";
+import { Store } from "../store.ts";
 import type { World } from "./world.ts";
 
+/** What changes something: in Pi, or in what the plugin keeps. */
+const WRITES = ["setRole", "unsetRole", "setRoleExtra", "takeBack", "setTransport", "write"];
 type Any = (...all: unknown[]) => unknown;
-/** What happens to a call of `member` on a place or on an MCP server: `call` lets it through. */
+/** What happens to a call of `member` on a place, on an MCP server or on the store: `call` lets it through. */
 type Way = (member: string, call: () => unknown, args: unknown[]) => unknown;
 
 const through = (held: object, way: Way): object =>
@@ -15,8 +18,8 @@ const through = (held: object, way: Way): object =>
 		get: (of, name) => {
 			const member = Reflect.get(of, name);
 			if (typeof member !== "function") return member;
-			return name === "setRole" || name === "setTransport"
-				? (...args: unknown[]) => way(name, () => (member as Any).apply(of, args), args)
+			return WRITES.includes(name as string)
+				? (...args: unknown[]) => way(name as string, () => (member as Any).apply(of, args), args)
 				: member.bind(of);
 		},
 	});
@@ -30,7 +33,9 @@ export async function guardOn(w: World, way: Way) {
 				if (key !== "get") return typeof value === "function" ? value.bind(of) : value;
 				return async (contract: unknown, params: unknown) => {
 					const held = (await (value as Any).call(of, contract, params)) as object;
-					return contract === Workspace || contract === McpServerKind.contract ? through(held, way) : held;
+					return ([Workspace, McpServerKind.contract, Store] as unknown[]).includes(contract)
+						? through(held, way)
+						: held;
 				};
 			},
 		});
@@ -42,6 +47,6 @@ export async function guardOn(w: World, way: Way) {
 		() => new Proxy(runtime, { get: (of, key) => (key === "host" ? host : Reflect.get(of, key)) }),
 	);
 	const { context: own, cancel } = withCancel(context);
-	void runtime.host.root((root) => guard.run(root), own).catch(() => undefined);
+	void runtime.host.root((root) => guard.run(slow(root) as typeof root), own).catch(() => undefined);
 	return { guard, cancel };
 }

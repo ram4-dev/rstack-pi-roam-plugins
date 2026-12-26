@@ -29,11 +29,11 @@ export const DeskKind = accessPlugin.thing("desk", {
 });
 
 /**
- * Why a session is without the machine: a person cut it (`one`), or everyone (`all`); one that was cut could have opened it
- * (`heir`); or it was in the archive when everyone was given it back (`away`). `denied`: it was without it already, and
- * nothing was taken. `given`: a person gave it back while others are without it.
+ * What was decided of a session. Without the machine: a person cut it (`one`), or everyone (`all`); one that was cut could
+ * have opened it (`heir`); or it was in the archive when everyone was given it back (`away`). `back`: a person gave it
+ * back, and that isn't done yet. `given`: it was, while others are without it.
  */
-export const HOWS = ["one", "all", "heir", "away", "denied", "given"] as const;
+export const HOWS = ["one", "all", "heir", "away", "back", "given"] as const;
 
 /** Something that runs on Pi's machine. `id` names it to `end`, and names nothing else once it is gone. */
 export const Live = obj({
@@ -55,8 +55,8 @@ export const AgentRow = obj({
 	place: str(),
 	/** Pi's own answer now, never what this plugin believes. */
 	may: bool(),
-	/** What this plugin's note says; `free`: there is none. */
-	how: oneOf("free", ...HOWS),
+	/** `free`: nothing was decided. `denied`: it was without the machine before everyone was. */
+	how: oneOf("free", "denied", ...HOWS),
 	since: int(),
 	working: bool(),
 	/** It is Admin of all of Pi, for good or for a while: what is taken here doesn't bind it. */
@@ -71,7 +71,7 @@ export const AgentRow = obj({
 	left: arr(Live),
 	/** The MCP servers it may use that run programs on this machine still. */
 	doors: arr(str()),
-	/** `admin`, `changed` (a person let it in, in Pi) or in words why it isn't as it should be; `""`: it is. */
+	/** `admin`, `still` or in words why it isn't as it should be; `""`: it is. */
 	trouble: str(),
 });
 export type AgentRow = Static<typeof AgentRow>;
@@ -87,7 +87,6 @@ export const ACTS = [
 	"restored",
 	"changed",
 	"adminBack",
-	"adminChanged",
 	"ended",
 	"mcpOff",
 	"mcpOn",
@@ -109,7 +108,7 @@ export const View = obj({
 	/** While it is taken from everyone; `at` 0: it is not. The rest is what giving it back would do. */
 	everyone: obj({
 		at: int(),
-		/** Those it was not taken from yet, though it should: they are tried again. */
+		/** Those it was not taken from yet, though it should: tried again, but for those that administer Pi. */
 		missing: arr(str()),
 		/** Those that administer Pi again then. */
 		admins: arr(str()),
@@ -121,8 +120,9 @@ export const View = obj({
 	agents: arr(AgentRow),
 	/** Whether `agents` is surely all of them. */
 	whole: bool(),
-	/** The MCP servers that were turned off; `free`: nobody without the machine is left for whom. */
-	mcpOff: arr(obj({ server: str<ThingId>(), name: str(), free: bool() })),
+	/** The MCP servers that were turned off; `free`: nobody without the machine is left for whom; `why`: they
+	 * couldn't be turned on again. */
+	mcpOff: arr(obj({ server: str<ThingId>(), name: str(), free: bool(), why: str() })),
 	/** Programs nobody answers for, which an agent may have left. */
 	loose: arr(Live),
 	/** Whether this system lets us look at what runs, and at its terminals. */

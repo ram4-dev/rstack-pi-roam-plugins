@@ -91,10 +91,29 @@ it("one with a role of its own that couldn't be cut at first is tried again, and
 		await eventually("tried again", async () => (await rows()).every(({ may, trouble }) => !may && trouble === ""));
 		await guard.restore("Ann");
 		for (const session of own) assert.equal(await w.may(session), true);
-		// Once it was cut, what a person writes is theirs.
-		await guard.cut([own[0]!], true, "Ann");
-		await w.inPi(own[0]!, "editor");
-		await eventually("told", async () => (await rows()).some(({ trouble }) => trouble === "changed"));
+		// What was asked at first may still be written: until Pi answers, the page doesn't say that it is done.
+		assert.deepEqual([...new Set((await rows()).map((row) => stateOf(row, t).text))], ["notGiven"]);
+	} finally {
+		cancel();
+	}
+});
+
+it("a role that Pi writes long after it was asked is given back all the same", async () => {
+	const [late] = await w.many("Long after", 1);
+	let slow = true;
+	const { guard, cancel } = await guardOn(w, async (member, call) => {
+		if (member === "setRole" && slow) await pause(9_000);
+		return call();
+	});
+	try {
+		await eventually("it knows it", async () => (await guard.view().catch(() => undefined))?.whole);
+		await guard.cut([late!], true, "Ann");
+		slow = false;
+		// The first is on its way still.
+		await guard.give(late!, "Ann");
+		await pause(2_000);
+		assert.equal(await w.may(late!), true);
+		assert.equal((await guard.view()).agents.find(({ session }) => session === late)?.how, "free");
 	} finally {
 		cancel();
 	}
