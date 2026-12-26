@@ -19,7 +19,7 @@ import { captainPrompt, crewPrompt, githubPrompt } from "./prompt.ts";
 import { ReportTask, reportHooks } from "./reports.ts";
 import { captainTools } from "./tools.ts";
 import { issuesPrompt } from "./wiki-marks.ts";
-import { fileText, memoryPrompt, pinnedPrompt, revOf, rulesPrompt, usedPrompt } from "./wiki-prompt.ts";
+import { fileText, memoryPrompt, pinnedPrompt, revOf, rulesPrompt, usedBefore, usedPrompt } from "./wiki-prompt.ts";
 import { wikiTools } from "./wiki-tools.ts";
 
 const TASKS = [ReportTask];
@@ -85,12 +85,12 @@ function serveHarness(self: FacetSelf, given: RegistryValue<readonly CaptainTool
 					},
 					{
 						key: "captain_index",
-						render: () => {
+						render: ({ shown }) => {
 							const wiki = held.ref.wiki?.value;
 							// None yet where the server is still on the version before: the notes whole, as it gives them.
 							return wiki === undefined
 								? fileText(book.value.notes, "Empty.")
-								: memoryPrompt(book.value, wiki, epochNow());
+								: memoryPrompt(book.value, wiki, epochNow(), usedBefore(USED, wiki, shown));
 						},
 					},
 					{

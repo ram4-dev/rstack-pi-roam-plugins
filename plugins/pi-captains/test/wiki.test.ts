@@ -22,7 +22,7 @@ import {
 } from "../wiki.ts";
 import { HISTORY_MAX, PAGE_OLD_MS, VERSIONS_MAX, type Wiki } from "../wiki-contract.ts";
 import { ALWAYS_MAX, INDEX_MAX, indexText, isOver, issuesPrompt, marksOf, RULES_MAX } from "../wiki-marks.ts";
-import { memoryPrompt, pinnedPrompt, usedPrompt } from "../wiki-prompt.ts";
+import { memoryPrompt, pinnedPrompt, usedBefore, usedPrompt } from "../wiki-prompt.ts";
 
 const NOTES = readFileSync(new URL("./memory/notes.md", import.meta.url), "utf8");
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -276,6 +276,26 @@ describe("the index", () => {
 		for (const { name } of wiki.pages) assert.ok(text.includes(name));
 	});
 
+	it("describes first what was in use and what changed last, and says what it lacks", () => {
+		let wiki = EMPTY_WIKI;
+		const about = `${"palabra ".repeat(36)}fin`;
+		for (let n = 0; n < 60; n++)
+			wiki = done(
+				putPage(wiki, { page: `p${n}`, text: `${n}`, about, when: about }, { ...captain, at: 1_000 + n }),
+			).wiki;
+		const lines = indexText(indexOf(wiki), 0, new Set(), ["p7"]).split("\n");
+		assert.match(lines[0]!, /No room.*find_text/);
+		assert.deepEqual(
+			lines.slice(1).map((line) => /^- (p\d+)/.exec(line)?.[1]),
+			wiki.pages.map(({ name }) => name),
+			"in their order",
+		);
+		const whole = lines.filter((line) => line.endsWith("fin")).map((line) => /^- (p\d+)/.exec(line)![1]);
+		assert.ok(whole.includes("p7") && whole.includes("p59") && !whole.includes("p8"), `${whole}`);
+		// With room for all there is nothing to say.
+		assert.doesNotMatch(indexText(indexOf(migrated()), 0), /No room/);
+	});
+
 	it("says when the mission and rules are too long, and cuts nothing", () => {
 		const book = { mission: "m", rules: "r".repeat(RULES_MAX) };
 		assert.ok(isOver(book));
@@ -319,6 +339,20 @@ describe("the index", () => {
 		assert.match(memoryPrompt(book, indexOf(wiki), 0), /- idea \[undescribed, pinned, but holds others' text\]/);
 		wiki = done(editPage(wiki, { page: "idea", pin: false }, captain)).wiki;
 		assert.doesNotMatch(memoryPrompt(book, indexOf(wiki), 0), /pinned/);
+	});
+
+	it("keeps the index as it is while the context lasts, whatever is read meanwhile", () => {
+		const read = (...names: string[]) =>
+			indexOf(
+				withUsed(
+					migrated(),
+					names.map((name) => page(migrated(), name).key),
+				),
+			);
+		assert.deepEqual(usedBefore("k", read("pagos", "gente"), {}), ["pagos", "gente"]);
+		const shown = { k: `<k>\n${usedPrompt("k", read("pagos", "gente"), {})}\n</k>` };
+		assert.deepEqual(usedBefore("k", read("correos"), shown), ["pagos", "gente"]);
+		assert.deepEqual(usedBefore("k", read("correos"), { k: `<k>\n${usedPrompt("k", read(), {})}\n</k>` }), []);
 	});
 
 	it("names the pages used before the context, the same all through it", () => {
