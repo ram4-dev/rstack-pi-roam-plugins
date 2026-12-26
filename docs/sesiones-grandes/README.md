@@ -49,8 +49,8 @@ Con la sesión parada, borra `store.sqlite-wal` y `store.sqlite-shm` si están, 
 No es el tamaño: algo que la sesión espera al despertar tarda más de 10 segundos. Con una sesión chica y la CPU libre,
 alcanza con que su máquina tarde en contestar. También pasa con la CPU ocupada: despertar cuesta cerca de 1,1 s de CPU.
 
-[`espera.patch`](espera.patch) cambia el plugin `harness` de Pi Roam 1.10.0: el mensaje nombra qué falta, y la variable
-`PI_ROAM_READY_MS` del servidor cambia la espera (de 1000 a 300000 ms; sin ella siguen siendo 10 segundos).
+[`arreglar-pi.mjs`](#los-arreglos) hace que el mensaje nombre qué falta y que espere 30 segundos. La variable
+`PI_ROAM_READY_MS` del servidor lo cambia (de 1000 a 300000 ms).
 
 ## Medir qué le cuesta a una sesión abrirse
 
@@ -74,14 +74,7 @@ El registro dice `PathError: unresolvable path` y después `lost its link (close
 Todas las sesiones siguen la lista de clases, usen o no el plugin. Las que se durmieron en el medio se salvan: al
 despertar reciben la lista entera.
 
-[`arreglar-altas.mjs`](arreglar-altas.mjs) cambia una comparación en `dist/main.js` y `dist/worker.js` de Pi. Guarda
-una copia, tiene `--deshacer`, y pide reiniciar Pi. Una actualización de Pi lo pisa.
-
-```sh
-node arreglar-altas.mjs <carpeta de pi-roam>
-```
-
-Sin el arreglo: si el registro dice `delivery_failed` después de prender un plugin, no lo actualices hasta que las
+Lo corrige [`arreglar-pi.mjs`](#los-arreglos). Sin el arreglo: si el registro dice `delivery_failed` después de prender un plugin, no lo actualices hasta que las
 sesiones abiertas se hayan dormido o Pi se haya reiniciado.
 
 ## Si se caen sesiones sanas cuando el equipo se frena
@@ -90,13 +83,25 @@ El registro dice `the event loop was blocked for N s`, después `link_closed ...
 `lost its link (closed by the server)`. El servidor cierra el enlace con una sesión a los 30 segundos sin oírla. Si él
 también se frenó, le suma el silencio de antes del freno, así que al volver le puede dar solo unos segundos.
 
-[`arreglar-latido.mjs`](arreglar-latido.mjs) le devuelve a cada enlace su plazo entero después de un freno, y hace que el
+[`arreglar-pi.mjs`](#los-arreglos) le devuelve a cada enlace su plazo entero después de un freno, y hace que el
 servidor espere 5 minutos a una sesión callada, lo mismo que la sesión ya lo espera a él. Una sesión que muere se nota en
 el acto. Una colgada de verdad tarda 5 minutos en cortarse, no 30 segundos.
 
+`bash mirar-freno.sh <pid del servidor>` dice en qué espera el servidor cuando se frena. Solo lee.
+
+## Los arreglos
+
+[`arreglar-pi.mjs`](arreglar-pi.mjs) pone los tres juntos en Pi Roam 1.10.0 (build 202612211633). Si algún archivo no es
+como lo conoce, no cambia ninguno. Una actualización de Pi los pisa.
+
 ```sh
-node arreglar-latido.mjs <carpeta de pi-roam>             # después, reiniciar Pi
-node arreglar-latido.mjs <carpeta de pi-roam> --deshacer  # vuelve atrás; reiniciar Pi
+node arreglar-pi.mjs <carpeta de pi-roam> [--mirar | --deshacer]
 ```
 
-Anda con o sin `arreglar-altas.mjs`, en cualquier orden.
+[`aplicar-con-guardia.sh`](aplicar-con-guardia.sh) los aplica, reinicia Pi con el mismo puerto y entorno, y mira que
+vuelva. Si no vuelve, los deshace y reinicia otra vez. Reiniciar corta todas las sesiones. Se corre con el usuario de Pi,
+desde una terminal del equipo, no desde una sesión:
+
+```sh
+setsid nohup bash aplicar-con-guardia.sh <install>/current > ~/arreglo-pi.log 2>&1 < /dev/null &
+```
