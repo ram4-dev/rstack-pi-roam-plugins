@@ -46,6 +46,13 @@ export const CaptainPlaces = inboxPlugin.selection("captain-places", {
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
+/** Whom something can be asked of, but the Inbox's own (`EnginePlace`, engine.ts), told here to leave out what is in it. */
+export const Askable = inboxPlugin.selection("askable", {
+	kinds: [{ name: "ram4.captains.captain" as KindName }, { name: "ram4.inbox.engine" as KindName }, SessionWorkspace],
+	depth: "below",
+	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
 /** How sorting stands, for whoever asks: theirs alone. */
 const SortingState = obj({
 	on: bool(),

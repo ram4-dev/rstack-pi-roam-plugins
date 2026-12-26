@@ -69,6 +69,8 @@ type Attempt = Asked & {
 /** How long an act can be taken back: until then the mail server is told nothing. */
 const UNDO_MS = 8_000;
 const REFRESH_MS = 10_000;
+/** The most of a conversation that goes to an agent. */
+const GIVEN = { messages: 40, letters: 30_000 };
 const KNOWN_MS = 7 * 86_400_000;
 const ATTEMPT_MS = 15 * 60_000;
 const SHOWN_MS = 2 * 60_000;
@@ -688,6 +690,32 @@ export class Hub {
 			});
 		}
 		return { messages, left: Math.max(0, all.length - limit) };
+	}
+
+	/** For the person to give to an agent: the last of a conversation, or as much of it as fits, newest first to stay. */
+	async given(
+		owner: PersonId,
+		account: string,
+		thread: string,
+		whole: boolean,
+	): Promise<{ messages: { who: string; at: number; text: string }[]; cut: boolean; files: string[] }> {
+		const scope = { kind: "thread", account, id: thread } as const;
+		const { messages, left } = await this.said(owner, scope, { unread: false, limit: whole ? GIVEN.messages : 1 });
+		const kept: typeof messages = [];
+		let room = GIVEN.letters;
+		for (const each of messages.toReversed()) {
+			const text = each.text.slice(0, room);
+			kept.unshift({ ...each, text });
+			room -= text.length;
+			if (room <= 0) break;
+		}
+		const long = kept.length < messages.length || room <= 0;
+		const all = this.thread(owner, account, thread)?.messages ?? [];
+		return {
+			messages: kept.map(({ who, at, text }) => ({ who, at, text })),
+			cut: long || (whole && left > 0),
+			files: all.slice(-kept.length).flatMap(({ files }) => files.map(({ name }) => name)),
+		};
 	}
 
 	// Acting.
