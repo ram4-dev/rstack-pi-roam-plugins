@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "test.usage-boxes",
+	"version": "0.1.0",
+	"title": "Test machines",
+	"description": "Machines that answer as a test says.",
+	"requires": ["pi.environments"]
+}
