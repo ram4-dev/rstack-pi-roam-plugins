@@ -241,7 +241,7 @@ function fieldOf(flocks: readonly LobbyFlock[], made: ReadonlySet<string>, now: 
 		look: (collieIn(flock.icon?.name ?? "") ?? collieOf(flock.id)).collie,
 		move: collieMove({ ...flock, herds: doing(flock, "herded") > 0 }, now),
 		arrives: made.has(flock.id),
-		more: flock.more !== undefined,
+		more: flock.more !== undefined || flock.loading,
 		sheep: flock.sheep.map(({ id, look }) => {
 			const move = sheepMove(look);
 			return { id, look: look ?? UNKNOWN, move, out: leftOut(move, sheep) };

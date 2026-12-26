@@ -289,6 +289,10 @@ describe("the Lobby's animals", () => {
 		world.set([{ ...some, more: false, sheep: [...some.sheep, older] }]);
 		assert.equal(find(world, "older").does === "walks", false);
 		assert.ok(inside(world.field.walk, find(world, "older")));
+		// Nor are those that come once a slow list is in.
+		world.set([some, flock(1, [], { more: true })]);
+		world.set([some, flock(1, ["pastando", "dormida"])]);
+		for (const id of ["s1-0", "s1-1"]) assert.ok(inside(world.field.homes[1]!.box, find(world, id)), id);
 		// Left out at once, and back at once.
 		world.set([{ ...some, more: false, sheep: [...some.sheep, { ...older, out: true }] }]);
 		assert.equal(find(world, "older"), undefined);

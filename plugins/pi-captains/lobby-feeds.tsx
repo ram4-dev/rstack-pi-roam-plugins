@@ -41,6 +41,8 @@ export type LobbyFlock = {
 	readonly sheep: readonly LobbySheep[];
 	/** Gets more of its sessions; `undefined`: these are all. */
 	readonly more: ((context: Context) => Promise<unknown>) | undefined;
+	/** Whether some of it isn't in yet: what comes was there before. */
+	readonly loading: boolean;
 	/** When something of it last changed: its newest message, or what was seen to change here. */
 	readonly changedAt: number;
 };
@@ -61,8 +63,8 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 	const { sessions, logbook, captain, own, crew, facts } = useFlock(row.row, SCREEN);
 	const book = useLogbook(row.row, ICON);
 	const icon = book.kind === "ready" ? book.held.data.icon : null;
-	const late = useLate();
-	const known = late || (sessions.kind !== "loading" && logbook !== "loading" && facts !== "loading");
+	const loading = sessions.kind === "loading" || logbook === "loading" || facts === "loading";
+	const known = useLate() || !loading;
 	const more = sessions.kind === "ready" && sessions.moreAfter ? sessions.more : undefined;
 	// Where its logbook can't be read they are there all the same, their state not known. Which one is the collie's own
 	// only the logbook says: it is made with its name.
@@ -100,8 +102,8 @@ export const FlockFeed = memo(function FlockFeed({ row, asking, onFlock }: Props
 		if (!known) return;
 		if (last.current?.now !== now) last.current = { now, at: last.current === undefined ? 0 : Date.now() };
 		const changedAt = Math.max(newest, last.current.at);
-		onFlock(row.row, { id: row.row, name: row.name, icon, status, reason, asks, sheep, more, changedAt });
-	}, [known, now, newest, row.row, row.name, icon, status, reason, asks, sheep, more, onFlock]);
+		onFlock(row.row, { id: row.row, name: row.name, icon, status, reason, asks, sheep, more, loading, changedAt });
+	}, [known, now, newest, row.row, row.name, icon, status, reason, asks, sheep, more, loading, onFlock]);
 	useEffect(() => () => onFlock(row.row, undefined), [row.row, onFlock]);
 	return null;
 });
