@@ -13,9 +13,10 @@ import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
 import { factOf, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
-import type { Waiting } from "./waiting-contract.ts";
+import { useLogbook } from "./use-logbook.ts";
 
 const ROLES = ["roles"] as const;
+const WAITING = ["waiting"] as const;
 
 /** An issue as a row names it: with its repository only where there are several. */
 export function shortRef(issue: string, repos: number): string {
@@ -39,10 +40,9 @@ export function CrewList({
 	book,
 	tracker,
 	open,
-	waiting,
+	home,
 }: {
-	/** Those with no machine yet, the next one first. */
-	readonly waiting: readonly Waiting[];
+	readonly home: WorkspaceId;
 	readonly crew: Crew;
 	readonly book: Book;
 	readonly tracker: Tracker;
@@ -53,6 +53,9 @@ export function CrewList({
 	const asking = useAsking();
 	const posts = useHeld(CrewRoles, book.home === null ? undefined : { workspace: book.home }, ROLES);
 	const roles = posts.kind === "ready" ? posts.held.data.roles : [];
+	// Those with no machine yet, the next one first. Read here alone: no other tab shows them.
+	const logbook = useLogbook(home, WAITING);
+	const waiting = logbook.kind === "ready" ? logbook.held.data.waiting : [];
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (rows === undefined) return null;
 	if (rows.length === 0 && waiting.length === 0)
