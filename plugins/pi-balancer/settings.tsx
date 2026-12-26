@@ -33,7 +33,6 @@ import {
 	type FileView,
 	MACHINE_ROLES,
 	type MachineRule,
-	NEW_MACHINE,
 	PRIORITIES,
 	type Priority,
 	RECEIVES,
@@ -43,7 +42,7 @@ import {
 	type Waiting,
 } from "./contract.ts";
 import { type Barred, governed } from "./governed.ts";
-import { CPU_WAIT_PERCENT, limitOf } from "./limits.ts";
+import { CPU_WAIT_PERCENT, limitOf, newMachine } from "./limits.ts";
 import { messages } from "./messages.ts";
 import { OTHER_REPOS } from "./repos.ts";
 
@@ -66,6 +65,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const file = useWatch(held.can.read?.file);
 	const spread = useWatch(held.can.read?.spread);
 	const busy = useWatch(held.can.read?.busy);
+	const hardware = useWatch(held.can.read?.hardware);
 	// Pi's machines, wherever this shows; where the reader isn't let in on Pi, those of the place they read it at.
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
@@ -79,9 +79,10 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 		return null;
 	const rows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	// With rstack's file, the settings as it leaves them: what it says is shown, and changed there.
-	const { config, barred, unmatched } = governed(set, file, rows);
+	const ramOf = (id: string) => hardware?.find((each) => each.machine === id)?.ramTotalGb;
+	const { config, barred, unmatched } = governed(set, file, rows, ramOf);
 	const fixed = file !== null;
-	const ruleOf = (id: string) => config.machines[id] ?? NEW_MACHINE;
+	const ruleOf = (id: string) => config.machines[id] ?? newMachine(ramOf(id));
 	const chosen = rows.find((row) => row.machine === open);
 	const kept = (id: string) => ruleOf(id).receives === "never" || barred[id] === "captain" || barred[id] === "absent";
 	const stillAllowed = rows.filter((row) => kept(row.machine) && row.agentsWork);

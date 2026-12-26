@@ -27,7 +27,8 @@ export type DispatchMachine = {
 	readonly minFree: Free;
 	readonly max: Most;
 };
-type Free = { readonly ramGb: number; readonly diskGb: number };
+/** `ramGb`: `null`, by the machine's size. */
+type Free = { readonly ramGb: number | null; readonly diskGb: number };
 export type Dispatch = {
 	readonly machines: readonly DispatchMachine[];
 	readonly minFree: Free;
@@ -108,21 +109,21 @@ export function parseDispatch(text: string): Dispatch {
 		return value;
 	};
 	/** The numbers of an optional object; what it doesn't say is `base`'s. */
-	const numbers = <K extends string>(
+	const numbers = <B extends Readonly<Record<string, number | null>>>(
 		value: unknown,
 		where: string,
-		base: Readonly<Record<K, number>>,
+		base: B,
 		most = Number.POSITIVE_INFINITY,
-	): Record<K, number> => {
+	): { [Key in keyof B]: B[Key] | number } => {
 		const given = object(value ?? {}, where, Object.keys(base));
-		const read = Object.entries<number>(base).map(([key, usual]) => {
+		const read = Object.entries(base).map(([key, usual]) => {
 			const number = given[key];
 			if (number === undefined) return [key, usual];
 			if (typeof number === "number" && number >= 0 && number <= most) return [key, number];
 			problems.push(`${where}.${key}: must be a number, ${Number.isFinite(most) ? `0 to ${most}` : "0 or more"}`);
 			return [key, usual];
 		});
-		return Object.fromEntries(read) as Record<K, number>;
+		return Object.fromEntries(read) as { [Key in keyof B]: B[Key] | number };
 	};
 
 	const config = object(raw, "config", ["machines", "minFree", "max", "queue", "verifier", "repos"]);

@@ -3,6 +3,7 @@
 
 import { foldName } from "@earendil-works/pi-roam/v1";
 import { type Config, type FileView, MACHINE_ROLES, type MachineRule, type Most, NEW_MACHINE } from "./contract.ts";
+import { usualMinRam } from "./limits.ts";
 
 /** Why a machine receives nothing by the file: only a captain's there, not in it, or it was never valid. */
 export type Barred = "captain" | "absent" | "invalid";
@@ -21,6 +22,8 @@ export function governed(
 	config: Config,
 	file: FileView | null,
 	rows: readonly { readonly machine: string; readonly name: string }[],
+	/** How much RAM a machine has, where it told. */
+	ramOf: (machine: string) => number | undefined = () => undefined,
 ): Governed {
 	if (file === null) return { config, barred: {}, unmatched: [], most: {} };
 	const { dispatch } = file;
@@ -54,7 +57,7 @@ export function governed(
 			receives: never ? "never" : "on",
 			roles: works,
 			maxSessions: maxSessions ?? "auto",
-			minRamGb,
+			minRamGb: minRamGb ?? usualMinRam(ramOf(id)),
 			minDiskGb,
 		};
 		mosts[id] = most;

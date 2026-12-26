@@ -8,7 +8,7 @@ import { anyway, type Candidate, choose, fullness, reason, type Wanted } from ".
 import { type Config, type FileView, type MachineRule, type Measured, NEW_MACHINE, NO_CONFIG } from "../contract.ts";
 import { dispatchPath, parseDispatch, readDispatch, viewOf } from "../dispatch.ts";
 import { governed } from "../governed.ts";
-import { fromV1 } from "../limits.ts";
+import { fromV1, usualMinRam } from "../limits.ts";
 import { lines } from "../lines.ts";
 import { isAnother, readMeasure } from "../measure.ts";
 import { whoTakes } from "../watch.ts";
@@ -347,7 +347,10 @@ describe("rstack's file over the settings", () => {
 		const text = JSON.stringify({ machines, minFree: { diskGb: 0 }, queue: { hours: 6 } });
 		const { config, most } = governed(NO_CONFIG, view("ok", text), rows);
 		assert.deepEqual([config.machines.taller!.minRamGb, config.machines.taller!.minDiskGb], [3, 0]);
-		assert.equal(config.machines.patio!.minRamGb, 1.5);
+		assert.equal(config.machines.patio!.minRamGb, 1.5, "its size isn't known");
+		const small = governed(NO_CONFIG, view("ok", text), rows, (id) => (id === "mac" ? 24 : 7.6)).config.machines;
+		assert.deepEqual([small.taller!.minRamGb, small.patio!.minRamGb], [3, 1], "by its size, but for one that is set");
+		assert.deepEqual([7.6, 8, 8.1, 24, undefined].map(usualMinRam), [1, 1, 1.5, 1.5, 1.5]);
 		assert.deepEqual(most.taller, { swapPercent: 20, cpuWaitPercent: 60 });
 		assert.deepEqual(viewOf(text).queue, { hours: 6, pauseSeconds: 60 });
 		const bad = '{"machines":{"a":{"roles":["worker"],"max":{"swap":1}}},"queue":{"hours":0}}';

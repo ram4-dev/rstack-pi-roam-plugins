@@ -23,7 +23,7 @@ Lo cambian personas con rol Admin en Pi; los agentes lo leen, y lo único que pu
 | Prioridad | Alta, normal o último recurso | normal |
 | Sesiones a la vez | Por CPU y RAM, o un número | por CPU y RAM |
 | Frenar cuando está cargada | No recibe otra mientras le falta CPU o memoria | sí |
-| RAM disponible y disco libre mínimos | En GB de 1024³ bytes | 1,5 y 3 |
+| RAM disponible y disco libre mínimos | En GB de 1024³ bytes | RAM según su tamaño (1 hasta 8 GB, 1,5 desde ahí) y disco 3 |
 | CPU en uso, como máximo | Opcional | sin límite |
 | No usarla cuando esté ocupada | Más de un % de CPU en uso, menos de unos GB de RAM disponible, o las dos | sin regla |
 | Roles | Worker, verifier, validación | los tres |
@@ -69,7 +69,7 @@ Si existe `~/.config/rstack/dispatch.json` en el equipo donde corre Pi, o la rut
 | `"*/*"` en `repos` | Las únicas máquinas de **todo lo demás**: los repos sin línea propia y el trabajo que no nombra ninguno |
 
 - **El nombre tiene que coincidir con una sola máquina de Pi,** sin distinguir mayúsculas ni acentos. Las que no coinciden se avisan y no frenan al resto.
-- **Sin `minFree` valen 1,5 GB de RAM y 3 de disco.** Con `0` no hay mínimo.
+- **Sin `minFree`** queda libre 1 GB de RAM en máquinas de hasta 8 GB, 1,5 desde ahí, y 3 de disco. Con `0` no hay mínimo.
 - **`max`, `queue` y los límites por máquina piden Balancer 0.3.0** y el rstack que los trae. Con una versión anterior el archivo no es válido y sigue valiendo lo último.
 - **Ajustes muestra esos campos sin dejar cambiarlos.** Prioridad, pausa, CPU máxima, cuándo está ocupada y el freno por carga no existen en rstack: siguen en Ajustes. Un **nunca** puesto a mano le gana al archivo.
 - **Un error nunca permite más.** Con el archivo roto, a medio escribir o borrado, sigue valiendo lo último válido, también después de reiniciar, y lo avisan Ajustes y la herramienta `machines`. Si nunca hubo uno válido, no se abre nada.

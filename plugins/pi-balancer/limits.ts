@@ -1,7 +1,7 @@
 // What a machine can take: by its CPU and memory, and by a number of sessions only where a person set one.
 
 import type { ConfigV1, MachineRule, Measured, Most } from "./contract.ts";
-import { type Config, MACHINE_ROLES } from "./contract.ts";
+import { type Config, MACHINE_ROLES, NEW_MACHINE } from "./contract.ts";
 
 /** The most sessions at once by `rule`; `null`: no number, its CPU and memory alone decide (`auto` too). */
 export const limitOf = ({ maxSessions }: Pick<MachineRule, "maxSessions">): number | null =>
@@ -11,8 +11,16 @@ export const limitOf = ({ maxSessions }: Pick<MachineRule, "maxSessions">): numb
 export const CPU_WAIT_PERCENT = 60;
 /** What a machine may have in use where rstack's file doesn't say. The same in rstack: `dispatch-config.mjs`. */
 export const MOST: Most = { swapPercent: 50, cpuWaitPercent: CPU_WAIT_PERCENT };
-/** What is kept free where nobody said, in GB. */
-export const MIN_FREE = { ramGb: 1.5, diskGb: 3 };
+/** What is kept free where nobody said, in GB; the RAM by each machine's size (`usualMinRam`). */
+export const MIN_FREE = { ramGb: null, diskGb: 3 };
+/** 1 GB up to 8 of RAM and 1.5 from there, or where its size isn't known. The same in rstack: `heavy-turn`. */
+export const usualMinRam = (ramTotalGb: number | undefined): number =>
+	ramTotalGb !== undefined && ramTotalGb <= 8 ? 1 : 1.5;
+/** A machine nobody set yet, of that much RAM. */
+export const newMachine = (ramTotalGb: number | undefined): MachineRule => ({
+	...NEW_MACHINE,
+	minRamGb: usualMinRam(ramTotalGb),
+});
 export const QUEUE = { hours: 24, pauseSeconds: 60 };
 /** Swap in use counts only with this little memory left: what was put there in a bad moment may never come back. */
 const LITTLE_LEFT = 0.25;

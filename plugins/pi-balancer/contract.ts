@@ -310,7 +310,8 @@ export const Most = obj({ swapPercent: num(), cpuWaitPercent: num() });
 export type Most = Static<typeof Most>;
 /** What rstack's file says, as `dispatch.ts` reads it: each machine with its own minimums, or the file's. */
 export const DispatchView = obj({
-	machines: arr(obj({ ...DISPATCH_MACHINE, minRamGb: num(), minDiskGb: num(), most: Most })),
+	/** `minRamGb`: `null` where the file doesn't say: by the machine's size (`usualMinRam`). */
+	machines: arr(obj({ ...DISPATCH_MACHINE, minRamGb: union([num(), nul()]), minDiskGb: num(), most: Most })),
 	...DISPATCH,
 	/** How long a session waits for room, and how long after one opened the next does. */
 	queue: obj({ hours: num(), pauseSeconds: num() }),

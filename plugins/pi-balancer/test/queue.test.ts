@@ -120,11 +120,11 @@ describe("a session with no room", () => {
 		await file(["mini", "oficina"], { repos: { "acme/tienda": { mini: "low" } } });
 		assert.equal((await ask({ repo: "acme/tienda", complexity: "high" })).opened, "no");
 		assert.equal((await ask({ role: "validation" })).opened, "no");
-		const never = await ask({ repo: "acme/tienda", ramGb: 7 });
+		const never = await ask({ repo: "acme/tienda", ramGb: 7.5 });
 		assert.equal(never.opened, "no");
 		assert.match(never.discarded.find((each) => each.machine === "mini")!.why, /never fit there: it has 8/);
 		// Elsewhere it fits, once there is room.
-		assert.equal((await ask({ ramGb: 7 })).opened, "queued");
+		assert.equal((await ask({ ramGb: 7.5 })).opened, "queued");
 		assert.equal((await ask({ queue: false })).opened, "no");
 		assert.equal((await names()).length, 1);
 	});

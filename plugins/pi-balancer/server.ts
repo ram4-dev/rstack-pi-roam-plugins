@@ -28,7 +28,6 @@ import {
 	type FileView,
 	type MachinesNow,
 	type Measured,
-	NEW_MACHINE,
 	NO_CONFIG,
 	type Opened,
 	type OpenedNow,
@@ -40,7 +39,7 @@ import { AutomationQueues, CrewQueues } from "./crew-queue.ts";
 import { dispatchPath } from "./dispatch.ts";
 import { fileOf, follow, refresh } from "./file.ts";
 import type { Server } from "./gauge.ts";
-import { configToV1, fromV1, ruleToV1 } from "./limits.ts";
+import { configToV1, fromV1, newMachine, ruleToV1 } from "./limits.ts";
 import { makeAs, type Own, ownWaiter } from "./own.ts";
 import { type PlaceAsked, Placer, settingsNow, withChanges } from "./placer.ts";
 import { balancerPlugin } from "./plugin.ts";
@@ -338,8 +337,9 @@ export default defineFacet((host) => {
 					const { receives, roles, maxSessions, minRamGb, minDiskGb } = rule;
 					if (receives === "on" || [roles, maxSessions, minRamGb, minDiskGb].some((each) => each !== undefined))
 						byHand();
+					const ram = hardware.value.rows.find((each) => each.machine === machine)?.ramTotalGb;
 					await value.update((config) => {
-						config.machines[machine] = { ...(config.machines[machine] ?? NEW_MACHINE), ...rule };
+						config.machines[machine] = { ...(config.machines[machine] ?? newMachine(ram)), ...rule };
 						return config;
 					}, ctx);
 					// Last: cut off before it, the machine stays off.

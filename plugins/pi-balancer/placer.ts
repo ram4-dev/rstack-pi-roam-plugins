@@ -432,7 +432,9 @@ export class Placer {
 		);
 		// The file names a machine by its name, whichever answers to it; what a person set was for the one before.
 		const changed = file === null ? (await store.all({}, root)).changed : [];
-		const config = withChanges(before, changed);
+		// Again, now that each told how much RAM it has: its usual minimum goes by that.
+		const sized = governed(set.config, file, ofPi, (id) => who.get(id as MachineId)?.measured.ramTotalGb).config;
+		const config = withChanges(sized, changed);
 		const barredBy = (id: MachineId) => (file === null || inPi(id) ? (barred[id] ?? null) : "absent");
 		const ruleOf = (id: MachineId): MachineRule => config.machines[id] ?? NEW_MACHINE;
 
