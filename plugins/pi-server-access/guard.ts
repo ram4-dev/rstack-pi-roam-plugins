@@ -221,8 +221,8 @@ export class Guard {
 		} catch (error) {
 			trouble = words(error);
 		}
-		if (act === "cutAgain") said.push({ act: trouble === "" ? act : "changed", who, name });
-		else if (act !== null && trouble === "") said.push({ act, who, name });
+		if (act !== null && trouble === "") said.push({ act, who, name });
+		else if (act === "cutAgain") said.push({ act: "changed", who, name });
 		now = { ...now, trouble, unfinished: true };
 		await this.#write({ cuts: [now], notes: said });
 		this.#changed();
@@ -323,8 +323,8 @@ export class Guard {
 			trouble = words(error);
 		}
 		// While others are without it, that this one was given it is a person's word, kept.
-		const how = trouble === "" ? "given" : "back";
-		await this.#write({ cuts: [{ ...note, how, trouble, unfinished: false }], notes: trouble === "" ? said : [] });
+		const cuts: Cut[] = [{ ...note, how: trouble === "" ? "given" : "back", trouble, unfinished: false }];
+		await this.#write({ cuts, notes: trouble === "" ? said : [] });
 		this.#poke.patrol();
 	}
 
@@ -421,14 +421,8 @@ export class Guard {
 	}
 
 	cut(sessions: readonly SessionId[], lower: boolean, who: string): Promise<void> {
-		return this.#inTurn(() =>
-			this.#cutThose(
-				this.#rows().filter(({ session }) => sessions.includes(session)),
-				"one",
-				lower,
-				who,
-			),
-		);
+		const those = () => this.#rows().filter(({ session }) => sessions.includes(session));
+		return this.#inTurn(() => this.#cutThose(those(), "one", lower, who));
 	}
 
 	cutAll(lower: boolean, who: string): Promise<void> {
@@ -511,12 +505,13 @@ export class Guard {
 		return { here: cut.filter((one) => there.has(one)), away: cut.filter((one) => !there.has(one)) };
 	}
 
+	#programs = () => this.#servers.rows.map(({ row, name }) => ({ server: row as string as ThingId, name }));
+
 	/** Turns off each MCP server with a program here that one without the machine could use. */
 	async #shut(): Promise<void> {
 		if (!this.#servers.whole) return;
-		const servers = this.#servers.rows.map(({ row, name }) => ({ server: row as string as ThingId, name }));
 		const began = ++this.#clock;
-		await this.#mcp.shut(servers, () => this.#without());
+		await this.#mcp.shut(this.#programs(), () => this.#without());
 		this.#serversLooked = began;
 		this.#changed();
 	}
@@ -587,7 +582,7 @@ export class Guard {
 		return {
 			...{ here: here.sort(), opened },
 			mcp: await this.#mcp.usedBy(
-				this.#servers.rows.map(({ row, name }) => ({ server: row as string as ThingId, name })),
+				this.#programs(),
 				rows.map(({ session }) => session),
 			),
 			admins: rows.filter(({ session }) => admins.has(session)).map(({ name }) => name),
@@ -635,8 +630,7 @@ export class Guard {
 					!may &&
 					out &&
 					(this.#ending.has(session) ||
-						(!(this.#servers.whole && this.#servers.rows.length === 0) &&
-							Math.max(this.#stirred.get(session) ?? 0, this.#serversStirred) > this.#serversLooked)),
+						Math.max(this.#stirred.get(session) ?? 0, this.#serversStirred) > this.#serversLooked),
 				doors: out ? this.#mcp.doorsOf(session) : [],
 				trouble: note === undefined || note.how === "given" ? "" : note.trouble,
 			};

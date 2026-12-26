@@ -34,7 +34,7 @@ const PLACE = "" as ThingId;
 
 export class Roles {
 	readonly #runtime: () => ServerRuntime;
-	readonly #late = new Map<SessionId, Promise<unknown>>();
+	readonly #late = new Map<string, Promise<unknown>>();
 	#root!: Root;
 	owner!: PersonId;
 	things!: Reference<typeof Things>;
@@ -59,13 +59,25 @@ export class Roles {
 		within(what, this.#runtime().host.root(fn, this.#root) as Promise<T>);
 
 	/** `fn` as the machine's owner. */
-	asOwner = <T>(what: string, fn: (own: Root) => Promise<T>): Promise<T> => within(what, this.asOwnerUnbound(fn));
+	asOwner = <T>(what: string, fn: (own: Root) => Promise<T>): Promise<T> => within(what, this.#asOwner(fn));
 
-	/** The same, for as long as it takes: its caller says how long to wait. */
-	asOwnerUnbound = <T>(fn: (own: Root) => Promise<T>): Promise<T> =>
+	#asOwner = <T>(fn: (own: Root) => Promise<T>): Promise<T> =>
 		this.#runtime().host.root(fn, this.#root, {
 			principal: { kind: "person", person: this.owner, name: "" },
 		}) as Promise<T>;
+
+	/** The same, for what changes something of `about`. */
+	change(what: string, about: string, fn: (own: Root) => Promise<unknown>): Promise<unknown> {
+		const change = this.#asOwner(fn);
+		const all = Promise.allSettled([this.#late.get(about), change]).then(() => {
+			if (this.#late.get(about) === all) this.#late.delete(about);
+		});
+		this.#late.set(about, all);
+		return within(what, change);
+	}
+
+	/** Ends once Pi answered all changes of `about`: until then, any may still be written. */
+	late = (about: string): Promise<unknown> | undefined => this.#late.get(about);
 
 	/** The ticks the agents of `session` have on `thing`, seen from `workspace`. */
 	async ticks(session: SessionId, workspace: WorkspaceId, thing: ThingId | WorkspaceId): Promise<readonly string[]> {
@@ -120,23 +132,15 @@ export class Roles {
 		});
 	}
 
-	/** Ends once Pi answered all that was asked of it about the roles of `session`: until then, any may still be written. */
-	late = (session: SessionId): Promise<unknown> | undefined => this.#late.get(session);
-
 	#share(
 		session: SessionId,
 		fn: (share: NonNullable<ReturnType<typeof shareOf>>, own: Root) => Promise<unknown>,
 	): Promise<unknown> {
-		const change = this.asOwnerUnbound(async (own) => {
+		return this.change("a role", session, async (own) => {
 			const share = shareOf(await own.get(Workspace, { workspace: this.pi }));
 			if (share === undefined) throw new Error("Pi's owner has no Share there");
 			return fn(share, own);
 		});
-		const all = Promise.allSettled([this.#late.get(session), change]).then(() => {
-			if (this.#late.get(session) === all) this.#late.delete(session);
-		});
-		this.#late.set(session, all);
-		return within("a role", change);
 	}
 
 	/** Writes `session`'s own role on the machine: `""` leaves what Pi gives every session. */

@@ -35,17 +35,17 @@ Primero quita el permiso, a todas las que correspondan. Después cierra lo que t
 
 **Solo se cierra lo que es seguro de un agente:** lo que cuelga de su sesión, lo que lleva la marca que este plugin les pone a sus programas (en Linux, mientras está encendido) y las terminales que abrió él. Lo demás se muestra con un botón **Cerrar** y no se toca, porque puede ser tuyo.
 
-**La pantalla dice «Cortado para todos» solo cuando Pi confirma que ninguna tiene permiso.** Si le falta alguna, dice cuántas y cuáles, y sigue intentando sola. Si un servidor MCP no se pudo apagar, por ejemplo porque está fijado en un archivo de configuración, lo nombra.
+**La pantalla dice «Cortado para todos» solo cuando Pi confirma que ninguna tiene permiso.** Si le falta alguna, dice cuántas y cuáles, y sigue intentando sola, salvo con las que administran Pi. Si un servidor MCP no se pudo apagar, por ejemplo porque está fijado en un archivo de configuración, lo nombra.
 
 ## Qué hace Devolver
 
-**El plugin nunca da permiso por su cuenta.** Al cortar anota lo que esa sesión tenía. Al tocar **Devolver** repone eso, y nada más: el permiso, su rol propio en el equipo y el de administrar todo Pi, si se lo sacó.
+**El plugin nunca da permiso por su cuenta.** Antes de cortar guarda una foto de lo que esa sesión tenía. Al tocar **Devolver** repone esa foto, ni más ni menos: el permiso, su rol propio en el equipo y el de administrar todo Pi, si se lo sacó. Si Pi se detiene a mitad de camino, al arrancar termina lo que tocaste.
 
-- **Si ya no tenía permiso,** porque se lo negaste desde Pi, no le quita ni le da nada. Si durante **Cortar todo** le sacás esa negación, la corta, anota lo que tiene en ese momento y eso repone.
-- **Si después del corte le diste otro permiso desde Pi,** no lo toca y lo dice. Negárselo de nuevo desde Pi no se distingue de este corte: **Devolver** le repone lo anotado.
+- **Lo que cambie durante el corte no se suma,** lo haga quien lo haga: si alguien le da permiso a una cortada, se corta de nuevo y queda anotado. Para dárselo, usá **Devolver**.
+- **Si ya estaba sin permiso antes de Cortar todo,** sigue sin permiso después, y la pantalla lo dice. Si querés, dáselo desde Pi cuando termine el corte.
 - **Las archivadas:** ahí no se les puede devolver. Al restaurarlas dicen que quedaron sin permiso, con un botón para devolvérselo.
-- **Las que se abrieron durante el corte** nacen de nuevo como siempre, salvo las que pudo abrir una que sigue cortada.
-- **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar. Si Pi se detuvo a mitad de camino, al arrancar termina lo que tocaste.
+- **Las que se abrieron durante el corte** quedan como Pi las haría en ese lugar, sin rol propio, salvo las que pudo abrir una que sigue cortada.
+- **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar, aunque los hayas movido de lugar. Si uno no se puede prender, la pantalla dice por qué, con un botón **Reintentar**.
 - **Un rol de administrar prestado por un rato** no vuelve.
 
 ## Lo que cortar no deshace
@@ -104,4 +104,4 @@ npm test                                             # necesita al lado a pi-cap
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser   # y a pi-ram4-look
 ```
 
-`guard.ts` anota, corta y devuelve. `roles.ts` lee y escribe los roles de Pi, y `running.ts` cierra lo que una sesión tiene en marcha. `rows.ts` sigue todas las sesiones, que Pi entrega de a 50. `limits.ts` pone los tiempos máximos, `processes.ts` mira y cierra programas, `mcp.ts` apaga y repone servidores MCP y `store.ts` guarda. Quién puede usar el equipo se le pregunta siempre a Pi. `terminals.ts` y `mcp.ts` copian contratos que Pi no exporta: si cambian, la pantalla dice qué no pudo mirar o apagar.
+`guard.ts` guarda la foto, corta y devuelve. `roles.ts` lee y escribe los roles de Pi, y `running.ts` cierra lo que una sesión tiene en marcha. `rows.ts` sigue todas las sesiones, que Pi entrega de a 50. `limits.ts` pone los tiempos máximos, `processes.ts` mira y cierra programas, `mcp.ts` apaga y repone servidores MCP y `store.ts` guarda. Quién puede usar el equipo se le pregunta siempre a Pi. `terminals.ts` y `mcp.ts` copian contratos que Pi no exporta: si cambian, la pantalla dice qué no pudo mirar o apagar. `test/crash.test.ts` detiene Pi en uno de cada cuatro pasos; con `STRIDE=1`, en todos.

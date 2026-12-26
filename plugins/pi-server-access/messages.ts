@@ -66,9 +66,8 @@ export const messages = accessPlugin.messages({
 		everyoneBut: (at: number, count: number) => `Taken from everyone since ${when(at)}, but ${count} may use it now`,
 		everyoneSome: (at: number, done: number, all: number) =>
 			`NOT everyone yet: taken from ${done} of ${all} since ${when(at)}`,
-		everyoneMissing: (names: Names) => `Missing: ${en(names)}. It is tried again by itself.`,
-		everyoneAbove: (names: Names) =>
-			`Not taken from those that administer Pi: ${en(names)}. To take it, cut them below with that role too.`,
+		everyoneMissing: (names: Names) =>
+			`Missing: ${en(names)}. It is tried again by itself, but not from those that administer Pi.`,
 		everyonePartly: (at: number, done: number) =>
 			`Taken from ${done} since ${when(at)}, but Pi hasn't told all its sessions yet: it goes on`,
 		everyoneEnding: (at: number) =>
@@ -191,9 +190,8 @@ export const messages = accessPlugin.messages({
 			`Cortado para todos desde ${desde(at)}, menos ${count} que ahora ${count === 1 ? "puede" : "pueden"} usarlo`,
 		everyoneSome: (at: number, done: number, all: number) =>
 			`Todavía NO está cortado para todos: corté a ${done} de ${all} desde ${desde(at)}`,
-		everyoneMissing: (names: Names) => `Me faltan: ${es(names)}. Sigo intentando solo.`,
-		everyoneAbove: (names: Names) =>
-			`No corté a las que administran Pi: ${es(names)}. Para cortarlas, tocá Cortar abajo y sacales también ese rol.`,
+		everyoneMissing: (names: Names) =>
+			`Me faltan: ${es(names)}. Sigo intentando solo, salvo con las que administran Pi.`,
 		everyonePartly: (at: number, done: number) =>
 			`Corté a ${done} desde ${desde(at)}, pero Pi todavía no me dijo todas sus sesiones: sigo`,
 		everyoneEnding: (at: number) =>

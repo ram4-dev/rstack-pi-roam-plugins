@@ -77,8 +77,6 @@ function Who({ held }: { readonly held: Held }) {
 	if (view === undefined) return null;
 	const { agents, everyone, loose, log, plugins, mcpOff } = view;
 	const may = agents.filter((agent) => agent.may);
-	const above = may.flatMap(({ name, trouble }) => (everyone.at > 0 && trouble === "admin" ? [name] : []));
-	const trying = everyone.missing.filter((name) => !above.includes(name));
 	const waiting = mcpOff.flatMap(({ name, free }) => (free ? [] : [name]));
 	const sure = everyone.at > 0 && may.length === 0 && view.whole;
 	const cut = agents
@@ -116,8 +114,7 @@ function Who({ held }: { readonly held: Held }) {
 			{everyone.at === 0 ? null : (
 				<section className={styles.everyone} data-server-access-everyone="">
 					<output data-server-access-sure={sure ? "" : undefined}>{everyoneWords(view, may.length, t)}</output>
-					{trying.length === 0 ? null : <span>{t("everyoneMissing", trying)}</span>}
-					{above.length === 0 ? null : <span>{t("everyoneAbove", above)}</span>}
+					{everyone.missing.length === 0 ? null : <span>{t("everyoneMissing", everyone.missing)}</span>}
 					<span>{t("everyoneNew")}</span>
 					<div className={styles.all}>
 						<Button

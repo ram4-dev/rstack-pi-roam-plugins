@@ -92,9 +92,6 @@ export class Mcp {
 	readonly #doors: Doors = new Map();
 	/** One thing at a time about one server: turning it off and giving it back never cross. */
 	readonly #lines = new Lines<ThingId>();
-	/** The change of a server that Pi hasn't answered yet: it may still come, so nothing is decided over it. */
-	readonly #pending = new Map<ThingId, Promise<unknown>>();
-
 	/** Why those that were given back are not on again. */
 	readonly #stuck = new Map<ThingId, string>();
 	/** Where each is now: a person may move it while it is off. */
@@ -121,16 +118,10 @@ export class Mcp {
 	async #reach(server: ThingId, transport: McpTransport): Promise<boolean> {
 		const workspace = this.#placeOf(server);
 		if (workspace === undefined) throw new Error("it is in no place that is open now");
-		const change = this.#roles.asOwnerUnbound(async (own) => {
+		await this.#roles.change("an MCP server", server, async (own) => {
 			const held = await own.get(McpServerKind.contract, { workspace, thing: server as McpServerId });
 			await withTicks(held, "configure")!.setTransport({ transport }, own);
 		});
-		const settled = change.then(
-			() => this.#pending.delete(server),
-			() => this.#pending.delete(server),
-		);
-		this.#pending.set(server, settled);
-		await within("an MCP server", change);
 		return same(await this.#transportOf(server), transport);
 	}
 
@@ -155,22 +146,23 @@ export class Mcp {
 		await each([...servers, ...others], (one) => this.#look(one, cut).catch(() => undefined));
 	}
 
+	#noted = (only?: ThingId) =>
+		[...this.#stopped.values()].filter(({ server }) => only === undefined || only === server);
+
 	/** Keeps a person's word: what is off is to be on again, unless one without the machine may use it. */
 	async release(only?: ThingId): Promise<void> {
-		await each([...this.#stopped.keys()], async (server) => {
-			if (only !== undefined && only !== server) return;
-			await this.#lines.in(server, async () => {
+		await each(this.#noted(only), ({ server }) =>
+			this.#lines.in(server, async () => {
 				const noted = this.#stopped.get(server);
 				if (noted !== undefined && noted.phase !== "back") await this.#keep({ ...noted, phase: "back" });
-			});
-		});
+			}),
+		);
 	}
 
 	/** The same, and does it. */
 	async giveBack(cut: () => Without, only?: ThingId): Promise<void> {
 		await this.release(only);
-		const those = [...this.#stopped.values()].filter(({ server }) => only === undefined || only === server);
-		await each(those, (one) =>
+		await each(this.#noted(only), (one) =>
 			this.#look(one, cut).catch((error) => {
 				if (only !== undefined) throw error;
 			}),
@@ -198,7 +190,7 @@ export class Mcp {
 
 	/** Makes one server be as it should, by who is without the machine now. In its line. */
 	async #settle({ server, name }: Server, { here, away }: Without): Promise<void> {
-		await within("an MCP server's last change", this.#pending.get(server) ?? Promise.resolve());
+		await within("an MCP server's last change", this.#roles.late(server) ?? Promise.resolve());
 		const noted = this.#stopped.get(server);
 		if (noted === undefined && here.length === 0) {
 			this.#doors.delete(server);
@@ -258,10 +250,7 @@ export class Mcp {
 	}
 
 	/** The names of those with a program here that one of `sessions` may use. */
-	async usedBy(
-		servers: readonly Pick<Server, "server" | "name">[],
-		sessions: readonly SessionId[],
-	): Promise<string[]> {
+	async usedBy(servers: readonly Server[], sessions: readonly SessionId[]): Promise<string[]> {
 		const names: string[] = [];
 		for (const { server, name } of servers) {
 			if ((await this.#transportOf(server).catch(() => null))?.kind !== "stdio") continue;

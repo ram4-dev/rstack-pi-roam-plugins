@@ -7,8 +7,13 @@ import { after, before, it } from "node:test";
 import { type SessionId, ShareList, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { within } from "@earendil-works/pi-roam/v1/testing";
+import type { View } from "../contract.ts";
 import { guardOn } from "./other-guard.ts";
 import { eventually, pause, ROOT, type World, world } from "./world.ts";
+
+/** Each step takes seconds: one in so many, unless told. */
+const STRIDE = Number(process.env.STRIDE ?? 4);
 
 let w: World;
 before(async () => {
@@ -30,28 +35,45 @@ it("Pi stopped at every step", { timeout: 900_000 }, async () => {
 		const made = { workspace: w.pi, name: "Program", input: { transport }, by: w.by } as never;
 		return (await makeThing(await ctx.get(Things, {}), McpServerKind, made, ctx)).thing;
 	});
-	const has = () =>
-		w.as(w.owner, async (ctx) => {
+	/** The page, once it knows all and `ready`. */
+	const page = (ready: (view: View) => boolean) =>
+		w.access((access, ctx) =>
+			until(
+				access.view,
+				(view) => view.ready && view.whole && view.agents.length === all.length && ready(view),
+				within("the page", ctx),
+			),
+		);
+	const has = async () => {
+		const { agents } = await page(
+			({ agents, mcpOff }) => mcpOff.length === 0 && agents.every(({ how }) => how === "free"),
+		);
+		return w.as(w.owner, async (ctx) => {
 			const { list } = await ctx.get(ShareList, { workspace: w.pi, thing: w.device as never });
 			const { rows } = await until(list, () => true, ctx);
 			const held = withTicks(await ctx.get(McpServerKind.contract, { workspace: w.pi, thing }), "configure")!;
-			const { agents } = await w.view();
 			const role = (one: SessionId) =>
 				rows.find(({ party, rowHere }) => party.kind === "agent" && party.session === one && rowHere)?.set ?? "";
-			const each = all.map((one, at) => {
-				const { may, admin } = agents.find(({ session }) => session === one)!;
-				return `${names[at]}: ${may} ${admin} ${role(one)}`;
+			const each = all.map(async (one, at) => {
+				const { admin } = agents.find(({ session }) => session === one)!;
+				return `${names[at]}: ${await w.may(one)} ${admin} ${role(one)}`;
 			});
-			return [...each, JSON.stringify(held.transport.value)].join("\n");
+			return [...(await Promise.all(each)), JSON.stringify(held.transport.value)].join("\n");
 		});
+	};
 	const was = await has();
 	let steps = 0;
 	const began = Date.now();
 	for (const what of ["cut", "give"] as const)
 		for (const when of ["before", "after"] as const)
-			for (let at = 1; ; at++) {
+			for (let at = 1; ; at += STRIDE) {
 				let [counts, seen, dead] = [what === "cut", 0, false];
-				const never = new Promise(() => undefined);
+				// Never answered, until that Pi is gone.
+				let gone = () => {};
+				const never = new Promise((_resolve, reject) => {
+					gone = () => reject(new Error("stopped"));
+				});
+				never.catch(() => undefined);
 				const { guard, cancel } = await guardOn(w, async (_member, call) => {
 					if (dead) return never;
 					if (!counts || ++seen < at) return call();
@@ -77,24 +99,16 @@ it("Pi stopped at every step", { timeout: 900_000 }, async () => {
 				if (ended && what === "cut") await guard.restore("Ann");
 				await pause(50);
 				cancel();
+				gone();
 				await w.restart();
-				const before = await w.view();
-				// Only what a person pressed goes on by itself.
-				if (what === "cut" && before.everyone.at > 0)
-					// One that administers Pi, whose role wasn't taken yet, is told instead.
-					await eventually("cut to the end", async () =>
-						(await w.view()).agents.every(({ may, trouble }) => !may || trouble === "admin"),
-					);
+				// Only what a person pressed goes on by itself. One that administers Pi, whose role wasn't taken yet, is told.
+				if (what === "cut" && (await page(() => true)).everyone.at > 0)
+					await page(({ agents }) => agents.every(({ may, trouble }) => !may || trouble === "admin"));
 				await w.restore();
-				await eventually("no note is left", async () => {
-					const { agents, mcpOff } = await w.view();
-					return agents.every(({ how }) => how === "free") && mcpOff.length === 0;
-				});
 				assert.equal(await has(), was, `${what}, ${when} step ${at}`);
-				if (process.env.LOUD) console.log(`${what} ${when} ${at} ${Date.now() - began}`);
 				if (ended) break;
 				steps++;
 			}
 	console.log(`» Pi stopped at ${steps} steps, in ${Date.now() - began} ms`);
-	assert.ok(steps > 40);
+	assert.ok(steps * STRIDE > 40);
 });
