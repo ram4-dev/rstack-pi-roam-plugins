@@ -1,7 +1,7 @@
 // The bar's one entry. In red, how many wait; nothing below it.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { InboxIcon, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
+import { AutoAwesomeIcon, InboxIcon, useLinks, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
 import { useRequestsBroke } from "./broken.ts";
@@ -17,6 +17,9 @@ import { useSorting } from "./use-sorting.ts";
 
 /** Its mark is how the bar knows its row in the tree, to leave it out there. */
 export const DeskIcon = () => <InboxIcon data-inbox-icon="" />;
+
+/** The mark of the place where messages are asked about: nobody has anything to do there, and the bar leaves it out. */
+export const EngineIcon = () => <AutoAwesomeIcon data-inbox-engine="" />;
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 const COUNT = { view: "waits", words: "", people: [], limit: 0 } as const;

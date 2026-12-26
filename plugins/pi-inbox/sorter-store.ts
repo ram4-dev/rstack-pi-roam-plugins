@@ -9,12 +9,14 @@ import {
 	int,
 	method,
 	obj,
+	opt,
 	PersonId,
 	type PiRoamPrincipal,
 	query,
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { ENGINE, Engine, EngineOrNone } from "./engine.ts";
 import { inboxPlugin } from "./plugin.ts";
 
 /** `since`: only what came from then on. `host`: where the person agreed that it goes, and nowhere else. */
@@ -52,6 +54,9 @@ export const SorterStore = inboxPlugin.local("sorter-store", {
 		spend: method(obj({ person: PersonId, day: str(), spent: Spent })),
 		/** Lets go of what came before `at`, but for what the person taught. */
 		prune: method(obj({ person: PersonId, at: int() })),
+		/** The person's own session, where their messages are asked about (engine.ts). */
+		engine: method(obj({ person: PersonId }), EngineOrNone),
+		setEngine: method(obj({ person: PersonId, engine: opt(Engine) })),
 	},
 });
 
@@ -74,6 +79,8 @@ const Days = inboxPlugin.table("spent", {
 	key: ["person", "day"],
 });
 
+const Engines = inboxPlugin.table("engine", { version: 1, columns: { ...own, ...ENGINE }, key: ["person"] });
+
 export function serveSorterStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SorterStore, (_params, self) => {
 		const settings = self.table(Settings);
@@ -81,6 +88,7 @@ export function serveSorterStore(host: FacetHost<PiRoamPrincipal>): void {
 		const told = self.table(ToldRows);
 		const lessons = self.table(LessonRows);
 		const days = self.table(Days);
+		const engines = self.table(Engines);
 		return {
 			settings: (_args, ctx) =>
 				self.tx(async (tx) => {
@@ -121,6 +129,20 @@ export function serveSorterStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			spend: async ({ person, day, spent }, ctx) => {
 				await self.tx(async (tx) => tx.put(days, { person, day, ...spent }), ctx);
+				return null;
+			},
+			engine: ({ person }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(engines, { person });
+					if (row === undefined) return {};
+					const { person: _, ...engine } = row;
+					return { engine };
+				}, ctx),
+			setEngine: async ({ person, engine }, ctx) => {
+				await self.tx(async (tx) => {
+					if (engine === undefined) tx.delete(engines, { person });
+					else tx.put(engines, { person, ...engine });
+				}, ctx);
 				return null;
 			},
 			prune: async ({ person, at }, ctx) => {

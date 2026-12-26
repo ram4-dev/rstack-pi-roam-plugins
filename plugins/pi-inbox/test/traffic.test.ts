@@ -1,13 +1,23 @@
 // What really goes out, byte by byte, through the real Mail and WhatsApp and Pi's own code for DeepSeek, to a machine
 // here in its place. All of it is invented. With SHOW=1 it prints it.
 import assert from "node:assert/strict";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+	BACKGROUND_CONTEXT as context,
+	SelectionList,
+	until as untilOf,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
-import { deepseek } from "./deepseek.ts";
+import { Asking, EnginePlace } from "../engine.ts";
+import { deepseek, endpoint, KEY, MODEL } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
 import { QUOTES, REVIEW } from "./review.ts";
 
@@ -21,15 +31,33 @@ const HTML = { ...G, "Content-Type": "text/html; charset=utf-8" };
 const CLUB = "120363000000000009@g.us";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function start(answer: (said: { from: string; subject?: string; text: string }) => string = () => "news") {
+type More = {
+	/** Its code, copied where a test may change it. */ readonly copied?: true;
+	readonly beside?: readonly string[];
+};
+/** This plugin's own files in a folder that can be changed while it runs. */
+function copy(): string {
+	const folder = join(mkdtempSync(join(tmpdir(), "inbox-copy-")), "pi-inbox");
+	cpSync(join(PLUGINS, "pi-inbox"), folder, {
+		recursive: true,
+		filter: (from) => !/\/(?:node_modules|test)(?:\/|$)/.test(from.slice(PLUGINS.length)),
+	});
+	symlinkSync(join(PLUGINS, "pi-inbox/node_modules"), join(folder, "node_modules"));
+	return folder;
+}
+async function start(
+	answer: (said: { from: string; subject?: string; text: string }) => string = () => "news",
+	{ copied, beside = [] }: More = {},
+) {
 	const ai = await deepseek(answer);
 	const out = phone.outside();
 	const letters = await post.outside();
-	const plugins = ["pi-inbox", "pi-whatsapp", "pi-mail"].map((name) => join(PLUGINS, name));
-	let server = await testServer({ plugins: [...plugins, TEST_MODEL_PROVIDER] }, context);
+	const own = copied === true ? copy() : join(PLUGINS, "pi-inbox");
+	const plugins = [own, ...["pi-whatsapp", "pi-mail", ...beside].map((name) => join(PLUGINS, name))];
+	let server = await testServer({ plugins }, context);
 	const wa = await phone.inside(server);
-	const provider = await testModelProvider(server, { workspace: wa.pi, by: wa.owner }, context);
-	const to = { provider, model: "faux-1", host: ai.host, zone: "America/Argentina/Buenos_Aires" };
+	const provider = await endpoint(server, wa.pi, wa.owner, ai.host);
+	const to = { provider, model: MODEL, host: ai.host, zone: "America/Argentina/Buenos_Aires" };
 	type Held = Awaited<ReturnType<typeof hold>>;
 	const hold = (ctx: Parameters<Parameters<typeof server.host.root>[0]>[0]) => ctx.get(Sorting, {});
 	const sorting = async <T>(fn: (held: Held, ctx: Parameters<typeof hold>[0]) => Promise<T>): Promise<T> =>
@@ -53,7 +81,34 @@ async function start(answer: (said: { from: string; subject?: string; text: stri
 		}
 		assert.fail(`never: ${what}; ${JSON.stringify(sent())} ${ai.heard.map(String).join()}`);
 	};
+	const children = (workspace: WorkspaceId) =>
+		server.host.root(async (ctx) => {
+			const watch = await (await ctx.get(Workspace, { workspace })).children.watch(ctx);
+			await watch.stop();
+			return watch.value.rows;
+		}, context);
 	return {
+		dataDir: () => server.dataDir,
+		server: () => server,
+		/** Changes a file of it, and puts it in as `pi-roam apply` does, with whatever is under way. */
+		update: async (...files: string[]) => {
+			for (const file of files)
+				appendFileSync(join(own, file), `\nObject.assign(globalThis, { inboxUpdated: ${Date.now()} });\n`);
+			await untilOf(server.plugins, ({ dirty }) => dirty.length > 0, context);
+			return server.apply(context);
+		},
+		/** Its place and its session, while there are any. */
+		engine: async (): Promise<string[]> => {
+			const all = (await children(wa.pi)).filter(({ kind }) => kind === EnginePlace.name);
+			const inside = await Promise.all(
+				all.map(async ({ workspace }) => [workspace, ...(await children(workspace))]),
+			);
+			return inside.flat().map((each) => (typeof each === "string" ? each : each.workspace));
+		},
+		sessionRow: async (place: string, session: string) => {
+			const row = (await children(place as WorkspaceId)).find(({ workspace }) => workspace === session)!;
+			return row.presence as unknown as { summary?: { answeredAt?: number }; attention?: string };
+		},
 		...{ ai, out, letters, sent, until, wa, to, sorting },
 		on: async () => {
 			await sorting((held, ctx) => held.turn({ to }, ctx));
@@ -103,9 +158,10 @@ const run = (
 	name: string,
 	fn: (p: Awaited<ReturnType<typeof start>>) => Promise<void>,
 	answer?: Parameters<typeof start>[0],
+	more?: More,
 ) =>
 	it(name, async () => {
-		const p = await start(answer);
+		const p = await start(answer, more);
 		try {
 			await fn(p);
 		} finally {
@@ -322,6 +378,162 @@ run("one it refuses to answer keeps nobody else's waiting, and costs all that wa
 	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das otra mano con la obra?", { id: "Q4" }));
 	await p.until("told", async () => (await p.state()).trouble === "model");
 });
+
+run("asks from a session of its own, with the key only in what goes out, and nothing of it is kept", async (p) => {
+	await p.link();
+	await p.on();
+	const [place, session] = await p.engine();
+	assert.ok(place !== undefined && session !== undefined);
+	const WORDS = "hormigonera prestada";
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", `te dejé la ${WORDS} en la obra`, { id: "E1" }));
+	await p.until("asked", () => p.ai.got.length === 1);
+	const { path, headers, raw } = p.ai.got[0]!;
+	assert.equal(path, "POST /v1/chat/completions");
+	assert.equal(headers.authorization, `Bearer ${KEY}`);
+	const { messages, ...rest } = JSON.parse(raw) as { messages: { role: string }[] } & Record<string, unknown>;
+	assert.deepEqual(
+		messages.map(({ role }) => role),
+		["system", "user"],
+	);
+	assert.deepEqual([rest.model, rest.reasoning_effort, rest.tools], [MODEL, "none", undefined]);
+	if (process.env.SHOW !== undefined) console.log(JSON.stringify(rest), JSON.stringify(Object.keys(headers)));
+	await p.until("sorted", async () => (await p.verdicts()).length === 1);
+	// Nothing was said in it: nobody is woken by it, and it is in no list of what answered.
+	const { summary, attention } = await p.sessionRow(place, session);
+	assert.deepEqual([Number(summary?.answeredAt ?? 0), attention], [0, "none"]);
+	const files = readdirSync(p.dataDir(), { recursive: true, withFileTypes: true })
+		.filter((each) => each.isFile())
+		.map((each) => join(each.parentPath, each.name));
+	const holding = (words: string) => files.filter((file) => readFileSync(file).includes(words));
+	assert.deepEqual(holding(KEY), [], "the key is nowhere as it is");
+	const own = files.filter((file) => file.includes(session));
+	assert.ok(own.length > 0, "its worker's own folder");
+	assert.deepEqual(
+		holding(WORDS).filter((file) => own.includes(file)),
+		[],
+	);
+	// Only where the chat itself is: WhatsApp's copy.
+	for (const file of holding(WORDS)) assert.match(file, /whatsapp/);
+	await p.sorting((held, ctx) => held.turn({}, ctx));
+	assert.deepEqual(await p.engine(), []);
+	await p.until("its data gone", () => !existsSync(join(p.dataDir(), "workers", session)));
+});
+
+for (const [what, files] of [
+	["the session's own process", ["worker.ts"]],
+	["the server's part", ["sorter.ts"]],
+	["both", ["worker.ts", "sorter.ts"]],
+	["killed", []],
+] as const)
+	run(
+		`updated while one is out (${what}), it isn't sent again, nothing is told of it, and the next one goes`,
+		async (p) => {
+			await p.link();
+			await p.on();
+			const before = await p.engine();
+			const [ONE, TWO] = ["5491144400001@s.whatsapp.net", "5491144400002@s.whatsapp.net"];
+			p.ai.state.late = 6_000;
+			await p.out.arrive(message(ONE, "te escribo por la obra", { id: "U1" }));
+			await p.until("out", () => p.ai.got.length === 1);
+			if (files.length === 0) {
+				const [state] = Object.values(await p.server().workers(context)) as { pid?: number }[];
+				process.kill(state!.pid!, "SIGKILL");
+			}
+			const result = files.length === 0 ? "" : await p.update(...files);
+			if (process.env.SHOW !== undefined)
+				console.log(what, JSON.stringify(result).slice(0, 300), p.ai.heard.map(String));
+			p.ai.state.late = 0;
+			await wait(7_000);
+			if (process.env.SHOW !== undefined) console.log(what, await p.state(), p.ai.heard.map(String));
+			assert.equal(p.ai.got.length, 1, "once");
+			const { trouble, on } = await p.state();
+			assert.deepEqual([on, trouble], [true, ""], "an update is no trouble of the model's");
+			await p.out.arrive(message(TWO, "te mando novedades de la obra", { id: "U2", ago: -8 }));
+			await p.until("the next", () => p.ai.got.length === 2);
+			await p.until("sorted", async () => (await p.verdicts()).some(({ conversation }) => conversation === TWO));
+			assert.deepEqual(await p.engine(), before, "the same session");
+			assert.deepEqual(
+				p.sent().map(({ text }) => text),
+				["te escribo por la obra", "te mando novedades de la obra"],
+			);
+		},
+		undefined,
+		{ copied: true },
+	);
+
+const LISTS = [
+	["pi-captains", ["ram4.captains.captains", "ram4.captains.sessions"]],
+	["pi-balancer", ["ram4.balancer.busy-sessions"]],
+	["pi-machine-usage", ["ram4.machine-usage.working"]],
+	["pi-working-sessions", ["r4code.working-sessions.active", "r4code.working-sessions.sleeping"]],
+	["pi-workspaces", ["ram4.workspaces.asking"]],
+	["pi-inbox", ["ram4.inbox.unseen", "ram4.inbox.captain-places"]],
+] as const;
+run(
+	"nobody but the Pi's owner sees its session, and no list or count of sessions has it, also while it asks",
+	async (p) => {
+		await p.link();
+		await p.on();
+		const [place, session] = (await p.engine()) as [WorkspaceId, WorkspaceId];
+		const server = p.server();
+		p.ai.state.late = 4_000;
+		await p.out.arrive(message("5491155500001@s.whatsapp.net", "te escribo por la obra", { id: "L1" }));
+		await p.until("out", () => p.ai.got.length === 1);
+		const { takenNow } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
+		const owner = await server.client(p.wa.owner, context);
+		const listed = (selection: string) =>
+			owner.root(async (ctx) => {
+				const held = await ctx.get(SelectionList, { screen: "test.lists", selection, workspace: p.wa.pi });
+				const watch = await held.list.watch(ctx);
+				const { rows } = watch.value;
+				await watch.stop();
+				return rows.map(({ row }) => row as string);
+			}, context);
+		// What lists every session there is, to choose one by hand, has it: so these lists do answer.
+		assert.ok((await listed("ram4.github-prs.sessions")).includes(session));
+		const seen: string[] = [];
+		for (const [, names] of LISTS)
+			for (const name of names) {
+				const rows = await listed(name);
+				if (rows.includes(session) || rows.includes(place)) seen.push(name);
+			}
+		assert.deepEqual(seen, []);
+		assert.equal(
+			(await server.host.root((ctx) => takenNow(ctx) as Promise<ReadonlyMap<string, unknown>>, context)).size,
+			0,
+			"it takes no place anywhere",
+		);
+		assert.equal((await p.sessionRow(place, session)).attention, "none");
+		assert.equal(p.ai.got.length, 1, "still asking");
+		// It works nowhere: no machine has it.
+		const { workplaceOf } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
+		assert.equal(await server.host.root((ctx) => workplaceOf(session, ctx), context), null);
+		// Others of this Pi, up to who may make anything in it.
+		for (const role of ["viewer", "participant", "editor", "admin"] as const) {
+			const other = await person(server, { name: `Otra ${role}`, in: [p.wa.pi], role }, context);
+			const client = await server.client(other, context);
+			const rows = await client.root(async (ctx) => {
+				const watch = await (await ctx.get(Workspace, { workspace: p.wa.pi })).children.watch(ctx);
+				await watch.stop();
+				return watch.value.rows.filter(({ presence }) => presence.kind === "present").map((each) => each.workspace);
+			}, context);
+			// Pi shows whoever is Admin of all of it every place there is: there is nothing said in this one.
+			assert.equal(rows.includes(place), role === "admin", role);
+			await assert.rejects(
+				client.root((ctx) => ctx.get(Asking, { session: session as never }), context),
+				role,
+			);
+			if (role !== "admin")
+				await assert.rejects(
+					client.root((ctx) => ctx.get(AgentConversation, { conversation: "1", session } as never), context),
+				);
+		}
+		// Not even its owner can ask through it.
+		await assert.rejects(owner.root((ctx) => ctx.get(Asking, { session: session as never }), context));
+	},
+	undefined,
+	{ beside: ["pi-github-prs", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")] },
+);
 
 run("off wins over an on that was pressed before, however they cross", async (p) => {
 	await p.link();

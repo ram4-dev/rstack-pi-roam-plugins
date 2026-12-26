@@ -1,11 +1,5 @@
-import type { Api, Model, Provider } from "@earendil-works/pi-roam/v1/server";
-
 /** What tests put in place of the world: only code already inside the server's process can. */
 export type World = {
-	/** Answers for every model instead of its provider. */
-	readonly provider?: Provider;
-	/** The model as it is asked: another address, say, to read all that goes out. */
-	readonly model?: (model: Model<Api>) => Model<Api>;
 	/** How often it looks at what came. */
 	readonly every?: number;
 	/** How long one just said waits. */

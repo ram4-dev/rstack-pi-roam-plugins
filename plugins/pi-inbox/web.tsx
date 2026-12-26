@@ -1,10 +1,11 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { thingPage } from "@earendil-works/pi-roam/v1/web";
+import { thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { Board } from "./board.tsx";
 import { DeskKind, DeskView } from "./contract.ts";
+import { EnginePlace } from "./engine.ts";
 import { messages } from "./messages.ts";
-import { DeskIcon, RAIL_SECTION } from "./rail.tsx";
+import { DeskIcon, EngineIcon, RAIL_SECTION } from "./rail.tsx";
 import { inboxRoute } from "./route.ts";
 
 export default defineFacet((_host, self) => {
@@ -22,6 +23,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 	});
+	workspacePage(self, EnginePlace, { title: messages.message("sort"), icon: EngineIcon });
 	self.contribute(CodingRailSections, [RAIL_SECTION]);
 	self.contribute(Translations, messages.translations);
 });

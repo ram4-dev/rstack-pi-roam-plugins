@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0]
+
+- **Ordenar con IA con cualquier proveedor de tu Pi,** también uno compatible, como nan. Usa el que ya cargaste: no hay que volver a poner la clave.
+- La clave ya no se pide desde Inbox. Pregunta una sesión propia, sin herramientas, donde no se escribe ningún mensaje. No aparece en la barra ni en Inbox, y se borra al apagarlo.
+- A un modelo que piensa antes de contestar se le pide que no lo haga: gasta menos y contesta enseguida.
+
 ## [0.6.0]
 
 - **Ordenar con IA,** apagado hasta que lo prendas. Un modelo de tu Pi dice qué mensaje nuevo de Correo y WhatsApp te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo. Lo que es charla o publicidad deja de sumar. Necesita Correo 0.6.3 y WhatsApp 0.3.1.

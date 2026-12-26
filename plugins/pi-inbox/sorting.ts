@@ -18,9 +18,10 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { Sorting, type SortingState } from "./contract.ts";
+import { endEngine, engineOf } from "./engine.server.ts";
+import { EnginePlace } from "./engine.ts";
 import { type IncomingSource, IncomingSources } from "./incoming.ts";
 import { messages } from "./messages.ts";
 import { mayUse, offers, sortOne, whereTo } from "./model.ts";
@@ -45,6 +46,8 @@ const OFF: Omit<SortingState, "beat"> = {
 
 export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 	serveSorterStore(host);
+	// Nobody but who it is made for sees it, and the Pi's owner, who sees all.
+	workspaceServer(host, EnginePlace, { making: async () => ({ private: true }) });
 	host.serve(IncomingSources, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(Pulse, (_params, self) => {
 		const beat = self.writable(0);
@@ -60,7 +63,6 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, inboxPlugin.id("sorter"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const sources = self.registry(IncomingSources);
-		const asProvider = thingAs(self, ModelProvider);
 		self.onLive(async (ctx) => {
 			// What is kept is kept, also as this stops.
 			const store = <T>(fn: (kept: Awaited<ReturnType<typeof storeOf>>, root: Root) => Promise<T>) =>
@@ -80,14 +82,19 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 						async (root) => {
 							// They may have lost it since.
 							if (!(await mayUse(person, place, root))) throw new NotSent("login");
-							const of = { choice: { provider, model }, host: agreed, place };
-							return sortOne(of, sent, asProvider, signal, may, root);
+							const of = { person, choice: { provider, model }, host: agreed, place };
+							return sortOne(of, sent, signal, may, root);
 						},
 						withAbortSignal(signal, ctx),
 					),
 			});
 			await sorter.start();
 			running = sorter;
+			// What turning it off couldn't take away.
+			await runtime.value.host.root(async (root) => {
+				for (const { person, on } of await (await storeOf(root)).settings({}, root))
+					if (!on) await endEngine(person, root);
+			}, ctx);
 			const clock = setInterval(() => {
 				if (sorter.busy) void sorter.look();
 			}, world().every ?? EVERY_MS);
@@ -111,7 +118,6 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 			const { person }: { person: PersonId } = principal;
 			const pulse = self.get(Pulse, {});
 			const runtime = self.registry(ServerRuntime);
-			const asProvider = thingAs(self, ModelProvider);
 			const now = (): Sorter => {
 				if (running === undefined) throw invalid("args", "inbox: still starting");
 				return running;
@@ -128,19 +134,24 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 				}, BACKGROUND_CONTEXT);
 			return {
 				sorting: self.derive([pulse.beat], ([beat]): SortingState => ({ ...(running?.view(person) ?? OFF), beat })),
-				offers: () => theirs((place, root) => offers(place, asProvider, root)),
+				offers: () => theirs((place, root) => offers(place, root)),
 				where: (choice) => theirs((place, root) => whereTo(place, choice, root)),
 				turn: async ({ to }) => {
 					// Off needs nobody's leave.
 					// As it is pressed: whichever was last wins, however long the other takes.
 					const press = now().press(person);
-					if (to === undefined) await now().turn(person, undefined, press);
-					else
+					if (to === undefined) {
+						await now().turn(person, undefined, press);
+						await runtime.value.host.root((root) => endEngine(person, root), BACKGROUND_CONTEXT);
+					} else
 						await theirs(async (place, root) => {
 							// What they read and agreed to is where it goes, or it isn't on.
 							if ((await whereTo(place, to, root)).host !== to.host)
 								throw invalid("args", "inbox: it goes somewhere else now");
+							await engineOf(person, to, root);
 							await now().turn(person, to, press);
+							// Turned off meanwhile.
+							if (!now().view(person).on) await endEngine(person, root);
 						});
 					return null;
 				},

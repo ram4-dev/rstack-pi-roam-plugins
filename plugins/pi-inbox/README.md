@@ -48,7 +48,7 @@ Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtro
 | Qué va tapado siempre | Todo número (`#`), enlace, dirección de correo y @usuario, también en el asunto y en el nombre. Solo salen palabras comunes; lo que no parece una palabra también se tapa |
 | Qué no se manda | Un mensaje que habla de códigos, claves, ingresar, verificar o recuperar, o que responde a otro que habla de eso. Un número dictado con palabras, una palabra suelta que no es de uso común, o uno en otro alfabeto. Un mail donde algo parece una cita y no se sabe dónde empieza |
 | Qué no sale nunca | Adjuntos, contactos, ubicaciones, lo citado de un mail, el nombre del grupo, los chats silenciados o archivados, y lo que llegó antes de prenderlo o mientras el plugin no estaba |
-| A quién | Al modelo que elijas entre los proveedores de Pi a los que se les pregunta directo. El panel muestra la dirección exacta; si cambia o manda a otra, no se manda nada |
+| A quién | Al modelo que elijas entre los proveedores de tu Pi. El panel muestra la dirección exacta; si cambia o manda a otra, no se manda nada |
 | Tope por día | 300 mensajes y 3 centavos de dólar; de una sola conversación, 60 |
 
 **Qué no garantiza.** Un secreto puede salir si está escrito de una forma que no reconoce, aunque el mensaje lo anuncie. También una firma o un domicilio. Lo demás del mensaje sale como está escrito: si alguien cuenta algo privado en sus primeras palabras, sale. De un mail se quitan las firmas más comunes, no todas.
@@ -64,7 +64,15 @@ Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtro
 - **Se puede equivocar.** Lo que saca de atención sigue en la lista, sin leer y con el motivo.
 - **Qué se guarda:** una palabra por mensaje («pregunta», «charla»), un mes. Ni el texto ni quién lo mandó.
 
-Un proveedor con una dirección propia (Compatible endpoint) no se puede usar: Pi solo lo deja usar desde una sesión.
+**Con qué proveedor.** Con cualquiera de los que Pi trae, también uno compatible (Compatible endpoint). Usa el que ya está cargado en Ajustes, Modelos, sin pedirte la clave.
+
+**Quién pregunta.** Una sesión propia de Inbox, que se crea al prenderlo y se borra al apagarlo. No tiene herramientas ni conversación: cada mensaje va solo y no queda escrito ahí. No aparece en la barra, en Inbox ni en los conteos de sesiones. Solo pueden encontrarla el dueño y quien sea Admin de todo el Pi, por ejemplo al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
+
+**Si Pi se actualiza en ese momento,** el mensaje que ya salió no se manda otra vez: sigue con las reglas de siempre. Si lo que se actualiza es Inbox, los que todavía esperaban su turno quedan igual, sin salir. Los que llegan después se ordenan como siempre.
+
+La sesión ocupa unos 110 a 140 MB de memoria mientras trabaja y se apaga sola a los 5 minutos sin mensajes.
+
+**Si Pi no sabe el precio** del modelo, cuenta uno alto (0,35 dólares por millón de entrada). El tope de 3 centavos puede llegar entonces antes que el de 300 mensajes.
 
 ## Lo que piden los agentes no se pierde
 

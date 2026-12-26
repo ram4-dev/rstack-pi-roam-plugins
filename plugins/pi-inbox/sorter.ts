@@ -40,6 +40,11 @@ export class NotSent extends Error {
 	}
 }
 
+/** Whoever asks was put out in the middle, as Pi does to update a plugin: it says nothing of the model. */
+export class Cut extends Error {}
+/** So many in a row are no update. */
+const CUTS = 3;
+
 /** It was read, muted or put away, or its sender's are never told, right before it was to go. */
 class Gone extends Error {}
 
@@ -84,6 +89,8 @@ type Mine = {
 	day: string;
 	trouble: Trouble;
 	rest: number;
+	/** One after another, with no answer between them. */
+	cuts: number;
 	/** Of today, by its name: answers that were none of the list, of a sender; and how many went, of a conversation. */
 	readonly odd: Map<string, number>;
 	readonly each: Map<string, number>;
@@ -154,7 +161,14 @@ export class Sorter {
 			told: new Map(told.map((row) => [row.conversation, row])),
 			lessons: new Map(lessons.map((row) => [row.lesson, row.important])),
 			...{ day, spent: await this.#parts.keep.spent(setting.person, day) },
-			...{ trouble: "", rest: 0, pruned: 0, from: Math.max(setting.since, this.#now()), off: new AbortController() },
+			...{
+				trouble: "",
+				rest: 0,
+				cuts: 0,
+				pruned: 0,
+				from: Math.max(setting.since, this.#now()),
+				off: new AbortController(),
+			},
 			...{ odd: new Map(), each: new Map(), passed: new Set() },
 		};
 	}
@@ -355,9 +369,12 @@ export class Sorter {
 			if (mine.off.signal.aborted) return false;
 			await of.answer(label);
 			mine.trouble = "";
+			mine.cuts = 0;
 		} catch (error) {
 			if (mine.off.signal.aborted || error instanceof Gone) return false;
 			this.#parts.heard?.(error);
+			// If it hadn't gone out, it is asked the next time; if it had, it never is again, and its service's rule stays.
+			if (error instanceof Cut && ++mine.cuts < CUTS) return out;
 			mine.trouble = error instanceof NotSent ? error.trouble : "model";
 			mine.rest = this.#now() + REST_MS;
 		}
