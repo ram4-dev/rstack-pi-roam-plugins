@@ -83,3 +83,20 @@ node arreglar-altas.mjs <carpeta de pi-roam>
 
 Sin el arreglo: si el registro dice `delivery_failed` después de prender un plugin, no lo actualices hasta que las
 sesiones abiertas se hayan dormido o Pi se haya reiniciado.
+
+## Si se caen sesiones sanas cuando el equipo se frena
+
+El registro dice `the event loop was blocked for N s`, después `link_closed ... heartbeat ... route` y a los 5 segundos
+`lost its link (closed by the server)`. El servidor cierra el enlace con una sesión a los 30 segundos sin oírla. Si él
+también se frenó, le suma el silencio de antes del freno, así que al volver le puede dar solo unos segundos.
+
+[`arreglar-latido.mjs`](arreglar-latido.mjs) le devuelve a cada enlace su plazo entero después de un freno, y hace que el
+servidor espere 5 minutos a una sesión callada, lo mismo que la sesión ya lo espera a él. Una sesión que muere se nota en
+el acto. Una colgada de verdad tarda 5 minutos en cortarse, no 30 segundos.
+
+```sh
+node arreglar-latido.mjs <carpeta de pi-roam>             # después, reiniciar Pi
+node arreglar-latido.mjs <carpeta de pi-roam> --deshacer  # vuelve atrás; reiniciar Pi
+```
+
+Anda con o sin `arreglar-altas.mjs`, en cualquier orden.
