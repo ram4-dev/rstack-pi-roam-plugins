@@ -130,7 +130,7 @@ export const saysNothing = ({ subject = "", text }: Sent): boolean =>
 	!/\p{L}/u.test(`${subject} ${text}`.replace(/\[\w+\]/g, ""));
 /** Some words by themselves, that nobody says to nobody: as a secret is sent once it was asked for. */
 export function isLoose(text: string, most = 7): boolean {
-	const words = flat(bare(text)).match(/(?<![[\p{L}])\p{L}+(?![\]\p{L}])/gu) ?? [];
+	const words = flat(bare(text.slice(0, LOOKED))).match(/(?<![[\p{L}])\p{L}+(?![\]\p{L}])/gu) ?? [];
 	if (words.length === 0 || words.length > most || /\?/.test(text)) return false;
 	return words.every((word) => !SMALL.has(word) && !USUAL.has(word) && !/^(?:[jh]+[aei]+)+[jh]?$/.test(word));
 }
@@ -164,7 +164,8 @@ function isList(all: readonly string[]): boolean {
 	return false;
 }
 
-const LOOKED = 2_000;
+/** Of what comes, all that could ever go: the rest is only looked at for what it is about. */
+export const LOOKED = 2_000;
 const FIGURE = "#";
 const LINK = "[link]";
 const ADDRESS = "[address]";

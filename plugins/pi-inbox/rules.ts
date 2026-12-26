@@ -2,7 +2,7 @@
 
 import type { Incoming } from "./incoming.ts";
 import type { Label } from "./labels.ts";
-import { isLoose, isPrivate, type Sent, saysNothing, sentOf } from "./private.ts";
+import { isLoose, isPrivate, LOOKED, type Sent, saysNothing, sentOf } from "./private.ts";
 
 export type Ruled =
 	/** The service's own rule stays: there are no words, whose they are isn't sure, or they must not be sent. */
@@ -49,7 +49,7 @@ export function ruled({ from, site, subject, text, near, sure, group, mail }: In
 	if (!sure) return { kind: "leave", why: "mixed" };
 	if (!mail && isReaction(text)) return { kind: "label", label: "chatter" };
 	// A secret with nothing that says so: all there is, or what comes after «write this down:».
-	const [all = "", ...rest] = mail ? [text.trim() === "" ? subject : text] : text.split(/[\n:]+/);
+	const [all = "", ...rest] = mail ? [text.trim() === "" ? subject : text] : text.slice(0, LOOKED).split(/[\n:]+/);
 	if ((rest.length === 0 && isLoose(all, mail ? 2 : undefined)) || rest.some((each) => isLoose(each)))
 		return { kind: "leave", why: "private" };
 	const sent = sentOf({ from, site, group, subject, text });

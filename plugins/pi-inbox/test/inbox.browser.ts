@@ -1358,7 +1358,7 @@ it(
 				gmail.arrive(mail("Cuentas <no-reply@cuentas.example>", "Tu código es 482913", "No lo compartas.", robot));
 				gmail.arrive(mail("Cuentas <no-reply@cuentas.example>", "Restablecé tu contraseña", secret, robot));
 				gmail.arrive(
-					mail("Zapas <hola@zapas.example>", "40% off, ÚLTIMO DÍA", "Corré.", {
+					mail("Zapas <hola@zapas.example>", "40% off, ÚLTIMO DÍA", "Corré que se termina.", {
 						To: "nadie.de.prueba@gmail.com",
 						"List-Unsubscribe": "<https://zapas.example/baja>",
 					}),
