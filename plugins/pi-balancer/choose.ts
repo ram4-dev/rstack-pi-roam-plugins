@@ -48,6 +48,10 @@ export type Candidate<Id extends string = string> = {
 	readonly most?: Most | undefined;
 	/** Why it takes nothing just now, whatever it measures: others wait for it, or it just failed. */
 	readonly held?: string | undefined;
+	/** Why it is of no use for this one, whatever room it has: the folder asked for isn't there. */
+	readonly lacks?: string | undefined;
+	/** How much RAM it has, as last told: known also while it doesn't answer. */
+	readonly ramTotalGb?: number | undefined;
 };
 
 const BARRED: Record<Barred, string> = {
@@ -149,22 +153,27 @@ function ruledOut(
 	}
 	if (role === "verifier" && config.separateVerifier && one.ids.some((id) => worker.includes(id)))
 		return "its worker ran there";
-	const most = measured === null ? undefined : measured.ramTotalGb - (rule.minRamGb ?? 0);
-	if (most !== undefined && needs > most)
-		return `${needs} GB never fit there: it has ${measured!.ramTotalGb} and keeps ${rule.minRamGb ?? 0} free`;
+	if (one.lacks !== undefined) return one.lacks;
+	const total = measured?.ramTotalGb ?? one.ramTotalGb;
+	const kept = rule.minRamGb ?? 0;
+	if (total !== undefined && needs > total - kept)
+		return `${needs} GB never fit there: it has ${total} and keeps ${kept} free`;
 	return null;
 }
 
-function noRoom(one: Candidate, { role, ramGb: needs = FRESH_RAM_GB }: Wanted): string | null {
+function noRoom(one: Candidate, { role, ramGb: asked }: Wanted): string | null {
 	const { rule, measured, sessions } = one;
 	if (one.held !== undefined) return one.held;
 	const limit = limitOf(rule);
 	if (takesPlace(role) && limit !== null && sessions >= limit) return `full: ${sessions} of ${limit} sessions`;
 	if (measured === null) return one.problem ?? "it could not be measured";
 	const { ramGb, cpuPercent } = expected(one, measured);
-	const least = rule.minRamGb === null || rule.minRamGb === 0 ? null : round(rule.minRamGb + needs);
-	if (least !== null && ramGb < least)
-		return `${ramGb} GB of RAM available${ramGb < measured.ramGb ? ` of ${measured.ramGb}, the rest promised` : ""}, needs ${least}: ${needs} for it and ${rule.minRamGb} left free`;
+	// With no minimum a session comes in whatever there is; one that said what it needs, only where there is that.
+	const kept = rule.minRamGb ?? 0;
+	const needs = asked ?? (kept === 0 ? 0 : FRESH_RAM_GB);
+	const least = round(kept + needs);
+	if (ramGb < least)
+		return `${ramGb} GB of RAM available${ramGb < measured.ramGb ? ` of ${measured.ramGb}, the rest promised` : ""}, needs ${least}: ${needs} for it and ${kept} left free`;
 	const swap = swapping(measured, one.most);
 	if (swap !== null) return swap;
 	if (rule.minDiskGb !== null && measured.diskGb < rule.minDiskGb)

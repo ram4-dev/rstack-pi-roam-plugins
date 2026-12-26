@@ -106,6 +106,13 @@ export const says = (machine: MachineId, now: Partial<Says>, how: "works" | "fai
 	hows.set(machine, how);
 };
 
+/** From now on `machine` has none of the folders asked for, or has them again. */
+export const hasFolders = (machine: MachineId, has: boolean) => {
+	const { noFolder } = shared.balancerTestMachines!;
+	if (has) noFolder.delete(machine);
+	else noFolder.add(machine);
+};
+
 /** From now on another machine, `id`, answers as `machine`. */
 export const becomes = (machine: MachineId, id: string) => {
 	const { says } = shared.balancerTestMachines!;
@@ -195,7 +202,7 @@ export async function start(
 	script?: (home: WorkspaceId) => string[],
 ): Promise<void> {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "balancer-")));
-	shared.balancerTestMachines = { home: folder, how: new Map(), says: new Map(), asked: [] };
+	shared.balancerTestMachines = { home: folder, how: new Map(), says: new Map(), noFolder: new Set(), asked: [] };
 	// A plugin lies in no other plugin's folder, and Pi's own are below this one's node_modules: both run from copies.
 	const plugins = [join(folder, "pi-balancer"), join(folder, "test-machines")] as const;
 	await copyPlugin(ROOT, plugins[0]);
@@ -243,5 +250,6 @@ export async function close(): Promise<void> {
 	through(BalancerKind);
 	delete process.env.RSTACK_DISPATCH;
 	await t?.close(context);
-	await rm(folder, { recursive: true, force: true });
+	// Nothing was made yet where the start itself failed: that is what is to be read.
+	if (folder !== undefined) await rm(folder, { recursive: true, force: true });
 }

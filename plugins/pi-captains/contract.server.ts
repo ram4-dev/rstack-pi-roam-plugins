@@ -67,8 +67,12 @@ export type CrewQueue = {
 		make: (location: LocationChoiceInput) => Promise<SessionId>,
 		root: Ctx<PiRoamPrincipal>,
 	): Promise<CrewPlaced | { readonly queued: { readonly place: number; readonly why: string } } | null>;
-	/** Takes it out of the queue, with nobody told. */
-	cancel(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Takes out one that still waits, with nobody told; `false`: too late, it has its machine, or it isn't there. */
+	cancel(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<boolean>;
+	/** The same, its machine given back if it had one: nobody will open it. */
+	leave(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Which of `tickets` are in the queue. */
+	waiting(tickets: readonly string[], root: Ctx<PiRoamPrincipal>): Promise<readonly string[]>;
 };
 
 /** Contributor: a balancer with a queue; consumer: Captains' `startOrWait`. */

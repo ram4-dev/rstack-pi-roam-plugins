@@ -27,7 +27,7 @@ El collie tiene sus propias herramientas (`list_automations`, `save_automation`,
 | No hay lugar en la máquina | Espera su turno. A la media hora te avisa una vez, y a las 24 horas falla |
 | Falla 3 veces seguidas | Se pausa y te avisa |
 | Quien la creó perdió el permiso, o el lugar o el destino está archivado | Se pausa y te avisa |
-| La pausás o pausás todas | Lo que venció mientras tanto no se recupera |
+| La pausás o pausás todas | Lo que venció mientras tanto no se recupera, y lo que esperaba máquina sale de la cola |
 | Cambia la hora | La hora que no existe corre apenas cambia el reloj; la repetida, una vez |
 
 Los avisos llegan a la bandeja de entrada. **Avisarme cuando termina** agrega uno por ejecución.

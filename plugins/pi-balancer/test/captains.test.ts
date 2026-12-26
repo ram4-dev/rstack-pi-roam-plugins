@@ -44,6 +44,7 @@ import {
 
 // Read as the plugin is loaded: the queue looks as often as a test can wait.
 process.env.RAM4_BALANCER_LOOK_MS = "150";
+process.env.RAM4_COLLIES_LOST_MS = "1500";
 
 const { CAPTAINS_DIR } = process.env;
 const CAPTAINS = CAPTAINS_DIR ?? fileURLToPath(new URL("../../pi-captains/", import.meta.url));
@@ -231,5 +232,47 @@ it(
 		await eventually("the collie heard of them", async () => (await heardFrom(one.session, "Collies")) >= 1);
 		for (const { session } of crew)
 			await eventually("it got its brief", async () => (await heardFrom(session, "One")) === 1);
+	},
+);
+
+it(
+	"tells a collie that cancels too late, and one whose balancer is turned off with a session waiting",
+	{ skip: SKIP },
+	async (test) => {
+		const one = await captain("One");
+		await finish();
+		const mini = await machine("mini", { ramGb: 1 });
+		await writeDispatch({ machines: { mini: { roles: ["worker"] } }, queue: { pauseSeconds: 0 } });
+		const ask = (name: string) =>
+			one.work((work, ctx) => work.startOrWait({ name, brief: "Work.", call: name, role: "worker" }, ctx));
+		const listed = () =>
+			one.work(async (work, ctx) => {
+				const all = await until(work.waiting as never, () => true, ctx as never);
+				return (all as unknown as Work["waiting"]["value"]).map(({ name }) => name);
+			});
+		const late = (await ask("Tarde")).queued!;
+		let now = epochNow() as number;
+		test.mock.timers.enable({ apis: ["Date"], now });
+		const forward = (ms: number) => {
+			now += ms;
+			test.mock.timers.setTime(now);
+		};
+		says(mini, { ramGb: 12 });
+		forward(31_000);
+		await eventually("it is open", async () => (await listed()).length === 0);
+		await assert.rejects(
+			one.work((work, ctx) => work.cancelWaiting({ id: late.id }, ctx)),
+			/too late: it is open already, as session/,
+		);
+		says(mini, { ramGb: 1 });
+		forward(31_000);
+		const crew = async () => (await one.work((work, ctx) => work.listCrew({}, ctx))).length;
+		const before = await crew();
+		await ask("Sola");
+		const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
+		await plugins.change({ kind: "switch", request: { plugins: ["ram4.balancer"], on: false } }, context);
+		forward(60_000);
+		await eventually("it isn't left waiting", async () => (await listed()).length === 0);
+		assert.equal(await crew(), before);
 	},
 );

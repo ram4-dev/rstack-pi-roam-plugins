@@ -28,8 +28,11 @@ export type AutomationHost = {
 		root: Root,
 	): Promise<
 		| { readonly opened: true; readonly session: SessionId }
-		/** No room now: the crew is full, or no machine takes it. Nothing was made. */
-		| { readonly opened: false; readonly why: string }
+		/**
+		 * No room now: the crew is full, or no machine takes it. Nothing was made. `over`: it waited in a queue and waits no
+		 * more, so asking again is of no use; left out by a Collies from before there was one.
+		 */
+		| { readonly opened: false; readonly why: string; readonly over?: "expired" | "cancelled" | "refused" }
 	>;
 };
 
@@ -70,8 +73,8 @@ export type AutomationQueue = {
 	): Promise<
 		{ readonly session: SessionId } | { readonly queued: { readonly place: number; readonly why: string } } | null
 	>;
-	/** Takes it out of the queue, with nobody told. */
-	cancel(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
+	/** Takes it out, its machine given back if it had one: nobody will open it. */
+	leave(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 export const AutomationQueues = automationsPlugin.registry<AutomationQueue, AutomationQueue | undefined>("queue", {
 	version: 1,

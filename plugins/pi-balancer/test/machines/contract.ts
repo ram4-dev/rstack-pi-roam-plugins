@@ -6,6 +6,8 @@ const testMachines = plugin("ram4.test-boxes");
 export const TestMachine = testMachines.thing("box", { implements: Machine, version: 1, input: obj({}), ticks: {} });
 export const CONNECTOR = testMachines.id("connector");
 export const ENVS = testMachines.id("envs");
+/** The origin of the sessions nobody comes for. */
+export const IDLE = testMachines.id("idle");
 
 /** What a machine says it has, as Linux tells it. */
 export type Says = {
@@ -32,6 +34,8 @@ export type TestMachines = {
 	home: string;
 	how: Map<string, "works" | "fails" | "hangs">;
 	says: Map<string, Says>;
+	/** The machines where no folder is found. */
+	noFolder: Set<string>;
 	/** The measures taken, by machine. */
 	asked: string[];
 };

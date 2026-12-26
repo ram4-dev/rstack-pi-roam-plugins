@@ -1,10 +1,14 @@
 // Sessions there was no room for: they wait, and open by themselves as a machine gets room.
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { type EpochMs, epochNow, type SessionId } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { isKeptFor } from "../queue.ts";
 import { BalancerStore, inOrder, type Kept } from "../store.ts";
+import { IDLE } from "./machines/contract.ts";
 import {
 	asAgents,
 	ask,
@@ -14,6 +18,8 @@ import {
 	close,
 	eventually,
 	finish,
+	folder,
+	hasFolders,
 	home,
 	machine,
 	open,
@@ -88,6 +94,8 @@ describe("a session with no room", () => {
 		assert.equal(first.why, `mini: ${short}; oficina: ${short}`);
 		const second = await queued({ name: "Dos" });
 		assert.equal(second.place, 2);
+		// Whose the others are is nobody's business.
+		assert.doesNotMatch(second.why, /Uno/);
 		assert.deepEqual(await sessions(), []);
 		const mine = await asAgents(asker, (use, ctx) => use.myWaiting({}, ctx));
 		assert.deepEqual(
@@ -217,10 +225,103 @@ describe("a session with no room", () => {
 		const forward = clock(test);
 		forward(31 * 60_000);
 		await queued({ name: "Otra" });
-		await eventually("it is kept", async () => /kept for "Grande"/.test((await waiting()).at(-1)!.why));
+		await eventually("it is kept", async () =>
+			/kept for one that has waited long/.test((await waiting()).at(-1)!.why),
+		);
 		says(mini, { ramGb: 9 });
 		forward(AGAIN);
 		await opens(3);
+	});
+
+	it("with a folder waits for the machine that has it: one without it is no try, and out for it alone", async (test) => {
+		const mini = await machine("mini", FULL);
+		const oficina = await machine("oficina", FREE);
+		hasFolders(oficina, false);
+		await file(["mini", "oficina"]);
+		await mkdir(join(folder, "work"));
+		await queued({ name: "Con carpeta", folder: join(folder, "work") as never });
+		const forward = clock(test);
+		// Far more looks than it has tries, each finding the folder missing again.
+		for (let look = 0; look < 8; look++) {
+			forward(121_000);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+		}
+		const [row] = await waiting();
+		assert.deepEqual([row!.tries, row!.machine], [0, ""]);
+		assert.match(row!.why, /^mini: 1 GB of RAM available/);
+		// It holds up nobody there meanwhile.
+		assert.equal((await open({ machine: "oficina" })).opened, "yes");
+		says(mini, FREE);
+		forward(AGAIN);
+		await opens(2);
+		const at = await asAgents(asker, async (use, ctx) => (await use.machines({ workspace: home }, ctx)).machines);
+		assert.equal(at.find(({ name }) => name === "mini")!.sessions, 1);
+	});
+
+	it("that asks for more than there ever is, is told so at once; and one that might fit keeps no machine for long", async (test) => {
+		const mini = await machine("mini", FREE);
+		await file(["mini"]);
+		const never = await ask({ name: "Imposible", ramGb: 15 });
+		assert.equal(never.opened, "no");
+		assert.match(never.discarded[0]!.why, /15 GB never fit there: it has 16 and keeps 1.5 free/);
+		await queued({ name: "Grande", ramGb: 14 });
+		const forward = clock(test);
+		forward(31 * 60_000);
+		await queued({ name: "Chica" });
+		await eventually("it is kept", async () => /kept for one/.test((await waiting()).at(-1)!.why));
+		says(mini, { ramGb: 12.1 });
+		forward(11 * 60_000);
+		await eventually("the small one goes by", async () => (await sessions()).length === 1);
+		assert.deepEqual(await names(), ["Grande"]);
+	});
+
+	it("nobody comes for loses its turn, and the machine goes on taking others", async (test) => {
+		const mini = await machine("mini", FREE);
+		await file(["mini"]);
+		const asker_ = { principal: { kind: "person", person: owner.person, name: "" }, workspace: home };
+		await asServer(async (ctx) =>
+			(await ctx.get(BalancerStore, {})).enqueue(
+				{
+					row: {
+						...{
+							id: "idle",
+							origin: IDLE,
+							name: "Olvidada",
+							by: "x",
+							asker: JSON.stringify(asker_),
+							asked: "{}",
+						},
+						...{ extra: "", urgent: false, why: "", fits: [mini] },
+					},
+				},
+				ctx,
+			),
+		);
+		await eventually("it has its machine", async () => (await waiting())[0]!.machine !== "");
+		const forward = clock(test);
+		forward(2 * 60_000 + 1);
+		await eventually("it lost it", async () => (await waiting())[0]!.tries === 1);
+		// No rest for the machine: it is given again at once, to the next one first.
+		await eventually("the machine is well", async () => (await waiting())[0]!.machine !== "");
+		assert.equal((await open()).opened, "yes");
+	});
+
+	it("is not cancelled once it has its machine: it is said that it is too late", async () => {
+		const mini = await machine("mini", FULL);
+		await file(["mini"]);
+		const { id } = await queued({ name: "Uno" });
+		await asServer(async (ctx) =>
+			(await ctx.get(BalancerStore, {})).give({ id, machine: mini, reason: "it was free", ramGb: 0 }, ctx),
+		);
+		await assert.rejects(
+			asAgents(asker, async (use, ctx) => use.cancelWaiting({ id }, ctx)),
+			/too late: it has its machine and is being opened|it opened already/,
+		);
+		await opens(1);
+		await assert.rejects(
+			asAgents(asker, async (use, ctx) => use.cancelWaiting({ id }, ctx)),
+			/it opened already/,
+		);
 	});
 
 	it("ends after a day, and tells who asked", async (test) => {
@@ -275,6 +376,11 @@ describe("a session with no room", () => {
 			/waits no more/,
 		);
 	});
+});
+
+it("keeps a machine for one that waits ten minutes of each hour, from the first half hour on", () => {
+	const minutes = [0, 29, 30, 39, 40, 89, 90, 99, 100].filter((each) => isKeptFor(each * 60_000));
+	assert.deepEqual(minutes, [30, 39, 90, 99]);
 });
 
 it("after two hours one is as urgent as those asked to be", () => {

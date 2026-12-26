@@ -8,20 +8,31 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { WaitEnd, Waiter } from "./contract.server.ts";
 import { why } from "./gauge.ts";
 import { QUEUE } from "./limits.ts";
-import { type Asker, type Machine, type PlaceAsked, type Placer, placeOf, settingsNow } from "./placer.ts";
+import { type Asker, type Machine, noFolder, type PlaceAsked, type Placer, placeOf, settingsNow } from "./placer.ts";
 import { BalancerStore, type Kept } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
 /** How often it looks for room; the tests can't wait that long. */
 export const LOOK_MS = Number(process.env.RAM4_BALANCER_LOOK_MS ?? 10_000);
-/** How long one waits before later ones may no longer take the machine it needs. */
+/**
+ * How long one waits before a machine is kept for it, how long that lasts, and how often it is done again: one that
+ * needs more than there ever is free doesn't leave a machine idle for a day.
+ */
 const PATIENCE_MS = 30 * 60_000;
+const KEPT_MS = 10 * 60_000;
+const AGAIN_MS = 60 * 60_000;
+/** Whether a machine is kept now for one that has waited `age`. */
+export const isKeptFor = (age: number): boolean => age >= PATIENCE_MS && (age - PATIENCE_MS) % AGAIN_MS < KEPT_MS;
+/** How long a machine without the folder asked for is out for that one; then it is looked at again. */
+const WITHOUT_MS = 2 * 60_000;
 /** How long a machine is kept for whoever makes the session. */
 const GIVEN_MS = 2 * 60_000;
 /** A rule that keeps it out everywhere may be one being changed, or a machine Pi lost sight of: only past this. */
 const REFUSED_MS = 10 * 60_000;
 const MOST_TRIES = 5;
+/** How often what one waits for is told again when only that changed. */
+const HEARD_MS = 60_000;
 
 export class Queue {
 	readonly #placer: Placer;
@@ -33,8 +44,10 @@ export class Queue {
 	readonly #refused = new Map<string, number>();
 	/** How often telling the end of one failed. */
 	readonly #unheard = new Map<string, number>();
-	/** What each waiter last heard. */
-	readonly #heard = new Map<string, string>();
+	/** What each waiter last heard, and when. */
+	readonly #heard = new Map<string, { readonly place: number; readonly why: string; readonly at: number }>();
+	/** The machines without the folder one asked for, by its id: until when, and why. */
+	readonly #without = new Map<string, Map<string, { readonly until: number; readonly why: string }>>();
 	/** When the newest was given its machine; a server just started waits its pause too. */
 	#last = epochNow();
 
@@ -62,6 +75,14 @@ export class Queue {
 		}
 		if (Math.abs(epochNow() - this.#last) >= pauseSeconds * 1_000) await this.#giveNext(root);
 		await this.#tellPlaces(root);
+	}
+
+	/** Tells who asked for one a person took out; it doesn't come back if they can't be told. */
+	async tellEnd(row: Kept, how: WaitEnd, reason: string, root: Root): Promise<void> {
+		this.#forget(row.id);
+		await this.#waiterOf(row)
+			?.ended(row.id, how, reason, root)
+			.catch((error: unknown) => reportError("balancer: nobody was told that one was cancelled", error, root));
 	}
 
 	/** Takes one out; whoever asked is told first, so that a cut in between tells it again rather than never. */
@@ -92,6 +113,7 @@ export class Queue {
 	#forget(id: string): void {
 		this.#told.delete(id);
 		this.#unheard.delete(id);
+		this.#without.delete(id);
 		this.#refused.delete(id);
 		this.#heard.delete(id);
 	}
@@ -106,12 +128,17 @@ export class Queue {
 			const asker = JSON.parse(row.asker) as Asker;
 			const asked = JSON.parse(row.asked) as PlaceAsked;
 			let given = false;
+			const none = this.#withoutFolder(row.id);
 			const picked = await this.#placer
 				.pick(asker, asked, root, {
 					held,
+					lacks: new Map([...none].map(([id, { why }]) => [id, why])),
+					without: (ids, why) => {
+						for (const id of ids) none.set(id, { until: epochNow() + WITHOUT_MS, why });
+					},
 					keep: async (best, reason) => {
-						// The one before had no such folder.
-						if (given) await store.takeBack({ id: row.id, why: row.why }, root);
+						// The one before had no such folder: that is no try.
+						if (given) await store.takeBack({ id: row.id, why: row.why, counts: false, last: false }, root);
 						given = await store.give(
 							{ id: row.id, machine: best.ids[0]!, reason, ramGb: asked.ramGb ?? 0 },
 							root,
@@ -130,8 +157,8 @@ export class Queue {
 				await this.#follow({ ...row, machine: picked.best.ids[0]!, given: epochNow() }, root);
 				return;
 			}
-			// Given one whose folder wasn't there: it is out, and it waits on.
-			if (given) await store.takeBack({ id: row.id, why: picked.why }, root);
+			// Given one without the folder: that machine is out for it, and it waits for one that has it.
+			if (given) await store.takeBack({ id: row.id, why: picked.why, counts: false, last: false }, root);
 			const { later } = picked;
 			await store.seen({ id: row.id, why: picked.why, fits: [...later] }, root);
 			if (later.length === 0) {
@@ -141,10 +168,18 @@ export class Queue {
 				continue;
 			}
 			this.#refused.delete(row.id);
-			if (epochNow() - row.at < PATIENCE_MS) continue;
+			if (!isKeptFor(epochNow() - row.at)) continue;
 			const best = await this.#roomiest(later, held, root);
-			for (const id of best) held.set(id, `kept for "${row.name}", which has waited long`);
+			for (const id of best) held.set(id, "kept for one that has waited long");
 		}
+	}
+
+	/** The machines known now not to have the folder that one asked for. */
+	#withoutFolder(id: string) {
+		const all = this.#without.get(id) ?? new Map<string, { readonly until: number; readonly why: string }>();
+		for (const [machine, { until }] of all) if (until < epochNow()) all.delete(machine);
+		this.#without.set(id, all);
+		return all;
 	}
 
 	/** Of `fits`, every id of the machine nearest to having room: the one with the most memory available. */
@@ -161,14 +196,15 @@ export class Queue {
 	async #follow(row: Kept, root: Root): Promise<void> {
 		const store = await root.get(BalancerStore, {});
 		const waiter = this.#waiterOf(row);
-		const takeBack = async (reason: string) => {
-			this.#told.delete(row.id);
-			this.#placer.rest(row.machine as MachineId);
-			await store.takeBack({ id: row.id, why: reason }, root);
-		};
 		// One being opened now is let end, however slow: given to another too, there would be two.
 		if (this.#opening.has(row.id)) return;
-		if (Math.abs(epochNow() - row.given) > GIVEN_MS) return takeBack("nobody opened it on the machine it was given");
+		if (Math.abs(epochNow() - row.given) > GIVEN_MS) {
+			// Whoever asked didn't come for it: the machine did nothing wrong, and the others go first now.
+			this.#told.delete(row.id);
+			const why = "nobody opened it on the machine it was given";
+			await store.takeBack({ id: row.id, why, counts: true, last: true }, root);
+			return;
+		}
 		if (waiter === undefined || this.#told.has(row.id)) return;
 		this.#told.add(row.id);
 		this.#opening.add(row.id);
@@ -181,8 +217,14 @@ export class Queue {
 					const now = await (await own.get(BalancerStore, {})).waiting({}, own);
 					if (!now.some((each) => each.id === row.id && each.machine !== "")) return;
 					this.#told.delete(row.id);
-					this.#placer.rest(row.machine as MachineId);
-					await (await own.get(BalancerStore, {})).takeBack({ id: row.id, why: why(error) }, own);
+					// Told through the plugin that opens it, only its words are left.
+					const { folder } = JSON.parse(row.asked) as PlaceAsked;
+					const lost = folder !== undefined && why(error).includes(noFolder(folder));
+					if (lost)
+						this.#withoutFolder(row.id).set(row.machine, { until: epochNow() + WITHOUT_MS, why: why(error) });
+					else this.#placer.rest(row.machine as MachineId);
+					const back = { id: row.id, why: why(error), counts: !lost, last: false };
+					await (await own.get(BalancerStore, {})).takeBack(back, own);
 				}, BACKGROUND_CONTEXT);
 			})
 			.catch((error: unknown) => reportError("balancer: a machine was not given back", error, BACKGROUND_CONTEXT))
@@ -194,13 +236,17 @@ export class Queue {
 		const waiting = await (await root.get(BalancerStore, {})).waiting({}, root);
 		for (const [index, row] of waiting.entries()) {
 			const now = placeOf(waiting, index);
-			const said = JSON.stringify(now);
-			if (row.machine !== "" || this.#heard.get(row.id) === said) continue;
-			this.#heard.set(row.id, said);
+			const heard = this.#heard.get(row.id);
+			if (row.machine !== "" || (heard?.place === now.place && heard.why === now.why)) continue;
+			// Its place at once; how much memory a machine has now, once a minute: each is a write of who keeps it.
+			if (heard?.place === now.place && Math.abs(epochNow() - heard.at) < HEARD_MS) continue;
+			this.#heard.set(row.id, { ...now, at: epochNow() });
 			await this.#waiterOf(row)
 				?.moved?.(row.id, now, root)
 				.catch((error: unknown) => reportError("balancer: a place in the queue was not told", error, root));
 		}
-		for (const id of this.#told) if (!waiting.some((row) => row.id === id)) this.#forget(id);
+		const there = new Set(waiting.map(({ id }) => id));
+		for (const id of [...this.#told, ...this.#heard.keys(), ...this.#without.keys()])
+			if (!there.has(id)) this.#forget(id);
 	}
 }

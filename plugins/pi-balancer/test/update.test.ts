@@ -1,6 +1,6 @@
 // The update over the data of the versions before, from this repository's history (skipped without it).
 import assert from "node:assert/strict";
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -51,7 +51,13 @@ const without = (commit: string) => {
 async function from(commit: string, fn: (update: () => Promise<void>) => Promise<void>): Promise<void> {
 	await rm(COPY, { recursive: true, force: true });
 	await mkdir(COPY);
-	execSync(`git -C "${ROOT}" archive ${commit} | tar x -C "${COPY}"`);
+	// A commit from before this repository has the plugin at its top. And from inside a folder git gives only what has its
+	// name, so it is asked from the top.
+	const git = (...args: string[]) => execFileSync("git", ["-C", ROOT, ...args], { maxBuffer: 1 << 28 });
+	const [here, top] = ["--show-prefix", "--show-toplevel"].map((what) => git("rev-parse", what).toString().trim());
+	const inside = git("ls-tree", "--full-tree", "--name-only", commit, here!).length > 0;
+	const tree = inside ? `${commit}:${here!.replace(/\/$/, "")}` : `${commit}^{tree}`;
+	execFileSync("tar", ["-x", "-C", COPY], { input: git("-C", top!, "archive", "--format=tar", tree) });
 	try {
 		// Each version's own module, though all are copied to one path.
 		const old = (await import(`${join(COPY, "contract.ts")}?${commit}`)) as { BalancerKind: typeof BalancerKind };

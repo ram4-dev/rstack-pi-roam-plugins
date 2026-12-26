@@ -102,8 +102,10 @@ export class Clock {
 	/** The balancer has a machine for the session of run `id`: it is tried now. */
 	async granted(id: string, root: Root): Promise<void> {
 		const run = await (await root.get(Store, {})).run({ id }, root);
-		// It ended, or a cut left its session made.
-		if (run === null || run.session !== null || run.ended !== null) return this.#leaveQueue(id, root);
+		const { held, allPaused } = await settingsOf(root);
+		// It ended, a cut left its session made, or nothing runs now: its machine is another's.
+		if (run === null || run.session !== null || run.ended !== null || held || allPaused)
+			return this.#leaveQueue(id, root);
 		this.#again.delete(id);
 		this.poke();
 	}
@@ -111,7 +113,7 @@ export class Clock {
 	async #leaveQueue(id: string, root: Root): Promise<void> {
 		await this.#parts
 			.queue?.()
-			?.cancel(id, root)
+			?.leave(id, root)
 			.catch((error: unknown) => reportError("automations: a run was left in the queue", error, root));
 	}
 
@@ -131,7 +133,13 @@ export class Clock {
 	async pass(ctx: Root): Promise<number> {
 		const store = await ctx.get(Store, {});
 		const settings = await settingsOf(ctx);
-		if (settings.held || settings.allPaused) return this.#pace.sleepMs;
+		if (settings.held || settings.allPaused) {
+			// Those that wait give up their place: each takes a new one when they go on.
+			for (const { id, state, session } of await store.open({}, ctx))
+				if (state !== "running" && session === null && !this.#busy.has(id)) await this.#leaveQueue(id, ctx);
+			this.#again.clear();
+			return this.#pace.sleepMs;
+		}
 		const now = this.now();
 		for (const automation of await store.fall({ now }, ctx)) await this.publish(automation, ctx);
 		const open = await store.open({}, ctx);
@@ -197,6 +205,16 @@ export class Clock {
 					return;
 			} else if (session === null) {
 				const opened = await this.#open(run, job, at, act.name, root);
+				if ("over" in opened) {
+					const stopped = opened.over === "cancelled";
+					return await this.ended(
+						run.id,
+						stopped ? "stopped" : "failed",
+						opened.why,
+						root,
+						stopped ? "stopped" : "room",
+					);
+				}
 				if ("full" in opened) return await this.#wait(run, job, at, opened.full, root);
 				session = opened.session;
 			}
@@ -226,7 +244,11 @@ export class Clock {
 		at: Found,
 		name: string,
 		root: Root,
-	): Promise<{ readonly session: SessionId } | { readonly full: string }> {
+	): Promise<
+		| { readonly session: SessionId }
+		| { readonly full: string }
+		| { readonly over: "expired" | "cancelled" | "refused"; readonly why: string }
+	> {
 		const store = await root.get(Store, {});
 		const { owner, plan } = job;
 		const due = wallOf(run.due ?? run.made, plan.when.zone);
@@ -247,7 +269,8 @@ export class Clock {
 			const host = this.#parts.captains();
 			if (host === undefined) throw new NotAllowed("access", "Collies is not here");
 			const opened = await host.open({ place: at.place, name: full, call: run.id }, root);
-			return opened.opened ? { session: opened.session } : { full: opened.why };
+			if (opened.opened) return { session: opened.session };
+			return opened.over === undefined ? { full: opened.why } : { over: opened.over, why: opened.why };
 		}
 		const make = (location: LocationChoiceInput | undefined) =>
 			this.#parts.host().root(
