@@ -13,21 +13,25 @@ export const BEFORE = "8c800ea0d7d127fe2f621ca4476f5f5e7dc6c3d3";
 
 /**
  * `A`: no notes. `B`: one text, in Collies 0.10.1. `C`: pages with their line in the index, as the collie is asked to
- * write them. `M`: the text of B as an update to pages cuts it, with nobody having described a page yet. `I`: C on a copy
- * of the plugin with more room for the index, to see what that alone does.
+ * write them, in the plugin of `main`. `N`: the same pages in the plugin as it is in this clone: what a change of it
+ * does. `M`: the text of B as an update to pages cuts it, with nobody having described a page yet.
  */
 export const VARIANTS = {
 	A: "sin notas",
 	B: "texto único (0.10.1)",
-	C: "páginas con índice",
+	C: "páginas, con el plugin de `main`",
+	N: "páginas, con el plugin de esta rama",
 	M: "páginas recién migradas, sin describir",
-	I: "como C, con lugar en el índice para 13.000 caracteres y no 4.000: una prueba, no lo que hay",
 } as const;
 export type Variant = keyof typeof VARIANTS;
 
 type Line = { readonly about: string; readonly when: string };
 /** What a model wrote as each page's line, from its text alone (`describir.ts`). */
 const LINES = JSON.parse(readFileSync(new URL("./casos/indice.json", import.meta.url), "utf8")) as Record<string, Line>;
+
+/** Where the line of a page is: two worlds may have a page of one name. The first two came before that. */
+export const lineKey = ({ name, pages }: World, page: string) =>
+	name === "prueba" || name === "ajuste" || !pages.some((each) => each.name === page) ? page : `${name}/${page}`;
 
 export function pagesOf(world: World, size: Size): World["pages"] {
 	const own = world.pages;
@@ -54,7 +58,7 @@ export function memoryOf(world: World, size: Size, variant: Variant): Memory {
 		mission,
 		rules,
 		pages: pages.map(({ name, text, source }) => {
-			const line = LINES[name];
+			const line = LINES[lineKey(world, name)];
 			if (line === undefined) throw new Error(`no line for the page ${name}: run describir.ts`);
 			return { name, text, ...line, ...(source === undefined ? {} : { source }) };
 		}),

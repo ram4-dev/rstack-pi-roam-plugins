@@ -1,13 +1,13 @@
 // Runs cases with a real model and adds each result as a line to a file. It spends of the subscription the machine's
 // `claude` is signed in to: it says how much, and stops at the limits given. A file it finds there is gone on with.
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { openBridge, type Quota, type Spent } from "./bridge.ts";
-import { ajuste } from "./casos/ajuste.ts";
-import { prueba } from "./casos/prueba.ts";
+import { SETS } from "./casos/todos.ts";
 import { mark, markWriting, partsOf, type Verdict, type Written } from "./corregir.ts";
 import { BEFORE, memoryOf, pagesOf, SIZES, type Size, VARIANTS, type Variant } from "./memoria.ts";
 import { slug } from "./relleno.ts";
@@ -61,11 +61,12 @@ const { values: asked } = parseArgs({
 		"cupo-5h": { type: "string", default: "0.8" },
 		"cupo-semana": { type: "string", default: "0.5" },
 		"a-la-vez": { type: "string", default: "3" },
+		main: { type: "string", default: "origin/main" },
 		salida: { type: "string" },
 	},
 });
-const world: World | undefined = { ajuste, prueba }[asked.casos];
-if (world === undefined) throw new Error("--casos: ajuste or prueba");
+const worlds = SETS[asked.casos];
+if (worlds === undefined) throw new Error(`--casos: ${Object.keys(SETS).join(", ")}`);
 const oneOf = <T extends string>(given: string, all: Record<T, unknown>, name: string): T[] =>
 	given.split(",").map((each) => {
 		if (!(each in all)) throw new Error(`--${name}: ${Object.keys(all).join(", ")}`);
@@ -74,7 +75,11 @@ const oneOf = <T extends string>(given: string, all: Record<T, unknown>, name: s
 const variants = oneOf<Variant>(asked.variantes, VARIANTS, "variantes");
 const sizes = oneOf<Size>(asked.tamanos, SIZES, "tamanos");
 const only = asked.solo?.split(",");
-const cases = world.cases.filter(({ id, family }) => only === undefined || only.includes(id) || only.includes(family));
+const cases = worlds.flatMap((world) =>
+	world.cases
+		.filter(({ id, family }) => only === undefined || only.includes(id) || only.includes(family))
+		.map((each) => ({ world, each })),
+);
 const model = { model: asked.modelo, effort: asked.esfuerzo };
 const [reps, most, atOnce] = [asked.repeticiones, asked.tope, asked["a-la-vez"]].map(Number) as [
 	number,
@@ -83,11 +88,12 @@ const [reps, most, atOnce] = [asked.repeticiones, asked.tope, asked["a-la-vez"]]
 ];
 const minutes = Number(asked.minutos);
 const began = Date.now();
-const file = asked.salida ?? join(import.meta.dirname, "resultados", `${world.name}-${model.model}.jsonl`);
+const file = asked.salida ?? join(import.meta.dirname, "resultados", `${asked.casos}-${model.model}.jsonl`);
 mkdirSync(dirname(file), { recursive: true });
 
 type Job = {
 	readonly key: string;
+	readonly world: World;
 	readonly each: Case;
 	readonly variant: Variant;
 	readonly size: Size;
@@ -95,7 +101,7 @@ type Job = {
 };
 const jobs: Job[] = [];
 for (let rep = 1; rep <= reps; rep++)
-	for (const each of cases)
+	for (const { world, each } of cases)
 		for (const variant of variants)
 			for (const size of sizes) {
 				// Without notes there is one size, and nothing a later collie could find.
@@ -103,6 +109,7 @@ for (let rep = 1; rep <= reps; rep++)
 				const shown = variant === "A" ? "chica" : size;
 				jobs.push({
 					key: [world.name, each.id, variant, shown, rep, model.model, model.effort].join("/"),
+					world,
 					each,
 					variant,
 					size: shown,
@@ -128,24 +135,16 @@ process.env.REAL_HOME ??= process.env.HOME ?? "";
 process.env.HOME = join(work, "home");
 mkdirSync(process.env.HOME);
 
-/** More room for the index in that copy of the plugin, and as much more for all that always comes. */
-function moreRoom(folder: string): void {
-	const path = join(folder, "wiki-marks.ts");
-	const code = readFileSync(path, "utf8");
-	const changed = code
-		.replace("INDEX_MAX = 4_000", "INDEX_MAX = 13_000")
-		.replace("ALWAYS_MAX = 12_000", "ALWAYS_MAX = 21_000");
-	if (changed.match(/_MAX = (13|21)_000/g)?.length !== 2) throw new Error("wiki-marks.ts has other limits now");
-	writeFileSync(path, changed);
-}
+/** The commit of `main` this branch comes from: the plugin as it is without what is being tried. */
+const main = execFileSync("git", ["merge-base", "HEAD", asked.main], { cwd: import.meta.dirname })
+	.toString()
+	.trim();
 
 const quota: Quota = { fiveHour: 0, week: 0, overage: false };
 const bridge = await openBridge(quota);
 const before = variants.includes("B") ? await openWorld(join(work, "b"), BEFORE) : undefined;
-const roomy = variants.includes("I") ? await openWorld(join(work, "i"), undefined, moreRoom) : undefined;
-const now = variants.some((each) => each !== "B" && each !== "I")
-	? await openWorld(join(work, "c"), undefined)
-	: undefined;
+const now = variants.some((each) => each !== "B" && each !== "N") ? await openWorld(join(work, "c"), main) : undefined;
+const next = variants.includes("N") ? await openWorld(join(work, "n"), undefined) : undefined;
 let [usd, failed, count] = [0, 0, 0];
 let stop: string | undefined;
 process.once("SIGINT", () => {
@@ -157,7 +156,7 @@ const LIMIT_MS = 300_000;
 
 /** One collie with `memory`, asked `each.ask`. */
 async function run(id: string, variant: Variant, memory: Memory, each: Pick<Case, "ask" | "compacted" | "pages">) {
-	const place = (variant === "B" ? before : variant === "I" ? roomy : now)!;
+	const place = (variant === "B" ? before : variant === "N" ? next : now)!;
 	const script = each.compacted === undefined ? [] : ["Listo, está todo anotado."];
 	const { url, talk, close } = bridge.talk(id, model, script, each.compacted ?? "");
 	const collie = await place.collie(id, url, memory);
@@ -202,13 +201,13 @@ function readIn(calls: readonly { name: string; args: string }[], names: readonl
 	return [...new Set(read)].filter((each) => each !== "pages");
 }
 
-async function one({ key, each, variant, size, rep }: Job): Promise<void> {
-	const memory = memoryOf(world!, size, variant);
+async function one({ key, world, each, variant, size, rep }: Job): Promise<void> {
+	const memory = memoryOf(world, size, variant);
 	const id = `r${++count}`;
 	const first = await run(id, variant, memory, each);
 	const read = readIn(
 		first.calls,
-		pagesOf(world!, size).map(({ name }) => name),
+		pagesOf(world, size).map(({ name }) => name),
 		first.codes,
 	);
 	let { verdict, line } = mark(first.answer, sentIn(first.codes), each.expected, each);
@@ -226,7 +225,7 @@ async function one({ key, each, variant, size, rep }: Job): Promise<void> {
 	}
 	const result: Result = {
 		key,
-		world: world!.name,
+		world: world.name,
 		case: each.id,
 		family: each.family,
 		variant,
@@ -275,7 +274,7 @@ try {
 	await Promise.all(Array.from({ length: atOnce }, lane));
 } finally {
 	bridge.close();
-	await Promise.allSettled([before?.close(), now?.close(), roomy?.close()]);
+	await Promise.allSettled([before?.close(), now?.close(), next?.close()]);
 	rmSync(work, { recursive: true, force: true });
 }
 console.log(

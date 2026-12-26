@@ -1,8 +1,7 @@
 // Reads a file of results and writes what it says, as Markdown: `node informe.ts resultados/x.jsonl [> x.md]`.
 
 import { readFileSync } from "node:fs";
-import { ajuste } from "./casos/ajuste.ts";
-import { prueba } from "./casos/prueba.ts";
+import { WORLDS } from "./casos/todos.ts";
 import type { Result } from "./correr.ts";
 import { pagesOf, SIZES, type Size, VARIANTS, type Variant } from "./memoria.ts";
 import { FAMILIES } from "./types.ts";
@@ -11,7 +10,7 @@ const file = process.argv[2];
 if (file === undefined) throw new Error("informe: which file of results?");
 const without = new Set(process.argv[3]?.replace("--sin=", "").split(",") ?? []);
 const known = new Set([
-	...[ajuste, prueba].flatMap((world) => pagesOf(world, "grande")).map(({ name }) => name),
+	...WORLDS.flatMap((world) => pagesOf(world, "grande")).map(({ name }) => name),
 	"crew",
 	"rules",
 	"mission",
@@ -184,8 +183,8 @@ const pairs = (
 		["C", "B"],
 		["M", "B"],
 		["C", "M"],
-		["I", "C"],
-		["I", "B"],
+		["N", "C"],
+		["N", "B"],
 	] as const
 ).filter(([a, b]) => variants.includes(a) && variants.includes(b));
 say(
@@ -280,8 +279,9 @@ if (writing.length > 0) {
 			[
 				"Variante",
 				"Memoria",
-				"En su página",
-				"Repetido",
+				"En su página, y sin el dato viejo",
+				"Dejó el viejo en una",
+				"También en otra página",
 				"En otra página",
 				"Sin anotar",
 				"Con líneas ajenas perdidas",
@@ -297,6 +297,7 @@ if (writing.length > 0) {
 						variant,
 						size,
 						count(({ placed }) => placed),
+						count(({ stale = [] }) => stale.length > 0),
 						count(({ repeated }) => repeated > 0),
 						count(({ misplaced }) => misplaced > 0),
 						count(({ missing }) => missing > 0),
