@@ -8,7 +8,7 @@ import { DeskKind, type Found, type Line, type Row } from "./contract.ts";
 import { useInstead } from "./elsewhere.ts";
 import { messages } from "./messages.ts";
 import { WhatsappIcon } from "./rail.tsx";
-import type { Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
+import type { LaterAct, Source, SourceAct, SourceAnswer, SourceRow } from "./source.web.ts";
 import { useActs, useAnswer, useDesk, useKind } from "./use-desk.ts";
 
 const LIST = ["mine", "waiting"] as const;
@@ -36,13 +36,15 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		read === undefined || !linked || ask.limit === 0 ? undefined : (ctx) => read.rows(asked, ctx),
 	);
 	const rowOf = (row: Row): SourceRow => {
-		const { id, name, phone, group, kind, text, mine, who, stands, unread, waits, muted } = row;
+		const { id, name, phone, group, kind, text, mine, who, stands, since, unread, waits, muted } = row;
 		const words = kind === "text" ? text : [sayKind(kind), text].filter(Boolean).join(" · ");
 		const by = mine ? t("you") : group ? who : "";
 		return {
 			...{ id, who: name, person: phone, group, start: by === "" ? words : `${by}: ${words}`, at: stands },
 			...{ unread, waits, ...(waits ? { why: group ? ("mention" as const) : ("direct" as const) } : {}), muted },
 			acts: [...(waits ? (["done"] as const) : []), muted ? "unmute" : "mute", "archive"],
+			// Looked at here: it can be as if it hadn't been. Read in the phone, it is read.
+			also: unread !== 0 ? ["read"] : since > 0 ? ["unread"] : [],
 		};
 	};
 	const foundOf = ({ chat, name, id, at, who, text }: Found): SourceRow => ({
@@ -54,7 +56,13 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 		state: !ready || line === undefined ? "starting" : STATES[line.state],
 		rows: [...(page?.rows.map(rowOf) ?? []), ...(page?.found.map(foundOf) ?? [])],
 		...{ more: page?.more ?? false, waits, account: { name: line?.name ?? "", address: line?.phone ?? "" } },
-		act: async (id: string, what: SourceAct) => {
+		act: async (id: string, asked: SourceAct | LaterAct) => {
+			// Here a chat is read by looking at it, and nobody is told.
+			if (asked === "unread") {
+				await act(id, "undone");
+				return () => act(id, "done");
+			}
+			const what = asked === "read" ? "done" : asked;
 			await act(id, what);
 			const back = { done: "undone", archive: "unarchive", mute: "unmute", unmute: "mute" } as const;
 			return () => act(id, back[what]);
@@ -70,11 +78,19 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 
 /** What was being written in each chat, while the page is open. */
 const drafts = new Map<string, string>();
-const View: Source["View"] = ({ workspace, id, reach }) => {
+const View: Source["View"] = ({ workspace, id, reach, look }) => {
 	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, CHAT);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	return held === undefined ? null : (
-		<ChatView drafts={drafts} held={held} id={id} key={`${id} ${reach ?? ""}`} reach={reach} workspace={workspace} />
+		<ChatView
+			drafts={drafts}
+			held={held}
+			id={id}
+			key={`${id} ${reach ?? ""}`}
+			look={look}
+			reach={reach}
+			workspace={workspace}
+		/>
 	);
 };
 export const SOURCE: Source = { id: "whatsapp", name: messages.message("whatsapp"), Icon: WhatsappIcon, Feed, View };

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0]
+
+- **Listo, siempre a la vista:** cada fila que necesita tu atención tiene su botón, también en el celular. Un toque y sale, en Correo, WhatsApp y Agentes, con **Deshacer**.
+- **Marcar todo como listo,** con confirmación.
+- **Mantener apretada una fila,** deslizarla a la izquierda o el botón derecho del mouse muestran todo lo que se puede hacer, con palabras: leído, no leído, archivar y lo demás.
+- **Un pedido de un agente en Listo** sale de atención y sigue en la lista, como **Sin contestar**. No se le contesta nada.
+- **Una sola lista al abrir:** arriba lo que necesita tu atención, y debajo el resto por hora. Ya no abre con el último filtro. Los filtros están detrás de un botón, se ve cuando hay uno puesto y se quitan con un toque o al salir.
+- El número de la barra, el de la lista y las filas dicen siempre lo mismo.
+- Volver a tocar un mail que ya estaba abierto en otra pestaña lo saca de atención. Antes quedaba pegado.
+
 ## [0.2.4]
 
 - Con un Correo que envía, ya no dice al pie de un mail para quién sale: lo dice su editor, y puede ser otro.

@@ -32,12 +32,15 @@ const BY_ITSELF = 4 * 1024 * 1024;
 export function ChatView({
 	id,
 	reach,
+	look = 1,
 	held,
 	drafts,
 	workspace,
 }: {
 	readonly id: string;
 	readonly reach: string | undefined;
+	/** Goes up each time the person looks at it; 0: out of sight. */
+	readonly look?: number | undefined;
 	readonly held: Held;
 	readonly drafts: Map<string, string>;
 	readonly workspace: WorkspaceId;
@@ -74,6 +77,23 @@ export function ChatView({
 	const row = about?.kind === "chat" ? about.row : undefined;
 	const { act } = useActs(held);
 	const acting = useAction();
+	/** The last message there was when the person looked: what they saw needs them no more, and nobody is told. */
+	const [seen, setSeen] = useState<{ readonly look: number; readonly last: string | undefined }>();
+	const latest = useRef({ last, seen, act });
+	latest.current = { last, seen, act };
+	const loaded = chat?.kind === "chat";
+	useEffect(() => {
+		if (look === 0 || !loaded) return;
+		const { act } = latest.current;
+		setSeen({ look, last: latest.current.last });
+		void act(id, "done").catch(() => undefined);
+		return () => {
+			// What came while it was in sight was seen too.
+			const { last, seen } = latest.current;
+			if (seen !== undefined && last !== seen.last && document.visibilityState === "visible")
+				void act(id, "done").catch(() => undefined);
+		};
+	}, [id, look, loaded]);
 	const tell = useAction();
 	// At the end while the person is there; where they were, when older ones come above.
 	const box = useRef<HTMLDivElement>(null);
@@ -132,7 +152,9 @@ export function ChatView({
 				</span>
 				{row === undefined ? null : (
 					<span className={styles.chatActs}>
-						{row.waits ? button("done", "doDone", <CheckIcon />) : null}
+						{row.waits && seen !== undefined && last !== seen.last
+							? button("done", "doDone", <CheckIcon />)
+							: null}
 						{row.muted ? button("unmute", "doUnmute", <MuteIcon />) : button("mute", "doMute", <MuteIcon />)}
 						{row.archived
 							? button("unarchive", "doUnarchive", <UnarchiveIcon />)

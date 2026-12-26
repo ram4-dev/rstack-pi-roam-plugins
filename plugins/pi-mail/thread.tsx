@@ -1,7 +1,7 @@
 // A conversation: which account and address it arrived at, its messages, and what to do with it.
 
 import { Button, IconButton, Notice } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArchiveIcon,
 	DeleteIcon,
@@ -10,6 +10,7 @@ import {
 	ReplyIcon,
 	SheetFrame,
 	useAction,
+	useHost,
 	useMessages,
 	useRegistry,
 	useSheet,
@@ -46,6 +47,7 @@ export function ThreadView({
 	held,
 	place,
 	seen,
+	look = 0,
 	onName,
 	onClose,
 	onDone,
@@ -57,6 +59,8 @@ export function ThreadView({
 	readonly place: string;
 	/** Whether it is the tab the person looks at. */
 	readonly seen: boolean;
+	/** Goes up each time the person asks for it, though it was already in sight. */
+	readonly look?: number;
 	/** What it is about, once it is known. */
 	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
@@ -95,6 +99,7 @@ export function ThreadView({
 			onName={onName}
 			place={place}
 			seen={seen}
+			look={look}
 			thread={thread}
 			threadId={asked.thread}
 			workspace={workspace}
@@ -110,6 +115,7 @@ function Opened({
 	held,
 	place,
 	seen,
+	look = 0,
 	onName,
 	onClose,
 	onDone,
@@ -121,6 +127,8 @@ function Opened({
 	readonly held: Held;
 	readonly place: string;
 	readonly seen: boolean;
+	/** Goes up each time the person asks for it, though it was already in sight. */
+	readonly look?: number;
 	/** What it is about, once it is known. */
 	readonly onName?: ((subject: string) => void) | undefined;
 	readonly onClose: () => void;
@@ -129,6 +137,7 @@ function Opened({
 	const { t } = useMessages(messages);
 	const say = useTrouble();
 	const action = useAction();
+	const host = useHost();
 	const [refused, setRefused] = useState<string>();
 	/** A step of the page's history: Back closes it. */
 	const sheet = useSheet();
@@ -208,6 +217,7 @@ function Opened({
 	};
 	const read = held.can.read!;
 	const act = (what: Act, arg?: number) => {
+		if (what === "unread" || what === "archive" || what === "trash" || what === "move") shown.current = undefined;
 		setRefused(undefined);
 		return new Promise<string | undefined>((resolve) => {
 			void action.run(async (ctx) => {
@@ -239,13 +249,30 @@ function Opened({
 			const answer = await read.act(one, ctx);
 			if (answer.kind === "trouble") setRefused(say(answer.trouble, account.kind));
 		});
+	const looked = useRef(look);
+	/** The last message there was then; `undefined`: what the person did here says how it stays. */
+	const shown = useRef<number>(undefined);
+	const lastId = thread.messages.at(-1)?.id;
 	useEffect(() => {
 		if (!seen) opened.current = false;
-		else if (!opened.current) {
+		else if (!opened.current || looked.current !== look) {
 			opened.current = true;
+			looked.current = look;
+			shown.current = lastId;
 			if (unread) mark.current!();
 		}
-	}, [seen, unread]);
+	}, [seen, look, unread, lastId]);
+	const leaving = useRef<() => void>(undefined);
+	leaving.current = () => {
+		// What came while it was in sight was seen too.
+		if (shown.current === undefined || shown.current === lastId || !unread) return;
+		if (document.visibilityState !== "visible") return;
+		const one = { account: account.id, thread: threadId, place, act: "read" } as const;
+		host.root((ctx) => read.act(one, ctx), BACKGROUND_CONTEXT).catch(() => undefined);
+	};
+	useEffect(() => {
+		if (seen) return () => leaving.current!();
+	}, [seen]);
 	/** The letters it is written with are here: another one takes other room. */
 	const [lettered, setLettered] = useState(false);
 	const head = useRef<HTMLElement>(null);

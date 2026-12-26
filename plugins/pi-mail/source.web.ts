@@ -40,6 +40,8 @@ export type SourceRow = {
 	readonly got?: string;
 	/** An agent left a draft here. */
 	readonly draft?: boolean;
+	/** Something else to say of it, in a few words. */
+	readonly note?: string;
 	readonly acts: readonly SourceAct[];
 	readonly also?: readonly LaterAct[];
 	/** Found by a message's words: which one, for `View`. */
@@ -89,6 +91,11 @@ export type Source = {
 		readonly workspace: WorkspaceId;
 		readonly id: string;
 		readonly reach?: string;
+		/**
+		 * Goes up each time the person looks at it: they have seen what is there then. 0: it is kept, out of sight. Left out:
+		 * it is in sight, and was opened once.
+		 */
+		readonly look?: number;
 		/** Done with from inside: whoever shows it closes it, says `did` and takes it back. Left out: it says so itself. */
 		readonly onClose?: (did?: { readonly says: string; readonly undo?: () => Promise<void> }) => void;
 	}>;

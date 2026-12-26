@@ -43,16 +43,18 @@ create table reaction (
 
 const ROWS = "from chat c left join wait w on w.jid = c.jid";
 /**
- * Whom somebody waits for, by rules one can say. A person: the last word is theirs, and they aren't muted. A group:
- * it named the person, muted or not, and they said nothing there since. Never an archived one, nor one the person put
- * aside, until something else comes.
+ * Whom somebody waits for, by rules one can say. Always something not read: neither here (`settled`: the person looked at
+ * the chat in Pi, or put it aside) nor in the phone. A person: the last word is theirs, and they aren't muted. A group: it
+ * named the person, muted or not, and they said nothing there since. Never an archived one.
  */
-const WAITS = `(c.archived = 0 and iif(c.jid like '%@g.us',
+const WAITS = `(c.archived = 0 and c.unread <> 0 and iif(c.jid like '%@g.us',
 	w.named > max(w.settled, ?2) and not exists (select 1 from msg m where m.chat = c.jid and m.at >= w.named and m.mine = 1),
 	c.muted < ?1 and c.at > max(coalesce(w.settled, 0), ?2) and coalesce((select m.mine from msg m where m.chat = c.jid and m.kind <> 'deleted' order by m.at desc, m.n desc limit 1), 1) = 0))`;
+/** Not read in the phone, and nothing came since the person looked at it here. */
+const LOOKED = "(c.unread <> 0 and c.at <= coalesce(w.settled, 0))";
 /** Where it stands in a list: a group, where the first one not read put it, or the last that named the person. */
 const STANDS = "iif(c.unread <> 0 and w.since > 0 and c.jid like '%@g.us', max(w.since, w.named), c.at)";
-const COLUMNS = `select c.*, since, naming, ${WAITS} as waits, ${STANDS} as stands ${ROWS}`;
+const COLUMNS = `select c.*, since, naming, ${WAITS} as waits, ${STANDS} as stands, ${LOOKED} as looked ${ROWS}`;
 
 export const isGroup = (jid: string): boolean => jid.endsWith("@g.us");
 const isLid = (jid: string): boolean => jid.endsWith("@lid");
@@ -241,6 +243,8 @@ export class Copy {
 		const chat = this.is(jid);
 		if (!isChat(chat)) return;
 		this.#run("insert or ignore into chat (jid) values (?)", chat);
+		// Marked by hand as not read: what was looked at before asks for it again.
+		if (part.unread !== undefined && Number(part.unread) < 0 && this.unread(chat) >= 0) this.settle(chat, 0);
 		for (const [name, value] of Object.entries(part))
 			if (value !== undefined) this.#run(`update chat set ${name} = ? where jid = ?`, value, chat);
 		if (part.unread !== undefined) this.#mind(chat);
@@ -432,7 +436,11 @@ export class Copy {
 	rows({ view, words, people, limit, pins }: RowsAsk): { rows: Listed[]; more: boolean; found: Found[] } {
 		const sought = fold(words.trim());
 		const where = {
-			...{ all: "archived = 0", unread: "archived = 0 and unread <> 0", waits: "waits" },
+			...{
+				all: "archived = 0",
+				unread: `archived = 0 and unread <> 0 ${pins ? "" : "and not looked"}`,
+				waits: "waits",
+			},
 			...{ groups: "archived = 0 and c.jid like '%@g.us'", archived: "archived = 1" },
 		}[view];
 		const who = people.map((phone) => `${phone.replace(/\D/g, "")}@s.whatsapp.net`);
@@ -444,7 +452,10 @@ export class Copy {
 		);
 		const rows = sought === "" ? all : all.filter(({ jid }) => fold(this.nameOf(jid as string)).includes(sought));
 		return {
-			rows: rows.slice(0, limit).map((row) => this.#row(row)),
+			// Among other things, what was looked at here is read; `since` still says that nobody was told.
+			rows: rows
+				.slice(0, limit)
+				.map((row) => ({ ...this.#row(row), ...(!pins && row.looked === 1 ? { unread: 0 } : {}) })),
 			more: rows.length > limit,
 			found: sought.length < 2 || who.length > 0 ? [] : this.#find(sought, limit),
 		};
