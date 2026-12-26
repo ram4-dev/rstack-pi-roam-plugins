@@ -862,7 +862,8 @@ export class Index {
 	}
 	/**
 	 * What isn't read in `inbox` and came at `from` or later, all of it, newest first; `only`: that one, by its own name.
-	 * Left out: the person's own, what was put aside, and what is still being asked about (`sign`) or read (`own`).
+	 * Left out: the person's own, what was put aside, and what is still being asked about (`sign`) or read (`own`), of
+	 * which `older` says that it is there.
 	 */
 	fresh(acc: number, inbox: readonly number[], from: number, only?: string): readonly Fresh[] {
 		const month = Date.now() - WAITS_MS;
@@ -872,7 +873,7 @@ export class Index {
 				this.#all<Omit<Fresh, "older" | "said"> & { older: number }>(
 					`select msg.id, msg.thread, msg.at, msg.msgid, msg.addr, trace.who, exists (
 						select 1 from msg old where old.place = msg.place and old.thread = msg.thread and old.seen = 0 and old.deleted = 0
-						and old.at < ?2 and old.at > max(?3, coalesce(calm.at, 0))
+						and (old.at < ?2 or not exists (select 1 from own mine where mine.msg = old.id)) and old.at > max(?3, coalesce(calm.at, 0))
 					) older
 					from msg join trace on trace.msg = msg.id join own on own.msg = msg.id left join sign on sign.msg = msg.id
 					left join calm on calm.acc = msg.acc and calm.thread = msg.thread

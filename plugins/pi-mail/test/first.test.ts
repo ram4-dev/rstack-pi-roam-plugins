@@ -448,7 +448,8 @@ it("gives the Inbox what isn't read since then: whom it is from, what was said o
 	const server = await imapServer({ certs });
 	const old = mail("Clara Gómez <clara@cliente.example>", "Plano", "Uno", { To: ME }, ago(24 * 10));
 	server.arrive(old);
-	const p = await follow(server, folder());
+	const at = folder();
+	const p = await follow(server, at);
 	await p.asked();
 	const from = Date.now() - 3_600_000;
 	const fresh = () => p.index.fresh(p.acc, p.inbox(), from);
@@ -474,6 +475,14 @@ it("gives the Inbox what isn't read since then: whom it is from, what was said o
 	assert.deepEqual([text, sure], ["Dos", true]);
 	assert.match(near, /algo muy mío/);
 	assert.equal(p.index.fresh(p.acc, p.inbox(), 0, answer!.msgid)[0]!.id, answer!.id);
+	// One whose words aren't here yet is told of too: nothing is said of its conversation without it.
+	const since = Date.now() - 24 * 11 * 3_600_000;
+	const mine = () => p.index.fresh(p.acc, p.inbox(), since).filter(({ who }) => who === "clara@cliente.example");
+	assert.deepEqual([mine().length, mine()[0]!.older], [2, false]);
+	const beside = new DatabaseSync(join(at, "index.db"));
+	beside.prepare("delete from own where msg = ?").run(mine()[1]!.id);
+	beside.close();
+	assert.deepEqual([mine().length, mine()[0]!.older], [1, true]);
 	p.index.calm(p.acc, answer!.thread, Date.now());
 	assert.deepEqual([fresh().length, p.index.fresh(p.acc, p.inbox(), 0, answer!.msgid)], [1, []], "put aside");
 	await p.stop();

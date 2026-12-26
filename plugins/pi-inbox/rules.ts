@@ -50,7 +50,7 @@ export function ruled({ from, site, subject, text, near, sure, group, mail }: In
 	if (!mail && isReaction(text)) return { kind: "label", label: "chatter" };
 	// A secret with nothing that says so: all there is, or what comes after «write this down:».
 	const [all = "", ...rest] = mail ? [text.trim() === "" ? subject : text] : text.split(/[\n:]+/);
-	if ((rest.length === 0 && isLoose(all, mail ? 3 : undefined)) || rest.some((each) => isLoose(each)))
+	if ((rest.length === 0 && isLoose(all, mail ? 2 : undefined)) || rest.some((each) => isLoose(each)))
 		return { kind: "leave", why: "private" };
 	const sent = sentOf({ from, site, group, subject, text });
 	// Figures or links alone: there is nothing to sort by.
