@@ -7,6 +7,7 @@ import { AddIcon, SmartToyIcon, useMessages, useSheet } from "@earendil-works/pi
 import styles from "./access.module.css";
 import { ReaderChat } from "./chat.tsx";
 import { DraftCard } from "./drafts.tsx";
+import { useElsewhere } from "./elsewhere.ts";
 import type { AgentParts, Of, Writes } from "./mail.web.ts";
 import { messages } from "./messages.ts";
 import { OpenSheet } from "./open-sheet.tsx";
@@ -130,8 +131,10 @@ function Overview({
 function Count({ workspace, look }: { readonly workspace: WorkspaceId; readonly look: "count" | "sign" }) {
 	const { t } = useMessages(messages);
 	const desk = useAccess(workspace)?.desk;
+	/** The Inbox has each of them: not twice in the bar. */
+	const elsewhere = useElsewhere();
 	const count = (desk?.drafts.length ?? 0) + (desk?.readers.filter(({ unseen }) => unseen > 0).length ?? 0);
-	if (count === 0) return null;
+	if (count === 0 || (look === "sign" && elsewhere)) return null;
 	return (
 		<span
 			aria-label={t("draftsCount", count)}

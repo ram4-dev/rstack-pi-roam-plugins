@@ -62,6 +62,10 @@ const LOOKS_ES: Readonly<Record<string, string>> = {
 export const messages = captainsPlugin.messages({
 	en: {
 		captain: "Collie",
+		toldAnswered: "It answered",
+		toldFailed: "It failed",
+		toldLetBeShort: "Failed, and nobody looked",
+		toldLetBe: (collie: string) => `${collie} hasn't looked at it in half an hour.`,
 		captains: "Collies",
 		newCaptain: "New collie",
 		empty: "A collie herds a flock of sessions for you.",
@@ -364,6 +368,10 @@ export const messages = captainsPlugin.messages({
 	},
 	es: {
 		captain: "Collie",
+		toldAnswered: "Contestó",
+		toldFailed: "Falló",
+		toldLetBeShort: "Falló y nadie la miró",
+		toldLetBe: (collie: string) => `${collie} no la miró en media hora.`,
 		captains: "Collies",
 		newCaptain: "Nuevo collie",
 		empty: "Un collie arrea un rebaño de sesiones por vos.",
