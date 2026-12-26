@@ -63,5 +63,5 @@ pi-roam plugin install ./plugins/pi-balancer
 
 - el selector de modelos de Pi Roam, en [Harnesses](plugins/pi-antigravity/picker/LICENSE) y [Modelos por fecha](plugins/pi-model-order/LICENSE);
 - los íconos de [Lucide](plugins/pi-captains/lucide/LICENSE);
-- Rubik y JetBrains Mono, OFL, en [RAM4 look](plugins/pi-ram4-look/README.md#licencias). El logo y el collie que trae son la marca de RAM4 y quedan fuera de la licencia MIT;
+- Rubik y JetBrains Mono, OFL, en [RAM4 look](plugins/pi-ram4-look/README.md#licencias). El logo y el collie que trae son la marca de RAM4 y quedan fuera de la licencia MIT, igual que los dibujos del collie de [Collies](plugins/pi-captains/README.md#licencia);
 - las bibliotecas de [Mail](plugins/pi-mail/vendor/LICENSES.txt) y de [WhatsApp](plugins/pi-whatsapp/vendor/LICENSES.txt).
