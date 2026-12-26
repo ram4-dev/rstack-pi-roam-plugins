@@ -66,7 +66,11 @@ Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtro
 
 **Con qué proveedor.** Con cualquiera de los que Pi trae, también uno compatible (Compatible endpoint). Usa el que ya está cargado en Ajustes, Modelos, sin pedirte la clave.
 
-**Quién pregunta.** Una sesión propia de Inbox, que se crea al prenderlo y se borra al apagarlo. No tiene herramientas ni conversación: cada mensaje va solo y no queda escrito ahí. No aparece en la barra ni en Inbox, pero el dueño del Pi puede encontrarla si la busca. Ocupa unos 110 a 140 MB de memoria mientras trabaja y se apaga sola a los 5 minutos sin mensajes.
+**Quién pregunta.** Una sesión propia de Inbox, que se crea al prenderlo y se borra al apagarlo. No tiene herramientas ni conversación: cada mensaje va solo y no queda escrito ahí. No aparece en la barra, en Inbox ni en los conteos de sesiones. Solo pueden encontrarla el dueño y quien sea Admin de todo el Pi, por ejemplo al elegir a mano una sesión en GitHub PRs o en Automatizaciones.
+
+**Si Pi se actualiza en ese momento,** el mensaje que ya salió no se manda otra vez: sigue con las reglas de siempre. Si lo que se actualiza es Inbox, los que todavía esperaban su turno quedan igual, sin salir. Los que llegan después se ordenan como siempre.
+
+La sesión ocupa unos 110 a 140 MB de memoria mientras trabaja y se apaga sola a los 5 minutos sin mensajes.
 
 **Si Pi no sabe el precio** del modelo, cuenta uno alto (0,35 dólares por millón de entrada). El tope de 3 centavos puede llegar entonces antes que el de 300 mensajes.
 

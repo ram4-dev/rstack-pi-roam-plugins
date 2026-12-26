@@ -8,13 +8,15 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	SelectionList,
 	until as untilOf,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { testServer } from "@earendil-works/pi-roam/v1/testing";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
-import { EnginePlace } from "../engine.ts";
+import { Asking, EnginePlace } from "../engine.ts";
 import { deepseek, endpoint, KEY, MODEL } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
 import { QUOTES, REVIEW } from "./review.ts";
@@ -458,6 +460,80 @@ for (const [what, files] of [
 		undefined,
 		{ copied: true },
 	);
+
+const LISTS = [
+	["pi-captains", ["ram4.captains.captains", "ram4.captains.sessions"]],
+	["pi-balancer", ["ram4.balancer.busy-sessions"]],
+	["pi-machine-usage", ["ram4.machine-usage.working"]],
+	["pi-working-sessions", ["r4code.working-sessions.active", "r4code.working-sessions.sleeping"]],
+	["pi-workspaces", ["ram4.workspaces.asking"]],
+	["pi-inbox", ["ram4.inbox.unseen", "ram4.inbox.captain-places"]],
+] as const;
+run(
+	"nobody but the Pi's owner sees its session, and no list or count of sessions has it, also while it asks",
+	async (p) => {
+		await p.link();
+		await p.on();
+		const [place, session] = (await p.engine()) as [WorkspaceId, WorkspaceId];
+		const server = p.server();
+		p.ai.state.late = 4_000;
+		await p.out.arrive(message("5491155500001@s.whatsapp.net", "te escribo por la obra", { id: "L1" }));
+		await p.until("out", () => p.ai.got.length === 1);
+		const { takenNow } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
+		const owner = await server.client(p.wa.owner, context);
+		const listed = (selection: string) =>
+			owner.root(async (ctx) => {
+				const held = await ctx.get(SelectionList, { screen: "test.lists", selection, workspace: p.wa.pi });
+				const watch = await held.list.watch(ctx);
+				const { rows } = watch.value;
+				await watch.stop();
+				return rows.map(({ row }) => row as string);
+			}, context);
+		// What lists every session there is, to choose one by hand, has it: so these lists do answer.
+		assert.ok((await listed("ram4.github-prs.sessions")).includes(session));
+		const seen: string[] = [];
+		for (const [, names] of LISTS)
+			for (const name of names) {
+				const rows = await listed(name);
+				if (rows.includes(session) || rows.includes(place)) seen.push(name);
+			}
+		assert.deepEqual(seen, []);
+		assert.equal(
+			(await server.host.root((ctx) => takenNow(ctx) as Promise<ReadonlyMap<string, unknown>>, context)).size,
+			0,
+			"it takes no place anywhere",
+		);
+		assert.equal((await p.sessionRow(place, session)).attention, "none");
+		assert.equal(p.ai.got.length, 1, "still asking");
+		// It works nowhere: no machine has it.
+		const { workplaceOf } = await import(join(PLUGINS, "pi-balancer/taken.ts"));
+		assert.equal(await server.host.root((ctx) => workplaceOf(session, ctx), context), null);
+		// Others of this Pi, up to who may make anything in it.
+		for (const role of ["viewer", "participant", "editor", "admin"] as const) {
+			const other = await person(server, { name: `Otra ${role}`, in: [p.wa.pi], role }, context);
+			const client = await server.client(other, context);
+			const rows = await client.root(async (ctx) => {
+				const watch = await (await ctx.get(Workspace, { workspace: p.wa.pi })).children.watch(ctx);
+				await watch.stop();
+				return watch.value.rows.filter(({ presence }) => presence.kind === "present").map((each) => each.workspace);
+			}, context);
+			// Pi shows whoever is Admin of all of it every place there is: there is nothing said in this one.
+			assert.equal(rows.includes(place), role === "admin", role);
+			await assert.rejects(
+				client.root((ctx) => ctx.get(Asking, { session: session as never }), context),
+				role,
+			);
+			if (role !== "admin")
+				await assert.rejects(
+					client.root((ctx) => ctx.get(AgentConversation, { conversation: "1", session } as never), context),
+				);
+		}
+		// Not even its owner can ask through it.
+		await assert.rejects(owner.root((ctx) => ctx.get(Asking, { session: session as never }), context));
+	},
+	undefined,
+	{ beside: ["pi-github-prs", ...LISTS.map(([name]) => name).filter((name) => name !== "pi-inbox")] },
+);
 
 run("off wins over an on that was pressed before, however they cross", async (p) => {
 	await p.link();

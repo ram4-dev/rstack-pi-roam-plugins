@@ -68,7 +68,8 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 - **Una respuesta rara es de ese mensaje:** si el proveedor contesta pero se niega, los demás siguen. Sin saldo, sin red o tarde, esperan todos.
 - **Pregunta una sesión propia** (`engine.server.ts`, `worker.ts`). Pi entrega el acceso de un proveedor compatible solo con la revisión de su modelo, y esa la tiene el worker de una sesión. Así la clave queda en el código de Pi. No hay turno ni conversación: una `Task` pregunta con los modelos de la sesión. En disco queda el número de la pregunta; el texto, solo en memoria.
 - **Lo único nuestro en el camino del pedido** es `model-request.ts`: corta otra dirección o una redirección, y pide que no piense. No mira los encabezados, donde va la clave.
-- **No se puede esconder del dueño:** Pi le muestra todo. Se saca de la barra por su icono (`data-inbox-engine`), como la entrada de Inbox.
+- **Una actualización corta la pregunta en curso** (`Cut`). No es una falla del modelo: no avisa ni espera 10 minutos, salvo tres seguidas. Lo que no había salido se pregunta en la próxima vuelta, si el servidor de Inbox sigue siendo el mismo; lo que sí, nunca más.
+- **No se puede esconder del dueño ni de un Admin de todo el Pi:** Pi les muestra todo. No trabaja en ninguna máquina ni figura como trabajando, así que nadie la cuenta. Se saca de la barra por su icono (`data-inbox-engine`), como la entrada de Inbox.
 - **Apagar gana:** cuenta lo último que se apretó, aunque lo otro termine después.
 - **La plata:** se reserva antes lo más que puede costar. Si no dicen cuánto gastó, se cobra la reserva entera. Sin precio conocido se usa el de DeepSeek. El día es el de la persona.
 - **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Apagado, todo es como era.
