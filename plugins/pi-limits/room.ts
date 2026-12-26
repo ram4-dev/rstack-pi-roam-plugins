@@ -25,7 +25,7 @@ function measured(tabs: HTMLElement | undefined): number {
 	const group = tabs?.parentElement;
 	const end = document.querySelector("[data-title-bar] [data-title-bar-slot='end']");
 	if (group == null || end === null) return share;
-	const title = document.querySelector("[data-title-bar-title]")?.childElementCount ? TITLE_PX : 0;
+	const title = (document.querySelector<HTMLElement>("[data-title-bar-title]")?.offsetWidth ?? 0) > 1 ? TITLE_PX : 0;
 	const free = end.getBoundingClientRect().left - group.getBoundingClientRect().left - TABS_PX - title;
 	return Math.max(LEAST_PX, Math.min(share, free));
 }

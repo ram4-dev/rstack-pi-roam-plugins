@@ -5,23 +5,22 @@ import { useEffect, useRef } from "react";
 import { Limits } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Source, SourceAnswer, SourceRow } from "./source.web.ts";
-import { runningOut } from "./view.ts";
+import { nameOf, runningOut } from "./view.ts";
 
-const READ = ["providers"] as const;
+const READ = ["accounts"] as const;
 
 const Feed: Source["Feed"] = ({ workspace, ask, onAnswer }) => {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Limits, { workspace }, READ);
-	const lines = hold.kind === "ready" ? hold.held.data.providers : [];
+	const lines = hold.kind === "ready" ? hold.held.data.accounts : [];
 	const words = ask.words.trim().toLowerCase();
 	const rows = runningOut(lines, Date.now())
 		.map(({ line, window, mark }): SourceRow => {
-			const name = line.machine === "" ? line.name : t("onMachine", line.name, line.machine);
 			const left = Math.max(1, Math.round((window.resetsAt - Date.now()) / 60_000));
 			const of = t("windowName", window.minutes);
 			return {
 				id: `${line.id} ${window.minutes} ${window.scope}`,
-				...{ who: name, person: "", group: false, at: line.at, unread: 1, waits: true, muted: false },
+				...{ who: nameOf(line), person: "", group: false, at: line.at, unread: 1, waits: true, muted: false },
 				subject: t(
 					"used",
 					window.scope === "" ? of : t("windowOf", of, window.scope),
@@ -49,11 +48,11 @@ const View: Source["View"] = ({ workspace, id }) => {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Limits, { workspace }, READ);
 	const line =
-		hold.kind === "ready" ? hold.held.data.providers.find((each) => id.startsWith(`${each.id} `)) : undefined;
+		hold.kind === "ready" ? hold.held.data.accounts.find((each) => id.startsWith(`${each.id} `)) : undefined;
 	if (line === undefined) return null;
 	return (
-		<div data-limits-notice={line.name} style={{ padding: "var(--semantic-dimension-space-padding-large)" }}>
-			<h3>{line.name}</h3>
+		<div data-limits-notice={nameOf(line)} style={{ padding: "var(--semantic-dimension-space-padding-large)" }}>
+			<h3>{nameOf(line)}</h3>
 			<ul>
 				{line.windows.map((window) => (
 					<li key={`${window.minutes} ${window.scope}`}>

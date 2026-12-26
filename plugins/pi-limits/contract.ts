@@ -1,5 +1,6 @@
 // What the page reads: each provider's limits as it last told them, and what the sessions its reader may read consumed.
-// Nothing here carries a credential, a header or an account's identity: a failure is one of `WHYS`, never its text.
+// Nothing here carries a credential, a header, a mail or an account's own id, only a digest of it: a failure is one of
+// `WHYS`, never its text.
 import {
 	arr,
 	bool,
@@ -75,29 +76,49 @@ export const WHYS = [
 	"changed",
 	"offline",
 	"notInstalled",
+	"noAccount",
 ] as const;
 export type Why = (typeof WHYS)[number];
 
-export const ProviderLimits = obj({
-	/** The provider, and the machine for one whose limits a machine tells. */
-	id: str(),
+/** A provider of the place, whether or not it tells a limit. */
+export const Provider = obj({
 	provider: ProviderId,
 	kind: KindName,
 	/** pi-ai's id of the provider, by which what was consumed is told. */
 	type: str(),
 	name: str(),
-	/** The machine that told; `""`: Pi asked the provider itself. */
-	machine: str(),
+});
+export type Provider = Static<typeof Provider>;
+
+/** One account's limits, wherever it is signed in; or a provider's, when it has no account that can be told. */
+export const AccountLimits = obj({
+	/** `family:digest` of an account, the same on every machine; `family:` while it is being asked; else the provider's own. */
+	id: str(),
+	/** Those of one family may be of one account: Claude Code and Pi's Anthropic. */
+	family: str(),
+	/** `unknown`: signed in, but nothing says as whom, so it is joined to none. `none`: no account to speak of. */
+	account: oneOf("known", "unknown", "asking", "none"),
+	providers: arr(ProviderId),
+	kind: KindName,
+	name: str(),
+	/** What tells it from another account of its family here; `""`: there is no other. */
+	hint: str(),
+	/** Where it is signed in; `""`: in Pi itself. `reached`: it can be asked there now. */
+	places: arr(obj({ machine: str(), reached: bool() })),
 	/** `waiting`: not asked yet. `silent`: it tells no limit. `failed`: `windows` are of `at`, from before. */
 	state: oneOf("waiting", "ok", "silent", "failed"),
 	why: oneOf(...WHYS),
-	/** Whether what tells it is documented for this use. */
+	/** Whether what told it is documented for this use. */
 	documented: bool(),
 	/** When it last told; 0: never. */
 	at: int(),
 	windows: arr(LimitWindow),
 });
-export type ProviderLimits = Static<typeof ProviderLimits>;
+export type AccountLimits = Static<typeof AccountLimits>;
+
+/** Harnesses that say nothing from a machine, and why: a line of the panel, and nothing in the bar. */
+export const Apart = obj({ machine: str(), why: oneOf(...WHYS), names: arr(str()) });
+export type Apart = Static<typeof Apart>;
 
 export const Totals = obj({ input: int(), output: int(), cacheRead: int(), cacheWrite: int(), cost: num() });
 export type Totals = Static<typeof Totals>;
@@ -108,7 +129,7 @@ export const Report = obj({
 	since: int(),
 	/** One for each of `starts`: from it to the next. */
 	buckets: arr(Totals),
-	/** `type`: a provider's, as `ProviderLimits` says it; the accounts of one type are together. */
+	/** `type`: a provider's, as `Provider` says it; the accounts of one type are together. */
 	models: arr(obj({ type: str(), model: str(), totals: Totals })),
 	/** Those that took the most, the first first. */
 	sessions: arr(obj({ session: SessionId, totals: Totals })),
@@ -118,11 +139,15 @@ export type Report = Static<typeof Report>;
 
 /** The providers of `workspace` that its reader may see there; asked again only while someone holds this. */
 export const Limits = limitsPlugin.remote("limits", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { providers: whileFollowed(arr(ProviderLimits)) },
+	state: {
+		providers: whileFollowed(arr(Provider)),
+		accounts: whileFollowed(arr(AccountLimits)),
+		apart: whileFollowed(arr(Apart)),
+	},
 	methods: {
 		/** Asks now those not asked in the last minute; one that said to wait keeps its wait. */
 		refresh: method(obj({}), nul()),
@@ -130,7 +155,7 @@ export const Limits = limitsPlugin.remote("limits", {
 	},
 });
 
-/** What each person sees: the bar, and the providers left out of it. */
+/** What each person sees: the bar, and what is left out of it: an account, or a provider with all its accounts. */
 export const Shown = limitsPlugin.preference<{ bar: boolean; hidden: string[] }>("shown", {
 	version: 1,
 	schema: obj({ bar: bool(), hidden: arr(str(), { max: 200 }) }),

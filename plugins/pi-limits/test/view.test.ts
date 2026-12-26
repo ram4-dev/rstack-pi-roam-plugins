@@ -1,28 +1,34 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import type { LimitWindow, ProviderLimits } from "../contract.ts";
+import type { AccountLimits, LimitWindow } from "../contract.ts";
 import { reportOf } from "../report.ts";
 import type { Hour } from "../store.ts";
-import { type Chip, chipsOf, fit, levelOf, runningOut, STALE_MS, startsOf, topOf } from "../view.ts";
+import {
+	type Chip,
+	chipsOf,
+	fit,
+	hiddenWith,
+	isHidden,
+	levelOf,
+	runningOut,
+	STALE_MS,
+	startsOf,
+	topOf,
+} from "../view.ts";
 
 const NOW = 1_800_000_000_000;
 const win = (minutes: number, percent: number, more: Partial<LimitWindow> = {}): LimitWindow => ({
 	...{ minutes, percent, scope: "", resetsAt: NOW + 60_000 },
 	...more,
 });
-const line = (provider: string, windows: LimitWindow[], more: Partial<ProviderLimits> = {}): ProviderLimits => ({
-	...{
-		id: provider,
-		provider: provider as ProviderId,
-		kind: "k" as ProviderLimits["kind"],
-		type: "k",
-		name: provider,
-	},
-	...{ machine: "", state: "ok", why: "none", documented: true, at: NOW, windows },
+const line = (provider: string, windows: LimitWindow[], more: Partial<AccountLimits> = {}): AccountLimits => ({
+	...{ id: provider, family: provider, account: "known", providers: [provider as ProviderId] },
+	...{ kind: "k" as AccountLimits["kind"], name: provider, hint: "", places: [{ machine: "", reached: true }] },
+	...{ state: "ok", why: "none", documented: true, at: NOW, windows },
 	...more,
 });
-const only = (each: ProviderLimits): Chip => chipsOf([each], [], NOW)[0]!;
+const only = (each: AccountLimits): Chip => chipsOf([each], [], NOW)[0]!;
 
 it("the short window and the week; a window that was renewed says nothing", () => {
 	assert.deepEqual(
@@ -45,20 +51,50 @@ it("a model's own week warns, and shows only when it is about to run out", () =>
 	assert.deepEqual([79.9, 80, 94.9, 95].map(levelOf), ["calm", "near", "near", "reached"]);
 });
 
-it("a harness on two machines is one, the one with least left; a hidden one is none", () => {
+it("what tells no limit, or is off, takes no room in the bar", () => {
 	const lines = [
-		line("a", [win(300, 5)], { id: "a@1", machine: "uno" }),
-		line("a", [win(300, 70)], { id: "a@2", machine: "dos" }),
-		line("b", [], { state: "silent" }),
+		line("a", [win(300, 5)]),
+		line("b", [], { state: "silent", why: "noReport", at: 0 }),
+		line("c", [], { state: "failed", why: "signIn", at: 0 }),
+		line("d", [win(300, 9)], { state: "failed", why: "offline", at: NOW - STALE_MS - 1 }),
+		line("e", [win(300, 9)], { state: "failed", why: "offline" }),
+		line("f", [], { state: "waiting", at: 0 }),
 	];
+	const chips = chipsOf(lines, [], NOW);
 	assert.deepEqual(
-		chipsOf(lines, [], NOW).map((chip) => chip.line.id),
-		["a@2", "b"],
+		chips.map((chip) => chip.line.id),
+		["a", "e", "f"],
 	);
+	assert.equal(chips[1]!.stale, false, "what it said a moment ago still holds");
+});
+
+it("those that don't say whose they are: one, and none beside a known account", () => {
+	const some = [
+		line("x", [win(300, 5)], { id: "x@1", family: "f", account: "unknown" }),
+		line("x", [win(300, 70)], { id: "x@2", family: "f", account: "unknown" }),
+	];
+	const ids = (lines: AccountLimits[]) => chipsOf(lines, [], NOW).map((chip) => chip.line.id);
+	assert.deepEqual(ids(some), ["x@2"]);
+	assert.deepEqual(ids([...some, line("f:1", [win(300, 1)], { family: "f" })]), ["f:1"]);
+});
+
+it("what was hidden by its provider stays hidden, and one of its accounts can come back alone", () => {
+	const of = (id: string, ...providers: string[]) => line(id, [win(300, 5)], { providers: providers as ProviderId[] });
+	const [one, two, both] = [of("f:1", "codex"), of("f:2", "codex"), of("f:3", "codex", "pi")];
+	const rows = [one!, two!, both!];
+	const shown = (hidden: string[]) => rows.filter((row) => !isHidden(row, hidden)).map(({ id }) => id);
+	assert.deepEqual(shown(["codex"]), ["f:3"], "one that is also of a provider in sight is in sight");
+	const back = hiddenWith(["codex", "other"], rows, one!, true);
 	assert.deepEqual(
-		chipsOf(lines, ["a"], NOW).map((chip) => chip.line.id),
-		["b"],
+		[shown(back), back],
+		[
+			["f:1", "f:3"],
+			["other", "f:2"],
+		],
 	);
+	assert.deepEqual(shown(hiddenWith(back, rows, both!, false)), ["f:1"]);
+	const asking = line("f:", [], { account: "asking", state: "waiting", providers: ["codex" as ProviderId] });
+	assert.deepEqual([isHidden(asking, ["f:2"]), isHidden(asking, [])], [true, false]);
 });
 
 it("an old answer, or one that failed since, is told as old", () => {
@@ -77,7 +113,7 @@ it("with less room it says less, the calmest first, and one always shows", () =>
 		(both ? chip.windows : chip.windows.slice(0, 1)).map(() => "5 h 42%").join(" ");
 	const shape = (room: number) => {
 		const { chips: shown, rest } = fit(chips, room, text);
-		return `${shown.map(({ chip, both }) => `${chip.line.provider}${both ? "+" : ""}`).join(" ")} ${rest}`;
+		return `${shown.map(({ chip, both }) => `${chip.line.id}${both ? "+" : ""}`).join(" ")} ${rest}`;
 	};
 	assert.equal(shape(9999), "p1+ p2+ p3+ p4+ p5+ 0");
 	assert.equal(shape(540), "p1 p2 p3 p4+ p5+ 0");

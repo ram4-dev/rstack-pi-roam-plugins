@@ -1,8 +1,10 @@
 // Whose limits a person sees, how each is asked, and what the sessions they may read consumed.
+import { createHash } from "node:crypto";
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	type Context,
 	type Ctx,
 	callerKeyOf,
 	constant,
@@ -13,13 +15,12 @@ import {
 	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
-	type ThingId,
 	ThingsList,
 	type Watchable,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
+import { Machines } from "@earendil-works/pi-roam/v1/environments";
 import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import {
 	callerOfPrincipal,
@@ -33,9 +34,11 @@ import { MachineConnections, type MachineKeep, reachMachine } from "@earendil-wo
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { askMachine, machineTells, type Runs } from "./ask-machine.ts";
-import { askChatgpt, askClaude, askRadius, tokenOf } from "./ask-provider.ts";
-import { KINDS, Limits, type LimitWindow, type ProviderLimits, Shown, typeOf } from "./contract.ts";
+import type { Account } from "./account.ts";
+import { askMachine, type Runs, whoOnMachine } from "./ask-machine.ts";
+import { askChatgpt, askClaude, askRadius, tokenOf, whoOnChatgpt, whoOnClaude, whoOnRadius } from "./ask-provider.ts";
+import { KINDS, Limits, Shown, typeOf } from "./contract.ts";
+import { accountAt, entriesOf, isUnknown, type Knows, reached, type Source, sourcesOf, type Told } from "./entries.ts";
 import { Ledger } from "./own.ts";
 import { limitsPlugin } from "./plugin.ts";
 import { type Ask, Poller } from "./poller.ts";
@@ -50,19 +53,32 @@ type Server = {
 	readonly radius: RadiusAccessValue | undefined;
 	readonly provider: ReturnType<typeof thingAs<typeof ModelProvider>>;
 };
-type Provider = { readonly thing: ThingId; readonly kind: string; readonly name: string };
-/** A machine as far as a line says it; `ready`: it can be asked now. */
-type Machine = { readonly machine: MachineId; readonly name: string; readonly ready: boolean };
+/** What a source answers: its limits, and whose they are as far as it says. */
+type Answer = Told & { readonly account: Account | undefined };
 
 /** A percentage moves slowly, and the addresses that are not documented refuse who asks often. */
 const PROVIDER_MS = 10 * 60_000;
 /** A CLI starts for this one. */
 const MACHINE_MS = 20 * 60_000;
+/** Whose a sign-in is hardly ever changes; one asked for its limits says it again each time. */
+const WHO_MS = 3 * 60 * 60_000;
+const WHO_AGAIN_MS = 20 * 60_000;
+/** One that didn't answer goes after the others of its account for this long. */
+const REST_MS = 60 * 60_000;
+/** How many of an account's are tried in one go. */
+const TRIES = 3;
 
 export default defineFacet((host, facet) => {
 	serveStore(host);
 	facet.contribute(Preferences, [Shown]);
-	const poller = new Poller((line) => console.info(`${new Date().toISOString()} limits: ${line}`));
+	const say = (line: string) => console.info(`${new Date().toISOString()} limits: ${line}`);
+	/** Whose each source is, and the limits of each account. */
+	const who = new Poller<Account>((line) => say(`account of ${line}`), { pauseMs: 500 });
+	const limits = new Poller<Told>(say, { mostMs: TRIES * 60_000 });
+	const knows: Knows = { who: (source) => who.known(source), limits: (key) => limits.known(key) };
+	/** What each page looks at, whose sources may be of the same accounts. */
+	const looked = new Map<object, readonly Source[]>();
+	const resting = new Map<string, number>();
 	let server: (() => Server) | undefined;
 	const now = () => {
 		if (server === undefined) throw invalid("args", "limits: still starting");
@@ -76,7 +92,10 @@ export default defineFacet((host, facet) => {
 		server = () => ({ host: runtime.value.host, keep: connections.value, radius: radius.value, provider });
 		self.open(
 			async () => undefined,
-			() => poller.close(),
+			() => {
+				who.close();
+				limits.close();
+			},
 		);
 		self.onLive((ctx) =>
 			runtime.value.host.root(async (root) => {
@@ -88,43 +107,138 @@ export default defineFacet((host, facet) => {
 		});
 	});
 
-	/** Asks a provider for its limits as Pi's server, once Pi says how it signed in. */
-	const askProvider =
-		(workspace: WorkspaceId, { thing, kind }: Provider): Ask["read"] =>
-		async (context) => {
-			const { host, provider, radius } = now();
-			if (kind === KINDS.radius) return askRadius(radius, context);
-			const token = await host.root(async (root: Root) => {
-				const held = await provider({ workspace, thing: thing as ProviderId }, root).catch(() => {
-					throw new NoLimits("network");
-				});
-				try {
-					const { method, status } = held.info.value;
-					if (method !== "oauth") throw new NoLimits("apiKey");
-					if (kind === KINDS.openai) throw new NoLimits("chatgpt");
-					if (status !== "signedIn") throw new NoLimits("signIn");
-					const use = withTicks(held, "use");
-					if (use === undefined) throw new NoLimits("signIn");
-					return await tokenOf(() => use.authorize({}, root));
-				} finally {
-					held.release();
+	/** The token of one of Pi's own providers, as Pi's server, once Pi says how it signed in. */
+	const authorized = ({ workspace, provider: { provider: thing, kind } }: Source, context: Context) => {
+		const { host, provider } = now();
+		return host.root(async (root: Root) => {
+			const held = await provider({ workspace, thing }, root).catch(() => {
+				throw new NoLimits("network");
+			});
+			try {
+				const { method, status } = held.info.value;
+				if (method !== "oauth") throw new NoLimits("apiKey");
+				if (kind === KINDS.openai) throw new NoLimits("chatgpt");
+				if (status !== "signedIn") throw new NoLimits("signIn");
+				const use = withTicks(held, "use");
+				if (use === undefined) throw new NoLimits("signIn");
+				return await tokenOf(() => use.authorize({}, root));
+			} finally {
+				held.release();
+			}
+		}, context);
+	};
+	/** Whose the last token of each was: only a new one is asked about. */
+	const tokens = new Map<string, { readonly digest: string; readonly account: Account | undefined }>();
+	const whoseIs = async ({ id, provider: { kind } }: Source, token: string, context: Context) => {
+		if (kind !== KINDS.anthropic) return whoOnChatgpt(token);
+		const digest = createHash("sha256").update(token).digest("hex");
+		const before = tokens.get(id);
+		if (before?.digest === digest) return before.account;
+		const account = await whoOnClaude(token, context);
+		tokens.set(id, { digest, account });
+		return account;
+	};
+	const machineOf = async ({ workspace, machine }: Source, context: Context): Promise<Runs> => {
+		const { host, keep } = now();
+		const there = await host
+			.root(
+				async (root: Root) => reachMachine(await root.get(Things, {}), keep, workspace, machine!.machine, root),
+				context,
+			)
+			.catch(() => undefined);
+		if (there === undefined || there.platform !== "posix") throw new NoLimits("offline");
+		return there.env as unknown as Runs;
+	};
+	const askWho = async (source: Source, context: Context): Promise<Account> => {
+		const { kind } = source.provider;
+		if (source.machine !== null) return whoOnMachine(kind, await machineOf(source, context), context);
+		const account =
+			kind === KINDS.radius
+				? whoOnRadius(now().radius)
+				: await whoseIs(source, await authorized(source, context), context);
+		if (account === undefined) throw new NoLimits("noAccount");
+		return account;
+	};
+	const askLimits = async (source: Source, context: Context): Promise<Answer> => {
+		const { kind } = source.provider;
+		const documented = DOCUMENTED.has(kind);
+		if (source.machine !== null)
+			return { ...(await askMachine(kind, await machineOf(source, context), context)), documented };
+		if (kind === KINDS.radius) {
+			const { radius } = now();
+			return { account: whoOnRadius(radius), windows: await askRadius(radius, context), documented };
+		}
+		const token = await authorized(source, context);
+		// Whose it is can fail to be told where its limits are.
+		const account = await whoseIs(source, token, context).catch(() => undefined);
+		const windows = await (kind === KINDS.anthropic ? askClaude(token, context) : askChatgpt(token, context));
+		return { account, windows, documented };
+	};
+
+	/** Those of an account that can be asked now, whoever looks at them: first the ones that answered, Pi's own before. */
+	const askable = (key: string): Source[] => {
+		const all = new Map([...looked.values()].flat().map((source) => [source.id, source]));
+		const after = ({ id, machine }: Source) =>
+			((resting.get(id) ?? 0) > Date.now() ? 2 : 0) + (machine === null ? 0 : 1);
+		return [...all.values()]
+			.filter((source) => reached(source) && accountAt(source, knows)?.key === key)
+			.sort((a, b) => after(a) - after(b));
+	};
+	/** An account's limits from one of its sources: another is asked only when that one doesn't answer. */
+	const askAccount = async (key: string, context: Context): Promise<Told> => {
+		let first: unknown;
+		for (const source of askable(key).slice(0, TRIES)) {
+			try {
+				const { account, ...told } = await askLimits(source, context);
+				if (account?.key === key) {
+					resting.delete(source.id);
+					return told;
 				}
-			}, context);
-			return kind === KINDS.anthropic ? askClaude(token, context) : askChatgpt(token, context);
-		};
-	const askThere =
-		(workspace: WorkspaceId, kind: string, { machine }: Machine): Ask["read"] =>
-		async (context) => {
-			const { host, keep } = now();
-			const reached = await host
-				.root(
-					async (root: Root) => reachMachine(await root.get(Things, {}), keep, workspace, machine, root),
-					context,
-				)
-				.catch(() => undefined);
-			if (reached === undefined || reached.platform !== "posix") throw new NoLimits("offline");
-			return askMachine(kind, reached.env as unknown as Runs, context);
-		};
+				// Another has signed in there since: it is not this account's any more.
+				who.tell(source.id, account ?? "noAccount");
+				first ??= new NoLimits("network");
+			} catch (error) {
+				first ??= error;
+				const { why, waitMs } = error instanceof NoLimits ? error : new NoLimits("network");
+				if (why === "signIn") who.tell(source.id, why);
+				resting.set(source.id, Date.now() + Math.max(REST_MS, waitMs));
+				// It asked the account to wait, by whichever way.
+				if (why === "tooMany") throw error;
+			}
+		}
+		throw first ?? new NoLimits("offline");
+	};
+	const askAlone = async (source: Source, context: Context): Promise<Told> => {
+		const { account, ...told } = await askLimits(source, context);
+		if (account !== undefined) who.tell(source.id, account);
+		return told;
+	};
+
+	const whoAsks = (sources: readonly Source[]): Ask<Account>[] =>
+		sources
+			.filter((source) => source.family !== null && reached(source))
+			// Pi's own first: it answers at once, and names the account.
+			.sort((a, b) => Number(a.machine !== null) - Number(b.machine !== null))
+			.map((source) => ({
+				...{ key: source.id, everyMs: WHO_MS, againMs: WHO_AGAIN_MS },
+				read: (context) => askWho(source, context),
+			}));
+	const everyMs = (source: Source | undefined) => (source?.machine === null ? PROVIDER_MS : MACHINE_MS);
+	const limitsAsks = (sources: readonly Source[]): Ask<Told>[] => {
+		const keys = new Set(sources.filter(reached).flatMap((source) => accountAt(source, knows)?.key ?? []));
+		return [
+			...[...keys].map((key) => ({
+				...{ key, everyMs: everyMs(askable(key)[0]), soonerMs: untilRenewed },
+				read: (context: Context) => askAccount(key, context),
+			})),
+			...sources
+				.filter((source) => isUnknown(source, knows))
+				.map((source) => ({
+					...{ key: source.id, everyMs: everyMs(source), soonerMs: untilRenewed },
+					read: (context: Context) => askAlone(source, context),
+				})),
+		];
+	};
 
 	host.serve(
 		Limits,
@@ -132,47 +246,73 @@ export default defineFacet((host, facet) => {
 			const list = self.get(ThingsList, { workspace, kind: ModelProvider.name, from: "" });
 			const machines = self.get(Machines, { workspace });
 			const changed = self.writable(0);
-			const lines = self.derive([list.list, machines.machines], ([things, there]) =>
-				linesOf(
-					things.rows.flatMap(({ thing, kind, name, hidden }) => (hidden ? [] : [{ thing, kind, name }])),
+			const providers = self.derive([list.list], ([things]) =>
+				things.rows.flatMap(({ thing, kind, name, hidden }) =>
+					hidden ? [] : [{ provider: thing as ProviderId, kind, type: typeOf(kind), name }],
+				),
+			);
+			const sources = self.derive([providers, machines.machines], ([all, there]) =>
+				sourcesOf(
+					workspace,
+					all,
 					there.rows.flatMap(({ machine, name, access, status }) =>
 						access === "use" ? [{ machine, name, ready: status === "ready" }] : [],
 					),
 				),
 			);
-			const asksOf = (all: readonly Line[]): Ask[] =>
-				all.flatMap(({ row: { id }, provider, machine }) => {
-					if (machine !== null && !machine.ready) return [];
-					if (machine !== null)
-						return [{ key: id, everyMs: MACHINE_MS, read: askThere(workspace, provider.kind, machine) }];
-					return ASKED.has(provider.kind)
-						? [{ key: id, everyMs: PROVIDER_MS, read: askProvider(workspace, provider) }]
-						: [];
-				});
+			const entries = self.derive([sources, changed], ([all]) => entriesOf(all, knows));
 			// Followed only while a page shows the bar: that is when limits are asked for.
 			self.onLive(async (ctx) => {
 				const holder = {};
-				const stop = poller.listen(() => changed.set(changed.value + 1));
+				const look = (all: readonly Source[]) => {
+					const before = new Set(
+						looked
+							.get(holder)
+							?.filter(reached)
+							.map(({ id }) => id),
+					);
+					const back = looked.has(holder) ? all.filter((each) => reached(each) && !before.has(each.id)) : [];
+					looked.set(holder, all);
+					who.want(holder, whoAsks(all));
+					limits.want(holder, limitsAsks(all));
+					// A machine that is on again: what failed while it was off needn't wait its turn.
+					for (const source of back) resting.delete(source.id);
+					who.refresh(back.filter(({ id }) => knows.who(id)?.why === "offline").map(({ id }) => id));
+					const keys = back.flatMap((source) => accountAt(source, knows)?.key ?? []);
+					limits.refresh(keys.filter((key) => knows.limits(key)?.state === "failed"));
+				};
+				const stops = [
+					who.listen(() => {
+						changed.set(changed.value + 1);
+						limits.want(holder, limitsAsks(looked.get(holder) ?? []));
+					}),
+					limits.listen(() => changed.set(changed.value + 1)),
+				];
 				ctx.abortSignal?.addEventListener(
 					"abort",
 					() => {
-						stop();
-						poller.want(holder, []);
+						for (const stop of stops) stop();
+						looked.delete(holder);
+						who.want(holder, []);
+						limits.want(holder, []);
 					},
 					{ once: true },
 				);
-				const watch = await lines.watch(ctx);
-				poller.want(holder, asksOf(watch.value));
+				const watch = await sources.watch(ctx);
+				if (ctx.abortSignal?.aborted) return;
+				look(watch.value);
 				watch.start(async (call) => {
-					if (call.kind === "value") poller.want(holder, asksOf(call.value));
+					if (call.kind === "value") look(call.value);
 				});
 			});
 			return {
-				providers: self.derive([lines, changed], ([all]) =>
-					all.map(({ row }) => ({ ...row, ...known(poller, row) })),
-				),
+				providers,
+				accounts: self.derive([entries], ([{ accounts }]) => accounts),
+				apart: self.derive([entries], ([{ apart }]) => apart),
 				refresh: async () => {
-					poller.refresh(lines.value.map(({ row }) => row.id));
+					for (const { id } of sources.value) resting.delete(id);
+					who.refresh(sources.value.map(({ id }) => id));
+					limits.refresh(entries.value.accounts.map(({ id }) => id));
 					return null;
 				},
 				report: async ({ starts }, ctx) => {
@@ -213,45 +353,16 @@ export default defineFacet((host, facet) => {
 	);
 });
 
-/** Those asked by the server; a harness is asked on its machines. */
-const ASKED: ReadonlySet<string> = new Set([KINDS.anthropic, KINDS.openai, KINDS.openaiCodex, KINDS.radius]);
 /** What their providers document for this use. */
 const DOCUMENTED: ReadonlySet<string> = new Set([KINDS.radius, KINDS.codex, KINDS.claudeCode]);
 
-type Line = { row: ProviderLimits; provider: Provider; machine: Machine | null };
-
-/** A line for each provider, and for each machine of one whose limits its machines tell. */
-function linesOf(providers: readonly Provider[], machines: readonly Machine[]): Line[] {
-	return providers.flatMap((provider): Line[] => {
-		const { thing, kind, name } = provider;
-		const line = (id: string, machine: Machine | null): Line => ({
-			row: {
-				...{ id, provider: thing as ProviderId, kind: kind as ProviderLimits["kind"], type: typeOf(kind), name },
-				...{ machine: machine?.name ?? "", documented: DOCUMENTED.has(kind) },
-				...{ state: "silent", why: machine?.ready ? "none" : (WHY_NOT[kind] ?? "unknown"), at: 0, windows: [] },
-			},
-			provider,
-			machine,
-		});
-		if (machineTells(kind) && machines.length > 0)
-			return machines.map((machine) => line(`${thing}@${machine.machine}`, machine));
-		return [line(thing, null)];
-	});
-}
-const WHY_NOT: Readonly<Record<string, ProviderLimits["why"]>> = {
-	[KINDS.compatible]: "ownAddress",
-	[KINDS.claudeCode]: "offline",
-	[KINDS.codex]: "offline",
-	[KINDS.antigravity]: "noReport",
-	[KINDS.openCode]: "noReport",
-};
-
-/** What is known of a line's limits, over what it says before it was asked. */
-function known(poller: Poller, { id, kind, why }: ProviderLimits): Partial<ProviderLimits> {
-	const answer = poller.known(id);
-	if (answer !== undefined) return { ...answer, windows: answer.windows as LimitWindow[] };
-	return ASKED.has(kind) || (id.includes("@") && why !== "offline") ? { state: "waiting", why: "none" } : {};
-}
+const MINUTE_MS = 60_000;
+/** A window about to be renewed: what it says then is what matters. */
+const untilRenewed = ({ windows }: Told): number =>
+	Math.min(
+		...windows.map(({ resetsAt }) => resetsAt + MINUTE_MS - Date.now()).filter((ms) => ms > MINUTE_MS),
+		Number.POSITIVE_INFINITY,
+	);
 
 /** How many sessions are checked at once. */
 const BATCH = 16;

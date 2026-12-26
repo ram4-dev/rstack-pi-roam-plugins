@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "test.limits-boxes",
+	"version": "0.1.0",
+	"title": "Test machines",
+	"description": "Machines with a home of their own, and in it the CLIs a test signs in.",
+	"requires": ["pi.environments"]
+}

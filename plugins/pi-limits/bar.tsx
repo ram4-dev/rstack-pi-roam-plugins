@@ -19,17 +19,17 @@ import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type PreferenceControlProps, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { KINDS, Limits, type LimitWindow, type ProviderLimits, Shown } from "./contract.ts";
+import { type AccountLimits, KINDS, Limits, type LimitWindow, Shown } from "./contract.ts";
 import styles from "./limits.module.css";
 import { messages, type Words } from "./messages.ts";
 import { Panel } from "./panel.tsx";
 import { limitsPlugin } from "./plugin.ts";
 import { useRoom } from "./room.ts";
-import { type Chip, chipsOf, fit, fullest, levelOf } from "./view.ts";
+import { type Chip, chipsOf, fit, fullest, levelOf, nameOf } from "./view.ts";
 
 export const OpenLimits: Command = { id: limitsPlugin.id("open"), title: messages.message("open") };
 
-const READ = ["providers"] as const;
+const READ = ["providers", "accounts", "apart"] as const;
 const SHEET = "limits";
 
 export function LimitsBar() {
@@ -61,21 +61,24 @@ function Bar({
 	const hold = useHeld(Limits, { workspace: useHere() }, READ);
 	const ready = hold.kind === "ready" ? hold.held : undefined;
 	// Going from one place to another keeps what was shown until the new one answers.
-	const last = useRef<readonly ProviderLimits[] | undefined>(undefined);
+	const last = useRef<readonly AccountLimits[] | undefined>(undefined);
 	// Someone who isn't let in here, a guest at Home, has no limits to see.
 	const none = hold.kind === "unavailable" || hold.kind === "failed";
-	const lines = ready?.data.providers ?? (none ? [] : last.current);
+	const lines = ready?.data.accounts ?? (none ? [] : last.current);
 	useEffect(() => {
-		if (ready !== undefined) last.current = ready.data.providers;
+		if (ready !== undefined) last.current = ready.data.accounts;
 	}, [ready]);
 	const now = useMinute();
 	const narrow = useNarrowViewport();
 	const room = useRoom(narrow);
 	const chips = useMemo(() => chipsOf(lines ?? [], shown.hidden, now), [lines, shown.hidden, now]);
 	const text = (chip: Chip, both: boolean) =>
-		windowsOf(chip, both)
-			.map((window) => `${t("windowShort", window.minutes)} ${t("percent", window.percent)}`)
-			.join(" ") || emptyText(chip, both, t);
+		[
+			...(chip.line.hint === "" ? [] : [chip.line.hint]),
+			...windowsOf(chip, both).map(
+				(window) => `${t("windowShort", window.minutes)} ${t("percent", window.percent)}`,
+			),
+		].join(" ") || ASKING;
 	const { chips: fitted, rest } = fit(chips, room, text);
 	const worst = chips.reduce(
 		(level, chip) => (rank(chip) > rank({ level }) ? chip.level : level),
@@ -96,7 +99,7 @@ function Bar({
 						type="button"
 					>
 						{fitted.map(({ chip, both }) => (
-							<ChipView both={both} chip={chip} key={chip.line.provider} t={t} />
+							<ChipView both={both} chip={chip} key={chip.line.id} t={t} />
 						))}
 						{rest > 0 ? <span className={styles.rest}>{t("more", rest)}</span> : null}
 						{chips.length === 0 ? (
@@ -116,10 +119,7 @@ const windowsOf = (chip: Chip, both: boolean): readonly LimitWindow[] => {
 	return both || one === undefined ? chip.windows : [one];
 };
 /** What a chip with no window to show says. */
-function emptyText({ line }: Chip, both: boolean, t: Words): string {
-	if (line.state === "waiting" || line.state === "ok") return "…";
-	return both ? t("noLimit") : "–";
-}
+const ASKING = "…";
 
 function ChipView({ chip, both, t }: { readonly chip: Chip; readonly both: boolean; readonly t: Words }) {
 	const { line, level, stale } = chip;
@@ -127,13 +127,14 @@ function ChipView({ chip, both, t }: { readonly chip: Chip; readonly both: boole
 	return (
 		<span className={styles.chip} data-level={level} data-stale={stale ? "" : undefined} title={chipWords(chip, t)}>
 			<Mark kind={line.kind} />
+			{line.hint === "" ? null : <span className={styles.name}>{line.hint}</span>}
 			{windows.map((window) => (
 				<span className={styles.window} data-level={levelOf(window.percent)} key={window.minutes}>
 					<span className={styles.name}>{t("windowShort", window.minutes)}</span>
 					<span className={styles.percent}>{t("percent", window.percent)}</span>
 				</span>
 			))}
-			{windows.length === 0 ? <span className={styles.name}>{emptyText(chip, both, t)}</span> : null}
+			{windows.length === 0 ? <span className={styles.name}>{ASKING}</span> : null}
 			{level === "calm" ? null : level === "near" ? <WarningIcon /> : <ErrorIcon />}
 			{stale || line.state === "failed" ? <span className={styles.old}>?</span> : null}
 		</span>
@@ -142,13 +143,12 @@ function ChipView({ chip, both, t }: { readonly chip: Chip; readonly both: boole
 
 /** A chip in words, for who hears it or rests on it. */
 function chipWords({ line, windows, level, stale }: Chip, t: Words): string {
-	const name = line.machine === "" ? line.name : t("onMachine", line.name, line.machine);
 	const said =
 		windows.length > 0
 			? windows.map(({ minutes, percent }) => t("used", t("windowName", minutes), t("percent", percent)))
-			: [line.state === "waiting" ? t("waiting") : line.state === "ok" ? t("renewed") : t("noLimit")];
+			: [t(line.state === "waiting" ? "waiting" : "renewed")];
 	const warned = level === "calm" ? [] : [t(level)];
-	return `${name}: ${[...said, ...warned, ...(stale ? [t("stale", line.at)] : [])].join(", ")}`;
+	return `${nameOf(line)}: ${[...said, ...warned, ...(stale ? [t("stale", line.at)] : [])].join(", ")}`;
 }
 
 /** Pi's own mark of the company; a harness wears its maker's. */
@@ -158,8 +158,8 @@ const MAKERS: Readonly<Record<string, string>> = {
 	[KINDS.antigravity]: "pi.providers.google",
 	[KINDS.openCode]: "pi.providers.opencode",
 };
-export function Mark({ kind }: { readonly kind: ProviderLimits["kind"] }) {
-	return <ProviderMark kind={(MAKERS[kind] ?? kind) as ProviderLimits["kind"]} size="16px" />;
+export function Mark({ kind }: { readonly kind: AccountLimits["kind"] }) {
+	return <ProviderMark kind={(MAKERS[kind] ?? kind) as AccountLimits["kind"]} size="16px" />;
 }
 
 /** The time, a minute at a time. */

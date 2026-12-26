@@ -6,7 +6,7 @@ import { NoLimits } from "../read.ts";
 
 const MINUTE = 60_000;
 const WINDOWS: LimitWindow[] = [{ minutes: 300, scope: "", percent: 10, resetsAt: 0 }];
-let poller: Poller;
+let poller: Poller<LimitWindow[]>;
 let said: string[];
 
 beforeEach(() => {
@@ -26,12 +26,16 @@ async function pass(ms: number) {
 		for (let i = 0; i < 6; i++) await Promise.resolve();
 	}
 }
-function ask(key: string, answer: () => LimitWindow[], times: number[] = []): Ask & { times: number[] } {
+function ask(key: string, answer: () => LimitWindow[], times: number[] = []): Ask<LimitWindow[]> & { times: number[] } {
 	const read = async () => {
 		times.push(Date.now());
 		return answer();
 	};
-	return { key, everyMs: 10 * MINUTE, read, times };
+	const soonerMs = ([first]: LimitWindow[]) => {
+		const ms = first!.resetsAt + MINUTE - Date.now();
+		return ms > MINUTE ? ms : Number.POSITIVE_INFINITY;
+	};
+	return { key, everyMs: 10 * MINUTE, read, soonerMs, times };
 }
 
 it("asks one at a time with a pause, then waits its turn, and stops when nobody looks", async () => {
@@ -61,7 +65,7 @@ it("a failure keeps what it last said, and is asked less and less", async () => 
 	const { at } = poller.known("a")!;
 	fails = true;
 	await pass(75 * MINUTE);
-	assert.deepEqual(poller.known("a"), { state: "failed", why: "refused", at, windows: WINDOWS });
+	assert.deepEqual(poller.known("a"), { state: "failed", why: "refused", at, value: WINDOWS });
 	const gaps = one.times.slice(1).map((time, i) => Math.round((time - one.times[i]!) / MINUTE));
 	assert.deepEqual(gaps, [10, 10, 20], "10, then twice each time");
 	assert.deepEqual(said, ["a ok", "a refused"], "said once, with nothing of the answer");
