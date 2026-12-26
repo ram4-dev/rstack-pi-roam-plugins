@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { Cancelled, Dex, Unreachable } from "../dex.ts";
 import { effectOn } from "../engine.ts";
-import { api } from "./api.ts";
+import { api, CREATURE } from "./api.ts";
 
 let folder: string;
 const fake = api();
@@ -154,13 +154,13 @@ it("an answer that says nothing isn't taken nor kept; and one kept from before i
 		const { creatures } = await dex().team(3);
 		const id = creatures[0]!.id;
 		for (const [file, text] of [
-			[`pokemon-${id}.json`, "{}"],
+			[`${CREATURE}-${id}.json`, "{}"],
 			["type-1.json", '{"id":"k1"'],
-			[`pokemon-species-${id}.json`, '{"es":"","en":7}'],
+			[`${CREATURE}-species-${id}.json`, '{"es":"","en":7}'],
 		] as const)
 			await writeFile(join(own, file), text);
 		assert.deepEqual((await dex().team(3)).creatures[0], creatures[0]);
-		assert.doesNotMatch(await readFile(join(own, `pokemon-${id}.json`), "utf8"), /^\{\}$/);
+		assert.doesNotMatch(await readFile(join(own, `${CREATURE}-${id}.json`), "utf8"), /^\{\}$/);
 	});
 });
 
@@ -168,11 +168,11 @@ it("a creature with a stat missing isn't played with", () =>
 	apart(
 		async (dex, own) => {
 			await assert.rejects(dex().team(3), Unreachable);
-			assert.ok((await readdir(own)).every((file) => !/^pokemon-\d/.test(file)));
+			assert.ok((await readdir(own)).every((file) => !new RegExp(`^${CREATURE}-\\d`).test(file)));
 		},
 		async (url, answer) => {
 			const said = await answer();
-			if (!/\/pokemon\/\d+$/.test(url)) return said;
+			if (!new RegExp(`/${CREATURE}/\\d+$`).test(url)) return said;
 			const body = (await said.json()) as { stats: { base_stat?: number }[] };
 			delete body.stats[0]!.base_stat;
 			return Response.json(body);
@@ -224,7 +224,7 @@ it("nobody is followed to another place, nor a picture out of its folder", () =>
 		async (url, answer, init) => {
 			assert.equal(init?.redirect, "error");
 			const said = await answer();
-			if (!url.endsWith("/pokemon/7")) return said;
+			if (!url.endsWith(`/${CREATURE}/7`)) return said;
 			const body = (await said.json()) as { sprites: object };
 			const out = "https://raw.githubusercontent.com/PokeAPI/sprites/";
 			body.sprites = { front_default: `${out}../../other/x.png`, back_default: `${out}%2e%2e/%2e%2e/other/x.png` };
