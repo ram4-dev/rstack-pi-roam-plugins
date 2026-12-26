@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.dictation",
+	"version": "0.1.0",
+	"title": "Dictado",
+	"description": "Speak instead of typing: a microphone beside Send, heard by Hex on a machine of yours, never sent on its own.",
+	"default": "off",
+	"requires": ["pi.environments", "pi.preferences", "pi.transcript"]
+}

@@ -1,0 +1,113 @@
+.mic {
+	position: relative;
+	touch-action: none;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* It listens: a ring that grows with the voice, so it shows without the line below. */
+.mic[data-dictate="listening"] {
+	color: var(--semantic-color-text-negative);
+}
+.mic[data-dictate="listening"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: currentcolor;
+	opacity: 0.16;
+	transform: scale(calc(1 + var(--level, 0) * 0.35));
+	transition: transform 90ms linear;
+	pointer-events: none;
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+.line [role="alert"] {
+	color: var(--semantic-color-text-primary);
+	font-weight: inherit;
+}
+
+.clock {
+	color: var(--semantic-color-text-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.meter {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	block-size: 16px;
+	color: var(--semantic-color-text-negative);
+}
+.meter > span {
+	inline-size: 3px;
+	block-size: calc(3px + 13px * var(--level, 0) * var(--share));
+	background: currentcolor;
+	transition: block-size 90ms linear;
+}
+
+@media (pointer: coarse) {
+	/* Room for a finger. */
+	.mic {
+		min-inline-size: 40px;
+		min-block-size: 40px;
+	}
+	.escape {
+		display: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.mic[data-dictate="listening"]::before,
+	.meter > span {
+		transition: none;
+	}
+}
+
+.setup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+/* In line with the rows above, whose text has this room. */
+.switch,
+.words {
+	padding-inline: 6px;
+}
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+.words {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.words h3 {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+}
+.word {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
