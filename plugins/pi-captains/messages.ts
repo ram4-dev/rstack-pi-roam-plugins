@@ -340,6 +340,33 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Stopped",
 		sheep_pastando: "Free for more work",
 		neverReported: "Quiet, no report yet",
+		owedCount: (count: number) =>
+			count === 1 ? "1 report not attended to yet" : `${count} reports not attended to yet`,
+		owedOpen: "Not attended to",
+		owedOwner: "Waits for you",
+		owedSession: (name: string) => (name === "" ? "Waits for another session" : `Waits for ${name}`),
+		owedDate: (at: number) => `Comes back ${formatTime(at, WHEN)}`,
+		owedMark: "Mark as attended",
+		owedMarkOf: (name: string) => `Mark the report of ${name} as attended`,
+		owedEvery: "Send reports again",
+		owedEveryHint:
+			"What the collie hasn't attended to goes to it again, all in one message: after this long, then less often. Never while it works.",
+		owedLate: "Tell me if it doesn't attend to them",
+		owedLateHint: "Once, when a report has waited this long.",
+		owedNever: "Never",
+		owedMinutes: (count: number) =>
+			count < 60 ? `${count} minutes` : count === 60 ? "1 hour" : `${count / 60} hours`,
+		unattended: "A collie isn't attending to its flock",
+		unattendedLine: (name: string, count: number) =>
+			count === 1 ? `${name}: 1 report waits` : `${name}: ${count} reports wait`,
+		unattended_working:
+			"It is still on the same work and hasn't got to them. If it is stuck, stop it: the reports are kept and go to it again.",
+		unattended_idle: "It isn't working, and left them. Ask it about them in its chat.",
+		unattended_stopped: "It was stopped. Write to it to go on: the reports are kept.",
+		unattended_failed: "Its last run failed. Look at its chat to see why.",
+		unattended_away: "Its session is archived. Restore it, or mark the reports as attended in the flock.",
+		unattendedOver: "They were attended to since.",
+		seen: "Got it",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`A field with ${collies === 1 ? "one collie" : `${collies} collies`} and ${sheep === 1 ? "one sheep" : `${sheep} sheep`}. The list of collies says the same.`,
@@ -647,6 +674,32 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Detenida",
 		sheep_pastando: "Libre para más trabajo",
 		neverReported: "Quieta, sin informes todavía",
+		owedCount: (count: number) => (count === 1 ? "Falta atender 1 informe" : `Falta atender ${count} informes`),
+		owedOpen: "Sin atender",
+		owedOwner: "Te espera",
+		owedSession: (name: string) => (name === "" ? "Espera a otra sesión" : `Espera a ${name}`),
+		owedDate: (at: number) => `Vuelve el ${formatTime(at, WHEN)}`,
+		owedMark: "Marcar como atendido",
+		owedMarkOf: (name: string) => `Marcar como atendido el informe de ${name}`,
+		owedEvery: "Reenviar informes",
+		owedEveryHint:
+			"Lo que el collie no atendió le vuelve a llegar, todo en un mensaje: pasado este tiempo, y después más espaciado. Nunca mientras trabaja.",
+		owedLate: "Avisarme si no los atiende",
+		owedLateHint: "Una vez, cuando un informe lleva este tiempo esperando.",
+		owedNever: "Nunca",
+		owedMinutes: (count: number) =>
+			count < 60 ? `${count} minutos` : count === 60 ? "1 hora" : `${count / 60} horas`,
+		unattended: "Un collie no está atendiendo a su rebaño",
+		unattendedLine: (name: string, count: number) =>
+			count === 1 ? `${name}: 1 informe espera` : `${name}: ${count} informes esperan`,
+		unattended_working:
+			"Sigue con el mismo trabajo y no llegó a ellos. Si está trabado, detenelo: los informes quedan guardados y le vuelven a llegar.",
+		unattended_idle: "No está trabajando y los dejó. Preguntale por ellos en su chat.",
+		unattended_stopped: "Lo detuvieron. Escribile para que siga: los informes quedan guardados.",
+		unattended_failed: "Su última ejecución falló. Mirá su chat para ver por qué.",
+		unattended_away: "Su sesión está archivada. Restaurala, o marcá los informes como atendidos en el rebaño.",
+		unattendedOver: "Ya los atendió.",
+		seen: "Entendido",
 		lobby: "Lobby",
 		lobbyField: (collies: number, sheep: number) =>
 			`Un campo con ${collies === 1 ? "un collie" : `${collies} collies`} y ${sheep === 1 ? "una oveja" : `${sheep} ovejas`}. La lista de collies dice lo mismo.`,

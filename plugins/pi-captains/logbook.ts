@@ -49,6 +49,7 @@ import {
 import { sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
+import { Oweds, owedOf, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -138,7 +139,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings],
+		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Oweds],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -151,6 +152,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			// Only added to since.
 			8: {},
 			9: {},
+			10: {},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -202,6 +204,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const tracking = trackerOf(self, thing);
 			const board = boardOf(self, thing);
+			const owed = owedOf(self, thing);
 			/** Adds or changes an issue of the logbook's own. */
 			const localIssue = async (
 				{ id, title, status, session }: Partial<Book["issues"][number]>,
@@ -585,6 +588,25 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
 					return forgetPending(id, ctx);
 				},
+				owed: () => self.derive([owed.value.value], ([all]) => shownOwed(all)),
+				owedPast: async () => [...owed.value.value.value.past],
+				attend: async ({ reports }, ctx) => {
+					const { home, captain } = lead();
+					return asServer(async (root) => {
+						const crew = new Set((await crewOf(home, captain, root)).map((row) => sessionOf(row.workspace)));
+						const said = [];
+						for (const each of reports) said.push(await owed.attend(each, crew, root));
+						return said;
+					}, ctx);
+				},
+				markAttended: async ({ run }, ctx) => {
+					await owed.mark(run, ctx);
+					return null;
+				},
+				setOwed: async (times, ctx) => {
+					await owed.times(times, ctx);
+					return null;
+				},
 				listCrew: (_args, ctx) => {
 					const { home, captain } = lead();
 					const { reports } = now();
@@ -616,7 +638,13 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { home, captain } = lead();
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
+						// Before it is sent: only a report the collie had by then is answered by this.
+						const run = await owed.received(session, root).catch((error: unknown) => {
+							reportError("collies: it is not known whether a report was received", error, root);
+							return undefined;
+						});
 						await send(captain, home, session, message, call, steer === "now" ? "steer" : "followUp", root);
+						if (run !== undefined) await owed.told(run, root);
 					}, ctx);
 					return null;
 				},
@@ -644,6 +672,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					await asServer(async (root) => {
 						await crewMember(home, captain, session, root);
 						await archive(home, session, root);
+						await owed.released(session, root);
 					}, ctx);
 					return null;
 				},
@@ -655,27 +684,40 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { name } = await asServer((root) => crewMember(home, captain, session, root), ctx);
 					// Kept first. Then told in a context of the server's own: the session's worker may stop as its run ends,
 					// while the captain's is still starting, and a call cut off with it would lose the report.
-					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: epochNow() };
+					const whole = reportText(outcome, text);
+					const first = await owed.keep({ run, session, name, outcome, text, full: whole }, ctx);
+					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: first.at };
 					await value.update((book) => {
+						if (book.reports.some((each) => each.session === session && each.at > kept.at)) return book;
 						book.reports = [...book.reports.filter((each) => each.session !== session), kept].slice(-200);
 						return book;
 					}, ctx);
+					// Asked again, and a newer one took its place or it is seen to.
+					if (first.closed) return null;
 					await runtime.value.host.root(async (root) => {
-						const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
-						// It wakes the captain anyway: what waited for that goes with it. The report goes whatever becomes of that.
-						const news =
-							outcome !== "answered"
-								? ""
-								: await board
-										.reported(session, text, root)
-										.then(() => board.withReport(run, session, root))
-										.catch((error: unknown) => {
-											reportError("collies: the board's news did not go with a report", error, root);
-											return "";
-										});
-						return (await root.get(SessionControl, { session: captain })).send(
+						const compose = async () => {
+							const heard = outcome === "answered" ? await told({ run, session, text }, root) : "";
+							// It wakes the captain anyway: what waited for that goes with it. The report goes whatever becomes of that.
+							const news =
+								outcome !== "answered"
+									? ""
+									: await board
+											.reported(session, text, root)
+											.then(() => board.withReport(run, session, root))
+											.catch((error: unknown) => {
+												reportError("collies: the board's news did not go with a report", error, root);
+												return "";
+											});
+							const added =
+								first.added === "" ? "" : `\n\n---\n(Not from the session, from Collies.) ${first.added}`;
+							const all = `${whole}${added}${heard}${news}`;
+							await owed.ready(run, all, root);
+							return all;
+						};
+						const all = first.ready ?? (await compose());
+						await (await root.get(SessionControl, { session: captain })).send(
 							{
-								text: `${reportText(outcome, text)}${heard}${news}`,
+								text: all,
 								author: { kind: "agent", session, name },
 								// The run's: one asked again after a lost answer is placed once.
 								requestId: `report:${run}`,
@@ -683,6 +725,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							},
 							root,
 						);
+						await owed.sent(session, run, root);
 					}, BACKGROUND_CONTEXT);
 					return null;
 				},

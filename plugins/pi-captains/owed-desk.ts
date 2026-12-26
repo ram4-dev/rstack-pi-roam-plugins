@@ -1,0 +1,471 @@
+// One collie's unattended reports on the server. A report is stored before anything is sent, and only what Pi says of
+// the messages it went with counts as received; the collie, its owner or the flock itself end it.
+
+import {
+	type Ctx,
+	type EpochMs,
+	epochNow,
+	epochPlus,
+	type FacetHost,
+	type IdOf,
+	type PiRoamPrincipal,
+	reportError,
+	type Self,
+	type SessionId,
+	sessionOf,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { raiseAsServer, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { LogbookKind, type Outcome } from "./contract.ts";
+import { lines } from "./lines.ts";
+import { Books, nameOf, sessionsIn } from "./logbook.ts";
+import { againText, dueAt, firstLines } from "./owed.ts";
+import {
+	type Attend,
+	type Attended,
+	CollieEar,
+	DEFAULT_EVERY,
+	EMPTY_OWED,
+	type Owed,
+	OwedAll,
+	OwedDesk,
+	type OwedKept,
+	type OwedPast,
+	Unattended,
+} from "./owed-contract.ts";
+import { inTime } from "./places.ts";
+import { captainsPlugin } from "./plugin.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+/** A minute of its clock: shorter only in a test. */
+export const MINUTE = Number(process.env.RAM4_COLLIES_MINUTE_MS ?? 60_000);
+
+/** Apart from the book: an older version of the plugin leaves it be. */
+export const Oweds = captainsPlugin.thingValue(LogbookKind, "owed", {
+	version: 1,
+	schema: OwedAll,
+	empty: EMPTY_OWED,
+});
+
+const KEPT_PAST = 200;
+/** The collie is at work and something is due: looked at again this soon. */
+const BUSY_MS = MINUTE / 2;
+/** Nothing is due: a look all the same, for sessions that left. */
+const REST_MS = 60 * MINUTE;
+const LATEST_WAIT_MS = 5 * 365 * 86_400_000;
+
+/** The ids Pi's sessions keep an input under, by its author (`authorKey` of their `session-control.ts`). */
+export const reportCarrier = (session: SessionId, run: string) => `inputs:agent:${session}:report:${run}`;
+const AGAIN = `inputs:plugin:${captainsPlugin.name}:owed:`;
+
+/** Of each collie, one look at a time; and when it was last seen at work, how often in a row it could not be told. */
+const looking = lines<string>();
+const busyAt = new Map<string, number>();
+const failing = new Map<string, number>();
+
+let wake: ((desk: { home: WorkspaceId; thing: string }) => void) | undefined;
+/** The clock looks at a collie soon after `pokeOwed`, while it runs. */
+export function onOwed(fn: NonNullable<typeof wake>): () => void {
+	wake = fn;
+	return () => {
+		if (wake === fn) wake = undefined;
+	};
+}
+
+function close(kept: OwedAll, row: OwedKept, how: OwedPast["how"], note = row.note): void {
+	const { run, session, name, outcome, at, start } = row;
+	kept.rows = kept.rows.filter((each) => each.run !== run);
+	kept.past = [
+		...kept.past.filter((each) => each.run !== run),
+		{ run, session, name, outcome, at, start, how, note, closedAt: epochNow() },
+	].slice(-KEPT_PAST);
+}
+
+/** Back to the collie: what `row` waited for is over. */
+function reopen(row: OwedKept, now: EpochMs, soon: boolean): void {
+	Object.assign(row, { state: "open", since: now, on: null, until: null, times: 0, soon, carriers: [] });
+}
+
+export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKind>) {
+	const value = Oweds.at(self, thing);
+	const book = Books.at(self, thing);
+	const runtime = self.registry(ServerRuntime);
+
+	/** Changes what is kept; what `fn` answers comes back as plain data. */
+	const change = async <T>(fn: (kept: OwedAll) => T, ctx: Root): Promise<T> => {
+		let said: string | undefined;
+		await value.update((kept) => {
+			said = JSON.stringify(fn(kept));
+			return kept;
+		}, ctx);
+		return (said === undefined ? undefined : JSON.parse(said)) as T;
+	};
+	const poke = () => {
+		const { home } = book.value.value;
+		if (home !== null) wake?.({ home, thing });
+	};
+	const asServer = <T>(work: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
+		inTime((context) => runtime.value.host.root(work, context), ctx);
+
+	/**
+	 * Asks Pi for the messages the reports of `runs` went with, and keeps what it says: those that arrived did. Answers
+	 * the runs that still wait in the collie's queue.
+	 */
+	const settle = async (captain: SessionId, runs: readonly string[], ctx: Root): Promise<readonly string[]> => {
+		const { rows } = value.value.value;
+		const ids = [
+			...new Set(rows.flatMap(({ run, carriers }) => (runs.includes(run) ? carriers.map(({ id }) => id) : []))),
+		];
+		if (ids.length === 0) return [];
+		const fates = await asServer(
+			async (root) => (await root.get(CollieEar, { session: captain })).fates({ ids }, root),
+			ctx,
+		);
+		const known = new Map(fates.map((each) => [each.id, each]));
+		return change((kept) => {
+			const queued: string[] = [];
+			for (const row of kept.rows) {
+				if (!runs.includes(row.run)) continue;
+				const left: OwedKept["carriers"] = [];
+				for (const { id, sent } of row.carriers) {
+					const fate = known.get(id);
+					// Pi took it and knows it by no such id: another version of Pi's. It isn't told as if it were lost.
+					const placed = fate?.fate === "placed" || (fate?.fate === "none" && sent);
+					if (placed) {
+						row.got ??= fate.at ?? epochNow();
+						row.full = null;
+					} else if (fate?.fate !== "dropped") left.push({ id, sent });
+					if (fate?.fate === "queued") queued.push(row.run);
+				}
+				row.carriers = left;
+			}
+			return queued;
+		}, ctx);
+	};
+	const rowOf = (session: SessionId) => value.value.value.rows.find((each) => each.session === session);
+	/** The run of `session`'s report, if the collie has received it. */
+	const received = async (session: SessionId, ctx: Root): Promise<string | undefined> => {
+		const { captain } = book.value.value;
+		const row = rowOf(session);
+		if (row === undefined || captain === null) return undefined;
+		if (row.got !== null) return row.run;
+		await settle(captain, [row.run], ctx);
+		const now = await change(({ rows }) => rows.find(({ run }) => run === row.run) ?? null, ctx);
+		return now === null || now.got === null ? undefined : now.run;
+	};
+	const end = async (runs: readonly string[], how: OwedPast["how"], ctx: Root, note?: string): Promise<void> => {
+		await change((kept) => {
+			for (const row of kept.rows.filter(({ run }) => runs.includes(run))) close(kept, row, how, note);
+		}, ctx);
+	};
+
+	const look = async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
+		if (value.value.value.rows.length === 0) return null;
+		const { captain, owner, reports } = book.value.value;
+		if (captain === null) return null;
+		const things = await ctx.get(Things, {});
+		const [place] = await things.archivedOf({ workspaces: [home] }, ctx);
+		if (place === undefined) return null;
+		// Put away with its flock: as it is until a person restores it.
+		if (place.archived) return 6 * REST_MS;
+		const here = new Map(
+			(await sessionsIn(home, ctx)).map((row) => [
+				sessionOf(row.workspace),
+				row.presence.kind === "present" ? row.presence : undefined,
+			]),
+		);
+		const own = here.get(captain);
+		const works = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
+		const busy = works(captain);
+		if (busy) busyAt.set(thing, now);
+		const kept = await change((all) => {
+			const every = (all.every || DEFAULT_EVERY) * MINUTE;
+			for (const row of [...all.rows]) {
+				// Reported again while an older version of the plugin was in use, which sent it on by itself.
+				if (reports.some(({ session, at }) => session === row.session && at > row.at)) close(all, row, "replaced");
+				else if (!here.has(row.session)) close(all, row, "gone");
+				else if (row.state === "date" && row.until !== null && row.until <= now) reopen(row, now, true);
+				else if (row.state === "session" && row.on !== null) {
+					// Its report brings this one back at once; here, when none came: it left, or isn't at work at all.
+					const over = !here.has(row.on) || (!works(row.on) && now - row.since >= every);
+					if (over) reopen(row, now, true);
+				}
+			}
+			all.warned = all.warned.filter((run) => all.rows.some((row) => row.run === run && row.state === "open"));
+			return all;
+		}, ctx);
+		if (kept.rows.length === 0) return null;
+		const waits = [REST_MS];
+		for (const { state, until } of kept.rows) {
+			if (state === "date" && until !== null) waits.push(until - now);
+			if (state === "session") waits.push((kept.every || DEFAULT_EVERY) * MINUTE);
+		}
+		const open = kept.rows.filter(({ state }) => state === "open");
+		const stopped = !busy && own?.summary?.run === "stopped";
+
+		const late = kept.late * MINUTE;
+		if (late > 0 && open.length > 0 && kept.warned.length === 0) {
+			const longest = open.filter(({ since }) => now - since >= late);
+			if (longest.length === 0) waits.push(Math.min(...open.map(({ since }) => since)) + late - now);
+			else {
+				const first = longest.reduce((a, b) => (a.since <= b.since ? a : b));
+				const doing =
+					own === undefined
+						? "away"
+						: busy
+							? "working"
+							: own.attention === "failed"
+								? "failed"
+								: stopped
+									? "stopped"
+									: "idle";
+				const name = await nameOf(home, ctx);
+				await raiseAsServer(
+					things,
+					Unattended,
+					{
+						workspace: home,
+						input: {
+							...{ home, collie: captain, name, doing, since: first.since },
+							reports: longest.map(({ run, session, name, at }) => ({ run, session, name, at })),
+						},
+						why: longest
+							.map((row) => row.name)
+							.join(", ")
+							.slice(0, 300),
+						by: { kind: "plugin", plugin: captainsPlugin.name },
+						// Asked again after a cut, it is the same one.
+						key: `unattended:${thing}:${first.run}:${first.since}`,
+						to: [owner ?? (await things.owner({}, ctx))],
+					},
+					ctx,
+				);
+				await change((all) => {
+					all.warned = longest.map(({ run }) => run);
+				}, ctx);
+			}
+		}
+
+		if (open.length > 0 && kept.every > 0 && own !== undefined) {
+			const wait = await again(captain, open, { every: kept.every * MINUTE, busy, stopped, now }, ctx);
+			waits.push(wait);
+		}
+		return Math.max(MINUTE / 60, Math.min(...waits));
+	};
+
+	/** Tells the collie again what is due, all in one; how long until the next time. */
+	const again = async (
+		captain: SessionId,
+		open: readonly OwedKept[],
+		{ every, busy, stopped, now }: { every: number; busy: boolean; stopped: boolean; now: EpochMs },
+		ctx: Root,
+	): Promise<number> => {
+		const next = (rows: readonly OwedKept[]) => Math.max(0, Math.min(...rows.map((row) => dueAt(row, every))) - now);
+		// Only a look sends these, one at a time: one Pi didn't take by now was cut off.
+		const cut = (row: OwedKept) => row.carriers.some(({ id, sent }) => !sent && id.startsWith(AGAIN));
+		const hold = stopped ? (busyAt.get(thing) ?? Number.NEGATIVE_INFINITY) + every - now : 0;
+		if (!open.some(cut) && next(open) > 0) return next(open);
+		if (busy) return BUSY_MS;
+		// A person just stopped it: it isn't started again at once.
+		if (hold > 0) return hold;
+		const runs = open.map(({ run }) => run);
+		const queued = await settle(captain, runs, ctx);
+		const rows = (await change((all) => {
+			for (const row of all.rows) {
+				if (!cut(row) || queued.includes(row.run)) continue;
+				row.carriers = row.carriers.filter(({ id, sent }) => sent || !id.startsWith(AGAIN));
+				row.soon = true;
+			}
+			return all.rows.filter(({ run, state }) => state === "open" && runs.includes(run));
+		}, ctx)) as OwedKept[];
+		// What waits in its queue it will read by itself.
+		const ready = rows.filter(({ run }) => !queued.includes(run));
+		if (ready.length === 0) return every;
+		if (next(ready) > 0) return next(ready);
+		// With what is due goes what would be soon: one message, not one for each.
+		const due = ready.filter((row) => dueAt(row, every) <= now || now - row.since >= every / 2);
+		const id = uuidv7();
+		const text = againText(due, now, (row) => row.got === null);
+		await change((all) => {
+			for (const row of all.rows) {
+				if (!due.some(({ run }) => run === row.run)) continue;
+				row.carriers = [...row.carriers, { id: `${AGAIN}${id}`, sent: false }];
+				Object.assign(row, { times: row.times + 1, last: now, soon: false });
+			}
+		}, ctx);
+		try {
+			await asServer(async (root) => {
+				await (await root.get(SessionControl, { session: captain })).send(
+					{
+						text,
+						author: { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" },
+						requestId: `owed:${id}`,
+						whenBusy: "followUp",
+					},
+					root,
+				);
+			}, ctx);
+		} catch (error) {
+			ctx.abortSignal?.throwIfAborted();
+			const fails = (failing.get(thing) ?? 0) + 1;
+			failing.set(thing, fails);
+			if (fails === 1) reportError("collies: a collie was not told again of its flock's reports", error, ctx);
+			return Math.min(every, MINUTE * 2 ** fails);
+		}
+		failing.delete(thing);
+		return change((all) => {
+			for (const row of all.rows)
+				for (const carrier of row.carriers) if (carrier.id === `${AGAIN}${id}`) carrier.sent = true;
+			return next(all.rows.filter(({ state }) => state === "open"));
+		}, ctx);
+	};
+
+	return {
+		value,
+		look: ({ home, now }: { readonly home: WorkspaceId; readonly now: EpochMs }, ctx: Root) =>
+			looking(thing, () => look(home, now, ctx)),
+		/**
+		 * Keeps the report of `run` before it is sent, once; `closed`: it needs no sending any more. `ready`: the text it
+		 * was about to go with. `added`: what this one means for other reports, for the collie to read with it.
+		 */
+		keep: async (
+			report: {
+				readonly run: string;
+				readonly session: SessionId;
+				readonly name: string;
+				readonly outcome: Outcome;
+				readonly text: string;
+				readonly full: string;
+			},
+			ctx: Root,
+		) => {
+			const { run, session, name, outcome, text, full } = report;
+			const now = epochNow();
+			const kept = await change((all) => {
+				const known = all.rows.find((each) => each.run === run);
+				if (known !== undefined)
+					return { at: known.at, closed: false, ready: known.ready ? known.full : null, added: "" };
+				const past = all.past.find((each) => each.run === run);
+				if (past !== undefined) return { at: past.at, closed: true, ready: null, added: "" };
+				const added: string[] = [];
+				const before = all.rows.find((each) => each.session === session);
+				if (before !== undefined) {
+					if (before.state !== "open")
+						added.push(
+							`Its report before this one was set aside by you: ${JSON.stringify(before.note)}. This one takes its place.`,
+						);
+					close(all, before, "replaced");
+				}
+				const carrier = { id: reportCarrier(session, run), sent: false };
+				for (const row of all.rows) {
+					if (row.state !== "session" || row.on !== session) continue;
+					reopen(row, now, false);
+					row.carriers = [carrier];
+					added.push(
+						`${JSON.stringify(row.name)} (session ${row.session}) waited for this one: ${JSON.stringify(row.note)}. See to its report now.`,
+					);
+				}
+				all.rows.push({
+					...{ run, session, name, outcome, at: now, start: firstLines(text) },
+					...{ state: "open", note: "", since: now, on: null, until: null, full, ready: false },
+					...{ got: null, carriers: [carrier], times: 0, last: now, soon: false },
+				});
+				return { at: now, closed: false, ready: null, added: added.join("\n") };
+			}, ctx);
+			poke();
+			return kept;
+		},
+		/** What goes to the collie, all of it, about to be sent. */
+		ready: (run: string, full: string, ctx: Root) =>
+			change((all) => {
+				const row = all.rows.find((each) => each.run === run);
+				if (row !== undefined) Object.assign(row, { full, ready: true });
+			}, ctx),
+		/** Pi took the message of the report of `run`. */
+		sent: (session: SessionId, run: string, ctx: Root) =>
+			change((all) => {
+				const id = reportCarrier(session, run);
+				for (const row of all.rows) for (const each of row.carriers) if (each.id === id) each.sent = true;
+			}, ctx),
+		received,
+		told: (run: string, ctx: Root) => end([run], "told", ctx),
+		released: async (session: SessionId, ctx: Root) => {
+			const row = rowOf(session);
+			if (row !== undefined) await end([row.run], "released", ctx);
+		},
+		mark: (run: string, ctx: Root) => end([run], "person", ctx),
+		times: async (times: { readonly every?: number | undefined; readonly late?: number | undefined }, ctx: Root) => {
+			await change((all) => {
+				all.every = times.every ?? all.every;
+				all.late = times.late ?? all.late;
+			}, ctx);
+			poke();
+		},
+		/** The collie says what became of a report it received; `crew`: the sessions of its flock. */
+		attend: async (
+			{ session, state, note, on, until }: Attend,
+			crew: ReadonlySet<SessionId>,
+			ctx: Root,
+		): Promise<Attended> => {
+			const now = epochNow();
+			const back = until === undefined ? undefined : Date.parse(until);
+			if (state === "session" && (on === undefined || on === session || !crew.has(on)))
+				return { session, ok: false, why: "`on` is another session of your flock, the one it waits for" };
+			if (state === "date" && (back === undefined || !(back > now) || back - now > LATEST_WAIT_MS))
+				return { session, ok: false, why: "`until` is a time to come, in ISO 8601 with its offset" };
+			const run = await received(session, ctx);
+			const said = await change((all): Attended => {
+				let row = all.rows.find((each) => each.session === session);
+				if (row !== undefined && row.run !== run)
+					return {
+						session,
+						ok: false,
+						why: "its newest report is still on its way to you: see to it when you have it",
+					};
+				if (row === undefined) {
+					const past = all.past.findLast((each) => each.session === session);
+					if (past === undefined) return { session, ok: false, why: "no report of it waits for you" };
+					// Said twice, it is said once. Told and then set to wait, it waits.
+					if (state === "done") return { session, ok: true, why: "it was seen to already" };
+					if (!crew.has(session)) return { session, ok: false, why: "it left your flock" };
+					all.past = all.past.filter((each) => each.run !== past.run);
+					const { closedAt: _closedAt, how: _how, ...facts } = past;
+					all.rows.push({
+						...facts,
+						...{ state: "open", since: now, on: null, until: null, full: null, ready: true },
+						...{ got: now, carriers: [], times: 0, last: now, soon: false },
+					});
+					row = all.rows.at(-1)!;
+				}
+				if (state === "done") close(all, row, "done", note);
+				else
+					Object.assign(row, {
+						...{ state, note, since: now, times: 0, soon: false },
+						on: state === "session" ? on! : null,
+						until: state === "date" ? epochPlus(now, back! - now) : null,
+					});
+				return { session, ok: true };
+			}, ctx);
+			poke();
+			return said;
+		},
+	};
+}
+
+/** What is told of them: without the reports whole, and without how they went. */
+export const shownOwed = ({ every, late, rows }: OwedAll): Owed => ({
+	...{ every, late },
+	rows: rows.map(({ run, session, name, outcome, at, start, state, note, since, on, until }) => ({
+		...{ run, session, name, outcome, at, start, state, note, since, on, until },
+	})),
+});
+
+export function serveOwedDesk(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(OwedDesk, ({ thing }, self) => {
+		const { look } = owedOf(self, thing as IdOf<typeof LogbookKind>);
+		return { look };
+	});
+}

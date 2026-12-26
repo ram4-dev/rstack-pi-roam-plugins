@@ -7,7 +7,7 @@ import { useHeld, useHost, useLinks, useMessages, useSelection } from "@earendil
 import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
 import { CaptainSessions, Captains } from "./contract.ts";
-import { type Heard, heardOf } from "./heard.ts";
+import { type Heard, heardWith } from "./heard.ts";
 import { CaptainIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -15,9 +15,10 @@ import type { Source, SourceAnswer, SourceRow } from "./source.web.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 const SCREEN = captainsPlugin.id("inbox");
-const OWN = ["captain"] as const;
+const OWN = ["captain", "owed"] as const;
 const NOTHING = [] as const;
 const NONE: readonly Heard[] = [];
+const idOf = (what: Heard["what"], session: string) => (what === "owner" ? `owner:${session}` : session);
 /** How often what a collie let be is looked at again: time alone makes it news. */
 const LOOK_MS = 60_000;
 
@@ -38,7 +39,8 @@ function One({
 		return () => clearInterval(timer);
 	}, []);
 	const rows = sessions.kind === "ready" ? sessions.rows : [];
-	const heard = captain == null ? NONE : heardOf(place.name, captain, rows, now);
+	const owed = logbook.kind === "ready" ? logbook.held.data.owed.rows : [];
+	const heard = captain == null ? NONE : heardWith(place.name, captain, owed, rows, now);
 	const latest = useRef({ heard, onHeard });
 	latest.current = { heard, onHeard };
 	const said = JSON.stringify(heard);
@@ -62,15 +64,25 @@ const Feed: Source["Feed"] = ({ workspace, ask, onAnswer }) => {
 	const sought = ask.words.trim().toLowerCase();
 	const rows = all
 		.map(
-			({ session, collie, name, what, at, row }): SourceRow => ({
-				...{ id: session, who: what === "letBe" ? name : collie, person: "", group: false, at, muted: false },
+			({ session, collie, name, what, at, row, note = "" }): SourceRow => ({
+				...{
+					id: idOf(what, session),
+					who: what === "letBe" || what === "owner" ? name : collie,
+					person: "",
+					group: false,
+					at,
+					muted: false,
+				},
 				// Its flock's reports make a collie answer too, and nobody says to whom: that is read, and asks for nothing.
 				...{ unread: 1, waits: what !== "answered", why: "agent", acts: what === "answered" ? [] : ["done"] },
-				subject: t(what === "answered" ? "toldAnswered" : "toldFailed"),
-				start: [what === "letBe" ? t("toldLetBe", collie) : "", what === "answered" ? "" : (reasonOf(row) ?? "")]
-					.filter(Boolean)
-					.join(" "),
-				reason: t(what === "letBe" ? "toldLetBeShort" : "toldFailed"),
+				subject: t(what === "owner" ? "owedOwner" : what === "answered" ? "toldAnswered" : "toldFailed"),
+				start:
+					what === "owner"
+						? note
+						: [what === "letBe" ? t("toldLetBe", collie) : "", what === "answered" ? "" : (reasonOf(row) ?? "")]
+								.filter(Boolean)
+								.join(" "),
+				reason: t(what === "owner" ? "owedOwner" : what === "letBe" ? "toldLetBeShort" : "toldFailed"),
 				href: links.href({ kind: "workspace", workspace: row.row }),
 				about: `session:${session}`,
 			}),
@@ -80,7 +92,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, onAnswer }) => {
 		state: captains.kind === "loading" ? "starting" : "on",
 		...{ rows, more: false, waits: rows.filter(({ waits }) => waits).length, account: { name: "", address: "" } },
 		act: async (id, act) => {
-			const one = all.find(({ session }) => session === id)?.row;
+			const one = all.find(({ what, session }) => what !== "owner" && session === id)?.row;
 			const answered = Number(one?.summary?.answeredAt ?? 0);
 			if (act === "done" && one !== undefined && answered > 0 && marks.kind === "ready") {
 				const change = { workspace: one.row, row: one.row, mark: ReadAt.name, value: answered };

@@ -618,6 +618,51 @@ button.groupHead {
 	cursor: pointer;
 }
 
+/* What its collie has not seen to, or waits for. */
+.owedCount {
+	margin: 0 0 var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.owed {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.owedState {
+	color: var(--semantic-color-text-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+[data-captain-owed="open"] .owedState {
+	color: var(--semantic-color-text-warning);
+}
+
+[data-captain-owed="owner"] .owedState {
+	color: var(--ram4-accent, var(--semantic-color-text-negative));
+}
+
+.owed .rowLink {
+	font-family: inherit;
+}
+
+.owedNote {
+	flex-basis: 100%;
+	overflow-wrap: anywhere;
+}
+
+@media (width < 48rem) {
+	.owed .rowLink {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
 .number {
 	font-family: var(--semantic-font-family-code);
 	font-variant-numeric: tabular-nums;

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.0]
+
+- A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
+- What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent, and no clock runs.
+- A Stop of the collie loses no report: one it never had goes to it again, whole, no sooner than 10 minutes after the Stop.
+- If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
+- The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
+- Both times are in the collie's setup, and can be turned off.
+- Reports from before the update are not sent again.
+
 ## [0.16.0]
 
 - With Balancer 0.3.0, a session there is no machine for now waits in its queue instead of being refused: `start` answers `queued`, with its place and why. It opens by itself with its brief, its role and its issue, and the collie gets a message then, or when it can't open any more.
