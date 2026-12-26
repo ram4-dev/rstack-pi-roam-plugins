@@ -180,7 +180,8 @@ export const FarView = obj({
 	asking: union([nul(), obj({ name: str(), until: int() })]),
 	refused: str(),
 	/** Paired: the creatures are being got ready. */
-	preparing: union([nul(), obj({ id: str(), name: str() })]),
+	/** `answered`: this Pi has them, and only the rival's is waited for: going now costs nothing. */
+	preparing: union([nul(), obj({ id: str(), name: str(), answered: bool() })]),
 	match: union([nul(), Match]),
 	types: arr(obj({ type: str(), name: Words })),
 	/** Those of the rival: both Pis know them from the start, so they are told. */

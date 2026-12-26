@@ -27,10 +27,12 @@ function pi(address: string, isReachable = true, name = "Ana") {
 		failed: [] as unknown[],
 		isReachable,
 		address,
+		holds: undefined as Promise<void> | undefined,
 	};
 	const far = new Far({
 		draw: async (seed) => {
 			notes.drawn.push(seed);
+			await notes.holds;
 			if (!notes.isReachable) throw new Unreachable("no network");
 			return invented.whole(seed);
 		},
@@ -379,8 +381,10 @@ it("a referee's address: a name on the internet and a lock; what is in here, onl
 it("going out of one being got ready is a defeat; if it began meanwhile, it is gone out of, and the line goes on", async () => {
 	const each = await stranger();
 	each.link().seek(true);
+	each.notes.holds = new Promise(() => undefined);
 	each.end().say(state({ prepare: { id: "p", name: "Otro", seeds: [5, 6], sheet: true } }));
 	await until(() => each.view().preparing !== null, "a battle");
+	assert.equal(each.view().preparing?.answered, false);
 	each.far.act("ana", "p", "quit");
 	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: false, why: "gaveUp" }]);
 	// What it said last before hearing of it may be of between one thing and the other.
@@ -472,4 +476,53 @@ it("what an attack is, is asked of one's own in this battle, by its name here", 
 	assert.equal(link.calledOf(Number(mine[0]!.art), 1), mine[0]!.moves[1]!.name.en);
 	const other = theirs.find(({ art }) => mine.every((one) => one.art !== art))!;
 	assert.equal(link.calledOf(Number(other.art), -1), undefined);
+});
+
+it("a rival who doesn't answer costs nothing to who did: they may go", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ prepare: PREPARE }));
+	await until(() => each.view().preparing?.answered === true, "this Pi's answer");
+	each.far.act("ana", PREPARE.id, "quit");
+	assert.deepEqual([each.view().preparing, each.notes.ended, each.view().line], [null, [], "on"]);
+	await until(() => each.end().said.at(-1)!.includes('"quit"'), "it to be told");
+});
+
+it("the rival goes while it is got ready: they look on, also if the referee says so a moment later", async () => {
+	/** As if over a minute had gone by. */
+	const later = async (act: () => Promise<void>) => {
+		mock.timers.enable({ apis: ["Date"], now: Date.now() + 70_000 });
+		try {
+			await act();
+		} finally {
+			mock.timers.reset();
+		}
+	};
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ prepare: PREPARE }));
+	await until(() => each.view().preparing?.answered === true, "an answer");
+	each.end().say(state({ refused: "gone" }));
+	await until(() => each.view().preparing === null, "it to be called off");
+	each.end().say(state({ seeking: Date.now(), refused: "gone" }));
+	await until(() => each.view().seeking !== 0, "to be looking");
+	await later(async () => {
+		each.end().say(state({ prepare: { ...PREPARE, id: "p1" } }));
+		await pause(50);
+		each.end().say(state({ match: match("m") }));
+		await pause(50);
+	});
+	assert.deepEqual([each.view().line, each.view().match?.id], ["on", "m"]);
+	// Who wasn't looking, but had asked somebody, isn't looking now either.
+	const other = await stranger();
+	other.link().ask("x".repeat(43));
+	other.end().say(state({ prepare: PREPARE }));
+	await until(() => other.view().preparing?.answered === true, "an answer");
+	other.end().say(state());
+	await until(() => other.view().preparing === null, "it to be called off");
+	await later(async () => {
+		other.end().say(state({ prepare: { ...PREPARE, id: "p1" } }));
+		await pause(50);
+	});
+	assert.equal(other.view().line, "rude");
 });

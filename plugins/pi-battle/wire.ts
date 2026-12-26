@@ -99,6 +99,8 @@ export type FarMatch = {
 	again: { you: boolean; rival: boolean; there: boolean };
 };
 export type FarPlayer = { key: string; name: string };
+/** `unready`: the creatures couldn't be had in both Pis; `wait`: too many challenges in a row. */
+const REFUSED = ["", "no", "silent", "gone", "unready", "wait"] as const;
 export type FarState = {
 	t: "state";
 	/** The referee's clock, that its other times go by. */
@@ -107,8 +109,8 @@ export type FarState = {
 	seekers: FarPlayer[];
 	asked: (FarPlayer & { until: number })[];
 	asking: null | { name: string; until: number };
-	/** `unready`: the creatures of the last one couldn't be had in both Pis. */
-	refused: "" | "no" | "silent" | "gone" | "unready";
+	/** How the last one asked for came to nothing. */
+	refused: (typeof REFUSED)[number];
 	/** Paired: whoever gets `sheet` asked for says what the creatures of these seeds are. */
 	prepare: null | { id: string; name: string; seeds: [number, number]; sheet: boolean };
 	match: null | FarMatch;
@@ -289,8 +291,8 @@ export function readToPi(text: unknown): ToPi | undefined {
 		return player === undefined || !count(until) ? undefined : { ...player, until };
 	});
 	if (!count(now) || !count(seeking) || seekers === undefined || asked === undefined) return undefined;
-	if (refused !== "" && refused !== "no" && refused !== "silent" && refused !== "gone" && refused !== "unready")
-		return undefined;
+	const why = REFUSED.find((each) => each === refused);
+	if (why === undefined) return undefined;
 	const state: FarState = {
 		t: "state",
 		now,
@@ -298,7 +300,7 @@ export function readToPi(text: unknown): ToPi | undefined {
 		seekers,
 		asked,
 		asking: null,
-		refused,
+		refused: why,
 		prepare: null,
 		match: null,
 	};

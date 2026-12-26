@@ -216,14 +216,14 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 		</Button>
 	);
 	if (far.preparing !== null) {
-		const { id, name } = far.preparing;
+		const { id, name, answered } = far.preparing;
 		return (
 			<section className={styles.panel} data-battle-rivals="">
 				<h2>{t("rivals")}</h2>
 				<div className={styles.seeking} data-battle-preparing="">
-					<output>{t("farPreparing", shown(name))}</output>
+					<output>{t(answered ? "farWaiting" : "farPreparing", shown(name))}</output>
 					<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.giveUp({ match: id }, ctx))}>
-						{t("farCancel")}
+						{t(answered ? "farCancel" : "giveUp")}
 					</Button>
 				</div>
 			</section>
@@ -282,7 +282,11 @@ function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 			</ul>
 			{asking !== null ? (
 				<output data-battle-asking="">{t("asking", shown(asking.name), secondsTo(asking.until, now))}</output>
-			) : refused === "no" || refused === "silent" || refused === "gone" || refused === "unready" ? (
+			) : refused === "no" ||
+				refused === "silent" ||
+				refused === "gone" ||
+				refused === "unready" ||
+				refused === "wait" ? (
 				<output data-battle-refused={refused}>{t(`refused_${refused}`)}</output>
 			) : null}
 			<ErrorLine text={action.error} />

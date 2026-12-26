@@ -34,8 +34,8 @@ La dirección en sí solo está en memoria, mientras dura la conexión, y hasta 
 - **El nivel.** No se puede comprobar, así que los dos pelean en 30 y el propio ni se manda.
 - **Las criaturas.** Las sortea el árbitro, y son siempre de PokéAPI. Cada Pi las busca por su cuenta y manda los números de las cuatro. Solo se juega si coinciden: para mejorar las suyas, un tramposo necesitaría que su rival también mienta.
 - **Elegir después de ver las criaturas.** Los dos Pis reciben las cuatro para comprobarlas, pero no qué pareja es de quién: eso se tira recién cuando los dos contestaron.
-- **Decir que no se consiguen.** Si no coinciden, o uno no las consigue en 45 segundos, no se juega y nadie pierde. No sirve para elegir partida: todavía no se sabe de quién es cada pareja, y esos dos no se vuelven a cruzar por 2 minutos. A quien no las consiguió se le descuenta una de sus partidas del día.
-- **Cancelar hasta que toquen buenas.** Rendirse, o apagar el juego entre Pis, cuando la partida ya se está preparando es una derrota para quien se va; al rival no le suma nada. La partida se le descuenta del día, y esos dos no se vuelven a cruzar por 2 minutos, tampoco con otra clave. La derrota la anota el Pi de cada uno: un Pi modificado puede no anotarla, y le queda el tope de partidas del día.
+- **Decir que no se consiguen.** Si no coinciden, o uno no las consigue en 20 segundos, no se juega y nadie pierde. No sirve para elegir partida: todavía no se sabe de quién es cada pareja, y quien no las consiguió no se vuelve a cruzar con ese rival por 2 minutos, además de que se le descuenta una de sus partidas del día.
+- **Cancelar hasta que toquen buenas.** Rendirse, o apagar el juego entre Pis, mientras se prepara la partida es una derrota para quien se va; al rival no le suma nada, y la partida se le descuenta del día a quien se fue. Si tu Pi ya contestó y falta el del rival, irte no te cuesta nada. En los dos casos, quien se va no se cruza con ese rival por 2 minutos, y cambiar de clave no lo evita: cuentan también las conexiones nuevas de esa dirección. A quien ya estaba conectado desde ahí no lo afecta, salvo que pase dos veces. La derrota la anota el Pi de cada uno: un Pi modificado puede no anotarla, y le quedan la espera y el tope de partidas del día.
 
 Los dos Pis conocen las cuatro criaturas desde el principio, porque las tienen que comprobar. Por eso el juego muestra las del rival: así nadie saca ventaja de mirar por dentro.
 
@@ -57,14 +57,14 @@ Lo que un árbitro tramposo sí puede hacer es elegir los dados dentro de lo pos
 
 - **Tu conexión:** el juego lo dice, reintenta y sigue donde estaba. Pasado un minuto, perdés. Los reintentos se espacian y, después de ocho, esperan a que los pidas.
 - **La del rival:** ves cuánto le queda para volver.
-- **Mientras se preparan las criaturas:** si alguien se va, o no consigue los datos en 45 segundos, la partida se cancela y el otro sigue buscando, si buscaba.
+- **Mientras se preparan las criaturas:** si alguien se va, o no consigue los datos en 20 segundos, la partida se cancela y el otro sigue buscando, si buscaba.
 - **El árbitro se reinicia:** la partida sigue.
 - **Tu Pi se reinicia:** la partida se pierde, porque la clave no se guarda.
 
 ## Contra el abuso
 
 - El nombre tiene hasta 20 letras latinas, números, espacios y `-`, `_` o `.`. Se limpia en los dos extremos, se muestra siempre como texto y la pantalla lo recorta. No hay chat.
-- **Por conexión:** mensajes de hasta 4 KB, 20 seguidos o 2 por segundo, y 5.000 en total. Un desafío vale por cuatro. A quien se pasa se lo corta y su clave no entra por 10 minutos; su dirección, solo si lo hacen tres conexiones suyas en ese rato.
+- **Por conexión:** mensajes de hasta 4 KB, 20 seguidos o 2 por segundo, y 5.000 en total. Desafíos, 5 seguidos o uno cada 2 segundos: los de más no se pasan, y no cortan. A quien se pasa se lo corta y su clave no entra por 10 minutos; su dirección, solo si lo hacen tres conexiones suyas en ese rato.
 - **Por dirección:** 8 conexiones a la vez, unas 30 por minuto y 40 partidas por día. En IPv6 cuenta la red entera (/64).
 - **En total:** 200 conexiones a la vez y 1.000 partidas por día, que se reservan antes de prepararlas.
 - **Los lugares vencen:** a los 15 minutos sin decir nada, también si estabas buscando. Con todo lleno, quien lleva 2 minutos callado cede el suyo.

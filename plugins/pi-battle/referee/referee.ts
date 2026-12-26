@@ -55,7 +55,7 @@ export type Outside = {
 
 const HELLO_MS = 8_000;
 /** Both have to look their creatures up, the first time in somebody else's service. */
-const SHEET_MS = 45_000;
+const SHEET_MS = 20_000;
 /** Without a word, but in a battle: looking for one doesn't keep a place for ever. */
 const IDLE_MS = 15 * 60_000;
 /** With everything taken, whoever has said nothing for this long leaves their place. */
@@ -65,12 +65,13 @@ const BURST = 20;
 const PER_SECOND = 2;
 /** And so many in all, for each connection: a hundred battles take fewer. */
 const MOST_MESSAGES = 5_000;
-/** A challenge bothers somebody: it takes as much as so many words. */
-const ASK_COSTS = 4;
+/** A challenge bothers somebody: so many at once, and then one each so long. One too many isn't passed on. */
+const ASK_BURST = 5;
+const ASK_EACH_MS = 2_000;
 /** Whoever breaks the rules is out; with this many lines of an address doing so, all of it is, for a while. */
 const OUT_AFTER = 3;
 const OUT_MS = 10 * 60_000;
-/** After one goes before anything is played, for how long these two aren't paired again. */
+/** After somebody goes before anything is played, for how long they aren't paired with that rival again. */
 const APART_MS = 2 * 60_000;
 const SHOWN = 20;
 /** What changes only for who looks around is told once a second. */
@@ -87,6 +88,11 @@ type Player = {
 	key: string;
 	name: string;
 	tokens: number;
+	/** Challenges, and when they were last counted. */
+	asks: number;
+	askedAt: number;
+	/** In which order they came, of all lines. */
+	came: number;
 	at: number;
 	busyAt: number;
 	said: number;
@@ -106,6 +112,16 @@ type Preparing = {
 	readonly seeds: [number, number];
 	readonly sheets: Map<string, string>;
 	readonly done: (how: Paired) => void;
+};
+
+/** Whoever went, and from whom. */
+type Apart = {
+	readonly by: string;
+	readonly address: string;
+	readonly rival: string;
+	readonly until: number;
+	/** Lines from the same place that came after this one count as theirs: another key is no way around it. */
+	readonly after: number;
 };
 
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> =>
@@ -169,8 +185,9 @@ export class Referee {
 	readonly #counted = new Map<string, Counted>();
 	/** How many lines of an address, and which keys, broke the rules, and until when it counts. Never kept. */
 	readonly #rude = new Map<string, { times: number; until: number }>();
-	/** Who isn't paired with whom, by where they come from, and until when. Never kept either. */
-	readonly #apart = new Map<string, number>();
+	/** Who isn't paired with whom for a while. Never kept either. */
+	#apart: Apart[] = [];
+	#comers = 0;
 	/** Battles that are being got ready; those that wait for an answer are in `#preparing`. */
 	#pairing = 0;
 
@@ -194,13 +211,12 @@ export class Referee {
 					out.drop(id);
 					// Seen who comes against whom, and gone: nobody draws again like that.
 					if (battle.turn === 1 && (battle.end.why === "left" || battle.end.why === "gaveUp"))
-						this.#keepApart(seats[0].person, seats[1].person);
+						this.#keepApart(seats[battle.end.winner === 0 ? 1 : 0].person, seats[battle.end.winner].person);
 				}
 			},
 			drop: (kind, id) => kind === "battle" && out.drop(id),
 			pair: (first, second) => this.#pair(first, second),
-			mayPair: (one, other) =>
-				!this.#isSame(one, other) && (this.#apart.get(this.#between(one, other)) ?? 0) <= out.now(),
+			mayPair: (one, other) => !this.#isSame(one, other) && !this.#isApart(one, other) && !this.#isApart(other, one),
 			changed: () => this.#tell(),
 			// Nothing is written down: whoever it happened to is let go where it happened.
 			failed: () => undefined,
@@ -239,6 +255,7 @@ export class Referee {
 		const nonce = textOf(crypto.getRandomValues(new Uint8Array(24)));
 		const player: Player = {
 			...{ socket, address, host, nonce, key: "", name: "", tokens: BURST, at: now, busyAt: now },
+			...{ asks: ASK_BURST, askedAt: now, came: ++this.#comers },
 			...{ last: "", lastOwn: "", toldAt: 0, soon: undefined, said: 0, open: true, timer: undefined },
 			line: Promise.resolve(),
 		};
@@ -269,11 +286,6 @@ export class Referee {
 					this.#throwOut(player, CLOSED.bad, "not understood");
 					return;
 				}
-				if (said.t === "ask") player.tokens -= ASK_COSTS - 1;
-				if (player.tokens < 0) {
-					this.#throwOut(player, CLOSED.fast, "too many challenges");
-					return;
-				}
 				player.line = player.line
 					.then(() => (player.open ? this.#heard(player, said) : undefined))
 					.catch(() => this.#close(player, CLOSED.bad, "something went wrong"));
@@ -300,7 +312,8 @@ export class Referee {
 				break;
 			case "ask":
 				if (await this.#isFull(player)) return;
-				arena.ask(key, said.to);
+				if (this.#mayAsk(player)) arena.ask(key, said.to);
+				else arena.refuse(key, "wait");
 				break;
 			case "answer":
 				if (said.yes && (await this.#isFull(player))) return;
@@ -311,8 +324,10 @@ export class Referee {
 				break;
 			case "quit": {
 				const preparing = this.#preparingOf(key);
-				if (preparing?.id === said.id) preparing.done({ kind: "off", by: [key] });
-				else arena.giveUp(key, said.id);
+				if (preparing?.id === said.id) {
+					// Who answered, and is kept waiting, goes for nothing. Whose the creatures are isn't known yet.
+					preparing.done({ kind: "off", by: [key], isFree: preparing.sheets.has(key) });
+				} else arena.giveUp(key, said.id);
 				break;
 			}
 			case "again":
@@ -326,6 +341,14 @@ export class Referee {
 				this.#sheet(key, said.id, said.sheet);
 				break;
 		}
+	}
+	#mayAsk(player: Player): boolean {
+		const now = this.#out.now();
+		player.asks = Math.min(ASK_BURST, player.asks + (now - player.askedAt) / ASK_EACH_MS);
+		player.askedAt = now;
+		if (player.asks < 1) return false;
+		player.asks -= 1;
+		return true;
 	}
 	async #hello(player: Player, { v, key, proof, name }: ToReferee & { t: "hello" }): Promise<void> {
 		if (v !== PROTOCOL) return this.#close(player, CLOSED.old, "another version");
@@ -363,15 +386,25 @@ export class Referee {
 		const [a, b] = [this.#byKey.get(one), this.#byKey.get(other)];
 		return a !== undefined && a.address === b?.address && a.name === b.name;
 	}
-	/** These two, by where they come from: another key is the same one. */
-	#between(one: string, other: string): string {
-		const from = (key: string) => this.#byKey.get(key)?.address ?? this.#from.get(key) ?? key;
-		return [from(one), from(other)].sort().join("\n");
-	}
-	#keepApart(one: string, other: string): void {
+	/** `by` went from `rival`: they aren't paired again for a while, nor with another key. Whoever else is there already is. */
+	#keepApart(by: string, rival: string): void {
 		const now = this.#out.now();
-		for (const [pair, until] of this.#apart) if (until <= now) this.#apart.delete(pair);
-		this.#apart.set(this.#between(one, other), now + APART_MS);
+		this.#apart = this.#apart.filter(({ until }) => until > now);
+		const address = this.#byKey.get(by)?.address ?? this.#from.get(by) ?? by;
+		// Twice from the same place: that isn't somebody else who happens to be there.
+		const isAgain = this.#apart.some((each) => each.address === address && each.rival === rival);
+		this.#apart.push({ by, address, rival, until: now + APART_MS, after: isAgain ? 0 : this.#comers });
+	}
+	/** Whether `one` has to wait for `rival`, by what they did. */
+	#isApart(one: string, rival: string): boolean {
+		const now = this.#out.now();
+		const player = this.#byKey.get(one);
+		return this.#apart.some(
+			(each) =>
+				each.rival === rival &&
+				each.until > now &&
+				(each.by === one || (each.address === player?.address && player.came > each.after)),
+		);
 	}
 	/** Whoever has said nothing for the longest, and isn't playing, gives their place. */
 	#makeRoom(): void {
@@ -482,8 +515,11 @@ export class Referee {
 		// paired again at once: a Pi that says that it can't have them doesn't get to choose either.
 		day.battles = Math.max(0, day.battles - 1);
 		this.#out.putDay(day, false);
-		for (const [at, { print }] of [a, b].entries()) if (!how.by.includes(keys[at]!)) this.#count(print, -1);
-		this.#keepApart(...keys);
+		for (const [at, { print }] of [a, b].entries())
+			if (how.isFree === true || !how.by.includes(keys[at]!)) this.#count(print, -1);
+		// With nobody to tell who it was, both.
+		for (const [by, rival] of [keys, [keys[1], keys[0]] as const])
+			if (how.by.length === 0 || how.by.includes(by)) this.#keepApart(by, rival);
 		return how;
 	}
 	#seeds(): [number, number] {

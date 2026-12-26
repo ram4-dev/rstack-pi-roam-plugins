@@ -56,8 +56,8 @@ export type Outside = {
 };
 export type Paired =
 	| { readonly kind: "ready"; readonly teams: readonly [Team, Team]; readonly drawn: NonNullable<Playing["drawn"]> }
-	/** `isUnready`: the creatures couldn't be had, or weren't the same for both. Nobody lost anything. */
-	| { readonly kind: "off"; readonly by: readonly string[]; readonly isUnready?: boolean };
+	/** `isUnready`: the creatures couldn't be had, or weren't the same for both. Nobody lost anything. `isFree`: it costs them nothing. */
+	| { readonly kind: "off"; readonly by: readonly string[]; readonly isUnready?: boolean; readonly isFree?: boolean };
 /** `unreachable`: they can't be had now, neither from PokéAPI nor from what is kept. */
 type Drawn = Team | "unreachable" | undefined;
 type Level = { level: number; used: Used; counts: boolean };
@@ -264,6 +264,11 @@ export class Arena {
 			this.#putPerson(row);
 			this.#told();
 		}
+	}
+	/** What they asked for isn't done, and they are told why. */
+	refuse(person: string, why: string): void {
+		this.#refused.set(person, why);
+		this.#told();
 	}
 	seek(person: string, on: boolean): void {
 		this.#refused.delete(person);

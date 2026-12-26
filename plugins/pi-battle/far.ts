@@ -31,7 +31,7 @@ const HANDSHAKE_MS = 10_000;
 /** From the first word to being let in. */
 const HELLO_MS = 15_000;
 /** The referee waits a little more than this. */
-const LOOKUP_MS = 40_000;
+const LOOKUP_MS = 16_000;
 /** And how many of these may come of one thing the person did, as rivals go; after them, it isn't played. */
 const LOOKUPS = 3;
 const PING_MS = 25_000;
@@ -193,7 +193,7 @@ class Link {
 	here = false;
 	/** Of the lobby; what it says of battles is taken apart. */
 	#lobby: FarState | undefined;
-	#preparing: { id: string; name: string } | undefined;
+	#preparing: { id: string; name: string; answered: boolean } | undefined;
 	#battle: Battle | undefined;
 	/** The server's clock less the referee's. */
 	#behind = 0;
@@ -203,6 +203,8 @@ class Link {
 	#lookups = 0;
 	/** They were looking when what is being got ready began. */
 	#wasSeeking = false;
+	/** What was being got ready was called off by the other one, and they go on looking once the referee says so. */
+	#goesOn = false;
 	/** Until when a battle may begin: only of something the person did, and one for each. */
 	#mayBegin = 0;
 	/** Until when one that began as the person was going out of it may still come: it is left, too. */
@@ -287,6 +289,7 @@ class Link {
 		this.#stage = "nonce";
 		this.#lobby = undefined;
 		this.#preparing = undefined;
+		this.#goesOn = false;
 		if (this.#battle !== undefined) this.#battle.wasCut = true;
 		socket?.terminate();
 	}
@@ -326,6 +329,7 @@ class Link {
 		this.#mayBegin = Math.max(this.#mayBegin, Date.now() + forMs);
 	}
 	seek(on: boolean): void {
+		this.#goesOn = false;
 		this.#lookups = 0;
 		if (this.#seeks && !on) this.#mayBegin = Date.now() + LATE_MS;
 		this.#seeks = on;
@@ -358,19 +362,19 @@ class Link {
 		this.#say({ t: "again", id: battle.match.id });
 	}
 	/**
-	 * Out of it, here and now: the referee is told, and isn't waited for. It is a defeat, also of one being got ready:
-	 * its creatures were drawn already.
+	 * Out of it, here and now: the referee is told, and isn't waited for. It is a defeat, also of one being got ready,
+	 * whose creatures were drawn already; but not if this Pi has answered and it is the rival who doesn't.
 	 */
 	quit(): void {
 		const battle = this.#battle;
 		if (this.#preparing !== undefined) {
-			const { id, name } = this.#preparing;
+			const { id, name, answered } = this.#preparing;
 			this.#say({ t: "quit", id });
 			this.#over.add(id);
 			this.#preparing = undefined;
 			this.#mayBegin = 0;
 			this.#declines = Date.now() + LATE_MS;
-			this.#out.ended(this.person, { rival: name, won: false, why: "gaveUp" });
+			if (!answered) this.#out.ended(this.person, { rival: name, won: false, why: "gaveUp" });
 		} else if (battle !== undefined && battle.match.end === null) {
 			const { id, seat } = battle.match;
 			this.#say({ t: "quit", id });
@@ -533,9 +537,14 @@ class Link {
 		if (prepare === null && this.#preparing !== undefined && match?.end !== null) {
 			this.#preparing = undefined;
 			// Called off by the other one: it goes on looking for whoever was.
-			if (match === null && this.#wasSeeking && state.seeking !== 0) this.#seeks = true;
+			this.#goesOn = match === null && this.#wasSeeking;
 		} else if (prepare === null) this.#preparing = undefined;
 		else if (!this.#isDeclined(prepare.id)) this.#prepares(prepare);
+		// Not always in the same breath.
+		if (this.#goesOn && state.seeking !== 0) {
+			this.#goesOn = false;
+			this.#seeks = true;
+		}
 		if (match !== null && (this.#battle?.match.id === match.id || !this.#isDeclined(match.id))) this.#plays(match);
 		else if (match === null && this.#battle !== undefined) {
 			// It knows nothing of it any more: nor does anybody.
@@ -548,12 +557,13 @@ class Link {
 	#begins(): void {
 		if (!this.#seeks && Date.now() > this.#mayBegin) throw new Rude("nobody asked for a battle");
 		this.#seeks = false;
+		this.#goesOn = false;
 		this.#mayBegin = 0;
 		this.#out.paired(this.person);
 	}
 	#prepares({ id, name, seeds, sheet }: NonNullable<FarState["prepare"]>): void {
 		if (this.#preparing?.id === id) return;
-		if (this.#preparing !== undefined && this.#wasSeeking) {
+		if ((this.#preparing !== undefined && this.#wasSeeking) || this.#goesOn) {
 			// The other one went, and somebody else was there already.
 			this.#preparing = undefined;
 			this.#seeks = true;
@@ -561,7 +571,7 @@ class Link {
 		if (this.#battle?.match.end === null || this.#preparing !== undefined) throw new Rude("two battles at once");
 		this.#wasSeeking = this.#seeks;
 		this.#begins();
-		this.#preparing = { id, name };
+		this.#preparing = { id, name, answered: false };
 		// It comes of this, when it is ready.
 		this.#mayBegin = Date.now() + LOOKUP_MS + 2 * LATE_MS;
 		if (sheet) this.#lookUp(id, seeds).catch((error) => this.#broke(error));
@@ -580,9 +590,11 @@ class Link {
 						}),
 					]);
 		clearTimeout(timer);
-		if (!isStill()) return;
+		if (this.#preparing === undefined || !isStill()) return;
 		if (teams !== undefined) this.#looked = { seeds: seeds.join(), teams };
+		this.#preparing.answered = teams !== undefined;
 		this.#say({ t: "sheet", id, sheet: teams === undefined ? null : sheetOf(teams) });
+		this.#out.changed();
 	}
 	#plays(match: FarMatch): void {
 		const battle = this.#battle;

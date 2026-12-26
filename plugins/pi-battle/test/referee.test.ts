@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, it, mock } from "node:test";
-import { GONE_MS, TURN_MS } from "../arena.ts";
+import { ASK_MS, GONE_MS, TURN_MS } from "../arena.ts";
 import { dicer, healthOf } from "../engine.ts";
 import { sheetOf } from "../far.ts";
 import { type Counted, type Day, type Kept, Referee, shuffled } from "../referee/referee.ts";
@@ -275,7 +275,7 @@ it("the same creatures in both Pis, or no battle; the referee never knows more t
 	const quiet = await paired(false);
 	const { id, seeds } = quiet.one.state().prepare!;
 	await quiet.one.say({ t: "sheet", id, sheet: sheetFor(seeds) });
-	mock.timers.tick(46_000);
+	mock.timers.tick(21_000);
 	await settle();
 	assert.ok(quiet.one.state().seeking > 0 && quiet.two.state().seeking === 0);
 	await isOff(quiet);
@@ -509,7 +509,7 @@ it("breaking a rule is paid by that line and its key; by the address, when sever
 	assert.equal(near.closed(), 0);
 });
 
-it("challenged without end, one is left in peace: whoever does it is cut", async () => {
+it("challenged without end, one is left in peace, and goes on looking", async () => {
 	const one = await w.join("Uno");
 	await one.say({ t: "seek", on: true });
 	const bad = await Promise.all(Array.from({ length: 8 }, (_each, at) => w.join(`M${at}`, { from: "malo" })));
@@ -518,8 +518,69 @@ it("challenged without end, one is left in peace: whoever does it is cut", async
 	mock.timers.tick(1_000);
 	await settle();
 	assert.ok(one.got.length - before < 30, `${one.got.length - before} words to whoever was challenged`);
-	assert.ok(bad.every((each) => each.closed() !== 0));
 	assert.ok(one.closed() === 0 && one.state().seeking > 0);
+});
+
+it("one challenge a second isn't out of order: those too many aren't passed on, and it is said", async () => {
+	const one = await w.join("Uno");
+	const two = await w.join("Dos");
+	const answers: string[] = [];
+	await one.say({ t: "seek", on: true });
+	for (let times = 0; times < 30; times++) {
+		await two.say({ t: "ask", to: one.key });
+		answers.push(two.state().refused);
+		mock.timers.tick(1_000);
+	}
+	await settle();
+	assert.deepEqual([one.closed(), two.closed()], [0, 0]);
+	assert.ok(answers.includes("wait") && answers[0] === "");
+	mock.timers.tick(ASK_MS);
+	await two.say({ t: "ask", to: one.key });
+	mock.timers.tick(1_000);
+	await settle();
+	assert.equal(one.state().asked.length, 1);
+});
+
+it("the wait is of whoever went, and of their next key; not of somebody else in the same place", async () => {
+	const rival = await w.join("Rival");
+	const cheat = await w.join("Vivo", { from: "casa" });
+	const near = await w.join("Vecino", { from: "casa" });
+	const asks = async (each: Joined) => {
+		await each.say({ t: "ask", to: rival.key });
+		return each.state().refused;
+	};
+	await rival.say({ t: "seek", on: true });
+	await asks(cheat);
+	await rival.say({ t: "answer", to: cheat.key, yes: true });
+	await cheat.say({ t: "quit", id: cheat.state().prepare!.id });
+	assert.equal(await asks(cheat), "gone");
+	cheat.cut();
+	const again = await w.join("Otro nombre", { from: "casa" });
+	assert.equal(await asks(again), "gone", "another key, the same one");
+	assert.equal(await asks(near), "", "who was there already may");
+	// The same trick with a line that was open from before: once.
+	await rival.say({ t: "answer", to: near.key, yes: true });
+	await near.say({ t: "quit", id: near.state().prepare!.id });
+	mock.timers.tick(30_000);
+	for (const each of [again, near]) assert.equal(await asks(each), "gone");
+	const else_ = await w.join("De otro lado");
+	assert.equal(await asks(else_), "");
+	mock.timers.tick(121_000);
+	assert.equal(await asks(near), "");
+});
+
+it("who answered and is kept waiting may go: it costs them nothing, but the wait", async () => {
+	const { one, two } = await paired(false);
+	await ready(two);
+	await two.say({ t: "quit", id: two.state().prepare!.id });
+	assert.deepEqual(
+		[...w.addresses.values()].map(({ spent }) => spent),
+		[0, 0],
+	);
+	assert.ok(one.state().seeking > 0 && two.state().seeking === 0);
+	assert.equal(one.state().refused, "gone");
+	await two.say({ t: "ask", to: one.key });
+	assert.equal(two.state().refused, "gone");
 });
 
 it("nobody plays against their own line from before", async () => {
