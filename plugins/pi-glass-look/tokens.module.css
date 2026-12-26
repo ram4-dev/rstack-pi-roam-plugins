@@ -25,7 +25,7 @@
 	--glass-edge-line: light-dark(#7c7d95, #74778c);
 	--glass-text: light-dark(#101018, #ffffff);
 	--glass-quiet: light-dark(#3a3c4b, #cdcfda);
-	--glass-blue: light-dark(#1b0cc4, #b5b1ff);
+	--glass-blue: light-dark(#1b0cc4, #bab6ff);
 	--glass-block: #2e1ff5;
 	--glass-block-lit: #4537ff;
 	--glass-waits: light-dark(#c4170f, #ff6b5e);
@@ -194,9 +194,9 @@
 	--semantic-color-background-fill-inverse: var(--glass-text);
 	--semantic-color-text-on-inverse-fill: var(--glass-ground);
 
-	--semantic-color-text-positive: light-dark(#0a552b, #7fdca2);
+	--semantic-color-text-positive: light-dark(#08481f, #7fdca2);
 	--semantic-color-text-warning: light-dark(#6b4200, #f6cf7a);
-	--semantic-color-text-negative: light-dark(#96100a, #ffa9a0);
+	--semantic-color-text-negative: light-dark(#8a0d08, #ffa9a0);
 
 	--semantic-color-text-code: var(--glass-text);
 	--semantic-color-text-code-comment: var(--glass-quiet);
