@@ -6,6 +6,7 @@
 - El árbitro es un servicio para Cloudflare, en `referee/`, con las mismas reglas del juego. Cada uno puede montar el suyo.
 - Los dos juegan con criaturas de PokéAPI. Si uno no consigue los datos, no se juega y nadie pierde.
 - Entre Pis, rendirse mientras se preparan las criaturas cuenta como derrota, salvo que falte solo la respuesta del rival.
+- Sin red, sortear otro equipo lo dice en unos segundos. Una descripción rara de PokéAPI ya no deja afuera a la criatura.
 - Quien ya dijo que no a un desafío no lo vuelve a recibir mientras busca partida.
 
 ## [0.2.0]

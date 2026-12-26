@@ -343,3 +343,61 @@ it("a description that isn't one: too long, or not a text, is none or isn't kept
 			},
 		);
 });
+
+it("a description of another shape is none, and what it was of is played with all the same", async () => {
+	for (const odd of ["text", 7, { a: 1 }, [null], [7], [{ flavor_text: { a: 1 }, language: { name: "en" } }], [[]]])
+		await apart(
+			async (dex, own) => {
+				const { creatures } = await dex().team(3);
+				const [first] = creatures as [Creature];
+				assert.ok(creatures.every(({ moves, ability }) => moves.length === 4 && ability.en !== ""));
+				const about = { es: "", en: "" };
+				assert.deepEqual(await dex().about(Number(first.id)), { name: first.ability, about });
+				assert.deepEqual((await dex().about(Number(first.id), first.moves[0]!.name.en)).about, about);
+				// Kept with it, too.
+				for (const file of await readdir(own)) {
+					if (!/^(ability|move)-/.test(file)) continue;
+					const kept = JSON.parse(await readFile(join(own, file), "utf8"));
+					await writeFile(join(own, file), JSON.stringify({ ...kept, about: odd }));
+				}
+				assert.deepEqual((await dex().team(3)).creatures, creatures);
+			},
+			async (url, answer) => {
+				const said = await answer();
+				if (!/\/(ability|move)\//.test(url)) return said;
+				return Response.json({ ...((await said.json()) as object), flavor_text_entries: odd });
+			},
+		);
+});
+
+it("with no network it is known in seconds, also if nobody even says no", async () => {
+	let isHung = false;
+	await apart(
+		async (dex, _own, net) => {
+			await dex().team(3);
+			for (const hangs of [false, true]) {
+				net.down(!hangs);
+				isHung = hangs;
+				// Of what is kept there is something, but not of every pair: each one that isn't is told.
+				const one = dex();
+				let told = 0;
+				const from = Date.now();
+				for (let seed = 100; seed < 106; seed++)
+					await one.team(seed).catch((error) => {
+						assert.ok(error instanceof Unreachable);
+						told++;
+					});
+				assert.ok(told > 0);
+				assert.ok(Date.now() - from < 6_000, `${Date.now() - from} ms`);
+				assert.equal((await one.team(3, await one.kept())).creatures.length, 2);
+				assert.ok(Date.now() - from < 7_000, `${Date.now() - from} ms`);
+			}
+		},
+		(_url, answer, init) =>
+			isHung
+				? new Promise((_done, fail) => {
+						init?.signal?.addEventListener("abort", () => fail(init.signal!.reason), { once: true });
+					})
+				: answer(),
+	);
+});
