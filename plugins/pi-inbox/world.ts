@@ -8,6 +8,8 @@ export type World = {
 	readonly model?: (model: Model<Api>) => Model<Api>;
 	/** How often it looks at what came. */
 	readonly every?: number;
+	/** How long one just said waits. */
+	readonly settle?: number;
 	/** Hears what went wrong, whole: outside tests only the word for it is kept. */
 	readonly heard?: (error: unknown) => void;
 };

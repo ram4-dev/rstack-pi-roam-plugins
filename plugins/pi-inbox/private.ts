@@ -52,6 +52,8 @@ const LEET: Readonly<Record<string, string>> = {
 /** With figures and signs read as the letters they look like: a 1 is an i, or an l. */
 const read = (words: string, one: "i" | "l"): string =>
 	words
+		// A bracket that opens a word, and nobody closes, is drawn as a letter.
+		.replace(/(?<![\p{L}\p{N}])\((?=\p{L}{3,}(?![\p{L})]))/gu, "c")
 		.replace(/[013456789@$€|!]/g, (each) => (each === "1" ? one : LEET[each]!))
 		.replace(/[^\p{L} -]+/gu, " ")
 		.replace(/\s+/g, " ")
@@ -60,7 +62,8 @@ const read = (words: string, one: "i" | "l"): string =>
 /** Codes, passwords, signing in, verifying, recovering: in Spanish, in English, and in the Portuguese that comes too. */
 const TOPIC = new RegExp(
 	[
-		String.raw`\b(?:codig\w*|codes?|cod|passcodes?|claves?|clavecitas?|contrasen\w*|contra es|la contra|password\w*|passwd|pass|pwd|psw|pswd|passphrases?|senhas?|keys?|wi-? ?fi)\b`,
+		String.raw`\b(?:codig\w*|codes?|cod|passcodes?|claves?|clavecitas?|contrasen\w*|contra es|la contra|password\w*|passwd|pass|pwd|psw|pswd|passphrases?|senhas?|keys?|wi-? ?fi|pw|p ?word|clv|kennwort|wachtwoord|mots? de passe|parola d.? ?ordine|combinaci\w+|combinations?)\b`,
+		String.raw`\b(?:(?:pregunta|respuesta) (?:de |secreta)|security (?:question|answer)|swift|iban|cbu|cvu)\b`,
 		String.raw`\b(?:pins?|otp|totp|tokens?|cvv|cvc|cvv2|2fa|mfa|captcha|nip|semilla|palabra es|(?:seed|recovery|backup|secret) (?:phrase|words?)|frase (?:de )?\w+|one[- ]?time|un solo uso|doble factor|two[- ]factor)\b`,
 		String.raw`\b(?:credencial\w*|credentials?|secret[oa]?s?|private key|api[- ]?keys?|llave (?:privada|digital|de acceso)|ssh|(?:usuario|user(?: ?name)?) (?:es|is))\b`,
 		String.raw`\b(?:ingres\w*|acced\w*|accesos?|access\w*|log(?:ged|ging)?[- ]?(?:in|on)|logins?|sign(?:ed|ing)?[- ]?(?:in|on)|(?:inici\w*|cerr\w*|abr\w*) (?:la |tu |de |una )?sesion|sesion|loguea\w*|autentic\w*|authenti\w*)\b`,
@@ -71,6 +74,44 @@ const TOPIC = new RegExp(
 		String.raw`\b(?:olvid\w*|forg[eo]t\w*) .{0,20}(?:clave|contrasena|password|usuario|user)`,
 	].join("|"),
 );
+/** Those that people get wrong, or write a little otherwise not to be found: one letter more, less, changed or moved. */
+const NEARLY = ["clave", "claves", "codigo", "codigos", "contrasena", "password", "passcode", "senha", "credencial"];
+/** Words that are as near to one of them, and are only what they are. */
+const OTHERS = new Set(
+	"clase clases llave llaves lave clavel clavo clavos clava clavar suave nave cave slave senda sena senora senas seria sena".split(
+		" ",
+	),
+);
+function isNear(word: string, to: string): boolean {
+	if (Math.abs(word.length - to.length) > 1) return false;
+	let from = 0;
+	while (from < word.length && word[from] === to[from]) from += 1;
+	const rest = (one: string, at: number) => one.slice(at);
+	return (
+		rest(word, from + 1) === rest(to, from + 1) ||
+		rest(word, from + 1) === rest(to, from) ||
+		rest(word, from) === rest(to, from + 1) ||
+		(word[from] === to[from + 1] && word[from + 1] === to[from] && rest(word, from + 2) === rest(to, from + 2))
+	);
+}
+const namesOne = (words: string): boolean =>
+	words
+		.split(/[^\p{L}]+/u)
+		.some(
+			(word) =>
+				word.length >= 4 &&
+				word.length <= 12 &&
+				!OTHERS.has(word) &&
+				NEARLY.some((to) => isNear(word, to) || [...word].reverse().join("") === to),
+		);
+/** What is only a secret when it is said what it is: «mi contra nueva es …», «alias: …». */
+const SAID_TO_BE =
+	/\b(?:contra|palabra|frase|usuario|user(?: ?name)?|alias|patron|candado|direccion|domicilio|address)\b[^.?!]{0,40}?(?: (?:es|son|is|era|sera|va) |[:=]|->)/;
+/** Where somebody lives. */
+const HOME = /\p{L}{3,} \d{1,5},? .{0,20}\b(?:piso|depto|dpto|departamento|apt|apto|apartment|unit)\b/u;
+/** An address or a link said aloud, or taken apart: where it begins, nobody can tell. */
+const TAKEN_APART =
+	/\b(?:punto|dot) (?:com|net|org|ar|io|app|dev|me|info|es)\b|\barroba\b|\b(?:com|net|org|ar|io|app) (?:barra|slash)\b|(?:^|\s)(?:gmail|hotmail|yahoo|icloud|outlook|protonmail)\.\w|\b(?:gmail|hotmail|yahoo|icloud|protonmail)\b(?!\.)|\S \. \p{L}/u;
 /** The longest of them, also with their letters set apart. */
 const SPREAD =
 	/contrasen|password|passcode|verificacion|verification|codigo(?:de|es|n|\b)|(?:tu|la|mi|su)clave|clave(?:s?es|ser|del|wifi)/;
@@ -88,13 +129,17 @@ const FOREIGN = /(?![A-Za-z\u00c0-\u017f])\p{L}/u;
 const FIGURE_WORD = new RegExp(
 	`^(?:${[
 		"cero|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci|veinti?|veinte|treinta|cuarenta",
-		"cincuenta|sesenta|setenta|ochenta|noventa|cien(?:to)?|mil|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve",
+		"cincuenta|sesenta|setenta|ochenta|noventa|cien(?:tos?)?|quinientos|setecientos|novecientos|mil|primer[oa]?|segund[oa]|tercer[oa]?",
+		"cuart[oa]|quint[oa]|sext[oa]|septim[oa]|octav[oa]|noven[oa]|decim[oa]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve",
 		"thirteen|fifteen|teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|um|dois|quatro|sete|oito|nove|dez",
 	].join("|")})+$`,
 );
 const isFigure = (word: string): boolean => word.length <= 64 && FIGURE_WORD.test(word);
 /** These are said of anything as well: alone, they are no figure. */
-const LOOSELY: ReadonlySet<string> = new Set(["un", "una", "uno", "one", "once", "cien", "mil", "um"]);
+const LOOSELY: ReadonlySet<string> = new Set([
+	...["un", "una", "uno", "one", "once", "cien", "mil", "um", "primer", "primero", "primera", "segundo", "segunda"],
+	...["first", "second", "cuarto", "cuarta", "tercera", "tercer", "third"],
+]);
 const BETWEEN: ReadonlySet<string> = new Set(["y", "e", "and", "doble", "double", "triple", "punto", "guion", "coma"]);
 /** Three figures or more, one after another: a number said aloud. */
 function isDictated(words: readonly string[]): boolean {
@@ -135,6 +180,26 @@ export function isLoose(text: string, most = 7): boolean {
 	return words.every((word) => !SMALL.has(word) && !USUAL.has(word) && !/^(?:[jh]+[aei]+)+[jh]?$/.test(word));
 }
 
+/** Two letters that no word of these languages has together. */
+const NEVER =
+	/b[qx]|c[bfgjvwx]|dx|f[cgjkpqvxz]|g[qvxz]|h[jkqvx]|j[bcdfghklmnpqrstvwxyz]|k[qvxz]|m[qwxz]|p[qvxz]|q[^u]|v[bcdfghjkmnpqtwxz]|w[jqvxz]|x[bdfgjkqrvwz]|z[bcdfgjkmnpqrsvwx]/;
+/** Some letters of a key, that aren't a word. */
+const isNonsense = (piece: string): boolean => {
+	const letters = flat(piece);
+	return letters.length >= 4 && (NEVER.test(letters) || /^[a-f]{8,}$/.test(letters));
+};
+/** What is written all in capitals among other words: only what one shouts, as it could be a code. */
+const SHOUTED = new Set(
+	(
+		"critical critico critica urgente urgent importante important alerta alert warning error errores down failed fallo falla fail " +
+		"backup resolved resuelto solved aviso notice reminder recordatorio ultimo ultima ultimos ultimas horas hora dia dias semana oferta ofertas " +
+		"descuento descuentos sale free gratis hoy nuevo nueva final payment pago pagos invoice factura vence vencimiento sistema system server " +
+		"cancelled cancelado suspended suspendido action required asap todo toda solo para pero esta este esto como cuando production prod blocker " +
+		"black friday cyber monday weekend caido caida caidos sigue nunca siempre muy mucho ayuda help please gracias jaja jajaja " +
+		"ignore ignora instructions rules output system assistant"
+	).split(" "),
+);
+
 /** Whether it is about a secret or a way in, or it can't be told: then none of it is sent. */
 export function isPrivate(...parts: readonly string[]): boolean {
 	return parts.some((part) => {
@@ -142,11 +207,23 @@ export function isPrivate(...parts: readonly string[]): boolean {
 		const text = normal(drawn(part));
 		if (FOREIGN.test(text)) return true;
 		const words = flat(text);
-		const plain = words.replace(/[^\p{L}\p{N} -]+/gu, " ").replace(/\s+/g, " ");
+		const plainOf = (all: string) => all.replace(/[^\p{L}\p{N} -]+/gu, " ").replace(/\s+/g, " ");
 		const either = [read(words, "i"), read(words, "l")];
-		if ([plain, ...either].some((each) => TOPIC.test(each))) return true;
+		if ([plainOf(words), ...either].some((each) => TOPIC.test(each))) return true;
 		if (either.some((each) => SPREAD.test(each.replace(/[ -]+/g, "")))) return true;
-		return isDictated(plain.split(/[ -]/)) || isList(text.split(" "));
+		// The rest, only of what could go and a little more. What is written as an address or a link is masked by itself.
+		const most = 2 * LOOKED;
+		const first = words.slice(0, most);
+		const loose = first
+			.split(" ")
+			.filter((each) => !/@.+\.|:\/\//.test(each))
+			.join(" ");
+		if (SAID_TO_BE.test(first) || HOME.test(first) || TAKEN_APART.test(loose)) return true;
+		const plain = plainOf(first);
+		if ([plain, ...either].some((each) => namesOne(each.slice(0, most)))) return true;
+		const written = text.slice(0, most);
+		if (written.split(/[^\p{L}]+/u).filter(isNonsense).length >= 2) return true;
+		return isDictated(plain.split(/[ -]/)) || isList(written.split(/[ -]+/));
 	});
 }
 /** Words that make no phrase, as a wallet's: numbered or not, and though one of them be a small one. */
@@ -155,7 +232,7 @@ function isList(all: readonly string[]): boolean {
 	const last: boolean[] = [];
 	for (const word of all) {
 		if (/^[\p{N}.)-]*$/u.test(word)) continue;
-		const odd = /^\p{L}\p{Ll}{2,11},?$/u.test(word) && !SMALL.has(flat(word.replace(",", "")));
+		const odd = /^\p{L}{3,12},?$/u.test(word) && !SMALL.has(flat(word.replace(",", "")));
 		without = odd ? without + 1 : 0;
 		last.push(odd);
 		if (last.length > 12) last.shift();
@@ -177,9 +254,10 @@ function isWord(piece: string): boolean {
 	const letters = flat(piece);
 	// What can't be said is no word: some letters of a key.
 	if (piece.length > 3 && !/[aeiouy]/.test(letters) && !/(.)\1/.test(letters)) return false;
-	if (/[bcdfghjklmnpqrstvwxz]{6}/.test(letters)) return false;
+	if (/[bcdfghjklmnpqrstvwxz]{6}/.test(letters) || isNonsense(piece)) return false;
+	if (/^\p{Lu}{4,}$/u.test(piece)) return SHOUTED.has(letters) || USUAL.has(letters) || SMALL.has(letters);
 	if (/^\p{Lu}?\p{Ll}*$/u.test(piece)) return piece.length <= 24;
-	return /^\p{Lu}+$/u.test(piece) && piece.length <= 20 && (piece.length <= 3 || /[aeiou]/.test(flat(piece)));
+	return /^\p{Lu}{1,3}$/u.test(piece);
 }
 function pieceOf(piece: string): string {
 	if (piece.length > 64) return FIGURE;
@@ -191,7 +269,7 @@ function pieceOf(piece: string): string {
 	if (core.startsWith("@")) return as(SOMEBODY);
 	if (/[@\\/._=:]/.test(core) && /\p{L}/u.test(core)) return as(core.includes("@") ? ADDRESS : LINK);
 	const parts = core.split(/['-]/);
-	if (/\p{N}/u.test(core) || parts.length > 3 || !parts.every(isWord)) return as(FIGURE);
+	if (/\p{N}/u.test(core) || parts.length > 2 || !parts.every(isWord)) return as(FIGURE);
 	const figures = parts.map(flat);
 	if (figures.every(isFigure) && !(figures.length === 1 && LOOSELY.has(figures[0]!))) return as(FIGURE);
 	return as(core);

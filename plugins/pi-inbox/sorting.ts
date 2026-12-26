@@ -31,6 +31,7 @@ import { world } from "./world.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 const EVERY_MS = 15_000;
+const SETTLE_MS = 20_000;
 const PEOPLE = constant(allow({}));
 const NOBODY = constant(deny("inbox: a person's own"));
 const Pulse = inboxPlugin.local("sorting-pulse", {
@@ -73,6 +74,7 @@ export function serveSorting(host: FacetHost<PiRoamPrincipal>): void {
 						.root(async (root) => (await root.get(Pulse, {})).up({}, root), BACKGROUND_CONTEXT)
 						.catch(() => undefined),
 				heard: (error) => world().heard?.(error),
+				settleMs: world().settle ?? SETTLE_MS,
 				ask: ({ person, provider, model, host: agreed }, sent, signal, may) =>
 					runtime.value.host.root(
 						async (root) => {

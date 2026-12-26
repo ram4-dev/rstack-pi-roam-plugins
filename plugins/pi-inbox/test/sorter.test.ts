@@ -143,14 +143,14 @@ it("turned off while one is out, the answer is let go of and no other goes", asy
 });
 
 it("keeps what it was said to be, and not a word, a name or an address", async () => {
-	const w = start(() => "request");
+	const w = start(() => "question");
 	const sorter = await w.open();
 	await sorter.turn(RAMA, TO);
-	w.arrive("mandame el plano", { conversation: "5491155550101@s.whatsapp.net", who: "5491155550101@s.whatsapp.net" });
+	w.arrive("¿tenés el plano?", { conversation: "5491155550101@s.whatsapp.net", who: "5491155550101@s.whatsapp.net" });
 	await sorter.look();
 	await sorter.correct(RAMA, { source: "whatsapp", conversation: "5491155550101@s.whatsapp.net", important: false });
 	const all = JSON.stringify([...w.disk.kept.values(), ...w.disk.told.values(), ...w.disk.lessons.values()]);
-	assert.match(all, /"said":"request"/);
+	assert.match(all, /"said":"question"/);
 	assert.doesNotMatch(all, /plano|Ana|5491155550101/);
 });
 

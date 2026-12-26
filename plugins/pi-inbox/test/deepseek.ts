@@ -52,7 +52,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 	const flash = real.getModels().find(({ id }) => /flash/.test(id))!;
 	const heard: unknown[] = [];
 	setWorld({
-		...{ provider: real, every: 250, heard: (error) => heard.push(error) },
+		...{ provider: real, every: 250, settle: 0, heard: (error) => heard.push(error) },
 		model: () => ({ ...flash, baseUrl: `http://${host}` }) as never,
 	});
 	return {

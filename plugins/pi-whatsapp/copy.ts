@@ -478,13 +478,18 @@ export class Copy {
 		const chat = only === undefined ? "" : "and m.chat = ?3";
 		return this.#all(
 			`select * from (
-				select m.id, m.chat, m.at, m.n, m.sender, m.kind, m.text, w.since > 0 and w.since < ?1 and w.since > coalesce(w.settled, 0) as older,
+				select m.id, m.chat, m.at, m.n, m.sender, m.kind, m.text, m.quote, w.since > 0 and w.since < ?1 and w.since > coalesce(w.settled, 0) as older,
 				c.unread, row_number() over (partition by m.chat order by m.at desc, m.n desc) as nth
 				from msg m join chat c on c.jid = m.chat left join wait w on w.jid = c.jid
 				where m.at >= ?1 and m.mine = 0 and m.at > coalesce(w.settled, 0) and c.unread <> 0 and c.archived = 0 and c.muted < ?2 ${chat}
 			) where (unread < 0 or nth <= unread) ${only === undefined ? "" : "and id = ?4"} order by at desc, n desc`,
 			...[since, Date.now(), ...(only === undefined ? [] : [only.chat, only.id])],
 		);
+	}
+	/** Whether the person has that chat's as a contact, or a group: a number nobody saved is a stranger. */
+	saved(chat: string): boolean {
+		const where = this.is(chat);
+		return isGroup(where) || Boolean(this.#get("select name from person where jid = ?", where)?.name);
 	}
 	unreadSince(since: number): Unread[] {
 		return this.#fresh(since).map((row) => ({
@@ -503,20 +508,26 @@ export class Copy {
 		if (row === undefined) return undefined;
 		const [where, at] = [row.chat as string, row.at as number];
 		const name = this.nameOf(row.sender as string);
-		const before = this.#all(
-			"select text from msg where chat = ? and (at < ? or (at = ? and n < ?)) and at > ? order by at desc, n desc limit 6",
-			...[where, at, at, row.n!, at - NEAR_MS],
-		);
+		const around = [
+			this.#all(
+				"select text from msg where chat = ? and (at < ? or (at = ? and n < ?)) and at > ? order by at desc, n desc limit 6",
+				...[where, at, at, row.n!, at - NEAR_MS],
+			),
+			// «Esa es la clave», said right after it.
+			this.#all(
+				"select text from msg where chat = ? and (at > ? or (at = ? and n > ?)) and at < ? order by at, n limit 6",
+				...[where, at, at, row.n!, at + NEAR_MS],
+			),
+		].flat();
+		// And what it answers, however long ago that was said.
+		const quote = row.quote === null ? undefined : (JSON.parse(row.quote as string) as NonNullable<Said["quote"]>);
 		return {
 			...{ conversation: where, message: id, at, who: where, said: "", older: false, subject: "", site: "" },
 			from: /^(?:\+\d|…$)/.test(name) ? "" : name,
 			// A card or a place is somebody's number or address.
 			text: WORDS.has(row.kind as Kind) ? this.#named(row.text as string, true) : "",
 			// The person's own too: what they asked for says what the answer is.
-			near: before
-				.map(({ text }) => text)
-				.join("\n")
-				.slice(0, 4_000),
+			near: [quote?.text ?? "", ...around.map(({ text }) => text)].join("\n").slice(0, 4_000),
 			...{ sure: true, proved: false, mail: false, group: isGroup(where) },
 		};
 	}

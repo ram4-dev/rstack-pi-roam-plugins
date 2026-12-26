@@ -236,8 +236,7 @@ export default defineFacet((host) => {
 			id: "whatsapp",
 			unread: async (person, since) => running().unreadSince(person, since),
 			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
-			// A number nobody saved says nothing of who it is.
-			known: async () => false,
+			known: async (person, who) => running().saved(person, who),
 		});
 	});
 });

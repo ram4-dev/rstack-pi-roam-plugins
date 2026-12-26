@@ -96,6 +96,9 @@ export class Hub {
 	unreadSince(owner: PersonId, since: number): Unread[] {
 		return this.#open.get(owner)?.line.copy.unreadSince(since) ?? [];
 	}
+	saved(owner: PersonId, chat: string): boolean {
+		return this.#open.get(owner)?.line.copy.saved(chat) ?? false;
+	}
 	unreadOne(owner: PersonId, chat: string, id: string): Incoming | undefined {
 		return this.#open.get(owner)?.line.copy.unreadOne(chat, id);
 	}

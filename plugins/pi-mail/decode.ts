@@ -27,11 +27,14 @@ const entity = (name: string): string => {
 };
 /** Its characters written as `&…;`, read. */
 export const textOf = (words: string): string =>
-	words.replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,5})|(\w+));/gi, (_all, ten?: string, hex?: string, name?: string) => {
-		if (name !== undefined) return entity(name);
-		const point = ten === undefined ? Number.parseInt(hex!, 16) : Number(ten);
-		return point > 31 && point < 0x110000 ? String.fromCodePoint(point) : " ";
-	});
+	words.replace(
+		/&(?:#0*(\d{1,7});?|#x0*([0-9a-f]{1,6});?|(\w+);)/gi,
+		(_all, ten?: string, hex?: string, name?: string) => {
+			if (name !== undefined) return entity(name);
+			const point = ten === undefined ? Number.parseInt(hex!, 16) : Number(ten);
+			return point > 31 && point < 0x110000 ? String.fromCodePoint(point) : " ";
+		},
+	);
 const wordsOf = (html: string): string =>
 	textOf(
 		html
@@ -65,10 +68,30 @@ export function startOf(raw: Buffer, encoding: string, charset: string, html: bo
 
 const QUOTE = "\ue000";
 const SIGNATURE = "\ue001";
+/** What a program doesn't show, though it is written. */
+const HIDDEN =
+	/<(\w+)\b[^>]*(?:\bhidden\b(?!\s*=\s*["']?false)|style\s*=\s*(?:"[^"]*|'[^']*)(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|opacity\s*:\s*0(?![.\d])))[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const INSIDE = /<\/?(?:a|abbr|b|big|em|font|i|ins|label|mark|s|small|span|strong|sub|sup|tt|u|wbr)\b[^>]*>/gi;
+/** As it is seen: nothing hidden, and a word with some of its letters in bold is one word. */
+const seen = (html: string): string => html.replace(HIDDEN, "").replace(INSIDE, (tag) => (MARKED.test(tag) ? tag : ""));
+/** Those that say where a quote or a signature begins stay. */
+const MARKED = /\b(?:class|id|name)\s*=/i;
+/** All that is written in it, however it is hidden, with what its pictures say: only to know what it is about. */
+const everything = (html: string): string =>
+	[" ", ""]
+		.map((between) =>
+			textOf(
+				html
+					.replace(/<(head|style|script|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
+					.replace(/<[^>]*\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi, " $1$2$3 ")
+					.replace(/<[^>]*(>|$)/g, between),
+			),
+		)
+		.join("\n");
 /** Its lines, with a mark where a program says that a quote or a signature begins. */
 const linesOf = (html: string): string =>
 	textOf(
-		html
+		seen(html)
 			.replace(/[\ue000\ue001]/g, "")
 			.replace(/<(head|style|script|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
 			.replace(/<!--[\s\S]*?(-->|$)/g, "")
@@ -95,6 +118,29 @@ const SAID_BY = /<[^<>\s]+@[^<>\s]+>[^\n]{0,40}:\s*$/;
 const SENT_FROM = /^\s*(?:enviado desde|sent from|sent with|get outlook|obtener outlook|enviado com|enviado do)\b/i;
 const BYE =
 	/^\s*(?:(?:desde ya,? )?(?:muchas |muchísimas |many )?(?:gracias|thanks|thank you)|(?:un |muchos )?(?:cordial(?:es)? )?(?:saludos?|abrazos?|besos?)(?: cordiales| grandes?)?|slds|abz|atte|atentamente|cordialmente|quedo atent[oa]|(?:best|kind|warm)?\s*regards|best|cheers|sincerely)(?![\p{L}\p{N}])/iu;
+/**
+ * What may begin somebody else's words, in whatever language or program: a line with a name or a date that ends in a
+ * colon, some lines with their labels, a line of marks, another's words told. In an answer, any of them is a doubt.
+ */
+const MAY_QUOTE: readonly RegExp[] = [
+	/[:：]\s*$/,
+	/^\s*(?:[>»|│❯]|\p{L}{1,4}>|#{2,}|[-_=*]{3,})/u,
+	/^(?: {4,}|\t)\S/,
+	/^\s*[*_]?(?:\p{Lu}[\p{L}.'-]*\s?){1,4}(?:\([^)]*\)\s*)?[*_]?\s*:/u,
+	/\b(?:mensaje original|original message|message d'origine|ursprüngliche nachricht|messaggio originale|mensagem original|por encima de esta l|above this line)/i,
+	/^(?=.{0,80}$)(?=.*\d{1,2}[:.h]\d{2}).*(?:\d{4}|\b\d{1,2}[ /.-](?:\p{L}{3,}|\d{1,2})\b)/u,
+	/\b(?:wrote|escribi[oó]|escreveu|[eé]crit|scritto|schrieb|schreef|skrev|kirjoitti|napisał)\b/i,
+];
+const LABEL = /^\s*[*_]?\p{L}[\p{L} .]{0,16}[*_]?\s*[:：]\s*[*_]?\s*\S/u;
+/** Another's words, told as they were: «mirá lo que me puso Rama: …». */
+const TOLD =
+	/\b(?:puso|dijo|escribi[oó]|mand[oó]|cont[oó]|contest[oó]|wrote|said|sent me|told me)\b[^.?!\n]{0,40}[:«"“]/i;
+const mayQuote = (lines: readonly string[]): boolean =>
+	lines.some(
+		(each, n) =>
+			MAY_QUOTE.some((one) => one.test(each)) ||
+			(LABEL.test(each) && lines.slice(n + 1, n + 4).some((next) => LABEL.test(next))),
+	);
 const NAME = /^[\s,.!-]*(?:\p{Lu}[\p{L}.'-]*(?:\s+|$)){0,4}$/u;
 /** A goodbye, with the name of whoever says it or none. */
 const isBye = (each: string): boolean => {
@@ -147,10 +193,12 @@ export function ownOf(raw: Buffer, encoding: string, charset: string, html: bool
 		if (each === SIGNATURE || /^--\s*$/.test(each) || SENT_FROM.test(each) || (said && isBye(each))) break;
 		own.push(each);
 	}
+	const theirs = unsigned(own);
+	const doubted = theirs.some((each) => TOLD.test(each)) || (answers && mayQuote(theirs));
 	return {
-		text: line(unsigned(own).join(" "), 2_000),
-		sure: quote >= 0 || !answers,
-		near: quote < 0 ? "" : line(whole.slice(quote), 1_500),
+		text: line(theirs.join(" "), 2_000),
+		sure: (quote >= 0 || !answers) && !doubted,
+		near: `${quote < 0 ? "" : line(whole.slice(quote), 1_500)}${html ? `\n${line(everything(all), 6_000)}` : ""}`.trim(),
 	};
 }
 
