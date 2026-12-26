@@ -100,7 +100,7 @@ export async function deepseek(answer: (message: { from: string; subject?: strin
 	await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
 	const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
 	const heard: unknown[] = [];
-	setWorld({ every: 250, heard: (error) => heard.push(error) });
+	setWorld({ every: 250, settle: 0, heard: (error) => heard.push(error) });
 	return {
 		...{ got, state, host, heard },
 		close: () => {

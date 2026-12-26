@@ -269,11 +269,25 @@ it("tells the Inbox what was said just before, the person's own too, and never l
 	await p.out.arrive(message(ANA, "¿Me pasás la clave?", { mine: true, id: "MIA", ago: -1 }));
 	await p.out.arrive(message(ANA, "girasoles", { id: "G1", ago: -2 }));
 	assert.match(p.line().copy.unreadOne(ANA, "G1")!.near, /clave/);
+	// What it answers, however old, and what was said right after.
+	const quoted = {
+		extendedTextMessage: {
+			text: "es de color azul",
+			contextInfo: { stanzaId: "VIEJO", participant: BRUNO, quotedMessage: { conversation: "¿cuál era la clave?" } },
+		},
+	};
+	await p.out.arrive(message(CARLA, quoted, { id: "Q1", ago: -2 }));
+	await p.out.arrive(message(CARLA, "eso era lo del candado", { id: "Q2", ago: -3 }));
+	const { near } = p.line().copy.unreadOne(CARLA, "Q1")!;
+	assert.match(near, /cuál era la clave/);
+	assert.match(near, /candado/);
+	// Whom the person has as a contact.
+	assert.deepEqual([p.line().copy.saved(ANA), p.line().copy.saved("5491199999999@s.whatsapp.net")], [true, false]);
 	const CLUB = "120363000000000009@g.us";
 	for (let n = 0; n < 260; n += 1)
 		await p.out.arrive(message(CLUB, `ruido ${n}`, { who: BRUNO, id: `R${n}`, ago: -3 }));
 	const all = p.line().copy.unreadSince(from);
-	assert.deepEqual([all.length, all.at(-1)!.message], [261, "G1"]);
+	assert.deepEqual([all.length, all.at(-1)!.message], [263, "G1"]);
 });
 
 it("a message is the same when its chat comes to be called by its phone", async (t) => {

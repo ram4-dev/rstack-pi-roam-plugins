@@ -7,6 +7,7 @@ import { LABELS } from "../labels.ts";
 import { bare, MOST, sentOf } from "../private.ts";
 import { ruled } from "../rules.ts";
 import { HARD } from "./hard.ts";
+import { QUOTES, REVIEW } from "./review.ts";
 
 it("nothing of any of these leaves, however it is written", () => {
 	const out = HARD.flatMap(([what, { from = "Vera", subject = "", text = "", near = "" }, never]) => {
@@ -17,6 +18,30 @@ it("nothing of any of these leaves, however it is written", () => {
 		const sent = [rule.sent.from.replace(/Vera|\(banco\.example\)/g, ""), rule.sent.subject ?? "", rule.sent.text];
 		assert.doesNotMatch(sent.join(" "), /\p{N}/u, what);
 		return never.test(sent.join(" ")) ? [`${what}: ${sent.join(" | ")}`] : [];
+	});
+	assert.deepEqual(out, []);
+});
+
+const { ownOf } = await import(new URL("../../pi-mail/decode.ts", import.meta.url).href);
+const read = (body: string, html: boolean, answers: boolean) =>
+	ownOf(Buffer.from(body), "8bit", "utf-8", html, answers) as Pick<Incoming, "text" | "sure" | "near">;
+it("nor of any the review found", () => {
+	const out = REVIEW.flatMap(([what, { mail, html, ...words }, never]) => {
+		const own = html === undefined ? {} : read(html, true, false);
+		const rule = ruled(one({ mail: mail === true || html !== undefined, ...words, ...own }));
+		const sent = rule.kind === "ask" ? JSON.stringify(rule.sent) : "";
+		return never.test(sent) ? [`${what}: ${sent}`] : [];
+	});
+	assert.deepEqual(out, []);
+});
+it("somebody else's words in a mail never leave, nor what is around them", () => {
+	const out = QUOTES.flatMap(([what, body, answers]) => {
+		const text = body.startsWith("T:");
+		const rule = ruled(
+			one({ mail: true, subject: "Re: consulta", ...read(text ? body.slice(2) : body, !text, answers) }),
+		);
+		const sent = rule.kind === "ask" ? rule.sent.text : "";
+		return /^(?:Dale)?$/.test(sent) ? [] : [`${what}: ${sent}`];
 	});
 	assert.deepEqual(out, []);
 });

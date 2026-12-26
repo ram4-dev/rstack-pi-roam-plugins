@@ -98,9 +98,9 @@ export const messages = inboxPlugin.messages({
 		sortWhat:
 			"It puts first what needs you: something that broke, that ends today, or somebody who asks you for something.",
 		sortSends: (name: string, host: string) =>
-			`Of each new message, only who it is from, its subject and its first words (240 letters at most) go to ${name}, at ${host}. Numbers, links and addresses are blacked out, and one about codes or passwords isn't sent. Never files, nor what you already had. At most 300 messages and 3 US cents a day.`,
+			`Of each new message, only who it is from, its subject and its first words (240 letters at most) go to ${name}, at ${host}. Numbers, links and mail addresses are blacked out, and one that is seen to be about codes or passwords isn't sent. Never files, nor what you already had. At most 300 messages and 3 US cents a day.`,
 		sortLimits:
-			"A secret written in plain words, with nothing that says it is one, could go. The rest of what is in a message goes as it was written.",
+			"A secret can go if it is written in a way that isn't recognized, even when the message says it is one. So can a signature or a home address. The rest of the message goes as it was written.",
 		sortPick: "Choose who sorts them.",
 		sortNone: "It needs a model in Pi: DeepSeek, say, or any compatible endpoint. Add it in Settings, Models.",
 		sortOn: (host: string, count: number) => `Sorted with AI by ${host} · ${count} today`,
@@ -226,9 +226,9 @@ export const messages = inboxPlugin.messages({
 		sort: "Ordenar con IA",
 		sortWhat: "Pone primero lo que te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo.",
 		sortSends: (name: string, host: string) =>
-			`De cada mensaje nuevo salen solo el remitente, el asunto y las primeras palabras (240 letras como mucho), a ${name}, en ${host}. Los números, enlaces y direcciones van tapados, y si habla de códigos o claves no se manda. Nunca adjuntos ni lo que ya tenías. Hasta 300 mensajes y 3 centavos de dólar por día.`,
+			`De cada mensaje nuevo salen solo el remitente, el asunto y las primeras palabras (240 letras como mucho), a ${name}, en ${host}. Los números, enlaces y direcciones de correo van tapados, y si reconozco que habla de códigos o claves no se manda. Nunca adjuntos ni lo que ya tenías. Hasta 300 mensajes y 3 centavos de dólar por día.`,
 		sortLimits:
-			"Un secreto escrito con palabras comunes, sin nada que diga que lo es, puede salir. Lo demás del mensaje sale como está escrito.",
+			"Un secreto puede salir si está escrito de una forma que no reconozco, aunque el mensaje lo anuncie. También una firma o un domicilio. Lo demás del mensaje sale como está escrito.",
 		sortPick: "Elegí quién los ordena.",
 		sortNone:
 			"Hace falta un modelo en Pi: DeepSeek, por ejemplo, o cualquiera con una dirección compatible. Agregalo en Ajustes, Modelos.",

@@ -1,10 +1,9 @@
-// The repository is public, and the words of others' games are theirs: neither what is said in a battle, nor what the
-// plugin's own creatures are, know or are made of, may be one of these. They are here by their print, not as they are.
+// The repository is public, and the words of others' games are theirs: nothing that this plugin says may be one
+// of these. They are here by their print, not as they are.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { messages } from "../messages.ts";
-import { OWN, OWN_CHART, OWN_TYPES } from "../own.ts";
 
 const THEIRS = new Set([
 	...["0f4168490e38", "2b11b16647c3", "2d2fb6803a3f", "317b32c14369", "350a770c0ec9", "410f87a365d8"],
@@ -32,12 +31,6 @@ it("every word of the plugin is its own", () => {
 		),
 	);
 	assert.ok(said.length > 100, `${said.length}`);
-	const own = [
-		...Object.keys(OWN_CHART),
-		...Object.keys(OWN_TYPES),
-		...Object.values(OWN_TYPES).flatMap(({ es, en }) => [es, en]),
-		...OWN.flatMap(({ name, moves }) => [name, ...moves.map((move) => move.name)].flatMap(({ es, en }) => [es, en])),
-	];
-	for (const text of [...said, ...own]) assert.ok(!THEIRS.has(print(text)), text);
+	for (const text of said) assert.ok(!THEIRS.has(print(text)), text);
 	assert.ok(THEIRS.has(print("Fi" + "re")), "the prints are of this");
 });

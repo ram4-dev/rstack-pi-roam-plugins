@@ -23,6 +23,8 @@ const LATE_MS = 6 * 3_600_000;
 export const KEEP_MS = 31 * 86_400_000;
 const PRUNE_MS = 86_400_000;
 const SALES: ReadonlySet<Label> = new Set(["ad", "scam"]);
+/** What a stranger says to make them hurry. */
+const PRESSING: ReadonlySet<Label> = new Set(["broken", "money", "due", "emergency", "request"]);
 const asksThem = ({ mail, group, text }: Incoming): boolean =>
 	!mail && text.includes("?") && (!group || text.includes("@you"));
 
@@ -69,6 +71,8 @@ type Parts = {
 	readonly changed: () => void;
 	readonly heard?: (error: unknown) => void;
 	readonly now?: () => number;
+	/** How long one waits before it is looked at. */
+	readonly settleMs?: number;
 };
 type Mine = {
 	readonly setting: Setting;
@@ -251,6 +255,8 @@ export class Sorter {
 	async #one(mine: Mine, source: IncomingSource, each: Unread, message: string): Promise<boolean> {
 		const { person } = mine.setting;
 		if (this.#today(mine)) mine.spent = await this.#parts.keep.spent(person, mine.day);
+		// One just said waits a little: the next one often says what it was about.
+		if (each.at >= mine.from && this.#now() - each.at < (this.#parts.settleMs ?? 0)) return false;
 		if (each.at < mine.from || this.#now() - each.at > LATE_MS) {
 			mine.passed.add(message);
 			return false;
@@ -301,7 +307,7 @@ export class Sorter {
 							? await known()
 							: label === "security"
 								? !(now.proved && (await known()))
-								: label === "money" && now.mail && !(await known());
+								: PRESSING.has(label) && !(await known());
 					await say(doubted ? "careful" : label);
 				},
 			});
