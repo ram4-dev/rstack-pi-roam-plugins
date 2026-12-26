@@ -42,7 +42,7 @@ export function serveYou(host: FacetHost<PiRoamPrincipal>): void {
 			const book = Books.at(self, logbook);
 			const checkCollie = () => {
 				const { captain } = book.value.value;
-				if (principal.kind !== "worker" || captain === null)
+				if (principal.kind !== "worker" || captain === null || principal.session !== captain)
 					throw forbidden("collies: only the collie itself shows its owner something");
 			};
 			/** Who speaks, and to which session. */
