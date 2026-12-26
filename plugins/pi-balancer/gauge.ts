@@ -15,7 +15,7 @@ import {
 import { type MachineId, type MachineRow, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type MachineKeep, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import { measure, type Told } from "./measure.ts";
+import { measure, outputOf, type Told } from "./measure.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 export type Row = Static<typeof MachineRow>;
@@ -109,6 +109,23 @@ export class Gauge {
 	/** What each machine that answered this server last told. */
 	who(): ReadonlyMap<MachineId, Told> {
 		return this.#who;
+	}
+
+	/** What `script` says on machine `id`, reached from `workspace`. */
+	run({ host, keep }: Server, workspace: WorkspaceId, id: MachineId, script: string, root: Root): Promise<string> {
+		return host.root(
+			(ctx) =>
+				inTime(
+					ONE_MS,
+					async (context) => {
+						const machine = await reachMachine(await ctx.get(Things, {}), keep, workspace, id, context);
+						if (machine === undefined) throw new Error("it can't be reached");
+						return outputOf(machine, script, context);
+					},
+					ctx,
+				),
+			root,
+		);
 	}
 
 	/** One question at a time per machine, whoever waits. */

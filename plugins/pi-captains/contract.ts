@@ -35,6 +35,7 @@ import { GithubStatus, IssueAnswer, IssueReading, IssueRef, Repo, Tracker } from
 import { RepoHistory } from "./map-contract.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { ROOM_ASKED, StartedOrWaits, WaitingId, WaitingNews, Waitings } from "./waiting-contract.ts";
 import {
 	DropPage,
 	EditPage,
@@ -478,28 +479,46 @@ const LogbookKindV8 = LogbookKindV7.evolve((e) =>
 		}),
 );
 
+const READ_V9 = [
+	"book",
+	"captain",
+	"icon",
+	"tracker",
+	"refresh",
+	"showIssue",
+	"history",
+	"wiki",
+	"readPages",
+	"pageHistory",
+	"board",
+] as const;
+const WORK_V9 = [
+	"read",
+	"write",
+	"issue",
+	"start",
+	"listCrew",
+	"tell",
+	"readCrew",
+	"stopCrew",
+	"letGo",
+	"report",
+	"launch",
+	"track",
+	"assign",
+	"putPage",
+	"editPage",
+	"dropPage",
+	"sawPull",
+] as const;
 /** Version 9: the board follows the pull requests of its issues by itself, unless a person turns that off. */
-export const LogbookKind = LogbookKindV8.evolve((e) =>
+const LogbookKindV9 = LogbookKindV8.evolve((e) =>
 	e
 		.addState("board", BoardState)
 		.addMethod("setBoard", obj({ on: bool() }), nul())
 		/** Told by the agents' own `gh` as it ran, of the captain or of one of its flock. */
 		.addMethod("sawPull", PullSeen, nul())
-		.changeTick("read", {
-			gives: [
-				"book",
-				"captain",
-				"icon",
-				"tracker",
-				"refresh",
-				"showIssue",
-				"history",
-				"wiki",
-				"readPages",
-				"pageHistory",
-				"board",
-			],
-		})
+		.changeTick("read", { gives: [...READ_V9] })
 		.changeTick("edit", {
 			gives: [
 				"read",
@@ -517,27 +536,23 @@ export const LogbookKind = LogbookKindV8.evolve((e) =>
 				"setBoard",
 			],
 		})
-		.changeTick("work", {
-			gives: [
-				"read",
-				"write",
-				"issue",
-				"start",
-				"listCrew",
-				"tell",
-				"readCrew",
-				"stopCrew",
-				"letGo",
-				"report",
-				"launch",
-				"track",
-				"assign",
-				"putPage",
-				"editPage",
-				"dropPage",
-				"sawPull",
-			],
-		}),
+		.changeTick("work", { gives: [...WORK_V9] }),
+);
+
+/** Version 10: a flock session there is no machine for waits in the balancer's queue. `start` refuses it, as before. */
+export const LogbookKind = LogbookKindV9.evolve((e) =>
+	e
+		.addState("waiting", Waitings)
+		.addMethod(
+			"startOrWait",
+			obj({ ...START, issue: opt(union([int({ min: 1 }), IssueRef])), ...PLACE_ASKED, ...ROOM_ASKED }),
+			StartedOrWaits,
+		)
+		.addMethod("cancelWaiting", obj({ id: WaitingId }), nul())
+		/** The server's alone. */
+		.addMethod("waitingNews", WaitingNews, nul())
+		.changeTick("read", { gives: [...READ_V9, "waiting"] })
+		.changeTick("work", { gives: [...WORK_V9, "startOrWait", "cancelWaiting", "waitingNews"] }),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();

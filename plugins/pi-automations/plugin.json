@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.automations",
-	"version": "0.2.4",
+	"version": "0.3.0",
 	"title": "Automations",
 	"description": "Messages and sessions that start by themselves at a time, for a person or a collie, in a sidebar section of their own.",
 	"requires": ["pi.coding", "pi.sessions", "pi.harness"]

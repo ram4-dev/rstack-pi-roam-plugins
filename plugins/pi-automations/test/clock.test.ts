@@ -1,6 +1,7 @@
 // Runs on a real server with real sessions: what each does, once, and what stands in its way.
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
@@ -8,6 +9,7 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { person } from "@earendil-works/pi-roam/v1/testing";
 import type { Card } from "../contract.ts";
 import { stamp } from "../schedule.ts";
+import { Store } from "../store.ts";
 import { MINUTE, type World, world, zone } from "./world.ts";
 
 let w: World;
@@ -57,6 +59,34 @@ it("wakes a captain by its place, also after the captain was moved", async () =>
 	assert.equal(card.runs[0]!.state, "done");
 	assert.equal(card.runs[0]!.session, session);
 });
+
+// A Mac is asked who it is by a program: here a slow one, so the first automation comes before the answer.
+it(
+	"runs one made before it is noted which Pi this is: that Pi is no copy",
+	{
+		skip: process.platform === "darwin" ? false : "only a Mac's identity can be made slow",
+	},
+	async () => {
+		await w.close();
+		const bin = await mkdtemp(join(tmpdir(), "slow-"));
+		const { PATH } = process.env;
+		try {
+			await writeFile(join(bin, "ioreg"), '#!/bin/sh\nsleep 2\necho \'"IOPlatformUUID" = "SLOW"\'\n', {
+				mode: 0o755,
+			});
+			process.env.PATH = `${bin}:${PATH}`;
+			w = await world([]);
+			await w.automation({ act: { kind: "session", name: "Deps", brief: "Go." } });
+			const known = () => w.asServer(async (ctx) => (await ctx.get(Store, {})).now({}, ctx));
+			while (!(await known()).held && (await known()).identity === "")
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.equal((await known()).held, false);
+		} finally {
+			process.env.PATH = PATH;
+			await rm(bin, { recursive: true, force: true });
+		}
+	},
+);
 
 it("makes up once for all that fell while Pi was off, or not at all", async () => {
 	const session = await w.session("S");

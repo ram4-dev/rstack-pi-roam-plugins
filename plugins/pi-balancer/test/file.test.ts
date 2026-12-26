@@ -56,7 +56,7 @@ it("says which machines receive, for what and how many", async () => {
 	assert.equal(said.get("This device")![0], "not in dispatch.json");
 	assert.equal(said.get("laptop")![0], "not in dispatch.json");
 	assert.equal(said.get("patio")![0], "only a collie's, by dispatch.json");
-	assert.deepEqual(said.get("oficina"), ["1 GB of RAM available, needs 1.5", 4]);
+	assert.deepEqual(said.get("oficina"), ["1 GB of RAM available, needs 2.5: 1 for it and 1.5 left free", 4]);
 	assert.deepEqual(said.get("overo"), [null, 4]);
 	assert.equal((await opened({ role: "worker" })).machine, "overo");
 	assert.equal((await open({ role: "validation" })).opened, "no");
@@ -89,7 +89,7 @@ it("says which machines receive, for what and how many", async () => {
 	await asOwner((edit, ctx) => edit.setMachine({ machine: oracle, rule: { receives: "never", paused: false } }, ctx));
 	assert.equal(await whyNot("oficina"), "excluded");
 	await asOwner((edit, ctx) => edit.setMachine({ machine: oracle, rule: { receives: "off" } }, ctx));
-	assert.equal(await whyNot("oficina"), "1 GB of RAM available, needs 1.5");
+	assert.equal(await whyNot("oficina"), "1 GB of RAM available, needs 2.5: 1 for it and 1.5 left free");
 });
 
 it("is followed as it changes, with nobody asking and no restart", async () => {

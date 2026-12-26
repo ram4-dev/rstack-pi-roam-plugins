@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.0]
+
+- With Balancer 0.3.0, a session there is no machine for now waits in its queue instead of being refused: `start` answers `queued`, with its place and why. It opens by itself with its brief, its role and its issue, and the collie gets a message then, or when it can't open any more.
+- The flock shows those that wait, on a phone too. The collie lists them with `list_waiting` and takes one out with `cancel_waiting`.
+- `start` takes `ramGb`, what the work will need, and `priority`. Without a balancer they do nothing.
+
 ## [0.15.0]
 
 - **The Lobby:** a page with every collie you can see, herding its sheep in a field, live. It opens from a button beside **+** in the sidebar's **Collies** title.

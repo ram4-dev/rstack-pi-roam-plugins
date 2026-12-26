@@ -172,7 +172,7 @@ it(
 				t.errors.filter(
 					(error) =>
 						// Nor are Automations and Agent access here to read what they are offered.
-						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.captains)/.test(
+						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.captains|balancer\.waiters)/.test(
 							inspect(error, { depth: 5 }),
 						),
 				),

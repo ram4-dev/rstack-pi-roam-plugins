@@ -16,6 +16,7 @@ import {
 	nul,
 	obj,
 	type PiRoamPrincipal,
+	type Reference,
 	reportError,
 	type SessionId,
 	type Static,
@@ -32,7 +33,7 @@ import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@ear
 import { asked as askedHere } from "./automations.ts";
 import { Boards, boardOf } from "./board-desk.ts";
 import { checkThisDevice } from "./captain.ts";
-import { type CrewEnd, CrewListeners, CrewPlacers } from "./contract.server.ts";
+import { type CrewEnd, CrewListeners, type CrewPlaced, CrewPlacers, CrewQueues } from "./contract.server.ts";
 import {
 	Book,
 	CrewPosts,
@@ -41,6 +42,7 @@ import {
 	Icon,
 	LIMIT_MAX,
 	LogbookKind,
+	type PlaceAsked,
 	type Report,
 	type Started,
 } from "./contract.ts";
@@ -52,6 +54,24 @@ import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } f
 import { captainsPlugin } from "./plugin.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
+import {
+	askedAgain,
+	endedText,
+	noteOpened,
+	openedAs,
+	openedText,
+	openingOnce,
+	type Pending,
+	Pendings,
+	Standings,
+	shownWaiting,
+	stillAsked,
+	ticketOf,
+	withOver,
+	without,
+	withPlace,
+} from "./waiting.ts";
+import type { InQueue, StartedOrWaits } from "./waiting-contract.ts";
 import { EMPTY_WIKI } from "./wiki.ts";
 import { Wiki } from "./wiki-contract.ts";
 import { wikiMembers } from "./wiki-members.ts";
@@ -90,6 +110,7 @@ const KEPT_REPORT = 1_500;
 const SENT_REPORT = 24_000;
 
 type Root = Ctx<PiRoamPrincipal>;
+type StartAsked = Parameters<NonNullable<Reference<typeof LogbookKind.contract>["startOrWait"]>>[0];
 
 const sameArgs = <T>(args: T): T => args;
 /** Holders built before `write` told what it replaced. */
@@ -124,7 +145,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards],
+		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -136,6 +157,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			7: { methods: BEFORE_PAGES },
 			// Only added to since.
 			8: {},
+			9: {},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -172,6 +194,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const runtime = self.registry(ServerRuntime);
 			const connections = self.registry(MachineConnections);
 			const placer = self.registry(CrewPlacers);
+			const queue = self.registry(CrewQueues);
+			const pendings = Pendings.at(self, thing);
+			const standing = Standings.at(self, thing);
 			const listeners = self.registry(CrewListeners);
 			const now = () => value.value.value;
 			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
@@ -261,6 +286,229 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				return answers.map((each) => (each === undefined ? "" : `\n\n---\n${each}`)).join("");
 			};
+			/** In the server's own context: a caller gone while it is made must not hide the session from the undo. */
+			const makeOne = (
+				{ home, owner }: Desk,
+				{ name, model }: Pick<StartAsked, "name" | "model">,
+				location: LocationChoiceInput | undefined,
+			) =>
+				runtime.value.host.root(async (root) => {
+					const input = {
+						...(model === undefined ? {} : { model }),
+						...(location === undefined ? {} : { location }),
+					};
+					const by = { kind: "person", person: owner } as const;
+					const things = await root.get(Things, {});
+					const made = await makeWorkspace(things, SessionWorkspace, { workspace: home, name, input, by }, root);
+					return sessionOf(made.workspace);
+				}, BACKGROUND_CONTEXT);
+			const forgetPending = async (id: string, ctx: Root) => {
+				await standing.update((now) => without(now, id), ctx);
+				return pendings.update((all) => all.filter((each) => each.id !== id), ctx);
+			};
+			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
+			const tellCollie = (id: string, what: string, text: string, ctx: Root) =>
+				asServer(async (root) => {
+					const { captain } = now();
+					if (captain === null) return;
+					const author = { kind: "plugin", plugin: captainsPlugin.name, name: "Collies" } as const;
+					await (await root.get(SessionControl, { session: captain }))
+						.send({ text, author, requestId: `waiting:${id}:${what}`, whenBusy: "followUp" }, root)
+						.catch((error: unknown) => reportError("collies: a collie was not told of its session", error, root));
+				}, ctx);
+			/**
+			 * Opens one whose turn came, as `begin` would have. All is done before the balancer forgets it, and each step may
+			 * be repeated: cut off anywhere, it is told again and goes on with the session it finds.
+			 */
+			const openWaiting = async (id: string, ctx: Root): Promise<null> => {
+				const find = () => pendings.value.value.find((each) => each.id === id);
+				// It may be told before the start that asked is done writing it.
+				for (let tries = 0; find() === undefined && tries < 20; tries++)
+					await new Promise((resolve) => setTimeout(resolve, 250));
+				const one = find();
+				const { home, captain } = now();
+				const live =
+					home !== null &&
+					(await asServer(async (root) => {
+						const [row] = await (await root.get(Things, {})).archivedOf({ workspaces: [home] }, root);
+						return row !== undefined && !row.archived;
+					}, ctx));
+				if (one === undefined || home === null || captain === null || !live || (one.door && !stillAsked(id))) {
+					await asServer(async (root) => queue.value?.leave(id, root), ctx);
+					return forgetPending(id, ctx);
+				}
+				// Its automation asks again within half a minute, and it opens then.
+				if (one.door) return null;
+				const { name, brief, model, issue, call } = one;
+				const at = desk(home);
+				await asServer(async (root) => {
+					const crew = await crewOf(home, captain, root);
+					if (crew.length >= LIMIT_MAX)
+						throw forbidden(`collies: the flock has ${crew.length} sessions, its limit`);
+					const asked = JSON.parse(one.asked) as PlaceAsked & { ramGb?: number };
+					const { preset } = await usualPlace(home, root);
+					const ticket = { id, name, by: await nameOf(home, root) };
+					const open = async (location: LocationChoiceInput) => {
+						const here = crew.filter((row) => row.name === name).map((row) => sessionOf(row.workspace));
+						const { before } = one;
+						const left = before === null ? undefined : here.find((each) => !before.includes(each));
+						if (before === null)
+							await pendings.update((all) => {
+								const row = all.find((each) => each.id === id);
+								if (row !== undefined) row.before = here;
+								return all;
+							}, root);
+						const session = left ?? (await makeOne(at, { name, model }, location));
+						const { role } = asked;
+						if (role !== undefined) await (await root.get(CrewPosts, {})).put({ session, role }, root);
+						let note = "";
+						if (issue !== undefined)
+							// Much may have happened to it since: no reason not to open.
+							await Promise.resolve()
+								.then(() => workOn(issue).take(session, root))
+								.catch((error: unknown) => {
+									note = ` Its issue was not put on it: ${error instanceof Error ? error.message : String(error)}`;
+								});
+						await send(captain, home, session, brief, call, "followUp", root);
+						const machine = await machineOf(session, root);
+						const machines = await machinesHere(at, root);
+						const where = machines.find((each) => each.machine === machine)?.name ?? "its machine";
+						noteOpened(id, session);
+						await tellCollie(id, "opened", openedText(name, session, where, note), root);
+						await forgetPending(id, root);
+						return session;
+					};
+					await queue.value?.place(
+						{ home, owner: at.owner, captain, usual: preset, ...asked, ticket },
+						open,
+						root,
+					);
+				}, ctx);
+				return null;
+			};
+			/** Starts one as the captain asks; `waits`: where there is no machine for it now, it waits for one. */
+			const begin = async (
+				{ name, brief, model, issue, call, ramGb, priority, ...asked }: StartAsked,
+				waits: boolean,
+				ctx: Root,
+			): Promise<StartedOrWaits> => {
+				const { home, captain } = lead();
+				const { limit } = now();
+				const at = desk(home);
+				const id = ticketOf(home, thing, call);
+				// Asked by the server's code (`automations.ts`): it sends the first message itself.
+				const door = askedHere.get(call);
+				const over = standing.value.value.over.find((each) => each.id === id);
+				if (door !== undefined && over !== undefined) {
+					door.over = over.how;
+					door.full = over.why;
+					throw forbidden(`collies: it waits no more: ${over.why}`);
+				}
+				const work = issue === undefined ? undefined : workOn(issue);
+				const make = (location: LocationChoiceInput | undefined) => makeOne(at, { name, model }, location);
+				/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
+				const undo = (session: SessionId) =>
+					runtime.value.host.root(async (root) => {
+						const undone = await Promise.allSettled([
+							archive(home, session, root),
+							root.get(CrewPosts, {}).then((posts) => posts.drop({ session }, root)),
+							work?.giveBack(session, root),
+						]);
+						for (const step of undone)
+							if (step.status === "rejected")
+								reportError("collies: a start that failed was not undone whole", step.reason, root);
+					}, BACKGROUND_CONTEXT);
+				/** Where a balancer puts it, the session made there; none without one, or with one not set up. */
+				const placeIt = async (
+					root: Root,
+				): Promise<{ session: SessionId; placed: CrewPlaced } | { queued: Omit<InQueue, "id"> } | undefined> => {
+					let made: SessionId | undefined;
+					try {
+						const { preset } = await usualPlace(home, root);
+						const wanted = { home, owner: at.owner, captain, usual: preset, ...asked };
+						const makeHere = async (location: LocationChoiceInput) => {
+							made = await make(location);
+							return made;
+						};
+						const waiting = waits ? queue.value : undefined;
+						const placed =
+							waiting === undefined
+								? await placer.value?.place(wanted, makeHere, root)
+								: await waiting.place(
+										{
+											...{ ...wanted, ramGb },
+											ticket: { id, name, by: await nameOf(home, root), urgent: priority === "high" },
+										},
+										makeHere,
+										root,
+									);
+						if (placed != null && "queued" in placed) return placed;
+						return made === undefined || placed == null ? undefined : { session: made, placed };
+					} catch (error) {
+						if (made !== undefined) await undo(made);
+						// Refused before it was made: no machine takes it now.
+						else if (door !== undefined) door.full = error instanceof Error ? error.message : String(error);
+						throw error;
+					}
+				};
+				const started = await crewLine(home, async (): Promise<Started | { queued: Omit<InQueue, "id"> }> => {
+					ctx.abortSignal?.throwIfAborted();
+					return asServer(async (root) => {
+						const others = pendings.value.value.filter((each) => each.id !== id);
+						const crew = [...(await crewOf(home, captain, root)), ...others];
+						const refuseOver = (most: number) => {
+							if (crew.length < most) return;
+							if (door !== undefined) door.full = `its flock is full: ${crew.length} of ${most}`;
+							throw forbidden(
+								`collies: your flock has ${crew.length} sessions, its limit. Release one whose work is done` +
+									(most === LIMIT_MAX ? "." : ", or ask your owner to raise the flock size."),
+							);
+						};
+						// A runaway captain stops here, whoever decides the rest.
+						refuseOver(LIMIT_MAX);
+						// A balancer weighs the machines' CPU and memory: the crew size is for where there is none.
+						const balanced =
+							placer.value === undefined && queue.value === undefined ? undefined : await placeIt(root);
+						if (balanced === undefined) refuseOver(limit);
+						if (balanced !== undefined && "queued" in balanced) return balanced;
+						if (balanced !== undefined) {
+							const { machine, why, discarded } = balanced.placed;
+							return { session: balanced.session, placed: { machine, why, discarded: [...discarded] } };
+						}
+						return { session: await make(await locationFor(at, asked, root)) };
+					}, ctx);
+				});
+				if ("queued" in started) {
+					const { place, why } = started.queued;
+					const row: Pending = {
+						...{ id, name, brief, call, asked: JSON.stringify({ ...asked, ramGb }), door: door !== undefined },
+						...{ at: epochNow(), before: null },
+						...(model === undefined ? {} : { model }),
+						...(issue === undefined ? {} : { issue }),
+					};
+					await pendings.update((all) => (all.some((each) => each.id === id) ? all : [...all, row]), ctx);
+					await standing.update((now) => withPlace(now, { id, place, why }), ctx);
+					if (door === undefined) return { queued: { id, place, why } };
+					askedAgain(id);
+					door.full = `it waits in the queue, place ${place}: ${why}`;
+					throw forbidden(`collies: ${door.full}`);
+				}
+				const { session, placed } = started;
+				try {
+					ctx.abortSignal?.throwIfAborted();
+					const { role } = asked;
+					if (role !== undefined)
+						await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
+					await work?.take(session, ctx);
+					if (door === undefined)
+						await asServer((root) => send(captain, home, session, brief, call, "followUp", root), ctx);
+				} catch (error) {
+					await undo(session);
+					throw error;
+				}
+				if (pendings.value.value.some((each) => each.id === id)) await forgetPending(id, ctx);
+				return placed === undefined ? { session } : { session, placed };
+			};
 			const issueMembers = trackerMembers(tracking, {
 				thing,
 				book: value,
@@ -326,100 +574,46 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					return pages.setWhole(file, text, seen, ctx);
 				},
 				issue: (issue, ctx) => localIssue(issue, ctx),
-				start: async ({ name, brief, model, issue, call, ...asked }, ctx) => {
-					const { home, captain } = lead();
-					const { limit } = now();
-					const at = desk(home);
-					// Asked by the server's code (`automations.ts`): it sends the first message itself.
-					const door = askedHere.get(call);
-					const work = issue === undefined ? undefined : workOn(issue);
-					// In the server's own context: a caller gone while it is made must not hide the session from the undo.
-					const make = (location: LocationChoiceInput | undefined) =>
-						runtime.value.host.root(async (root) => {
-							const input = {
-								...(model === undefined ? {} : { model }),
-								...(location === undefined ? {} : { location }),
-							};
-							const by = { kind: "person", person: at.owner } as const;
-							const things = await root.get(Things, {});
-							const made = await makeWorkspace(
-								things,
-								SessionWorkspace,
-								{ workspace: home, name, input, by },
-								root,
-							);
-							return sessionOf(made.workspace);
-						}, BACKGROUND_CONTEXT);
-					/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
-					const undo = (session: SessionId) =>
-						runtime.value.host.root(async (root) => {
-							const undone = await Promise.allSettled([
-								archive(home, session, root),
-								root.get(CrewPosts, {}).then((posts) => posts.drop({ session }, root)),
-								work?.giveBack(session, root),
-							]);
-							for (const step of undone)
-								if (step.status === "rejected")
-									reportError("collies: a start that failed was not undone whole", step.reason, root);
-						}, BACKGROUND_CONTEXT);
-					/** Where a balancer puts it, the session made there; none without one, or with one not set up. */
-					const placeIt = async (root: Root) => {
-						let made: SessionId | undefined;
-						try {
-							const { preset } = await usualPlace(home, root);
-							const placed = await placer.value?.place(
-								{ home, owner: at.owner, captain, usual: preset, ...asked },
-								async (location) => {
-									made = await make(location);
-									return made;
-								},
-								root,
-							);
-							return made === undefined || placed == null ? undefined : { session: made, placed };
-						} catch (error) {
-							if (made !== undefined) await undo(made);
-							// Refused before it was made: no machine takes it now.
-							else if (door !== undefined) door.full = error instanceof Error ? error.message : String(error);
-							throw error;
-						}
-					};
-					const { session, placed } = await crewLine(home, async (): Promise<Started> => {
-						ctx.abortSignal?.throwIfAborted();
-						return asServer(async (root) => {
-							const crew = await crewOf(home, captain, root);
-							const refuseOver = (most: number) => {
-								if (crew.length < most) return;
-								if (door !== undefined) door.full = `its flock is full: ${crew.length} of ${most}`;
-								throw forbidden(
-									`collies: your flock has ${crew.length} sessions, its limit. Release one whose work is done` +
-										(most === LIMIT_MAX ? "." : ", or ask your owner to raise the flock size."),
-								);
-							};
-							// A runaway captain stops here, whoever decides the rest.
-							refuseOver(LIMIT_MAX);
-							// A balancer weighs the machines' CPU and memory: the crew size is for where there is none.
-							const balanced = placer.value === undefined ? undefined : await placeIt(root);
-							if (balanced === undefined) refuseOver(limit);
-							if (balanced !== undefined) {
-								const { machine, why, discarded } = balanced.placed;
-								return { session: balanced.session, placed: { machine, why, discarded: [...discarded] } };
-							}
-							return { session: await make(await locationFor(at, asked, root)) };
-						}, ctx);
-					});
-					try {
-						ctx.abortSignal?.throwIfAborted();
-						const { role } = asked;
-						if (role !== undefined)
-							await asServer(async (root) => (await root.get(CrewPosts, {})).put({ session, role }, root), ctx);
-						await work?.take(session, ctx);
-						if (door === undefined)
-							await asServer((root) => send(captain, home, session, brief, call, "followUp", root), ctx);
-					} catch (error) {
-						await undo(session);
-						throw error;
+				start: async (asked, ctx) => {
+					const { session, placed } = await begin(asked, false, ctx);
+					// It doesn't wait, so it is open.
+					return placed === undefined ? { session: session! } : { session: session!, placed };
+				},
+				startOrWait: (asked, ctx) => begin(asked, true, ctx),
+				waiting: () => self.derive([pendings.value, standing.value], ([all, now]) => shownWaiting(all, now)),
+				cancelWaiting: async ({ id }, ctx) => {
+					lead();
+					const open = openedAs(id);
+					if (open !== undefined)
+						throw invalid("args", `collies: too late: it is open already, as session ${open}`);
+					if (!pendings.value.value.some((each) => each.id === id))
+						throw invalid("args", "collies: that one waits no more: it opened already, or was taken out");
+					const going = await asServer(async (root) => {
+						if (queue.value === undefined || (await queue.value.cancel(id, root))) return false;
+						return (await queue.value.waiting([id], root)).length > 0;
+					}, ctx);
+					if (going)
+						throw invalid(
+							"args",
+							"collies: too late: it has its machine and is being opened; you get a message with its session",
+						);
+					return forgetPending(id, ctx);
+				},
+				waitingNews: async ({ id, news }, ctx) => {
+					if (caller.kind !== "server") throw forbidden("collies: only the server tells what waits");
+					if (news.kind === "granted") return openingOnce(id, () => openWaiting(id, ctx));
+					if (news.kind === "moved") {
+						const { place, why } = news;
+						return pendings.value.value.some((each) => each.id === id)
+							? standing.update((now) => withPlace(now, { id, place, why }), ctx)
+							: null;
 					}
-					return placed === undefined ? { session } : { session, placed };
+					const one = pendings.value.value.find((each) => each.id === id);
+					// An automation asks again: then it hears that it is over, and its run ends.
+					if (one?.door === true)
+						await standing.update((now) => withOver(now, { id, ...{ how: news.how, why: news.why } }), ctx);
+					else if (one !== undefined) await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
+					return forgetPending(id, ctx);
 				},
 				listCrew: (_args, ctx) => {
 					const { home, captain } = lead();

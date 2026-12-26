@@ -1,16 +1,17 @@
 // The update over the data of the versions before, from this repository's history (skipped without it).
 import assert from "node:assert/strict";
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
-import { BalancerKind, type MachineNow } from "../contract.ts";
+import { BalancerKind, BalancerKindV6, type MachineNow } from "../contract.ts";
 import {
 	allow,
 	asAgents,
+	ask,
 	asker,
 	asOwner,
 	becomes,
@@ -50,7 +51,13 @@ const without = (commit: string) => {
 async function from(commit: string, fn: (update: () => Promise<void>) => Promise<void>): Promise<void> {
 	await rm(COPY, { recursive: true, force: true });
 	await mkdir(COPY);
-	execSync(`git -C "${ROOT}" archive ${commit} | tar x -C "${COPY}"`);
+	// A commit from before this repository has the plugin at its top. And from inside a folder git gives only what has its
+	// name, so it is asked from the top.
+	const git = (...args: string[]) => execFileSync("git", ["-C", ROOT, ...args], { maxBuffer: 1 << 28 });
+	const [here, top] = ["--show-prefix", "--show-toplevel"].map((what) => git("rev-parse", what).toString().trim());
+	const inside = git("ls-tree", "--full-tree", "--name-only", commit, here!).length > 0;
+	const tree = inside ? `${commit}:${here!.replace(/\/$/, "")}` : `${commit}^{tree}`;
+	execFileSync("tar", ["-x", "-C", COPY], { input: git("-C", top!, "archive", "--format=tar", tree) });
 	try {
 		// Each version's own module, though all are copied to one path.
 		const old = (await import(`${join(COPY, "contract.ts")}?${commit}`)) as { BalancerKind: typeof BalancerKind };
@@ -108,13 +115,10 @@ it(
 			);
 			assert.equal(machines[ovh]!.priority, "high");
 			assert.deepEqual(await changed(), []);
-			// A place kept before the update still counts, and a machine can be given its own limit.
+			// A place kept before the update still counts, and a machine let in has no number of its own: its CPU and RAM say.
 			assert.equal((await listed()).find(({ name }) => name === "ovh")!.sessions, 1);
 			await allow(untouched);
-			await eventually(
-				"its limit",
-				async () => (await listed()).find(({ name }) => name === "untouched")!.limit === 8,
-			);
+			assert.equal((await listed()).find(({ name }) => name === "untouched")!.limit, null);
 		});
 	},
 );
@@ -186,6 +190,33 @@ it(
 			assert.equal(config.separateVerifier, true);
 			assert.deepEqual(config.repos, [{ repo: "acme/tienda", machines: { [ovh]: "low" } }]);
 			assert.equal((await opened()).machine, "ovh");
+		});
+	},
+);
+
+it(
+	"from 0.2.1: the settings stay, and who still holds that version is told no where there is no room",
+	{
+		skip: without("52f1c71"),
+	},
+	async () => {
+		await from("52f1c71", async (update) => {
+			const mini = await machine("mini", { ramGb: 1 });
+			await writeDispatch({ machines: { mini: { roles: ["worker"] } } });
+			assert.equal((await listed()).find(({ name }) => name === "mini")!.rule.receives, "on");
+			await allow(mini, { priority: "high" }).catch(() =>
+				asOwner((edit, ctx) => edit.setMachine({ machine: mini, rule: { priority: "high" } }, ctx)),
+			);
+			await update();
+			// Its own file gave no minimum: the usual one holds from now on.
+			const now = (await listed()).find(({ name }) => name === "mini")!;
+			assert.deepEqual([now.rule.priority, now.rule.minRamGb], ["high", 1.5]);
+			assert.equal((await ask()).opened, "queued");
+			through(BalancerKindV6 as unknown as typeof BalancerKind);
+			assert.equal((await ask()).opened, "no");
+			assert.equal("promisedGb" in (await listed()).find(({ name }) => name === "mini")!.measured!, false);
+			const file = await asOwner(async (edit) => edit.file.value);
+			assert.deepEqual(file!.dispatch!.machines, [{ name: "mini", roles: ["worker"], maxSessions: null }]);
 		});
 	},
 );

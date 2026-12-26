@@ -39,19 +39,18 @@ const WAITING_MS = 5 * 60_000;
 /** How long what a session opened will use may not show in a measure yet. */
 const FRESH_MS = 3 * 60_000;
 
-export type Taken = { readonly sessions: number; readonly fresh: number };
+/** How long what a session said it needs is kept for it: its work may start much later than it opened. */
+const NEED_MS = 60 * 60_000;
+
+/** `needed`: what its sessions said they need, in GB, but for what any fresh one is taken to use. */
+export type Taken = { readonly sessions: number; readonly fresh: number; readonly needed: number };
 
 export async function takenNow(root: Root): Promise<ReadonlyMap<MachineId, Taken>> {
 	const store = await root.get(BalancerStore, {});
-	const [{ holds, leads }, busy] = await Promise.all([store.all({}, root), busyNow(root)]);
+	const [{ holds, leads, needs }, busy] = await Promise.all([store.all({}, root), busyNow(root)]);
 	const now = epochNow();
-	const waiting = holds.filter((hold) => hold.session !== "" && !busy.has(hold.session));
-	const over = new Set(
-		await overOf(
-			waiting.map(({ session }) => session as SessionId),
-			root,
-		),
-	);
+	const waiting = [...holds, ...needs].filter((hold) => hold.session !== "" && !busy.has(hold.session));
+	const over = new Set(await overOf([...new Set(waiting.map(({ session }) => session as SessionId))], root));
 	// Whichever way the clock moved: a Pi restored elsewhere may be behind it.
 	const age = (at: number) => Math.abs(now - at);
 	const past = holds.filter(({ session, at }) =>
@@ -63,11 +62,23 @@ export async function takenNow(root: Root): Promise<ReadonlyMap<MachineId, Taken
 	);
 	if (past.length > 0) await store.drop({ ids: past.map(({ id }) => id) }, root);
 
-	const taken = new Map<MachineId, { sessions: number; fresh: number }>();
-	const add = (machine: MachineId, sessions: number, fresh: number) => {
-		const has = taken.get(machine) ?? { sessions: 0, fresh: 0 };
-		taken.set(machine, { sessions: has.sessions + sessions, fresh: has.fresh + fresh });
+	// Its place kept no more, one never made needs nothing.
+	const ended = needs.filter(
+		({ id, session, at }) =>
+			age(at) > NEED_MS || (session === "" ? !holds.some((hold) => hold.id === id) : over.has(session)),
+	);
+	if (ended.length > 0) await store.dropNeeds({ ids: ended.map(({ id }) => id) }, root);
+
+	const taken = new Map<MachineId, { sessions: number; fresh: number; needed: number }>();
+	const add = (machine: MachineId, sessions: number, fresh: number, needed = 0) => {
+		const has = taken.get(machine) ?? { sessions: 0, fresh: 0, needed: 0 };
+		taken.set(machine, {
+			sessions: has.sessions + sessions,
+			fresh: has.fresh + fresh,
+			needed: has.needed + needed,
+		});
 	};
+	for (const need of needs) if (!ended.includes(need)) add(need.machine, 0, 0, Math.max(0, need.ramGb - 1));
 	for (const hold of holds) {
 		if (past.includes(hold)) continue;
 		// One at work is counted below, where it works.
@@ -80,6 +91,16 @@ export async function takenNow(root: Root): Promise<ReadonlyMap<MachineId, Taken
 	return taken;
 }
 
+/** Where each session at work works now. */
+export async function workingNow(root: Root) {
+	const at = await Promise.all(
+		[...(await busyNow(root))].map(async (session) => ({ session, place: await workplaceOf(session, root) })),
+	);
+	return at.flatMap(({ session, place }) =>
+		place == null ? [] : [{ session, machine: place.machine, folder: String(place.folder) }],
+	);
+}
+
 async function busyNow(root: Root): Promise<ReadonlySet<SessionId>> {
 	const list = await root.get(SelectionList, {
 		screen: balancerPlugin.id("count"),
@@ -87,10 +108,12 @@ async function busyNow(root: Root): Promise<ReadonlySet<SessionId>> {
 		workspace: PI_WORKSPACE,
 	});
 	const watch = await list.list.watch(root);
+	// Followed from here on: before that, `value` stays the first page for ever, and more than one never ends.
+	watch.start(async () => {});
 	try {
 		// A page at a time, until it has them all.
 		for (;;) {
-			const { rows, moreAfter } = watch.value;
+			const { rows, moreAfter } = list.list.value;
 			if (!moreAfter) return new Set(rows.map(({ row }) => sessionOf(row as WorkspaceId)));
 			await list.more(root);
 			await until(list.list, (now) => now.rows.length > rows.length || !now.moreAfter, root);

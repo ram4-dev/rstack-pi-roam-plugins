@@ -48,7 +48,7 @@ Decidido por Rama: el freno es el hardware, no un cupo propio. **No hay máximo 
 
 - **Intervalo mínimo: 5 minutos**, para todas, también las de cron. Se comprueba al guardar.
 - **Lugar en la máquina:** antes de cada ejecución se mira si hay. Una sesión nueva le pregunta al Balancer, que ya mide CPU, memoria y disco. Antes de cualquiera se mira la memoria del equipo donde corre Pi, porque ahí despierta al agente (`room.ts`). La CPU no cuenta: un servidor de 2 núcleos puede estar ocupado horas, y un agente despierta igual, más lento.
-- **Si no hay lugar, espera**, prueba cada medio minuto y corre cuando se libera, con el motivo anotado. De cada automatización espera una sola ejecución: las siguientes que venzan mientras tanto se saltean y quedan anotadas.
+- **Si no hay lugar, espera** y corre cuando se libera, con el motivo anotado. Con Balancer 0.3.0 el orden lo lleva su cola: acá solo se pregunta cada medio minuto con el id de la ejecución, que conserva el lugar, y al llegar su turno el Balancer despierta al reloj. A las 24 horas falla. De cada automatización espera una sola ejecución: las siguientes que venzan mientras tanto se saltean y quedan anotadas.
 - **Tras 3 fallos seguidos se pausa sola** y avisa. Esperar lugar no cuenta como fallo. A la media hora de espera avisa una vez.
 - El historial guarda las últimas 50 ejecuciones de cada una. Es solo lo que se conserva, no un tope.
 
@@ -62,6 +62,8 @@ Cada contrato es un registro con nombre y versión, copiado por quien contribuye
 | --- | --- | --- |
 | `ram4.automations.hosts` | Lo llena Captains | Quién es el captain de un lugar, su tripulación, y abrir una sesión en ella |
 | `ram4.automations.placers` | Lo llena Balancer | Elegir la máquina de una sesión de una persona |
+| `ram4.automations.queue` | Lo llena Balancer | Lo mismo, con lugar en su cola si no hay máquina |
+| `ram4.balancer.waiters` | Lo llena este plugin | Enterarse de que llegó su turno o de que ya no espera |
 | `ram4.captains.panel-parts` | Lo llena este plugin | La sección del panel |
 | `ram4.captains.captain-tools` | Lo llena este plugin | Las herramientas, solo para captains |
 
