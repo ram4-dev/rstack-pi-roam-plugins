@@ -1,15 +1,65 @@
 /*
- * The pieces. Glass is only what floats: windows, what opens from a button, and the field over its chat. What is beside
- * the page (the rail, the panels) is the same glass with nothing behind it, so it is painted once and costs nothing. What
- * is read stays firm. Pi's pieces are named by their `data-` marks and roles: where one goes, that detail is Pi's again.
+ * The pieces. Glass that looks at what is behind it is only what floats: windows, what opens from a button, the field
+ * over its chat and the band over its top. What is beside the page (the rail, the panels) has only the page's lights
+ * behind, which don't move: it lets them through with no filter, painted once. Pi's pieces are named by their `data-`
+ * marks and roles: where one goes, that detail is Pi's again.
  */
+
+/* ── What is behind ── */
+
+:root:root:root:root {
+	/* The same ground anywhere: what has to hide something paints it over, and it meets the page's with no seam. */
+	--glass-page: var(--glass-ambient) fixed, var(--glass-ground);
+
+	& [data-area="main"][data-frame] {
+		background: var(--glass-ambient), var(--glass-ground);
+	}
+
+	/* An iPhone draws no fixed background: there, the plain ground. */
+	@supports (-webkit-touch-callout: none) {
+		--glass-page: var(--glass-ground);
+	}
+
+	&[data-glass="solid"] {
+		--glass-ambient: linear-gradient(transparent, transparent);
+		--glass-pane: var(--glass-panel);
+		--glass-pane-lit: var(--glass-panel);
+		--glass-sheet: var(--glass-firm);
+	}
+}
 
 /* ── Glass ── */
 
 /* What a piece is made of, before anything says otherwise: as weak as a rule can be, so every case below wins. */
 :where([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
 	--glass-face: var(--glass-tint);
-	--glass-behind: blur(18px) saturate(1.6);
+	--glass-behind: blur(16px) var(--glass-gain);
+}
+
+:where([data-composer]) {
+	--glass-face: var(--glass-tint-thin);
+	--semantic-color-text-secondary: var(--glass-quiet-on);
+}
+
+/* What is said on glass, and on the band: its colors keep further from whatever goes by behind. */
+:root:root:root:root
+	:is(
+		[data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]),
+		[data-composer],
+		[data-title-bar],
+		[data-pane-tabs],
+		[data-inbox-board="desktop"] > header
+	) {
+	--semantic-color-text-link: var(--glass-blue-on);
+	--semantic-color-text-information: var(--glass-blue-on);
+	--semantic-color-text-negative: var(--glass-negative-on);
+	--semantic-color-text-positive: var(--glass-positive-on);
+}
+
+/* On the thin one, only the furthest does. */
+:root:root:root:root [data-composer] {
+	--semantic-color-text-link: var(--glass-quiet-on);
+	--semantic-color-text-information: var(--glass-quiet-on);
 }
 
 :root:root:root:root {
@@ -22,11 +72,7 @@
 		background: var(--glass-face);
 		-webkit-backdrop-filter: var(--glass-behind);
 		backdrop-filter: var(--glass-behind);
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			inset 0 -1px 0 var(--glass-back),
-			var(--glass-shadow-high);
+		box-shadow: var(--glass-rim), var(--glass-shadow-high);
 	}
 
 	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [aria-hidden]) {
@@ -71,10 +117,13 @@
 /* ── The rail and the panels: the same glass, with nothing behind ── */
 
 :root:root:root:root {
+	/* It floats: the page's lights go around it. */
+	& [data-coding-app="desktop"] [data-coding-sidebar] {
+		margin-block: 8px;
+		margin-inline-start: 8px;
+	}
+
 	& [data-coding-app="desktop"] [data-coding-sidebar]:not([data-collapsed]) {
-		inset-block: 10px;
-		inset-inline-start: 10px;
-		inline-size: calc(var(--sidebar-width) - 16px);
 		padding-block-end: 8px;
 	}
 
@@ -86,11 +135,8 @@
 		overflow: hidden;
 		border: 0;
 		border-radius: 26px;
-		background: var(--glass-panel);
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			var(--glass-shadow);
+		background: linear-gradient(168deg, var(--glass-pane-lit), transparent 46%), var(--glass-pane);
+		box-shadow: var(--glass-rim), var(--glass-shadow);
 	}
 
 	& [data-captain-side]:not([data-whole]) {
@@ -98,6 +144,17 @@
 		margin-block-end: 10px;
 		margin-inline-end: 10px;
 		scrollbar-width: none;
+	}
+
+	/* The panel's inside takes its ground from it: once is enough. Its tabs stay, so they hide what goes under. */
+	& [data-captain-side] [data-captain-logbook] {
+		background: none;
+	}
+
+	& [data-captain-side]:not([data-whole]) [data-captain-logbook] > :first-child {
+		background:
+			linear-gradient(var(--glass-pane-lit), var(--glass-pane-lit)),
+			linear-gradient(var(--glass-pane), var(--glass-pane)), var(--glass-page);
 	}
 
 	& [data-coding-splitter]:not(:hover, :focus-visible) {
@@ -151,14 +208,17 @@
 		padding-block-end: calc(12px + var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px));
 	}
 
-	/* Below it the chat goes out: half a line under a window's edge is noise. */
+	/* Below it the chat goes out: half a line under a window's edge is noise. It is the page's own ground, at its place. */
 	& [data-transcript] ~ * [data-main-foot]::after {
 		content: "";
 		position: absolute;
 		z-index: -1;
 		inset-block: 60% 0;
 		inset-inline: -100vw;
-		background: linear-gradient(transparent, var(--glass-ground) 70%);
+		background:
+			var(--glass-ambient) fixed,
+			var(--glass-ground);
+		mask-image: linear-gradient(transparent, #000 70%);
 		pointer-events: none;
 	}
 
@@ -169,11 +229,7 @@
 	& [data-composer] {
 		padding: 4px 4px 2px;
 		border-radius: 26px;
-		box-shadow:
-			inset 0 1px 0 var(--glass-lit),
-			inset 0 0 0 1px var(--glass-side),
-			inset 0 -1px 0 var(--glass-back),
-			var(--glass-shadow);
+		box-shadow: var(--glass-rim), var(--glass-shadow);
 	}
 
 	& [data-composer] [data-composer-field],
@@ -181,6 +237,82 @@
 		border-color: transparent;
 		background: transparent;
 		box-shadow: none;
+	}
+}
+
+/* ── The band over what scrolls ── */
+
+:root:root:root:root {
+	/* What is read goes on under the tabs too, to the window's top: a chat, and the Inbox's list. */
+	& [data-pane-group]:has(> [data-pane="transcript"]),
+	& [data-inbox-board="desktop"] {
+		--glass-head: 40px;
+	}
+
+	& [data-pane-group] > [data-pane="transcript"],
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
+		margin-block-start: calc(-1 * var(--glass-head, 0px));
+	}
+
+	& [data-pane-group] [data-transcript-scroller] {
+		scroll-padding-block-start: var(--glass-head, 0px);
+	}
+
+	& [data-pane-group] [data-transcript-scroller] > [data-selectable] {
+		padding-block-start: calc(var(--glass-head, 0px) + 32px);
+	}
+
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list]) {
+		padding-block-start: var(--glass-head);
+		scroll-padding-block-start: var(--glass-head);
+	}
+
+	/* It frosts whole down to the row's end, and goes out below: there is no line where it ends. */
+	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs]::before,
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		content: "";
+		background: var(--glass-band-face);
+		-webkit-backdrop-filter: var(--glass-band-behind);
+		backdrop-filter: var(--glass-band-behind);
+		mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+		pointer-events: none;
+	}
+
+	& [data-pane-group]:has(> [data-pane="transcript"]) > [data-pane-tabs] {
+		z-index: 2;
+
+		&::before {
+			position: absolute;
+			z-index: -1;
+			inset: 0 0 -20px;
+		}
+	}
+
+	/* The Inbox's goes with its list, which is half the width beside an open letter. */
+	& [data-inbox-board="desktop"] > header {
+		position: relative;
+		z-index: 2;
+	}
+
+	& [data-inbox-board="desktop"] > header + div > :has(> [data-inbox-list])::before {
+		position: sticky;
+		z-index: 1;
+		/* What sticks counts from inside the scroller's padding. */
+		inset-block-start: calc(-1 * var(--glass-head));
+		display: block;
+		block-size: 48px;
+		margin-block: calc(-1 * var(--glass-head)) -8px;
+		mask-image: linear-gradient(#000 38px, transparent);
+	}
+
+	& {
+		--glass-band-face: var(--glass-tint);
+		--glass-band-behind: blur(14px) var(--glass-gain);
+	}
+
+	&:is([data-glass="solid"], [data-glass="still"]) {
+		--glass-band-face: var(--glass-page);
+		--glass-band-behind: none;
 	}
 }
 
@@ -321,9 +453,9 @@
 
 		color-scheme: inherit;
 		padding-block-start: 0;
-		border: 1px solid var(--glass-line);
+		border: 1px solid var(--glass-side);
 		border-radius: 18px;
-		background: var(--glass-firm);
+		background: var(--glass-sheet);
 
 		&::before {
 			content: none;

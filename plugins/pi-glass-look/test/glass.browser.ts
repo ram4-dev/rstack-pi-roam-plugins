@@ -154,3 +154,55 @@ it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, asyn
 		await p.end();
 	}
 });
+
+it(
+	"Automatic gives way where scrolling stays slow, not for a jerk, and comes back",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const p = await dressed({ plugins: [GLASS], post: false, flock: [] });
+		const { browser } = p;
+		/** Short flicks, as a hand does, with a rest after each: up and down the chat, for so many frames. */
+		const flicks = async (times: number) => {
+			for (let n = 0; n < times; n += 1) {
+				await browser.evaluate(`new Promise((done) => {
+				const chat = document.querySelector("[data-transcript-scroller]");
+				const until = performance.now() + 420;
+				let way = -24;
+				const step = () => {
+					const was = chat.scrollTop;
+					chat.scrollTop += way;
+					if (chat.scrollTop === was) way = -way;
+					performance.now() < until ? requestAnimationFrame(step) : done(true);
+				};
+				step();
+			})`);
+				await rest(900);
+			}
+		};
+		try {
+			await p.talk(3);
+			await browser.wait(`${WORN} === "lens"`);
+			await browser.evaluate(`void (() => {
+			const busy = (ms) => { for (const end = performance.now() + ms; performance.now() < end; ); };
+			window.jerk = 0;
+			window.slow = false;
+			document.addEventListener("scroll", () => {
+				if (window.jerk > 0) busy(window.jerk);
+				window.jerk = 0;
+				if (window.slow && ${WORN} !== "still") busy(80);
+			}, { capture: true });
+		})()`);
+			await browser.evaluate(`void (window.jerk = 400)`);
+			await flicks(2);
+			assert.equal(await browser.evaluate(WORN), "lens");
+			await browser.evaluate(`void (window.slow = true)`);
+			await flicks(9);
+			assert.equal(await browser.evaluate(WORN), "still");
+			await browser.evaluate(`void (window.slow = false)`);
+			await rest(21_000);
+			assert.notEqual(await browser.evaluate(WORN), "still");
+		} finally {
+			await p.end();
+		}
+	},
+);
