@@ -1,4 +1,8 @@
-# Sesiones que dejan de abrirse por su tamaño
+# Sesiones que no abren o se caen
+
+Herramientas y arreglos para Pi Roam 1.10.0. Todos los números son de pruebas con datos inventados.
+
+## Si pesa mucho lo que tiene en contexto
 
 Lo que pesa no es el archivo: son las imágenes que siguen **en contexto**, las leídas después del último resumen. Al
 despertar, la sesión las carga todas juntas y arma con ellas un pedido al modelo. Medido en Pi Roam 1.10.0, con
@@ -13,7 +17,7 @@ imágenes de 0,55 MB y un modelo de mentira que rechaza pedidos de más de 32 MB
 | 132 MB, ya resumida | 5,5 MB | 180 MB |
 | 132 MB, con `/compact` como lo primero al despertar | 132 MB, después 5,5 MB | 372 MB |
 
-## Mirar
+### Mirar
 
 ```sh
 node achicar-sesion.mjs <datos de Pi>/workers/<sesión>/store.sqlite
@@ -21,11 +25,11 @@ node achicar-sesion.mjs <datos de Pi>/workers/<sesión>/store.sqlite
 
 No cambia nada y puede correr con la sesión abierta. Hay que correrlo con el Node de Pi y el mismo usuario que Pi.
 
-## Si la sesión abre
+### Si la sesión abre
 
 Escribe `/compact` en ella cuando no esté trabajando. El archivo no se achica, y no hace falta.
 
-## Si ya no abre
+### Si ya no abre
 
 Con la sesión parada:
 
@@ -39,7 +43,7 @@ proceso tiene abierto el archivo.
 
 Las imágenes quitadas tampoco se ven más en la conversación.
 
-## Volver atrás
+### Volver atrás
 
 Con la sesión parada, borra `store.sqlite-wal` y `store.sqlite-shm` si están, y pon la copia en el lugar de
 `store.sqlite`. Se pierde lo que se haya hablado después de achicarla.
@@ -63,8 +67,8 @@ tiempos y nombres de herramientas y conversaciones, nunca textos.
 
 ## Si todas las sesiones se caen a la vez al actualizar un plugin
 
-El registro dice `PathError: unresolvable path` y después `lost its link (closed by the worker)`. Es una falla de Pi Roam
-1.10.0, no del plugin ni del tamaño:
+El registro dice `PathError: unresolvable path` y después `lost its link (closed by the worker)`. Es una falla de Pi Roam,
+no del plugin ni del tamaño:
 
 1. Se prende un plugin que trae una clase nueva mientras hay sesiones abiertas. El servidor falla al medir ese cambio
    (`delivery_failed: Cannot convert undefined or null to object`) y las sesiones nunca se enteran de la clase.
@@ -74,8 +78,8 @@ El registro dice `PathError: unresolvable path` y después `lost its link (close
 Todas las sesiones siguen la lista de clases, usen o no el plugin. Las que se durmieron en el medio se salvan: al
 despertar reciben la lista entera.
 
-Lo corrige [`arreglar-pi.mjs`](#los-arreglos). Sin el arreglo: si el registro dice `delivery_failed` después de prender un plugin, no lo actualices hasta que las
-sesiones abiertas se hayan dormido o Pi se haya reiniciado.
+Lo corrige [`arreglar-pi.mjs`](#los-arreglos). Sin el arreglo: si el registro dice `delivery_failed` después de prender
+un plugin, no lo actualices hasta que las sesiones abiertas se hayan dormido o Pi se haya reiniciado.
 
 ## Si se caen sesiones sanas cuando el equipo se frena
 
@@ -91,17 +95,33 @@ el acto. Una colgada de verdad tarda 5 minutos en cortarse, no 30 segundos.
 
 ## Los arreglos
 
-[`arreglar-pi.mjs`](arreglar-pi.mjs) pone los tres juntos en Pi Roam 1.10.0 (build 202612211633). Si algún archivo no es
-como lo conoce, no cambia ninguno. Una actualización de Pi los pisa.
+| Falla | 1.10.0 | 1.11.0 | 1.12.0 |
+| --- | --- | --- | --- |
+| Todas se caen al actualizar un plugin | Sí | Sí | El caso conocido, corregido |
+| Un freno corta sesiones sanas | Sí | Sí | Sí |
+| Espera fija de 10 segundos | Sí | Sí | Sí |
+
+En 1.10.0 está probado; en 1.12.0 se reprodujo el corte por un freno, y lo demás se miró en el código.
+
+[`arreglar-pi.mjs`](arreglar-pi.mjs) pone los tres juntos. Solo acepta 1.10.0, donde se probó, y si algún archivo no es
+como lo conoce no cambia ninguno. Una actualización de Pi los pisa.
 
 ```sh
 node arreglar-pi.mjs <carpeta de pi-roam> [--mirar | --deshacer]
 ```
 
+También reconoce los tres puestos por separado, con los programas de antes:
+
+- `--mirar` los da por arreglados. En `runtime.ts` avisa que la espera es de 10 segundos si no está `PI_ROAM_READY_MS`.
+- `--deshacer` deja los archivos como vinieron con Pi.
+- Sin opciones los lleva a la forma de ahora: 30 segundos aunque no esté la variable. No es urgente, y pide reiniciar.
+
 [`aplicar-con-guardia.sh`](aplicar-con-guardia.sh) los aplica, reinicia Pi con el mismo puerto y entorno, y mira que
-vuelva. Si no vuelve, los deshace y reinicia otra vez. Reiniciar corta todas las sesiones. Se corre con el usuario de Pi,
-desde una terminal del equipo, no desde una sesión:
+vuelva. Si no vuelve, los deshace y reinicia otra vez. Si no hay nada que aplicar, no reinicia. Reiniciar
+corta los procesos de sesión; las que trabajaban retoman cuando Pi vuelve. Se corre con el usuario de Pi, desde una terminal del equipo, no desde una sesión:
 
 ```sh
 setsid nohup bash aplicar-con-guardia.sh <install>/current > ~/arreglo-pi.log 2>&1 < /dev/null &
 ```
+
+[`UPSTREAM.md`](UPSTREAM.md) es el borrador, en inglés, para proponer las correcciones a Pi Roam.

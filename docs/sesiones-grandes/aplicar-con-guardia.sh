@@ -50,7 +50,9 @@ back() {
 }
 answers() { "$node" -e 'fetch(`http://127.0.0.1:${process.argv[1]}/`,{signal:AbortSignal.timeout(15000)}).then((r)=>process.exit(r.status<500?0:1),()=>process.exit(1))' "$1"; }
 
-"$node" "$here/arreglar-pi.mjs" "$root" || { say "No se aplicó. Pi sigue como estaba."; exit 1; }
+said=$("$node" "$here/arreglar-pi.mjs" "$root" 2>&1); code=$?; echo "$said"
+[ $code = 0 ] || { say "No se aplicó. Pi sigue como estaba."; exit 1; }
+grep -q "^Ya estaba así" <<< "$said" && { say "No hay nada que aplicar: no reinicio."; exit 0; }
 say "Reinicio"; restart
 if back; then say "BIEN: arreglos puestos y Pi andando."; exit 0; fi
 say "Deshago y reinicio"; "$node" "$here/arreglar-pi.mjs" "$root" --deshacer; restart
