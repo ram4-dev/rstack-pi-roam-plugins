@@ -43,3 +43,20 @@ Las imágenes quitadas tampoco se ven más en la conversación.
 
 Con la sesión parada, borra `store.sqlite-wal` y `store.sqlite-shm` si están, y pon la copia en el lugar de
 `store.sqlite`. Se pierde lo que se haya hablado después de achicarla.
+
+## Si lo que dice es "the parts not ready in 10000 ms"
+
+No es el tamaño: algo que la sesión espera al despertar tarda más de 10 segundos. Con una sesión chica y la CPU libre,
+alcanza con que su máquina tarde en contestar. También pasa con la CPU ocupada: despertar cuesta cerca de 1,1 s de CPU.
+
+[`espera.patch`](espera.patch) cambia el plugin `harness` de Pi Roam 1.10.0: el mensaje nombra qué falta, y la variable
+`PI_ROAM_READY_MS` del servidor cambia la espera (de 1000 a 300000 ms; sin ella siguen siendo 10 segundos).
+
+## Medir qué le cuesta a una sesión abrirse
+
+```sh
+node mirar-despertar.mjs <store.sqlite> <node_modules de Pi>
+```
+
+Trabaja sobre una copia temporal, en pausa: no corre herramientas ni llama al modelo. Muestra cantidades, tamaños,
+tiempos y nombres de herramientas y conversaciones, nunca textos.
