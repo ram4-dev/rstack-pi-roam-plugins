@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { waitOf } from "../ask-provider.ts";
+import { chatgptAccount, claudeAccount } from "../account.ts";
+import { waitOf, whoOnChatgpt } from "../ask-provider.ts";
 import type { Why } from "../contract.ts";
-import { chatgptUsage, claudeCodeUsage, claudeUsage, codexUsage, NoLimits, radiusUsage } from "../read.ts";
+import {
+	chatgptUsage,
+	claudeCodeAccount,
+	claudeCodeUsage,
+	claudeProfile,
+	claudeUsage,
+	codexAccount,
+	codexUsage,
+	NoLimits,
+	radiusUsage,
+} from "../read.ts";
 
 const says = (why: Why) => (error: unknown) => error instanceof NoLimits && error.why === why;
 const RESET = "2026-12-24T18:00:00Z";
@@ -99,4 +110,29 @@ it("how long an address asks to wait", () => {
 	assert.equal(waitOf(new Date(AT + 5000).toUTCString(), AT), 5000);
 	assert.equal(waitOf(null), 0);
 	assert.equal(waitOf("soon"), 0);
+});
+
+it("whose they are: the same from Claude's address and its CLI, and from ChatGPT's token and Codex", () => {
+	const claude = claudeAccount("org", "ana@example.com");
+	assert.deepEqual(claudeProfile({ account: { email: "ana@example.com" }, organization: { uuid: "org" } }), claude);
+	assert.deepEqual(claudeCodeAccount('{"loggedIn":true,"email":"Ana@example.com","orgId":"org"}\n'), claude);
+	assert.equal(claudeCodeAccount('{"loggedIn":true,"authMethod":"api_key"}'), undefined);
+	assert.throws(() => claudeCodeAccount('{"loggedIn":false}'), says("signIn"));
+	const auth = { chatgpt_account_id: "w", chatgpt_user_id: "u" };
+	const claims = {
+		"https://api.openai.com/auth": auth,
+		"https://api.openai.com/profile": { email: "ana@example.com" },
+	};
+	const token = `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
+	const result = {
+		...{ account: { type: "chatgpt", email: "ana@example.com" }, requiresOpenaiAuth: true },
+		...{ userId: "u", workspaceRouting: { chatgptAccountId: "w" } },
+	};
+	const chat = chatgptAccount("w", "u", "ana@example.com");
+	assert.deepEqual(whoOnChatgpt(token), chat);
+	assert.deepEqual(codexAccount(JSON.stringify({ id: 3, result })), chat);
+	assert.equal(whoOnChatgpt("sk-test"), undefined);
+	assert.equal(codexAccount(JSON.stringify({ id: 3, result: { ...result, workspaceRouting: null } })), undefined);
+	const out = JSON.stringify({ id: 3, result: { account: null, requiresOpenaiAuth: true } });
+	assert.throws(() => codexAccount(out), says("signIn"));
 });

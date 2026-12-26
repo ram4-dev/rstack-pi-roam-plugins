@@ -1,5 +1,5 @@
 // What the bar and the panel show of the limits, apart from how they draw it.
-import { type LimitWindow, type ProviderLimits, WEEK_MINUTES } from "./contract.ts";
+import { type AccountLimits, type LimitWindow, WEEK_MINUTES } from "./contract.ts";
 
 /** An answer older than this is old: twice what the slowest is asked at, and a little. */
 export const STALE_MS = 45 * 60_000;
@@ -9,12 +9,36 @@ export const levelOf = (percent: number): Level => (percent >= 95 ? "reached" : 
 
 /** A window whose time to renew went by says nothing any more. */
 export const isOver = ({ resetsAt }: LimitWindow, now: number): boolean => resetsAt > 0 && resetsAt <= now;
-export const isStale = ({ state, at }: ProviderLimits, now: number): boolean =>
-	at > 0 && (state === "failed" || now - at > STALE_MS);
+/** What was told before its machines went off holds as long as any other. */
+export const isStale = ({ state, why, at }: AccountLimits, now: number): boolean =>
+	at > 0 && ((state === "failed" && why !== "offline") || now - at > STALE_MS);
 
-/** A provider as the bar shows it: its lines (one, or one for each machine that tells) as one. */
+/** Two accounts of one provider say whose each is. */
+export const nameOf = ({ name, hint }: AccountLimits): string => (hint === "" ? name : `${name} ${hint}`);
+
+/** Hidden itself, or with every provider it is of: what was hidden before accounts were told apart stays hidden. */
+export const isHidden = ({ id, account, providers }: AccountLimits, hidden: readonly string[]): boolean =>
+	hidden.includes(id) ||
+	providers.every((provider) => hidden.includes(provider)) ||
+	// Not known yet which of the family's it is: it may be the hidden one.
+	(account === "asking" && hidden.some((each) => each.startsWith(id)));
+
+/** What is hidden once `row` is shown or hidden: showing one of a hidden provider leaves its others as they were. */
+export function hiddenWith(
+	hidden: readonly string[],
+	rows: readonly AccountLimits[],
+	row: AccountLimits,
+	visible: boolean,
+): string[] {
+	if (!visible) return [...new Set([...hidden, row.id])];
+	const next = hidden.filter((id) => id !== row.id && !(row.providers as readonly string[]).includes(id));
+	const others = rows.filter((each) => each.id !== row.id && isHidden(each, hidden) && !isHidden(each, next));
+	return [...next, ...others.map(({ id }) => id)];
+}
+
+/** An account as the bar shows it. */
 export type Chip = {
-	readonly line: ProviderLimits;
+	readonly line: AccountLimits;
 	/** The short window and the weekly one, as far as it has them; a monthly one when it has no other. */
 	readonly windows: readonly LimitWindow[];
 	readonly level: Level;
@@ -25,24 +49,34 @@ const mostOf = (windows: readonly LimitWindow[]) =>
 	windows.length === 0 ? undefined : windows.reduce((a, b) => (b.percent > a.percent ? b : a));
 const loadOf = ({ windows }: Chip): number => mostOf(windows)?.percent ?? -1;
 
-export function chipsOf(lines: readonly ProviderLimits[], hidden: readonly string[], now: number): Chip[] {
-	const groups = new Map<string, ProviderLimits[]>();
-	// A harness that no machine has is nobody's provider yet: only the panel names it.
-	for (const line of lines)
-		if (!hidden.includes(line.provider) && line.why !== "notInstalled")
-			groups.set(line.provider, [...(groups.get(line.provider) ?? []), line]);
-	const all = [...groups.values()].map((group) => {
-		const chips = group.map((line) => chipOf(line, now));
-		// Of a harness on many machines, the one with least left; else whichever has something to say.
-		return chips.reduce((a, b) => (loadOf(b) > loadOf(a) || (loadOf(b) === loadOf(a) && rank(b) > rank(a)) ? b : a));
-	});
-	// Those that tell a limit first, each kind in its own order.
+/**
+ * Whether a row has something to say in the bar: a figure, or one on its way. One that tells no limit, a machine that is
+ * off or signed out: only the panel names it.
+ */
+const speaks = (line: AccountLimits, now: number): boolean =>
+	line.state === "waiting" || (line.at > 0 && !(line.why === "offline" && isStale(line, now)));
+
+export function chipsOf(lines: readonly AccountLimits[], hidden: readonly string[], now: number): Chip[] {
+	const speaking = lines.filter((line) => speaks(line, now));
+	const known = new Set(speaking.filter(({ account }) => account === "known").map(({ family }) => family));
+	const shown: Chip[] = [];
+	// Of those that can't say whose they are, one for all of a family, and none beside an account that is known.
+	const unknown = new Map<string, Chip>();
+	for (const line of speaking) {
+		if (isHidden(line, hidden)) continue;
+		const chip = chipOf(line, now);
+		if (line.account !== "unknown") shown.push(chip);
+		else if (!known.has(line.family)) {
+			const before = unknown.get(line.family);
+			if (before === undefined || loadOf(chip) > loadOf(before)) unknown.set(line.family, chip);
+		}
+	}
+	const all = [...shown, ...unknown.values()];
 	return [...all.filter(tells), ...all.filter((chip) => !tells(chip))];
 }
 const tells = ({ windows }: Chip) => windows.length > 0;
-const rank = ({ line }: Chip) => ["failed", "silent", "waiting", "ok"].indexOf(line.state);
 
-function chipOf(line: ProviderLimits, now: number): Chip {
+function chipOf(line: AccountLimits, now: number): Chip {
 	const live = line.windows.filter((window) => !isOver(window, now));
 	// Of everything first; one of a model only when it is all there is, or what is about to run out.
 	const whole = live.filter(({ scope }) => scope === "");
@@ -75,8 +109,8 @@ const REST_PX = 30;
 const PADDING_PX = 12;
 
 /**
- * Fits `chips` in `room` pixels, keeping their order: first the calmest say less (one window instead of two, a dash for no limit), then the
- * calmest are only counted. One always shows.
+ * Fits `chips` in `room` pixels, keeping their order: first the calmest say less (one window instead of two), then the calmest are only
+ * counted. One always shows.
  */
 export function fit(chips: readonly Chip[], room: number, textOf: (chip: Chip, both: boolean) => string): Fit {
 	const shown = chips.map((chip) => ({ chip, both: true }));
@@ -89,10 +123,8 @@ export function fit(chips: readonly Chip[], room: number, textOf: (chip: Chip, b
 	const calmest = (all: readonly { chip: Chip; both: boolean }[]) =>
 		all.reduce((a, b) => (loadOf(b.chip) <= loadOf(a.chip) ? b : a));
 	while (width() > room) {
-		const wide = shown.filter(({ both, chip }) => both && chip.windows.length !== 1);
-		const silent = wide.filter(({ chip }) => !tells(chip));
-		if (silent.length > 0) for (const each of silent) each.both = false;
-		else if (wide.length > 0) calmest(wide).both = false;
+		const wide = shown.filter(({ both, chip }) => both && chip.windows.length > 1);
+		if (wide.length > 0) calmest(wide).both = false;
 		else if (shown.length > 1) shown.splice(shown.indexOf(calmest(shown)), 1);
 		else break;
 	}
@@ -126,13 +158,13 @@ export function topOf(most: number): number {
 export const NEWS_AT = 90;
 const HOUR_MS = 3_600_000;
 export type RunningOut = {
-	readonly line: ProviderLimits;
+	readonly line: AccountLimits;
 	readonly window: LimitWindow;
 	/** The same until it is renewed, though its provider tells the second a little differently each time. */
 	readonly mark: number;
 };
 /** What is about to run out now. */
-export const runningOut = (lines: readonly ProviderLimits[], now: number): RunningOut[] =>
+export const runningOut = (lines: readonly AccountLimits[], now: number): RunningOut[] =>
 	lines
 		.filter((line) => line.at > 0 && !isStale(line, now))
 		.flatMap((line) =>

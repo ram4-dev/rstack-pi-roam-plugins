@@ -122,7 +122,6 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await browser.wait(`${text(BAR)}.includes("42%")`);
 		await browser.wait(`${text(BAR)}.includes("88%")`);
-		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("OpenAI: no limit told")`);
 		assert.equal(await browser.evaluate(`document.querySelector("${BAR}").dataset.limitsBar`), "near");
 		const box = await browser.evaluate<{ top: number; height: number; width: number; lines: boolean }>(`(() => {
 			const bar = document.querySelector("${BAR}");
@@ -131,6 +130,7 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		})()`);
 		assert.ok(box.height <= 40 && box.top >= 0 && box.width < 640 && !box.lines, JSON.stringify(box));
 		const label = await browser.evaluate<string>(`document.querySelector("${BAR}").ariaLabel`);
+		assert.doesNotMatch(label, /OpenAI|OpenCode/, "what tells no limit is only in the panel");
 		assert.match(label, /Anthropic: 5 h: 42% used, weekly: 18% used/);
 		await settle();
 		await shot("escritorio-plegado");
@@ -159,9 +159,9 @@ it("a desktop: one line that leaves the page alone, and what it opens", { skip: 
 		await shot("escritorio-consumo");
 		// Hiding one takes it from the bar, and only from it.
 		await browser.evaluate(
-			`document.querySelector("${PANEL} [data-limits-provider='pi.providers.openai'] [role=switch]").click()`,
+			`document.querySelector("${PANEL} [data-limits-provider='pi.providers.anthropic'] [role=switch]").click()`,
 		);
-		await browser.wait(`!document.querySelector("${BAR}").ariaLabel.includes("OpenAI:")`);
+		await browser.wait(`!document.querySelector("${BAR}").ariaLabel.includes("Anthropic:")`);
 		await browser.back();
 		await browser.wait(`${count(PANEL)} === 0`);
 		assert.equal(await browser.evaluate(count(BAR)), 1);
@@ -184,7 +184,7 @@ it("in Spanish, light and dark, with little room for it", { skip: BROWSER_SKIP }
 	try {
 		await page.open(`/at/w/${session}?app=${CodingApp}`);
 		await browser.wait(`${text(BAR)}.includes("42%")`);
-		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("OpenAI: no informa límite")`);
+		await browser.wait(`document.querySelector("${BAR}").ariaLabel.includes("Codex: 5 h")`);
 		assert.match(await browser.evaluate<string>(`document.querySelector("${BAR}").ariaLabel`), /semanal: 64% usado/);
 		await settle();
 		await shot("es-1024-plegado");

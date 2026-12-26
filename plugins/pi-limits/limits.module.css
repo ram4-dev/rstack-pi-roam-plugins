@@ -77,6 +77,19 @@
 	white-space: nowrap;
 }
 
+/*
+ * Beside the limits Pi writes the name of what shows while its sidebar is away. A collie's own header says it already, so
+ * there it is only heard: the page keeps its first heading. A phone's header has no name, and there it stays.
+ */
+:root:has([data-captain-screen] > header h2) [data-title-bar] [data-title-bar-title] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .panel {
 	--semantic-dimension-radius-default: 0;
 	--semantic-dimension-radius-small: 0;
@@ -127,6 +140,7 @@
 }
 
 .providers,
+.others,
 .provider,
 .line,
 .consumed,
@@ -146,11 +160,6 @@
 .provider .head svg {
 	flex: none;
 }
-.machine {
-	font: var(--semantic-typography-ui-tertiary);
-	color: var(--semantic-color-text-secondary);
-}
-
 .meterRow {
 	display: grid;
 	grid-template-columns: 1fr auto;

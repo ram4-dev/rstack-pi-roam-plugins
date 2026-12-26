@@ -21,7 +21,8 @@ export const TOKEN = "sk-ant-oat01-test-only-not-a-real-token";
 
 type Answer = { readonly status?: number; readonly body: unknown; readonly headers?: Record<string, string> };
 /** Answers `fetch` for the hosts of `answers`; the rest goes where it went. What was asked is in `asked`. */
-export function answering(answers: Record<string, () => Answer>) {
+export function answering(some: Record<string, () => Answer>) {
+	const answers: Record<string, () => Answer> = { [CLAUDE_PROFILE]: profile, ...some };
 	const real = globalThis.fetch;
 	const asked: { url: string; headers: Headers }[] = [];
 	globalThis.fetch = async (input, init) => {
@@ -47,6 +48,12 @@ export function answering(answers: Record<string, () => Answer>) {
 }
 export const CLAUDE_TOKEN = "platform.claude.com/v1/oauth/token";
 export const CLAUDE_USAGE = "api.anthropic.com/api/oauth/usage";
+export const CLAUDE_PROFILE = "api.anthropic.com/api/oauth/profile";
+export const ORGANIZATION = "org-of-the-tests";
+export const MAIL = "persona@example.com";
+const profile = () => ({
+	body: { account: { uuid: "acct_private", email: MAIL }, organization: { uuid: ORGANIZATION } },
+});
 export const signedIn = () => ({ body: { access_token: TOKEN, refresh_token: "refresh-test", expires_in: 36_000 } });
 
 export const asServer = <T>(t: TestServer, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);

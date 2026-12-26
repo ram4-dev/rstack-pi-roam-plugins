@@ -17,10 +17,12 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useMemo, useState } from "react";
 import { Mark } from "./bar.tsx";
 import {
+	type AccountLimits,
+	type Apart,
 	isEstimated,
 	type Limits,
 	type LimitWindow,
-	type ProviderLimits,
+	type Provider,
 	type Report,
 	Shown,
 	type Totals,
@@ -28,9 +30,9 @@ import {
 import styles from "./limits.module.css";
 import { messages, type Words } from "./messages.ts";
 import { add, tokensOf } from "./report.ts";
-import { isOver, isStale, levelOf, type Period, startsOf, topOf } from "./view.ts";
+import { hiddenWith, isHidden, isOver, isStale, levelOf, nameOf, type Period, startsOf, topOf } from "./view.ts";
 
-type HeldLimits = Held<typeof Limits, readonly ["providers"]>;
+type HeldLimits = Held<typeof Limits, readonly ["providers", "accounts", "apart"]>;
 export function Panel({
 	held,
 	lines,
@@ -38,7 +40,7 @@ export function Panel({
 	onClose,
 }: {
 	readonly held: HeldLimits | undefined;
-	readonly lines: readonly ProviderLimits[] | undefined;
+	readonly lines: readonly AccountLimits[] | undefined;
 	readonly now: number;
 	readonly onClose: () => void;
 }) {
@@ -46,11 +48,12 @@ export function Panel({
 	const action = useAction();
 	const [asked, setAsked] = useState(false);
 	// Those that tell a limit first, in their own order.
-	const groups = useMemo(() => {
-		const all = Object.values(Object.groupBy(lines ?? [], ({ provider }) => provider)) as ProviderLimits[][];
-		const tells = (group: readonly ProviderLimits[]) => group.some(({ windows }) => windows.length > 0);
-		return [...all.filter(tells), ...all.filter((group) => !tells(group))];
+	const rows = useMemo(() => {
+		const tells = ({ windows }: AccountLimits) => windows.length > 0;
+		const all = lines ?? [];
+		return [...all.filter(tells), ...all.filter((row) => !tells(row))];
 	}, [lines]);
+	const apart = held?.data.apart ?? [];
 	return (
 		<SheetFrame onClose={onClose} title={t("title")}>
 			<div className={styles.panel} data-limits-panel="">
@@ -70,59 +73,89 @@ export function Panel({
 				</div>
 				<ErrorLine text={action.error} />
 				{lines === undefined ? <p className={styles.note}>{t("loading")}</p> : null}
-				{lines?.length === 0 ? <p className={styles.note}>{t("noneHere")}</p> : null}
+				{lines?.length === 0 && apart.length === 0 ? <p className={styles.note}>{t("noneHere")}</p> : null}
 				<ul className={styles.providers}>
-					{groups.map((group) => (
-						<Provider group={group} key={group[0]!.provider} now={now} t={t} />
+					{rows.map((row) => (
+						<Account key={row.id} now={now} row={row} rows={rows} t={t} />
 					))}
 				</ul>
-				<Consumed held={held} lines={lines ?? []} t={t} />
+				{apart.length === 0 ? null : <Others apart={apart} t={t} />}
+				<Consumed held={held} providers={held?.data.providers ?? []} t={t} />
 			</div>
 		</SheetFrame>
 	);
 }
 
-function Provider({
-	group,
+function Account({
+	row,
+	rows,
 	now,
 	t,
 }: {
-	readonly group: readonly ProviderLimits[];
+	readonly row: AccountLimits;
+	readonly rows: readonly AccountLimits[];
 	readonly now: number;
 	readonly t: Words;
 }) {
 	const [shown, set] = usePreference(Shown);
 	const action = useAction();
-	const { provider, kind, name, documented } = group[0]!;
-	const visible = !shown.hidden.includes(provider);
-	// A machine without the program says nothing worth a line, unless none has it.
-	const installed = group.filter(({ why }) => why !== "notInstalled");
-	const told = installed.length > 0 ? installed : group.slice(0, 1);
+	const { kind, account, documented, at, places } = row;
+	const name = nameOf(row);
 	const toggle = (next: boolean) =>
-		void action.overlap((ctx) =>
-			set(
-				{ ...shown, hidden: next ? shown.hidden.filter((id) => id !== provider) : [...shown.hidden, provider] },
-				ctx,
-			),
-		);
+		void action.overlap((ctx) => set({ ...shown, hidden: hiddenWith(shown.hidden, rows, row, next) }, ctx));
 	return (
-		<li className={styles.provider} data-limits-provider={kind}>
+		<li className={styles.provider} data-limits-account={account} data-limits-provider={kind}>
 			<div className={styles.head}>
 				<Mark kind={kind} />
 				<h3 className={styles.title}>{name}</h3>
-				<span aria-hidden className={styles.note}>
-					{t("shown")}
-				</span>
-				<Switch.Root aria-label={t("showProvider", name)} checked={visible} onCheckedChange={toggle}>
-					<Switch.Thumb />
-				</Switch.Root>
+				{account === "asking" ? null : (
+					<>
+						<span aria-hidden className={styles.note}>
+							{t("shown")}
+						</span>
+						<Switch.Root
+							aria-label={t("showProvider", name)}
+							checked={!isHidden(row, shown.hidden)}
+							onCheckedChange={toggle}
+						>
+							<Switch.Thumb />
+						</Switch.Root>
+					</>
+				)}
 			</div>
 			<ErrorLine text={action.error} />
-			{told.map((line) => (
-				<Line key={line.id} line={line} now={now} t={t} />
-			))}
-			{!documented && told.some(({ at }) => at > 0) ? <p className={styles.note}>{t("undocumented")}</p> : null}
+			{account === "known" && places.some(({ machine }) => machine !== "") ? (
+				<p className={styles.note} data-limits-places="">
+					{t("places", placesOf(places, t))}
+				</p>
+			) : null}
+			{account === "unknown" ? (
+				<p className={styles.note} data-limits-unknown="">
+					{places[0]!.machine === "" ? t("unknownHere") : t("unknownAt", places[0]!.machine)}
+				</p>
+			) : null}
+			<Line line={row} now={now} t={t} />
+			{!documented && at > 0 ? <p className={styles.note}>{t("undocumented")}</p> : null}
 		</li>
+	);
+}
+
+/** Each machine once, though two harnesses of it are of the account; Pi itself, in its own name. */
+const placesOf = (places: AccountLimits["places"], t: Words): string =>
+	[...new Map(places.map((place) => [place.machine, place])).values()]
+		.map(({ machine, reached }) => (machine === "" ? "Pi" : reached ? machine : t("placeOff", machine)))
+		.join(", ");
+
+/** The machines that say nothing, a line for each and why. */
+function Others({ apart, t }: { readonly apart: readonly Apart[]; readonly t: Words }) {
+	return (
+		<ul className={styles.others} data-limits-apart="">
+			{apart.map(({ machine, why, names }) => (
+				<li className={styles.note} key={`${machine} ${why}`}>
+					{t("apart", machine, names.join(", "), t(why === "signIn" ? "apartSignIn" : WHYS[why]))}
+				</li>
+			))}
+		</ul>
 	);
 }
 
@@ -141,14 +174,14 @@ const WHYS = {
 	changed: "whyChanged",
 	offline: "whyOffline",
 	notInstalled: "whyNotInstalled",
+	noAccount: "whyNoAccount",
 } as const;
 
-function Line({ line, now, t }: { readonly line: ProviderLimits; readonly now: number; readonly t: Words }) {
-	const { machine, state, why, at, windows } = line;
+function Line({ line, now, t }: { readonly line: AccountLimits; readonly now: number; readonly t: Words }) {
+	const { state, why, at, windows } = line;
 	const old = isStale(line, now);
 	return (
 		<div className={styles.line}>
-			{machine === "" ? null : <h4 className={styles.machine}>{machine}</h4>}
 			{windows.map((window) => (
 				<WindowView key={`${window.minutes} ${window.scope}`} now={now} t={t} window={window} />
 			))}
@@ -214,11 +247,11 @@ type Asked = { readonly starts: readonly number[]; readonly report: Report };
 
 function Consumed({
 	held,
-	lines,
+	providers,
 	t,
 }: {
 	readonly held: HeldLimits | undefined;
-	readonly lines: readonly ProviderLimits[];
+	readonly providers: readonly Provider[];
 	readonly t: Words;
 }) {
 	const [period, setPeriod] = useState<Period>("today");
@@ -266,7 +299,9 @@ function Consumed({
 					</Button>
 				</div>
 			)}
-			{asked === undefined ? null : <ReportView asked={asked} lines={lines} pending={action.pending} t={t} />}
+			{asked === undefined ? null : (
+				<ReportView asked={asked} pending={action.pending} providers={providers} t={t} />
+			)}
 		</section>
 	);
 }
@@ -275,12 +310,12 @@ const FIGURES = ["input", "output", "cacheRead", "cacheWrite"] as const;
 
 function ReportView({
 	asked,
-	lines,
+	providers,
 	pending,
 	t,
 }: {
 	readonly asked: Asked;
-	readonly lines: readonly ProviderLimits[];
+	readonly providers: readonly Provider[];
 	readonly pending: boolean;
 	readonly t: Words;
 }) {
@@ -292,7 +327,7 @@ function ReportView({
 	}, [report]);
 	const empty = tokensOf(total) === 0;
 	const estimated = report.models.some(({ type }) =>
-		lines.some((line) => line.type === type && isEstimated(line.kind)),
+		providers.some((each) => each.type === type && isEstimated(each.kind)),
 	);
 	return (
 		<div aria-busy={pending} className={styles.report}>
@@ -309,7 +344,7 @@ function ReportView({
 				</div>
 			</dl>
 			{empty ? <p className={styles.note}>{t("nothing")}</p> : <Chart report={report} starts={starts} t={t} />}
-			{empty ? null : <Models lines={lines} report={report} t={t} />}
+			{empty ? null : <Models providers={providers} report={report} t={t} />}
 			{empty ? null : <Sessions report={report} t={t} />}
 			<p className={styles.note}>
 				{t("since", report.since)} {total.cost > 0 ? t("costLine") : ""} {estimated ? t("estimatedLine") : ""}
@@ -392,11 +427,11 @@ function Chart({
 
 function Models({
 	report,
-	lines,
+	providers,
 	t,
 }: {
 	readonly report: Report;
-	readonly lines: readonly ProviderLimits[];
+	readonly providers: readonly Provider[];
 	readonly t: Words;
 }) {
 	const groups = Object.entries(Object.groupBy(report.models, ({ type }) => type));
@@ -414,8 +449,8 @@ function Models({
 					</tr>
 				</thead>
 				{groups.map(([type, models]) => {
-					const names = [...new Set(lines.filter((line) => line.type === type).map(({ name }) => name))];
-					const kind = lines.find((line) => line.type === type)?.kind;
+					const names = [...new Set(providers.filter((each) => each.type === type).map(({ name }) => name))];
+					const kind = providers.find((each) => each.type === type)?.kind;
 					return (
 						<tbody key={type}>
 							<tr>

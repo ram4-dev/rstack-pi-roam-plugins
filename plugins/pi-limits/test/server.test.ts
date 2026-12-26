@@ -18,7 +18,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { ProviderLimits } from "../contract.ts";
+import type { AccountLimits } from "../contract.ts";
 import { Ledger } from "../own.ts";
 import { tokensOf } from "../report.ts";
 import {
@@ -72,20 +72,19 @@ it("a subscription's limits, asked with what Pi authorizes, and only the windows
 	});
 	const key = await signIn(t, owner, pi, "openai", { method: "api_key", name: "OpenAI", answers: ["sk-test"] });
 	await asPerson(t, owner, pi, async (ref, ctx) => {
-		const done = (all: readonly ProviderLimits[]) =>
-			all.length === 3 && all.every(({ state }) => state !== "waiting");
-		const all = await until(ref.providers, done, within("the limits", ctx));
-		const of = (id: string) => all.find((each) => each.id === id)!;
+		const done = (all: readonly AccountLimits[]) => all.length === 3 && all.every(({ state }) => state !== "waiting");
+		const all = await until(ref.accounts, done, within("the limits", ctx));
+		const of = (id: string) => all.find(({ providers }) => (providers as readonly string[]).includes(id))!;
 		assert.deepEqual(of(claude).windows, [{ minutes: 300, scope: "", percent: 83, resetsAt: 0 }]);
-		assert.deepEqual([of(claude).state, of(claude).documented], ["ok", false]);
+		assert.deepEqual([of(claude).state, of(claude).documented, of(claude).account], ["ok", false, "known"]);
 		assert.deepEqual([of(key).state, of(key).why], ["silent", "apiKey"]);
 		assert.deepEqual([of(faux).state, of(faux).why], ["silent", "unknown"]);
-		assert.doesNotMatch(JSON.stringify(all), /acct_private|sk-/);
+		assert.doesNotMatch(JSON.stringify(all), /acct_private|sk-|example\.com|org-of/);
 	});
-	const usage = net.asked.filter(({ url }) => url.includes("/usage"));
+	const usage = net.asked.filter(({ url }) => url.includes("/oauth/usage"));
 	assert.equal(usage.length, 1);
 	assert.equal(usage[0]!.headers.get("authorization"), `Bearer ${TOKEN}`);
-	assert.doesNotMatch(logged.join("\n"), new RegExp(`${TOKEN}|acct_private`));
+	assert.doesNotMatch(logged.join("\n"), new RegExp(`${TOKEN}|acct_private|example|org-of`));
 });
 
 it("what sessions spend, counted once, and each reader sees only their own", async () => {
