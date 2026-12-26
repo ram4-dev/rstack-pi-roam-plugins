@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { EVER } from "../kept.ts";
-import { grouped, once, putOf, quieted } from "../notices.ts";
+import { grouped, once, Patience, putOf, quieted } from "../notices.ts";
 import { FIRST } from "../services.ts";
 import type { SourceAnswer, SourceRow } from "../source.web.ts";
 
@@ -103,4 +103,17 @@ it("says the same whatever comes first, and shows nothing that another may say b
 	// One that would only say it worse keeps nothing back.
 	assert.deepEqual(shown(once(whole, FIRST, ["automations", "mail"])), ["agents q", "mail m", "sessions s2"]);
 	assert.deepEqual(shown(once({ sessions: answered }, FIRST, [])), ["sessions s1", "sessions s2"]);
+});
+
+it("one that says nothing is waited for once, though the list is opened again; one that answered, again", () => {
+	const patience = new Patience();
+	const all = ["agents", "sessions"];
+	assert.deepEqual(patience.waited(["agents"], 0), ["agents"]);
+	assert.equal(patience.heard(all, ["agents"], 0), 5_001);
+	// Opened again 3 s later: only what is left of it.
+	assert.equal(patience.heard(all, ["agents"], 3_000), 2_001);
+	assert.deepEqual(patience.waited(["agents"], 5_000), []);
+	assert.equal(patience.heard(all, ["agents"], 60_000), undefined);
+	patience.heard(all, [], 61_000);
+	assert.equal(patience.heard(all, ["agents"], 70_000), 5_001);
 });

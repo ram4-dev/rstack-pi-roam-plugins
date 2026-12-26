@@ -9,7 +9,7 @@ import { requestsBroke } from "./broken.ts";
 import { Guard } from "./guard.tsx";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
-import { once, putOf, quieted, type Told } from "./notices.ts";
+import { once, Patience, putOf, quieted, type Told } from "./notices.ts";
 import {
 	ACCESS,
 	AGENTS,
@@ -125,11 +125,22 @@ export function useAnswers(
 				: []),
 		];
 	});
-	const [patient, setPatient] = useState(true);
+	const starting = services
+		.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting")
+		.map(({ id }) => id)
+		.join(" ");
+	const [, setLate] = useState(0);
 	useEffect(() => {
-		const timer = setTimeout(() => setPatient(false), PATIENT_MS);
+		const left = patience.heard(
+			services.map(({ id }) => id),
+			starting.split(" "),
+			Date.now(),
+		);
+		if (left === undefined) return;
+		const timer = setTimeout(() => setLate((before) => before + 1), left);
 		return () => clearTimeout(timer);
-	}, []);
+	}, [services, starting]);
+	const waited = patience.waited(starting.split(" "), Date.now()).join(" ");
 	const { view } = ask(AGENTS, undefined).ask;
 	const whole = view === "all";
 	/** Of those that are still here, with what the person put aside, and one of what several say. */
@@ -148,15 +159,12 @@ export function useAnswers(
 			// It gives all there is: what was put aside isn't what is asked for, but in the whole list.
 			return [[id, whole ? now : { ...now, rows: now.rows.filter(({ waits }) => waits) }] as const];
 		});
-		const starting = services
-			.filter(({ id }) => answers[id] === undefined || answers[id].state === "starting")
-			.map(({ id }) => id);
-		return once(Object.fromEntries(said), FIRST, patient ? starting : []);
-	}, [patient, services, answers, unread, verdicts, aside, view, whole, t]);
+		return once(Object.fromEntries(said), FIRST, waited.split(" "));
+	}, [waited, services, answers, unread, verdicts, aside, view, whole, t]);
 	return { answers: here, feeds };
 }
-/** One that takes longer to say what it has keeps nothing of the others back. */
-const PATIENT_MS = 5_000;
+/** Of the page, not of a list: opened again, one that says nothing isn't waited for again. */
+const patience = new Patience();
 /** As many that wait, and that aren't read, as sorting looks through in a page. */
 const SORT_WAITS = 500;
 const SORT_UNREAD = 200;

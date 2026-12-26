@@ -103,3 +103,23 @@ export function grouped<R extends SourceRow & { readonly source: string }>(
 		return [{ key, rows: all as [R, ...R[]] }];
 	});
 }
+
+/** One that takes longer to say what it has keeps nothing of the others back. */
+const PATIENT_MS = 5_000;
+/** Since when each one is waited for, until it answers. */
+export class Patience {
+	readonly #since = new Map<string, number>();
+	/** Those `starting`, of `all`. Gives how long until one more is no longer waited for, plus a little. */
+	heard(all: readonly string[], starting: readonly string[], now: number): number | undefined {
+		for (const id of all) {
+			if (!starting.includes(id)) this.#since.delete(id);
+			else if (!this.#since.has(id)) this.#since.set(id, now);
+		}
+		const left = this.waited(starting, now).map((id) => (this.#since.get(id) ?? now) + PATIENT_MS - now);
+		return left.length === 0 ? undefined : Math.min(...left) + 1;
+	}
+	/** Which of those `starting` are still waited for. */
+	waited(starting: readonly string[], now: number): string[] {
+		return starting.filter((id) => id !== "" && now - (this.#since.get(id) ?? now) < PATIENT_MS);
+	}
+}
