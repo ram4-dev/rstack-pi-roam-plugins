@@ -1,4 +1,5 @@
 import { balancerPlugin } from "./plugin.ts";
+import { inSpanish } from "./reasons.ts";
 
 const gb = (value: number, language: string) => `${value.toLocaleString(language)} GB`;
 
@@ -41,6 +42,7 @@ export const messages = balancerPlugin.messages({
 		moveDown: "Move down",
 		cancelWaiting: "Cancel it",
 		waitingWhy: "What it waits for",
+		reason: (why: string) => why,
 		note: "Chooses the machine of the sessions collies and agents open through it. A new machine starts off.",
 		machines: "Machines",
 		noMachines: "This Pi has no machine you can see.",
@@ -149,6 +151,7 @@ export const messages = balancerPlugin.messages({
 		moveDown: "Bajarla",
 		cancelWaiting: "Cancelarla",
 		waitingWhy: "Qué espera",
+		reason: inSpanish,
 		note: "Elige la máquina de las sesiones que los collies y los agentes abren con él. Una máquina nueva entra apagada.",
 		machines: "Máquinas",
 		noMachines: "Este Pi no tiene máquinas que puedas ver.",

@@ -36,7 +36,7 @@ export function StrainedForm({ input, canAnswer, pending, answer }: RequestFormP
 	const { why, sessions, who } = input;
 	return (
 		<Stack align="stretch" data-balancer-strained="" gap="small">
-			<span>{why}</span>
+			<span>{t("reason", why)}</span>
 			<span>{t("strainedSessions", sessions)}</span>
 			{who.length === 0 ? null : (
 				<>

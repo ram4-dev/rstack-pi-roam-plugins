@@ -81,7 +81,7 @@ export function CrewList({
 								<span className={styles.crewState}>{t("inQueue", place)}</span>
 								<TimeAgo at={at} />
 							</span>
-							<span className={styles.rowText}>{why}</span>
+							<span className={styles.rowText}>{t("queueReason", why)}</span>
 						</span>
 					</li>
 				))}

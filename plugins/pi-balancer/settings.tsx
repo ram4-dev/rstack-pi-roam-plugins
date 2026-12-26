@@ -246,7 +246,7 @@ function WaitingList({ waiting, edit }: { readonly waiting: readonly Waiting[]; 
 					{({ close }) => (
 						<Stack align="stretch" gap="xxSmall">
 							<RowHeading>{t("waitingWhy")}</RowHeading>
-							<RowNote>{chosen.why}</RowNote>
+							<RowNote>{t("reason", chosen.why)}</RowNote>
 							{edit === undefined || chosen.opening ? null : (
 								<RowList>
 									{chosen.place === 1 ? null : (
