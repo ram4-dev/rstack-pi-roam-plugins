@@ -68,6 +68,11 @@ const FALLEN_MS = 5 * MINUTE;
 /** Started again, it is given so long to show whether it stays up; and within the hour it isn't started twice. */
 const PROVED_MS = 2 * MINUTE;
 const HOUR_MS = 60 * MINUTE;
+/** Of all the collies' together, one is started in so long: many that fell at once would take the server down again. */
+const APART_MS = MINUTE;
+let liftedLast = Number.NEGATIVE_INFINITY;
+/** How long what came of one waits for the others that fell with it, to be told in one message. */
+const TOGETHER_MS = 20 * MINUTE;
 /** Since when each was seen down. */
 const downAt = new Map<SessionId, number>();
 /** Those that could not be read, so that it is reported once. */
@@ -203,6 +208,9 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			const over = new Set<SessionId>();
 			const lifted = new Map(kept.lifted.map((each) => [each.session, each]));
 			const lifts: { session: SessionId; was: string }[] = [];
+			/** Started again, with what came of it not known yet; or waiting for their turn. */
+			let unproved = 0;
+			const proved: { readonly at: number; readonly tell: () => Promise<void> }[] = [];
 			const at = [...flock].filter(
 				([session, { presence }]) =>
 					given.has(session) ||
@@ -237,19 +245,24 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				const last = lifted.get(session);
 				if (last?.told === false) {
 					const left = last.at + PROVED_MS - now;
-					if (left > 0) waits.push(left);
-					else if (mute) waits.push(LOOK_MS);
+					if (left > 0) {
+						unproved++;
+						waits.push(left);
+					} else if (mute) waits.push(LOOK_MS);
 					else {
-						const { was } = last;
-						const why = sign?.kind === "down" || known.busy.length === 0 ? null : await unopened(session, ctx);
-						const did: Did =
-							sign?.kind === "down"
-								? { kind: "fellAgain", was }
-								: why === null
-									? { kind: "goesOn", was }
-									: { kind: "unopened", was, why };
-						const seen = { kind: sign?.kind ?? "still", last: lastOf(known) || last.at };
-						unseen.push({ session, name, known, sign: seen, did });
+						const tell = async () => {
+							const { was } = last;
+							const why = sign?.kind === "down" || known.busy.length === 0 ? null : await unopened(session, ctx);
+							const did: Did =
+								sign?.kind === "down"
+									? { kind: "fellAgain", was }
+									: why === null
+										? { kind: "goesOn", was }
+										: { kind: "unopened", was, why };
+							const seen = { kind: sign?.kind ?? "still", last: lastOf(known) || last.at };
+							unseen.push({ session, name, known, sign: seen, did });
+						};
+						proved.push({ at: last.at, tell });
 						waits.push(LOOK_MS);
 					}
 					continue;
@@ -269,14 +282,22 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						const since = downAt.get(session) ?? now;
 						downAt.set(session, since);
 						if (now - since < FALLEN_MS) {
+							unproved++;
 							waits.push(FALLEN_MS - (now - since));
 							continue;
 						}
 					}
 					const again = last !== undefined && now - last.at < HOUR_MS;
 					if (sign.kind === "down" && kept.lift && !again) {
-						lifts.push({ session, was: fellText(known) });
-						waits.push(PROVED_MS);
+						unproved++;
+						const turn = APART_MS - Math.abs(now - liftedLast);
+						if (turn > 0) waits.push(turn);
+						else {
+							// Taken before anything is awaited: no other collie's look takes it too.
+							liftedLast = now;
+							lifts.push({ session, was: fellText(known) });
+							waits.push(APART_MS);
+						}
 					} else if (mute) waits.push(LOOK_MS);
 					else
 						unseen.push({
@@ -285,6 +306,9 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						});
 				}
 			}
+			const together = unproved > 0 && proved.every(({ at }) => now - at < TOGETHER_MS);
+			if (proved.length > 0 && together) waits.push(MINUTE);
+			else for (const { tell } of proved) await tell();
 			for (const session of downAt.keys())
 				if (flock.has(session) && !at.some(([one]) => one === session)) downAt.delete(session);
 			const isLifted = (session: SessionId) => lifts.some((each) => each.session === session);

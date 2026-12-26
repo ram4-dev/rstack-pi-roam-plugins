@@ -152,6 +152,36 @@ it("starts one that fell again, once, and tells what came of it", async () => {
 	assert.match((await reports())[0]!.text, /Done at last/);
 });
 
+it("starts several that fell together one at a time, and tells of all in one", async () => {
+	const all: SessionId[] = [];
+	for (const name of ["Una", "Dos", "Tres"]) all.push((await inCommand(name)).session);
+	const pids = await t.workers(context);
+	for (const session of all) {
+		const worker = pids[session];
+		assert.ok(worker !== undefined && "pid" in worker);
+		process.kill(worker.pid, "SIGKILL");
+	}
+	await pause(4_000);
+	const up = async () => (await Promise.all(all.map(runs))).filter(Boolean).length;
+	assert.equal(await up(), 0);
+	await look(0);
+	const seen: number[] = [];
+	for (const minutes of [6, 6.5, 7.1, 8.2]) {
+		await look(minutes);
+		seen.push(await up());
+	}
+	assert.deepEqual(seen, [1, 1, 2, 3]);
+	await look(9);
+	assert.equal((await told()).length, 0, "the last one has to show that it stays up");
+	await look(10.5);
+	const [text, ...more] = await told();
+	assert.match(text!, /3 sessions/);
+	assert.equal(text!.match(/started again, and goes on with its work/g)?.length, 3);
+	assert.equal(more.length, 0);
+	for (const minutes of [12, 30]) await look(minutes);
+	assert.equal((await told()).length, 1);
+});
+
 it("says so where it falls again as it is started", async () => {
 	const { session } = await inCommand("Twice");
 	await kill(session);

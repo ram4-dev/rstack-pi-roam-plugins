@@ -64,7 +64,7 @@ Una sesión que se cae no manda informe, y Pi la sigue mostrando «trabajando».
 | Figura trabajando, sin nada nuevo y sin un comando en marcha | A la hora |
 | Dejó de trabajar y nunca informó | A la hora |
 
-- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría se corta; ella se entera y decide si lo repite. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
+- **Una caída no pierde el trabajo:** la sesión levantada sigue donde estaba. El comando que corría se corta; ella se entera y decide si lo repite. Si cayeron varias juntas, se levanta una por minuto entre todos los collies y el aviso las cuenta en un solo mensaje. Se levanta una vez por caída; si vuelve a caer dentro de la hora, solo se avisa, y el collie puede levantarla al leerla con `read_crew`. Se apaga en **Ajustes**.
 - **Si no se puede levantar o abrir,** el aviso lo dice y sugiere seguir en una sesión nueva.
 - **Conversación muy grande:** al pasar los 80 MB el collie recibe un aviso, uno por sesión. Hubo dos de unos 130 MB que no se abrieron más. Se mira el tamaño de sus archivos, solo mientras trabaja.
 - **Desde cuándo no hay nada nuevo** se ve en **Rebaño**, junto a cada sesión que trabaja, y el collie lo ve en `list_crew`. Ahí se nota a simple vista un comando que puede estar colgado.
