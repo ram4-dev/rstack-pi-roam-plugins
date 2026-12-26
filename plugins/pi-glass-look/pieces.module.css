@@ -184,13 +184,6 @@
 	}
 }
 
-/* On a phone the field's foot runs to its edge: clear of the round corners. */
-@media (width < 48rem) {
-	:root:root:root:root [data-composer] [data-composer-footer] {
-		padding-inline: 12px;
-	}
-}
-
 /* ── What is pressed ── */
 
 :root:root:root:root {

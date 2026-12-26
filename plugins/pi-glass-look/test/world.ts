@@ -43,6 +43,39 @@ const { HISTORY, inside, outside } = await import(at("pi-whatsapp/test/world.ts"
 const post = await import(at("pi-mail/test/world.ts"));
 const { mail } = await import(at("pi-mail/test/imap-server.ts"));
 
+/** What the title bar and the rail hold on a full Pi: the limits of two providers, and three machines. */
+async function crowd() {
+	const limits = await import(at("pi-limits/test/world.ts"));
+	const usage = await import(at("pi-machine-usage/test/world.ts"));
+	const soon = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+	const net = limits.answering({
+		[limits.CLAUDE_TOKEN]: limits.signedIn,
+		[limits.CLAUDE_USAGE]: () => ({
+			body: {
+				limits: [
+					{ kind: "session", group: "session", percent: 86, resets_at: soon(2.4) },
+					{ kind: "weekly_all", group: "weekly", percent: 18, resets_at: soon(76) },
+				],
+			},
+		}),
+	});
+	return {
+		plugins: [limits.ROOT, usage.ROOT, usage.MACHINES] as string[],
+		fill: async (server: OpenedPage["server"], who: OpenedPage["as"], pi: WorkspaceId) => {
+			await limits.signIn(server, who, pi, "anthropic", { method: "oauth", name: "Anthropic", answers: ["code"] });
+			await limits.signIn(server, who, pi, "openai", { method: "api_key", name: "OpenAI", answers: ["sk-test"] });
+			const small = { memory: 7_800, disk: 74_000 };
+			for (const [name, says] of [
+				["taller", () => ({ ...small, cpu: 42, left: 3_100, diskLeft: 21_000 })],
+				["servidor-de-pruebas-largo", () => ({ ...small, cpu: 71, left: 330, diskLeft: 3_100 })],
+				["notebook", "off"],
+			])
+				await usage.machine(server, who, pi, name, says);
+		},
+		end: () => net.stop(),
+	};
+}
+
 const CODE = `\`\`\`ts
 // Una sola cuenta para el carrito, el resumen y el mail
 export function cuenta(lineas: readonly Linea[], cupon?: Cupon) {
@@ -84,6 +117,7 @@ export async function dressed({
 	],
 	turns = 1,
 	post: withPost = true,
+	crowded = false,
 }: {
 	viewport?: Viewport;
 	plugins?: readonly string[];
@@ -91,12 +125,18 @@ export async function dressed({
 	/** How many times the long chat asks and is answered. */
 	turns?: number;
 	post?: boolean;
+	/** The limits in the title bar and the machines in the rail too. */
+	crowded?: boolean;
 } = {}) {
 	await mkdir(SHOTS, { recursive: true });
+	const more = crowded ? await crowd() : undefined;
 	const github = flockGithub();
 	const phone = outside();
 	const letters = await post.outside();
-	const page = (await captainPage(viewport, [ANSWER], { repos: [APP] }, plugins)) as OpenedPage & {
+	const page = (await captainPage(viewport, [ANSWER], { repos: [APP] }, [
+		...plugins,
+		...(more?.plugins ?? []),
+	])) as OpenedPage & {
 		home: WorkspaceId;
 		lead: (fn: (book: Fake, ctx: Ctx<PiRoamPrincipal>) => Promise<Fake>) => Promise<Fake>;
 		limit: (limit: number) => Promise<void>;
@@ -108,6 +148,7 @@ export async function dressed({
 		async (ctx) => (await ctx.get(LocaleChoice, {})).choose("es", ctx),
 		context,
 	);
+	await more?.fill(server, page.as, pi);
 	if (flock.length > 0) {
 		await page.lead((book, ctx) => book.refresh({ force: true }, ctx));
 		await page.limit(20);
@@ -239,6 +280,7 @@ export async function dressed({
 			await letters.close();
 			phone.end();
 			github.close();
+			more?.end();
 		},
 	};
 }
