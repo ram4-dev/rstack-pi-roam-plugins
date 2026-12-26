@@ -5,7 +5,7 @@
 
 import { createWriteStream, rmSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { cidOf, fileName, line, startOf } from "./decode.ts";
+import { cidOf, fileName, line, type Own, ownOf, startOf } from "./decode.ts";
 import {
 	type Flags,
 	type Index,
@@ -495,7 +495,7 @@ export class Mailbox {
 	async #fetch(client: ImapFlow, range: string): Promise<Seen[]> {
 		const asked: FetchQueryObject = {
 			...{ uid: true, flags: true, envelope: true, bodyStructure: true, internalDate: true, threadId: true },
-			headers: ["references", "delivered-to", "x-original-to", "envelope-to", ...SIGNS],
+			headers: ["delivered-to", "x-original-to", "envelope-to", ...SIGNS],
 			...(client.capabilities.has("X-GM-EXT-1") ? { labels: true } : {}),
 		};
 		const read: Seen[] = [];
@@ -534,12 +534,15 @@ export class Mailbox {
 		const { index } = this.#parts;
 		const byPart = new Map<string, { row: Row; text: Text; html: boolean }[]>();
 		const starts = new Map<number, string>();
+		const own = new Map<number, Own>();
 		for (const row of index.startless(id, STARTS)) {
 			if (row.folder !== id) continue;
 			const { plain, html } = JSON.parse(row.shape) as Shape;
 			const text = plain ?? html;
-			if (text === undefined) starts.set(row.id, " ");
-			else byPart.set(text.part, [...(byPart.get(text.part) ?? []), { row, text, html: plain === undefined }]);
+			if (text === undefined) {
+				starts.set(row.id, " ");
+				own.set(row.id, { text: "", sure: true, near: "" });
+			} else byPart.set(text.part, [...(byPart.get(text.part) ?? []), { row, text, html: plain === undefined }]);
 		}
 		for (const [part, rows] of byPart) {
 			const byUid = new Map(rows.map((each) => [each.row.uid, each]));
@@ -552,10 +555,12 @@ export class Mailbox {
 				const raw = each.bodyParts?.get(part);
 				if (found === undefined) continue;
 				const { encoding, charset } = found.text;
+				if (raw) own.set(found.row.id, ownOf(raw, encoding, charset, found.html, index.answers(found.row)));
 				// A space: read, and with nothing to show.
 				starts.set(found.row.id, (raw ? startOf(raw, encoding, charset, found.html) : "") || " ");
 			}
 		}
+		if (own.size > 0) index.setOwn(own);
 		if (starts.size > 0) index.setStarts(starts);
 	}
 

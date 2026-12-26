@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, stat
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Chat, Found, Item, Kind, Row as Listed, RowsAsk, View } from "./contract.ts";
+import type { Incoming, Unread } from "./inbox.contract.ts";
 import { KEYS_SHAPE } from "./keys.ts";
 import { dropSpare, rescued, widen } from "./shape.ts";
 import { WhatsappError } from "./trouble.ts";
@@ -79,12 +80,18 @@ export type Message = Said & {
 	readonly named?: boolean;
 };
 type Row = Record<string, string | number | null>;
+/** How far back what was said says what a message is about. */
+const NEAR_MS = 60 * 60_000;
+/** Those whose words are of whoever sent them. */
+const WORDS: ReadonlySet<Kind> = new Set(["text", "image", "video", "document", "poll"]);
 
 export class Copy {
 	readonly db: DatabaseSync;
 	readonly #files: string;
 	readonly #path: string;
 	readonly #alias = new Map<string, string>();
+	/** The person's own name there, once it is known. */
+	me = "";
 	/** Whether what 0.2.0 adds is in the disk, and not only in memory. */
 	readonly whole: boolean;
 
@@ -461,6 +468,72 @@ export class Copy {
 		};
 	}
 
+	// For the Inbox to say what needs the person (`inbox.contract.ts`).
+
+	/**
+	 * All that isn't read and came at `since` or later, newest first; `only`: that one. Nothing of a chat that is muted or
+	 * archived, or was looked at here. A message is known by its own id: its chat may come to be called another way.
+	 */
+	#fresh(since: number, only?: { readonly chat: string; readonly id: string }): Row[] {
+		const chat = only === undefined ? "" : "and m.chat = ?3";
+		return this.#all(
+			`select * from (
+				select m.id, m.chat, m.at, m.n, m.sender, m.kind, m.text, m.quote, w.since > 0 and w.since < ?1 and w.since > coalesce(w.settled, 0) as older,
+				c.unread, row_number() over (partition by m.chat order by m.at desc, m.n desc) as nth
+				from msg m join chat c on c.jid = m.chat left join wait w on w.jid = c.jid
+				where m.at >= ?1 and m.mine = 0 and m.at > coalesce(w.settled, 0) and c.unread <> 0 and c.archived = 0 and c.muted < ?2 ${chat}
+			) where (unread < 0 or nth <= unread) ${only === undefined ? "" : "and id = ?4"} order by at desc, n desc`,
+			...[since, Date.now(), ...(only === undefined ? [] : [only.chat, only.id])],
+		);
+	}
+	/** Whether the person has that chat's as a contact, or a group: a number nobody saved is a stranger. */
+	saved(chat: string): boolean {
+		const where = this.is(chat);
+		return isGroup(where) || Boolean(this.#get("select name from person where jid = ?", where)?.name);
+	}
+	unreadSince(since: number): Unread[] {
+		return this.#fresh(since).map((row) => ({
+			...{
+				conversation: row.chat as string,
+				message: row.id as string,
+				at: row.at as number,
+				who: row.chat as string,
+			},
+			...{ said: "", older: row.older === 1 },
+		}));
+	}
+	/** As it is now; `undefined`: read, muted, archived or gone. */
+	unreadOne(chat: string, id: string): Incoming | undefined {
+		const [row] = this.#fresh(0, { chat: this.is(chat), id });
+		if (row === undefined) return undefined;
+		const [where, at] = [row.chat as string, row.at as number];
+		const name = this.nameOf(row.sender as string);
+		const around = [
+			this.#all(
+				"select text from msg where chat = ? and (at < ? or (at = ? and n < ?)) and at > ? order by at desc, n desc limit 6",
+				...[where, at, at, row.n!, at - NEAR_MS],
+			),
+			// «Esa es la clave», said right after it.
+			this.#all(
+				"select text from msg where chat = ? and (at > ? or (at = ? and n > ?)) and at < ? order by at, n limit 6",
+				...[where, at, at, row.n!, at + NEAR_MS],
+			),
+		].flat();
+		// And what it answers, however long ago that was said.
+		const quote = row.quote === null ? undefined : (JSON.parse(row.quote as string) as NonNullable<Said["quote"]>);
+		return {
+			...{ conversation: where, message: id, at, who: where, said: "", older: false, subject: "", site: "" },
+			from: /^(?:\+\d|…$)/.test(name) ? "" : name,
+			// A card or a place is somebody's number or address.
+			text: WORDS.has(row.kind as Kind) ? this.#named(row.text as string, true) : "",
+			// The person's own too: what they asked for says what the answer is.
+			near: [quote?.text ?? "", ...around.map(({ text }) => text)]
+				.filter((said) => said !== "")
+				.join("\n")
+				.slice(0, 4_000),
+			...{ sure: true, proved: false, mail: false, group: isGroup(where) },
+		};
+	}
 	row(chat: string): Listed | undefined {
 		const row = this.#get(`${COLUMNS} where c.jid = ?`, ...this.#now(), this.is(chat));
 		return row === undefined ? undefined : this.#row(row);
@@ -537,14 +610,18 @@ export class Copy {
 		};
 	}
 	/** `@5491100000000`, how a mention travels, as the name it stands for. */
-	#named(text: string): string {
+	#named(text: string, aside = false): string {
 		return text.replace(/@(\d{6,20})\b/g, (whole, digits: string) => {
+			if (aside) return this.#isMe(digits) ? "@you" : "@somebody";
 			for (const end of ["@s.whatsapp.net", "@lid"]) {
 				const jid = this.is(digits + end);
 				if (this.#get("select 1 from person where jid = ?", jid) !== undefined) return `@${this.nameOf(jid)}`;
 			}
 			return whole;
 		});
+	}
+	#isMe(digits: string): boolean {
+		return ["@s.whatsapp.net", "@lid"].some((end) => this.is(digits + end) === this.me);
 	}
 	about(jid: string): { name: string; archived: boolean; closed: boolean; fades: number } | undefined {
 		const row = this.#get("select archived, closed, fades from chat where jid = ?", this.is(jid));

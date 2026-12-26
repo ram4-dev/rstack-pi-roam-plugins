@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { EVER } from "../kept.ts";
-import { grouped, once, putOf, quieted } from "../notices.ts";
+import { grouped, once, Patience, putOf, quieted } from "../notices.ts";
 import { FIRST } from "../services.ts";
 import type { SourceAnswer, SourceRow } from "../source.web.ts";
 
@@ -77,4 +77,43 @@ it("three of one origin are one, and people never are", () => {
 		all.map(({ rows }) => rows.map(({ id }) => id));
 	assert.deepEqual(of(grouped(rows)), [["1", "3", "4"], ["2"], ["5"], ["6"]]);
 	assert.deepEqual(of(grouped(rows, ({ id }) => (id === "4" ? "ayer" : "hoy"))).length, 6, "of one day");
+});
+
+it("says the same whatever comes first, and shows nothing that another may say better until it does", () => {
+	const about = "session:s1";
+	const question = answer([row("q", { about })]);
+	const answered = answer([row("s1", { about, at: 50 }), row("s2", { about: "session:s2" })]);
+	const mail = answer([row("m")]);
+	const whole = { agents: question, sessions: answered, mail };
+	const shown = (all: Record<string, SourceAnswer>) =>
+		Object.entries(all)
+			.flatMap(([source, each]) => each.rows.map(({ id }) => `${source} ${id}`))
+			.sort();
+	for (const order of [
+		["agents", "sessions", "mail"],
+		["mail", "sessions", "agents"],
+		["sessions", "agents", "mail"],
+	] as const) {
+		const all = Object.fromEntries(order.map((source) => [source, whole[source]]));
+		assert.deepEqual(shown(once(all, FIRST)), ["agents q", "mail m", "sessions s2"], order.join());
+	}
+	// The questions aren't known yet: what is of a session waits, in the list and in the number, and a mail doesn't.
+	const early = once({ sessions: answered, mail }, FIRST, ["agents"]);
+	assert.deepEqual([shown(early), early.sessions!.waits, early.mail!.waits], [["mail m"], 0, 1]);
+	// One that would only say it worse keeps nothing back.
+	assert.deepEqual(shown(once(whole, FIRST, ["automations", "mail"])), ["agents q", "mail m", "sessions s2"]);
+	assert.deepEqual(shown(once({ sessions: answered }, FIRST, [])), ["sessions s1", "sessions s2"]);
+});
+
+it("one that says nothing is waited for once, though the list is opened again; one that answered, again", () => {
+	const patience = new Patience();
+	const all = ["agents", "sessions"];
+	assert.deepEqual(patience.waited(["agents"], 0), ["agents"]);
+	assert.equal(patience.heard(all, ["agents"], 0), 5_001);
+	// Opened again 3 s later: only what is left of it.
+	assert.equal(patience.heard(all, ["agents"], 3_000), 2_001);
+	assert.deepEqual(patience.waited(["agents"], 5_000), []);
+	assert.equal(patience.heard(all, ["agents"], 60_000), undefined);
+	patience.heard(all, [], 61_000);
+	assert.equal(patience.heard(all, ["agents"], 70_000), 5_001);
 });

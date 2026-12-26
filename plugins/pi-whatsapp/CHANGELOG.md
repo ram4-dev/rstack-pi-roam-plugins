@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento, menos los chats silenciados o archivados. Apagado, nada cambia.
+
 ## [0.3.0]
 
 - **Mirar un chat lo saca de Te esperan,** en Pi o en el teléfono, aunque no contestes. Vuelve si escriben de nuevo o si lo marcás como no leído en el teléfono. En Pi sigue sin avisarle a nadie que lo leíste.

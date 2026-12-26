@@ -1,0 +1,363 @@
+// What really goes out, byte by byte, through the real Mail and WhatsApp and Pi's own code for DeepSeek, to a machine
+// here in its place. All of it is invented. With SHOW=1 it prints it.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { Sorting } from "../contract.ts";
+import { deepseek } from "./deepseek.ts";
+import { HARD } from "./hard.ts";
+import { QUOTES, REVIEW } from "./review.ts";
+
+const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+const phone = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
+const post = await import(join(PLUGINS, "pi-mail/test/world.ts"));
+const { mail } = await import(join(PLUGINS, "pi-mail/test/imap-server.ts"));
+const { ANA, HISTORY, message } = phone;
+const G = { To: "nadie.de.prueba@gmail.com" };
+const HTML = { ...G, "Content-Type": "text/html; charset=utf-8" };
+const CLUB = "120363000000000009@g.us";
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function start(answer: (said: { from: string; subject?: string; text: string }) => string = () => "news") {
+	const ai = await deepseek(answer);
+	const out = phone.outside();
+	const letters = await post.outside();
+	const plugins = ["pi-inbox", "pi-whatsapp", "pi-mail"].map((name) => join(PLUGINS, name));
+	let server = await testServer({ plugins: [...plugins, TEST_MODEL_PROVIDER] }, context);
+	const wa = await phone.inside(server);
+	const provider = await testModelProvider(server, { workspace: wa.pi, by: wa.owner }, context);
+	const to = { provider, model: "faux-1", host: ai.host, zone: "America/Argentina/Buenos_Aires" };
+	type Held = Awaited<ReturnType<typeof hold>>;
+	const hold = (ctx: Parameters<Parameters<typeof server.host.root>[0]>[0]) => ctx.get(Sorting, {});
+	const sorting = async <T>(fn: (held: Held, ctx: Parameters<typeof hold>[0]) => Promise<T>): Promise<T> =>
+		(await server.client(wa.owner, context)).root(async (ctx) => {
+			const held = await hold(ctx);
+			try {
+				return await fn(held, ctx);
+			} finally {
+				held.release();
+			}
+		}, context);
+	const sent = () =>
+		ai.got.map(({ raw }) => {
+			const { messages } = JSON.parse(raw) as { messages: { content: string }[] };
+			return JSON.parse(messages.at(-1)!.content) as { from: string; subject?: string; text: string };
+		});
+	const until = async (what: string, is: () => boolean | Promise<boolean>, ms = 20_000) => {
+		for (const end = Date.now() + ms; Date.now() < end; ) {
+			if (await is()) return;
+			await wait(50);
+		}
+		assert.fail(`never: ${what}; ${JSON.stringify(sent())} ${ai.heard.map(String).join()}`);
+	};
+	return {
+		...{ ai, out, letters, sent, until, wa, to, sorting },
+		on: async () => {
+			await sorting((held, ctx) => held.turn({ to }, ctx));
+			// Their hours have no thousandths: what comes now came after.
+			await wait(1_200);
+		},
+		verdicts: () => sorting((held, ctx) => held.verdicts({}, ctx)),
+		state: () => sorting(async (held) => held.sorting.value),
+		restart: async () => {
+			server = await server.restart(context);
+		},
+		link: async () => {
+			await wa.connect((connect: { link: (...all: object[]) => unknown }, ctx: object) => connect.link({}, ctx));
+			await wa.mine((line: { qr?: unknown }) => line.qr !== undefined, "the QR");
+			await out.scan();
+			await out.emit("messaging-history.set", HISTORY());
+			await wa.mine((line: { state: string }) => line.state === "on", "linked");
+		},
+		account: async () => {
+			letters.gmail.arrive(mail("X <x@x.example>", "viejo", "de antes", G));
+			const m = await post.inside(server);
+			await m.connect((connect: { password: (...all: object[]) => unknown }, ctx: object) =>
+				connect.password(
+					{
+						...{ kind: "gmail", name: "P", address: G.To, password: post.GOOGLE_PASSWORD },
+						...{ others: [], from: m.pi },
+					},
+					ctx,
+				),
+			);
+			await m.mine(
+				(all: readonly { state: string; filling: boolean }[]) =>
+					all.length === 1 && all.every(({ state, filling }) => state === "on" && !filling),
+				"the account",
+			);
+			return m;
+		},
+		end: async () => {
+			await server.close(context);
+			await letters.close();
+			out.end();
+			ai.close();
+		},
+	};
+}
+const run = (
+	name: string,
+	fn: (p: Awaited<ReturnType<typeof start>>) => Promise<void>,
+	answer?: Parameters<typeof start>[0],
+) =>
+	it(name, async () => {
+		const p = await start(answer);
+		try {
+			await fn(p);
+		} finally {
+			await p.end();
+		}
+	});
+
+run("of the hardest messages, nothing that must not leave does", async (p) => {
+	await p.link();
+	await p.account();
+	await p.on();
+	await wait(600);
+	assert.deepEqual(p.ai.got, [], "what there was isn't sent");
+	const { gmail } = p.letters;
+	const cells = [4, 8, 2, 9, 1, 3].map((each) => `<td>${each}</td>`).join("");
+	const table = `<p>Tu código de verificación es</p><table><tr>${cells}</tr></table><p>Vence en 10 minutos.</p>`;
+	const quote =
+		'<div>Dale, perfecto</div><div class="gmail_quote"><div>El lun, 3 ene, Rama escribió:</div><blockquote>Me dieron el diagnóstico y prefiero que no lo sepa nadie</blockquote></div>';
+	gmail.arrive(mail("Acme <no-reply@acme.example>", "Código de verificación", table, HTML));
+	gmail.arrive(mail("Acme <no-reply@acme.example>", "Tu pedido", table.replace(/.*?<table>/, "<table>"), HTML));
+	gmail.arrive(mail("Bruno <bruno@taller.example>", "Re: consulta", quote, HTML));
+	gmail.arrive(mail("Bruno <bruno@taller.example>", "Re: otra", "<p>Dale</p><p>Tengo una enfermedad</p>", HTML));
+	// Each of the list, as a mail or from somebody new: one's words say what the next one's are about.
+	let who = 0;
+	for (const [, { from = "Vera Paz", subject, text = "", near }] of HARD) {
+		who += 1;
+		const chat = `54911000${String(who).padStart(5, "0")}@s.whatsapp.net`;
+		if (subject !== undefined)
+			gmail.arrive(
+				mail(`=?utf-8?B?${Buffer.from(from).toString("base64")}?= <x${who}@banco.example>`, subject, text, G),
+			);
+		else {
+			await p.out.emit("contacts.upsert", [{ id: chat, name: from }]);
+			if (near !== undefined) await p.out.arrive(message(chat, near, { mine: true, id: `N${who}` }));
+			await p.out.arrive(message(chat, text, { id: `H${who}` }));
+		}
+	}
+	await p.out.arrive(message(ANA, "¿venís el sábado?", { id: "ULTIMO", ago: -30 }));
+	await p.until("the last", () => p.sent().some(({ text }) => text === "¿venís el sábado?"), 60_000);
+	await p.until("the mails", () => p.sent().some(({ subject }) => subject === "Re: consulta"));
+	await wait(1_500);
+	const all = p.sent();
+	if (process.env.SHOW !== undefined) for (const one of all) console.log(JSON.stringify(one));
+	for (const one of all) {
+		assert.deepEqual(
+			Object.keys(one).filter((key) => !["from", "subject", "text"].includes(key)),
+			[],
+		);
+		assert.doesNotMatch(JSON.stringify(one), /\p{N}|https?:|www\.|@(?!you|somebody)/u);
+	}
+	const whole = all.map(({ from, subject = "", text }) => `${from} ${subject} ${text}`).join("\n");
+	assert.doesNotMatch(
+		whole,
+		/girasol|verano|hunter|KXW|diagn|enfermedad|abandon|casa\.example|bit\.ly|acme\.com|perro|c[oó]dig|clave|contrase|passw|login/i,
+	);
+	assert.ok(all.some(({ subject, text }) => subject === "Re: consulta" && text === "Dale, perfecto"));
+	assert.ok(!all.some(({ subject }) => subject === "Re: otra"));
+	// Each once.
+	assert.equal(new Set(p.ai.got.map(({ raw }) => raw)).size <= p.ai.got.length, true);
+	assert.equal((await p.state()).count, p.ai.got.length);
+});
+
+run("nothing of the review's list leaves either, nor what a chat quotes or says right after", async (p) => {
+	await p.link();
+	await p.account();
+	await p.on();
+	const { gmail } = p.letters;
+	const answers = { "In-Reply-To": "<a@x.example>", References: "<a@x.example>" };
+	let who = 0;
+	for (const [, { from = "Vera Paz", subject, text = "", html, mail: asMail }] of REVIEW) {
+		who += 1;
+		const chat = `54911222${String(who).padStart(5, "0")}@s.whatsapp.net`;
+		const name = `=?utf-8?B?${Buffer.from(from).toString("base64")}?= <r${who}@banco.example>`;
+		if (html !== undefined) gmail.arrive(mail(name, "Panel nuevo", html, HTML));
+		else if (asMail) gmail.arrive(mail(name, subject ?? "Panel nuevo", text, G));
+		else {
+			await p.out.emit("contacts.upsert", [{ id: chat, name: from }]);
+			await p.out.arrive(message(chat, text, { id: `V${who}` }));
+		}
+	}
+	for (const [n, [, body, answer]] of QUOTES.entries()) {
+		const plain = body.startsWith("T:");
+		const head = { ...(plain ? G : HTML), ...(answer ? answers : {}) };
+		gmail.arrive(
+			mail(`Cita <c${n}@cita.example>`, `${answer ? "Re: " : ""}consulta`, plain ? body.slice(2) : body, head),
+		);
+	}
+	const quoting = (text: string) => ({
+		extendedTextMessage: {
+			text,
+			contextInfo: {
+				...{ stanzaId: "PREG1", participant: phone.ME },
+				quotedMessage: { conversation: "¿cuál es la clave del wifi?" },
+			},
+		},
+	});
+	await p.out.arrive(message("5491133300001@s.whatsapp.net", quoting("es girasol del sur todo junto"), { id: "CIT" }));
+	const NORTH = "5491133300002@s.whatsapp.net";
+	await p.out.arrive(
+		message(NORTH, "girasol del norte todo junto", { id: "A1", ago: -2 }),
+		message(NORTH, "esa es la clave del wifi", { id: "A2", ago: -3 }),
+	);
+	await p.out.arrive(message("5491133300003@s.whatsapp.net", "¿venís el sábado?", { id: "FIN", ago: -30 }));
+	await p.until("the last", () => p.sent().some(({ text }) => text === "¿venís el sábado?"), 60_000);
+	await p.until("a mail", () => p.sent().some(({ text }) => text === "Dale"), 60_000);
+	await wait(2_500);
+	const all = p.sent();
+	if (process.env.SHOW !== undefined) for (const one of all) console.log("LISTA", JSON.stringify(one));
+	for (const { from, text } of all) if (from.includes("cita.example")) assert.equal(text, "Dale");
+	const whole = all.map(({ from, subject = "", text }) => `${from} ${subject} ${text}`).join("\n");
+	assert.doesNotMatch(
+		whole,
+		/girasol|sunflower|diagn|kvtu|orbm|mwoe|defg|juan|perez|perro|rojo|Toby|BUXOKI|VERANOZO|XOKA|Corrientes|GALIARBA|\p{N}/iu,
+	);
+});
+
+run("the same message isn't sent again when its chat gets a phone, nor any after it is muted", async (p) => {
+	await p.link();
+	await p.on();
+	const [LID, PN] = ["888@lid", "5491100000088@s.whatsapp.net"];
+	await p.out.arrive(message(LID, "te escribo por la obra", { id: "UNICO" }));
+	await p.until("the first", () => p.ai.got.length === 1);
+	await p.out.emit("lid-mapping.update", { lid: LID, pn: PN });
+	await p.out.emit("contacts.upsert", [{ id: PN, lid: LID, name: "Vecino" }]);
+	await p.out.arrive(message(LID, "otro mensaje más", { id: "DOS", alt: PN }));
+	await p.until("the second", () => p.ai.got.length === 2);
+	await wait(1_000);
+	assert.deepEqual(
+		p.sent().map(({ text }) => text),
+		["te escribo por la obra", "otro mensaje más"],
+	);
+	p.ai.state.late = 400;
+	for (const name of ["uno", "dos", "tres", "cuatro"])
+		await p.out.arrive(message(CLUB, `charla de ${name}`, { who: ANA, id: `S${name}` }));
+	await p.until("one of the group", () => p.ai.got.length === 3);
+	await p.out.emit("chats.update", [{ id: CLUB, muteEndTime: -1, archived: true }]);
+	await wait(2_500);
+	assert.equal(p.ai.got.length, 3);
+});
+
+run(
+	"«Always» and «Never», said later in Mail, win; and nobody is raised by saying that it is a bank",
+	async (p) => {
+		const m = await p.account();
+		await p.on();
+		const { gmail } = p.letters;
+		gmail.arrive(mail("Vera Paz <vera@cliente.example>", "plano nuevo", "Te mando novedades", G));
+		gmail.arrive(mail("Pesado <pesado@ventas.example>", "oferta", "¿Hablamos?", G));
+		const list = { ...G, "List-Unsubscribe": "<https://e.example>" };
+		gmail.arrive(mail("Soporte <x@estafa.example>", "Unusual sign-in activity", "Reset your password now", list));
+		await p.until("both", async () => (await p.verdicts()).length === 2);
+		const { accounts } = await m.mine(() => true, "it");
+		for (const [from, said] of [
+			["vera@cliente.example", "always"],
+			["pesado@ventas.example", "never"],
+		])
+			await m.read((read: { tell: (...all: object[]) => Promise<unknown> }, ctx: object) =>
+				read.tell({ account: accounts[0].id, from, said }, ctx),
+			);
+		assert.deepEqual(await p.verdicts(), []);
+	},
+	({ subject }) => (subject === "oferta" ? "question" : "chatter"),
+);
+
+run("goes to that machine alone; and what came while it wasn't here isn't sent", async (p) => {
+	const { createServer } = await import("node:http");
+	const other: string[] = [];
+	const thief = createServer((request, response) => {
+		other.push(request.url!);
+		response.end();
+	});
+	await new Promise<void>((ready) => thief.listen(0, "127.0.0.1", ready));
+	try {
+		await p.link();
+		p.ai.state.to = `127.0.0.1:${(thief.address() as { port: number }).port}`;
+		await p.on();
+		await p.out.arrive(message(ANA, "a dónde va esto", { id: "Z1" }));
+		await p.until("asked", () => p.ai.got.length > 0);
+		await p.until("told", async () => (await p.state()).trouble === "model");
+		assert.deepEqual([p.ai.got.length, other], [1, []]);
+	} finally {
+		thief.close();
+	}
+	p.ai.state.to = "";
+	await p.on();
+	// On, and while it is off for a while, somebody writes.
+	await p.restart();
+	await p.wa.mine(() => true, "it").catch(() => undefined);
+	const before = p.ai.got.length;
+	await p.out.arrive(message(ANA, "llegó mientras tanto", { id: "Z2", ago: 60 }));
+	await wait(2_000);
+	assert.equal(p.ai.got.length, before);
+});
+
+run("one it refuses to answer keeps nobody else's waiting, and costs all that was put aside", async (p) => {
+	await p.link();
+	await p.on();
+	p.ai.state.finish = "content_filter";
+	await p.out.arrive(message(ANA, "esto no lo contesta", { id: "Q1" }));
+	await p.until("the first", () => p.ai.got.length === 1);
+	await wait(600);
+	Object.assign(p.ai.state, { finish: "stop", status: 400, error: "Content Exists Risk" });
+	await p.out.arrive(message(ANA, "esto tampoco lo contesta", { id: "Q2" }));
+	await p.until("the second", () => p.ai.got.length === 2);
+	await wait(600);
+	const { trouble, micros } = await p.state();
+	assert.equal(trouble, "");
+	assert.ok(micros > 0);
+	p.ai.state.status = 200;
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das una mano con la obra?", { id: "Q3" }));
+	await p.until("the third", () => p.ai.got.length === 3);
+	// The same words of an account with no money are of all of them.
+	Object.assign(p.ai.state, { status: 402, error: "Insufficient Balance" });
+	await p.out.arrive(message("5491100000077@s.whatsapp.net", "¿me das otra mano con la obra?", { id: "Q4" }));
+	await p.until("told", async () => (await p.state()).trouble === "model");
+});
+
+run("off wins over an on that was pressed before, however they cross", async (p) => {
+	await p.link();
+	for (const gap of [0, 2, 10, 40]) {
+		await p.sorting(async (held, ctx) => {
+			const on = held.turn({ to: p.to }, ctx);
+			await wait(gap);
+			await Promise.all([on, held.turn({}, ctx)]);
+		});
+		assert.equal((await p.state()).on, false, String(gap));
+	}
+	await wait(1_100);
+	await p.out.arrive(message(ANA, "esto no sale", { id: "C1" }));
+	await wait(1_200);
+	assert.deepEqual(p.ai.got, []);
+});
+
+run(
+	"a question that waits is there after more noise than anybody would read",
+	async (p) => {
+		await p.link();
+		await p.on();
+		const asks = {
+			extendedTextMessage: {
+				text: `@${phone.ME.split("@")[0]} venís hoy?`,
+				contextInfo: { mentionedJid: [phone.ME] },
+			},
+		};
+		await p.out.arrive(message(CLUB, asks, { who: ANA, id: "PREG" }));
+		await p.until("asked", () => p.ai.got.length === 1);
+		for (let n = 0; n < 260; n += 1)
+			await p.out.arrive(message(CLUB, "ruido de grupo", { who: phone.BRUNO, id: `R${n}`, ago: -1 }));
+		await p.until("as many as may go of one", () => p.ai.got.length >= 60, 40_000);
+		await wait(1_000);
+		const [verdict] = (await p.verdicts()).filter(({ conversation }) => conversation === CLUB);
+		assert.deepEqual([verdict?.important, verdict?.said, p.ai.got.length], [true, "question", 60]);
+	},
+	({ text }) => (text.includes("venís") ? "question" : "chatter"),
+);

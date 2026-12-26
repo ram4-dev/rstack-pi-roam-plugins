@@ -6,7 +6,10 @@ import type { Person } from "./index-db.ts";
 import { TRACES, tracesIn } from "./sender.ts";
 
 /** Asked of the server with each mail: it is only looked at, and stays not read. */
-export const SIGNS = ["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to", ...TRACES];
+export const SIGNS = [
+	...["list-id", "list-unsubscribe", "auto-submitted", "precedence", "reply-to", ...TRACES],
+	...["authentication-results", "in-reply-to", "references"],
+];
 
 /** `machine`: it says that nobody wrote it; `list`: it went to many. */
 export const SORTS = ["machine", "list", "plain"] as const;
@@ -16,7 +19,28 @@ export type Signs = {
 	readonly reply: string;
 	/** How it was sent (`sender.ts`); left out: it wasn't asked. */
 	readonly traces?: number;
+	/** Google, as it got it, proved that it is from who it says. Only of an account of Gmail: there nobody else can say so. */
+	readonly proved?: boolean;
+	/** It answers another mail, and may have it in its own words. */
+	readonly answers?: boolean;
 };
+/** By the first of them, which is the last that was put: the ones under it came with the mail. */
+function isProved(head: string, from: string): boolean {
+	const [, first = ""] = /^authentication-results:(.*)$/im.exec(head) ?? [];
+	// What is quoted or in brackets is the sender's own to write, as the name before the «@».
+	let said = first.replace(/"(?:\\.|[^"\\])*"/g, "");
+	for (let before = ""; before !== said; ) {
+		before = said;
+		said = said.replace(/\([^()]*\)/g, " ");
+	}
+	if (/["()]/.test(said)) return false;
+	const [by, ...all] = said.split(";").map((part) => part.trim().toLowerCase());
+	const results = all.filter((part) => /^dmarc\s*=/.test(part));
+	const [, of = ""] = /^dmarc=pass(?:\s[^=]*)?\sheader\.from=([\w.-]+)$/.exec(results[0] ?? "") ?? [];
+	const domain = from.split("@").at(-1)!.toLowerCase();
+	const same = of !== "" && (domain === of || domain.endsWith(`.${of}`));
+	return by === "mx.google.com" && results.length === 1 && same;
+}
 /** Who it is by: the person themselves (`own`), or as `SORTS`, where `person` is what is left. */
 export type By = "machine" | "list" | "person" | "own";
 
@@ -39,6 +63,8 @@ export function signsIn(head: string, from: string, msgid = ""): Signs {
 					: "plain",
 		reply: sameAddress(reply, from) ? "" : reply.slice(0, 320).toLowerCase(),
 		traces: tracesIn(head, msgid, from),
+		proved: isProved(head, from),
+		answers: value("in-reply-to") !== "" || value("references") !== "",
 	};
 }
 

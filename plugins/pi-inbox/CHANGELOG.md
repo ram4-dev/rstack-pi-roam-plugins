@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0]
+
+- **Ordenar con IA,** apagado hasta que lo prendas. Un modelo de tu Pi dice qué mensaje nuevo de Correo y WhatsApp te necesita: algo que se rompió, que vence hoy, o alguien que te pide algo. Lo que es charla o publicidad deja de sumar. Necesita Correo 0.6.3 y WhatsApp 0.3.1.
+- **Qué sale:** el remitente, el asunto y las primeras palabras (240 letras como mucho) de cada mensaje nuevo, una sola vez, con todo número, enlace y dirección tapado. Lo que habla de códigos o claves no se manda. Antes de prenderlo dice quién lo recibe.
+- **Tiene tope:** 300 mensajes y 3 centavos de dólar por día. Al llegar, o si la IA falla, siguen las reglas de siempre.
+- **Se corrige:** **Es importante** y **No es importante**, en el menú de cada fila, ganan y se recuerdan para ese remitente. **Siempre** y **Nunca** no se consultan con la IA.
+- Se apaga con un toque, desde la línea que avisa que está prendido.
+- Al abrir, la pregunta de una sesión ya no aparece un instante como «Te contestó» antes de mostrarse.
+
 ## [0.5.0]
 
 - **Pull requests que te necesitan,** con GitHub PRs 0.8.0: te pidieron una revisión, pidieron cambios, hay conflictos o fallaron los checks. Una fila por pull request, que se abre ahí mismo. **Listo** la saca hasta que le pase algo nuevo.

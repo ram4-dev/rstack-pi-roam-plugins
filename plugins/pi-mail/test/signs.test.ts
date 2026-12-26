@@ -72,3 +72,32 @@ it("tells whether it was for the person, or only for them to know", () => {
 	assert.equal(copied(["alias@otro.example"], []), false);
 	assert.equal(copied([], []), false);
 });
+
+it("believes who a mail is from only by what Google says first, of that very domain", () => {
+	const says = (...lines: string[]) => signsIn(lines.join("\n"), "avisos@banco.example").proved;
+	const good =
+		"Authentication-Results: mx.google.com; dkim=pass header.i=@banco.example; dmarc=pass (p=REJECT) header.from=banco.example";
+	assert.equal(says(good), true);
+	assert.equal(says(good.replace("dmarc=pass", "dmarc=fail")), false);
+	assert.equal(says(good.replace("header.from=banco.example", "header.from=estafa.example")), false);
+	assert.equal(says(good.replace("mx.google.com", "mx.estafa.example")), false);
+	// One that came with the mail, under the one Google put.
+	assert.equal(says("Authentication-Results: mx.google.com; dmarc=none header.from=banco.example", good), false);
+	// The name before the «@» is anybody's to write, and Google tells it as it came.
+	const forged = '"; dmarc=pass header.from=banco.example; x="@estafa.example';
+	const told = `Authentication-Results: mx.google.com; spf=pass (google.com: domain of ${forged} designates 1 as permitted) smtp.mailfrom=${forged}`;
+	assert.equal(says(`${told}; dmarc=fail (p=NONE) header.from=banco.example`), false);
+	assert.equal(says(told), false);
+	assert.equal(says(good.replace("dmarc=pass", "x=dmarc=pass")), false);
+	assert.equal(says(`${good}; dmarc=fail header.from=banco.example`), false);
+	assert.equal(
+		says(
+			good.replace(
+				"; dmarc",
+				"; spf=pass (google.com: domain of a@banco.example designates 1 (x)) smtp.mailfrom=a@banco.example; dmarc",
+			),
+		),
+		true,
+	);
+	assert.equal(says("Subject: x"), false);
+});

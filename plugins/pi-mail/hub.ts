@@ -9,7 +9,17 @@ import type { Original } from "./answer.ts";
 import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
-import { Index, LIMITS, type Row as Mail, type Person, type Said, type Shape, type Waits } from "./index-db.ts";
+import type { Incoming, Unread } from "./inbox.contract.ts";
+import {
+	type Fresh,
+	Index,
+	LIMITS,
+	type Row as Mail,
+	type Person,
+	type Said,
+	type Shape,
+	type Waits,
+} from "./index-db.ts";
 import { Letters, type LettersKeep, type Post } from "./letters.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
 import { nameOf, type Someone, someoneOf } from "./people.ts";
@@ -17,6 +27,7 @@ import { picturesOf } from "./pictures.ts";
 import { plainOf, tidy } from "./plain-text.ts";
 import type { Kind } from "./provider-kinds.ts";
 import { HOSTS, KEEPS, usersOf, WAYS } from "./providers.ts";
+import { threadId } from "./route.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
 import { type MailScope, scopeOf } from "./scope.ts";
 import type { Kept } from "./store.ts";
@@ -58,6 +69,7 @@ type Attempt = Asked & {
 /** How long an act can be taken back: until then the mail server is told nothing. */
 const UNDO_MS = 8_000;
 const REFRESH_MS = 10_000;
+const KNOWN_MS = 7 * 86_400_000;
 const ATTEMPT_MS = 15 * 60_000;
 const SHOWN_MS = 2 * 60_000;
 /** Opened by a program of the person's own, these may run what is in them. */
@@ -273,6 +285,43 @@ export class Hub {
 			.sort((a, b) => b.row.at - a.row.at)
 			.slice(0, limit)
 			.map(({ open, row }) => ({ ...this.#row(row, open), waits: false, address: row.addr }));
+	}
+	// For the Inbox to say what needs the person (`inbox.contract.ts`).
+
+	#unreadOf(open: Open, { thread, at, msgid, id, addr, who, said, older }: Fresh): Unread {
+		return {
+			...{ conversation: threadId(open.row.id, thread), at, said, older },
+			// Its own name when it has one: the copy, or the account, can be made again, and it is the same mail.
+			message: `${plain(open.row.address)} ${msgid || id}`,
+			// Who an answer would go to can be anybody: that says nothing of who sends it.
+			who: plain(addr) === who ? who : `${plain(addr)} ${who}`,
+		};
+	}
+	/** All that isn't read since `since`. */
+	unreadSince(owner: PersonId, since: number): Unread[] {
+		return this.#mine(owner, this.#root).flatMap((open) =>
+			this.#index.fresh(open.acc, this.#places(open, "inbox"), since).map((each) => this.#unreadOf(open, each)),
+		);
+	}
+	/** One of those as it is now; `undefined`: read, put aside, or gone. */
+	unreadOne(owner: PersonId, message: string): Incoming | undefined {
+		const cut = message.indexOf(" ");
+		const open = this.#mine(owner, this.#root).find(({ row }) => plain(row.address) === message.slice(0, cut));
+		if (open === undefined) return undefined;
+		const [found] = this.#index.fresh(open.acc, this.#places(open, "inbox"), 0, message.slice(cut + 1));
+		const row = found === undefined ? undefined : this.#index.row(found.id);
+		if (found === undefined || row === undefined) return undefined;
+		const { proved, ...own } = this.#index.ownOf(found.id);
+		return {
+			...this.#unreadOf(open, found),
+			...own,
+			...{ from: row.who, site: row.addr.split("@").at(-1) ?? "", subject: row.subject, mail: true, group: false },
+			proved: proved && open.row.kind === "gmail" && plain(row.addr) === found.who,
+		};
+	}
+	/** Whether the person wrote to `who` from any account, or `who` has written to one for long. */
+	knows(owner: PersonId, who: string): boolean {
+		return this.#mine(owner, this.#root).some(({ acc }) => this.#index.known(acc, who, Date.now() - KNOWN_MS));
 	}
 	/** Why each one needs attention. */
 	reasons(owner: PersonId, from: WorkspaceId): { account: string; thread: string; why: Reason }[] {

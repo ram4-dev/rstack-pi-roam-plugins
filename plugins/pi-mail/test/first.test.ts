@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ownOf } from "../decode.ts";
 import { Index, probe } from "../index-db.ts";
 import { Mailbox } from "../mailbox.ts";
 import { setWorld } from "../network.ts";
@@ -441,4 +442,133 @@ it("opens a copy of 0.5.1 as it is, and goes back to it, to 0.5.0 and to 0.4.1",
 	} finally {
 		await server.close();
 	}
+});
+
+it("gives the Inbox what isn't read since then: whom it is from, what was said of them, and if there is older", async () => {
+	const server = await imapServer({ certs });
+	const old = mail("Clara Gómez <clara@cliente.example>", "Plano", "Uno", { To: ME }, ago(24 * 10));
+	server.arrive(old);
+	const at = folder();
+	const p = await follow(server, at);
+	await p.asked();
+	const from = Date.now() - 3_600_000;
+	const fresh = () => p.index.fresh(p.acc, p.inbox(), from);
+	assert.deepEqual(fresh(), []);
+	const add = (raw: string, flags?: string[]) => server.arrive(raw, "INBOX", flags);
+	const quoted = "Dos\n\nEl lun, 3 ene 2027, Nadie escribió:\n> algo muy mío";
+	add(mail("Clara Gómez <clara@cliente.example>", "Re: Plano", quoted, { To: ME, References: root(old) }, ago(0.4)));
+	add(mail("Banco <avisos@banco.example>", "Aviso", "Tres", { To: ME, "Auto-Submitted": "auto-generated" }, ago(0.3)));
+	add(mail(`Nadie <${ME}>`, "Nota mía", "Cuatro", { To: ME }, ago(0.2)));
+	add(mail("Vera <vera@casa.example>", "Ya leído", "Cinco", { To: ME }, ago(0.1)), ["\\Seen"]);
+	p.index.tell(p.acc, "avisos@banco.example", "always");
+	await p.until("both", () => fresh().length === 2);
+	const [notice, answer] = fresh();
+	assert.deepEqual(
+		[notice!, answer!].map(({ who, said, older }) => [who, said, older]),
+		[
+			["avisos@banco.example", "always", false],
+			["clara@cliente.example", "", true],
+		],
+	);
+	assert.deepEqual(p.index.ownOf(notice!.id), { text: "Tres", sure: true, near: "", proved: false });
+	const { text, sure, near } = p.index.ownOf(answer!.id);
+	assert.deepEqual([text, sure], ["Dos", true]);
+	assert.match(near, /algo muy mío/);
+	assert.equal(p.index.fresh(p.acc, p.inbox(), 0, answer!.msgid)[0]!.id, answer!.id);
+	// One whose words aren't here yet is told of too: nothing is said of its conversation without it.
+	const since = Date.now() - 24 * 11 * 3_600_000;
+	const mine = () => p.index.fresh(p.acc, p.inbox(), since).filter(({ who }) => who === "clara@cliente.example");
+	assert.deepEqual([mine().length, mine()[0]!.older], [2, false]);
+	const beside = new DatabaseSync(join(at, "index.db"));
+	beside.prepare("delete from own where msg = ?").run(mine()[1]!.id);
+	beside.close();
+	assert.deepEqual([mine().length, mine()[0]!.older], [1, true]);
+	p.index.calm(p.acc, answer!.thread, Date.now());
+	assert.deepEqual([fresh().length, p.index.fresh(p.acc, p.inbox(), 0, answer!.msgid)], [1, []], "put aside");
+	await p.stop();
+	await server.close();
+});
+
+it("knows who has written for long, or whom the person wrote to: one old mail isn't enough", async () => {
+	const server = await imapServer({ certs });
+	const from = (who: string, days: number) =>
+		server.arrive(mail(`X <${who}>`, "Hola", "Hola", { To: ME }, ago(24 * days)));
+	from("una@vez.example", 20);
+	for (const days of [30, 20, 9]) from("banco@siempre.example", days);
+	for (const days of [10, 9, 8]) from("junta@apurada.example", days);
+	for (const hours of [1, 2, 3]) from("nueva@hoy.example", hours / 24);
+	const sent = server.boxes.find(({ use }) => use === "\\Sent")!.name;
+	server.arrive(mail(`Nadie <${ME}>`, "Va", "Va", { To: "Clara <clara@cliente.example>" }, ago(5)), sent, ["\\Seen"]);
+	const p = await follow(server, folder());
+	const week = Date.now() - 7 * 86_400_000;
+	assert.deepEqual(
+		["una@vez", "banco@siempre", "junta@apurada", "nueva@hoy", "clara@cliente"].map((who) =>
+			p.index.known(p.acc, `${who}.example`, week),
+		),
+		[false, true, false, false, true],
+	);
+	await p.stop();
+	await server.close();
+});
+
+const ownWords = (text: string, { html = false, answers = true } = {}) =>
+	ownOf(Buffer.from(text), "8bit", "utf-8", html, answers);
+const PRIVATE = "Me dieron el diagnóstico";
+for (const [name, text, html] of [
+	[
+		"Gmail",
+		`<div>Dale, perfecto</div><div class="gmail_quote"><div>El lun, 3 ene, Rama escribió:</div><blockquote>${PRIVATE}</blockquote></div>`,
+		true,
+	],
+	[
+		"Gmail, with no quotes in its marks",
+		`<div>Dale, perfecto</div><div class=gmail_quote>El lun Rama escribió:<blockquote>${PRIVATE}</blockquote></div>`,
+		true,
+	],
+	[
+		"Apple",
+		`<div>Dale, perfecto</div><br><blockquote type="cite"><div>On 3 Jan 2027, at 10:00, Rama wrote:</div>${PRIVATE}</blockquote>`,
+		true,
+	],
+	[
+		"Outlook",
+		`<p>Dale, perfecto</p><hr><div id="divRplyFwdMsg"><b>De:</b> Rama<br><b>Enviado:</b> lunes<br></div><div>${PRIVATE}</div>`,
+		true,
+	],
+	[
+		"Outlook, with no marks",
+		`<p>Dale, perfecto</p><p><b>From:</b> Rama</p><p><b>Sent:</b> Monday</p><p>${PRIVATE}</p>`,
+		true,
+	],
+	["plain", `Dale, perfecto\n\nEl lun, 3 ene 2027 a las 10:00, Rama (<r@x.example>)\nescribió:\n\n${PRIVATE}`, false],
+	["plain, with marks", `Dale, perfecto\n> ${PRIVATE}`, false],
+	["sent on", `Dale, perfecto\n\n-----Mensaje original-----\n${PRIVATE}`, false],
+	["a name and a colon", `Dale, perfecto\n2027-01-03 10:00 GMT-3 Rama <r@x.example>:\n${PRIVATE}`, false],
+	["signed", `Dale, perfecto\n\nSaludos,\nJuan Paz\nGerente de ${PRIVATE}\n> ayer`, false],
+	["signed in the same line", `Dale, perfecto\n\nSaludos, Juan Paz\nGerente de ${PRIVATE}\n> ayer`, false],
+	["signed with only a name", `Dale, perfecto\n\nJuan Paz\nGerente de Obras\n+54 11 5555-0101\n> ayer`, false],
+	[
+		"signed in HTML with no marks",
+		`<div>Dale, perfecto</div><div>Juan Paz</div><div>Gerente de Obras</div><div>www.obras.example</div><blockquote>${PRIVATE}</blockquote>`,
+		true,
+	],
+	["signed with a line", `Dale, perfecto\n-- \n${PRIVATE}\n> ayer`, false],
+] as const)
+	it(`of an answer, only what its sender wrote now: ${name}`, () => {
+		const { text: own, sure } = ownWords(text, { html });
+		assert.deepEqual([own, sure], ["Dale, perfecto", true]);
+	});
+it("what only looks like a signature stays", () => {
+	for (const text of [
+		"Hola Juan\nNecesito el plano",
+		"Hola,\nMandame el plano\nMañana paso",
+		"Thanks for the file\nIt works",
+	])
+		assert.equal(ownWords(text, { answers: false }).text, text.replaceAll("\n", " "));
+});
+it("of an answer where nobody can tell where the quote begins, it isn't sure", () => {
+	assert.equal(ownWords(`Dale, perfecto. ${PRIVATE}`).sure, false);
+	assert.equal(ownWords(`<p>Dale</p><p>${PRIVATE}</p>`, { html: true }).sure, false);
+	// Of what answers nothing, all is its sender's.
+	assert.deepEqual(ownWords("Hola, ¿cómo va?", { answers: false }), { text: "Hola, ¿cómo va?", sure: true, near: "" });
 });

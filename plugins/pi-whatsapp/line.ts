@@ -53,7 +53,7 @@ const statusOf = (status: number | null | undefined): number =>
 const BATCH = 300;
 const FILLING_MS = 3 * 60_000;
 const SEND_MS = 45_000;
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 /** WhatsApp Web shows each code for three minutes, or until WhatsApp asks for another. */
 export const CODE_MS = 3 * 60_000;
 /** WhatsApp ended an unlinked connection at 210 s (seen on 2026-12-24): a code isn't waited for much longer. */
@@ -192,6 +192,7 @@ export class Line {
 		} else {
 			this.copy.same(auth.creds.me!.id, auth.creds.me!.lid);
 			this.#me = { id: this.copy.is(auth.creds.me!.id), name: auth.creds.me!.name ?? "" };
+			this.copy.me = this.#me.id;
 			void this.#look();
 		}
 		this.#stage = "connecting";
@@ -294,6 +295,7 @@ export class Line {
 				if (me !== undefined) {
 					this.copy.same(me.id, me.lid);
 					this.#me = { id: this.copy.is(me.id), name: me.name ?? me.notify ?? this.#me.name };
+					this.copy.me = this.#me.id;
 				}
 				this.#stage = "on";
 				this.copy.settledIn();

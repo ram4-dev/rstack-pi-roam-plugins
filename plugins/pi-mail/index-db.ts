@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { gotAt, plain } from "./addresses.ts";
+import type { Own } from "./decode.ts";
 import { FORM, marksOf, tracesIn, type Verdict, verdictOf } from "./sender.ts";
 import { type By, judged, type Signs } from "./signs.ts";
 
@@ -219,6 +220,18 @@ end;
 `;
 };
 /**
+ * And of 0.6.3, for the Inbox to say what needs the person (`inbox.contract.ts`): whether each mail was proved to be from
+ * who it says and answers another, and only its sender's own words, with what they answer apart.
+ */
+const besideOwn = (where: "main" | "temp") => `
+create table ${where}.facts (msg integer primary key, proved int not null, answers int not null);
+create table ${where}.own (msg integer primary key, text text not null, sure int not null, near text not null);
+create ${where === "temp" ? "temp" : ""} trigger ${where === "temp" ? "" : "main."}own_gone after delete on main.msg begin
+	delete from facts where msg = old.id;
+	delete from own where msg = old.id;
+end;
+`;
+/**
  * Why a conversation needs attention, or doesn't. `written`: the person wrote to them before; `reply`: in a thread of
  * theirs; `gmail`: Gmail marks it as important; `always`, `quiet`: the person said so of who wrote.
  */
@@ -231,6 +244,12 @@ export type Case = {
 	readonly by: By;
 	/** Whatever else is said of it. */
 	readonly important: boolean;
+};
+/** One that isn't read, for the Inbox. */
+export type Fresh = Pick<Row, "id" | "thread" | "at" | "msgid" | "addr"> & {
+	readonly who: string;
+	readonly said: Said;
+	readonly older: boolean;
 };
 export type Waits = {
 	readonly all: ReadonlyMap<string, Row>;
@@ -290,6 +309,7 @@ export class Index {
 		this.#add(["heed", "always", "risen", "risen_gone", "heed_gone"], besideNow, () =>
 			this.#db.prepare("insert into heed (acc, at) select n, ? from acc").run(now - LATE_MS),
 		);
+		this.#add(["facts", "own", "own_gone"], besideOwn, () => undefined);
 	}
 	#add(names: readonly string[], shape: (where: "main" | "temp") => string, fill: () => void): void {
 		const there = () =>
@@ -611,6 +631,25 @@ export class Index {
 			newest,
 		);
 	}
+	/** Whether it answers another: it says so, or there are others in its conversation. */
+	answers({ id, acc, thread, subject }: Row): boolean {
+		return (
+			/^\s*(?:re|rv|fw|fwd|enc|res|aw|tr|sv)\s*(?:\[\d+\])?\s*:/i.test(subject) ||
+			// Not asked yet: it could.
+			this.#get<{ answers: number }>("select answers from facts where msg = ?", id)?.answers !== 0 ||
+			this.#get("select 1 from msg where acc = ? and thread = ? and id <> ? limit 1", acc, thread, id) !== undefined
+		);
+	}
+	setOwn(all: ReadonlyMap<number, Own>): void {
+		this.batch(() => {
+			for (const [id, { text, sure, near }] of all)
+				if (this.row(id) !== undefined)
+					this.#run(
+						"insert or replace into own (msg, text, sure, near) values (?, ?, ?, ?)",
+						...[id, text, sure ? 1 : 0, near],
+					);
+		});
+	}
 	setStarts(starts: ReadonlyMap<number, string>): void {
 		this.batch(() => {
 			for (const [id, start] of starts) {
@@ -653,6 +692,11 @@ export class Index {
 			where by <> excluded.by or copied <> excluded.copied`,
 			...[id, signs.sort, signs.reply, by, copied ? 1 : 0],
 		);
+		if (signs.proved !== undefined)
+			this.#run(
+				"insert or replace into facts (msg, proved, answers) values (?, ?, ?)",
+				...[id, signs.proved ? 1 : 0, signs.answers === true ? 1 : 0],
+			);
 		if (signs.traces === undefined) return;
 		this.#run(
 			"insert into trace (msg, who, traces) values (?, ?, ?) on conflict (msg) do update set who = excluded.who, traces = excluded.traces where who <> excluded.who or traces <> excluded.traces",
@@ -815,6 +859,53 @@ export class Index {
 			}
 		this.#often = undefined;
 		return [...found.values()];
+	}
+	/**
+	 * What isn't read in `inbox` and came at `from` or later, all of it, newest first; `only`: that one, by its own name.
+	 * Left out: the person's own, what was put aside, and what is still being asked about (`sign`) or read (`own`), of
+	 * which `older` says that it is there.
+	 */
+	fresh(acc: number, inbox: readonly number[], from: number, only?: string): readonly Fresh[] {
+		const month = Date.now() - WAITS_MS;
+		const name = only === undefined ? "" : "and (msg.msgid = ?4 or cast(msg.id as text) = ?4)";
+		return inbox
+			.flatMap((place) =>
+				this.#all<Omit<Fresh, "older" | "said"> & { older: number }>(
+					`select msg.id, msg.thread, msg.at, msg.msgid, msg.addr, trace.who, exists (
+						select 1 from msg old where old.place = msg.place and old.thread = msg.thread and old.seen = 0 and old.deleted = 0
+						and (old.at < ?2 or not exists (select 1 from own mine where mine.msg = old.id)) and old.at > max(?3, coalesce(calm.at, 0))
+					) older
+					from msg join trace on trace.msg = msg.id join own on own.msg = msg.id left join sign on sign.msg = msg.id
+					left join calm on calm.acc = msg.acc and calm.thread = msg.thread
+					where place = ?1 and deleted = 0 and seen = 0 and msg.at >= ?2 and msg.at > coalesce(calm.at, 0)
+					and coalesce(by, '') <> 'own' ${name}`,
+					...[place, from, month, ...(only === undefined ? [] : [only])],
+				),
+			)
+			.sort((a, b) => b.at - a.at)
+			.map((each) => ({ ...each, older: each.older === 1, said: this.said(acc, each.who) }));
+	}
+	/** Of one of those, what the Inbox may look at. */
+	ownOf(id: number): Own & { readonly proved: boolean } {
+		const own = this.#get<{ text: string; sure: number; near: string }>(
+			"select text, sure, near from own where msg = ?",
+			id,
+		);
+		const proved = this.#get<{ proved: number }>("select proved from facts where msg = ?", id)?.proved === 1;
+		return { text: own?.text ?? "", sure: own?.sure === 1, near: own?.near ?? "", proved };
+	}
+	/**
+	 * Whether the person wrote to `who` from that account, or `who` has written for long: on three days at least, over two
+	 * weeks or more, before `at`, and not to where what nobody wants goes. One old mail says nothing.
+	 */
+	known(acc: number, who: string, at: number): boolean {
+		if (this.#wroteTo(acc).has(who)) return true;
+		const { days, over } = this.#get<{ days: number; over: number | null }>(
+			`select count(distinct at / 86400000) days, max(at) - min(at) over from msg join folder on folder.id = place
+			where msg.acc = ? and lower(addr) = ? and at < ? and deleted = 0 and role not in ('junk', 'trash')`,
+			...[acc, who, at],
+		)!;
+		return days >= 3 && (over ?? 0) >= 14 * 86_400_000;
 	}
 	/** How many mails, and conversations, of each who writes: only counted if somebody new did. */
 	#often: ReadonlyMap<string, { readonly mails: number; readonly threads: number }> | undefined;

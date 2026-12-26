@@ -38,3 +38,6 @@ export const MuteIcon = icon(
 	"0 0 24 24",
 );
 export const FilterIcon = icon("M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z", "0 0 24 24");
+export const PriorityHighIcon = icon(
+	"M480-120q-33 0-56.5-23.5T400-200q0-33 23.5-56.5T480-280q33 0 56.5 23.5T560-200q0 33-23.5 56.5T480-120Zm-80-240v-480h160v480H400Z",
+);

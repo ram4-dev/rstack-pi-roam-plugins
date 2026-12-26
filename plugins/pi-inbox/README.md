@@ -38,6 +38,34 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 - **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.
 - **Lo mismo dicho dos veces** aparece una vez: la pregunta de una sesión gana a que haya contestado.
 
+## Ordenar con IA
+
+Apagado hasta que lo prendas, con el botón de la estrella al lado de los filtros. Antes de prenderlo dice qué se manda y a quién.
+
+| | |
+| --- | --- |
+| Qué sale | De cada mensaje nuevo sin leer: remitente (en un mail, nombre y dominio), asunto y primeras palabras, hasta 240 letras. Una sola vez |
+| Qué va tapado siempre | Todo número (`#`), enlace, dirección de correo y @usuario, también en el asunto y en el nombre. Solo salen palabras comunes; lo que no parece una palabra también se tapa |
+| Qué no se manda | Un mensaje que habla de códigos, claves, ingresar, verificar o recuperar, o que responde a otro que habla de eso. Un número dictado con palabras, una palabra suelta que no es de uso común, o uno en otro alfabeto. Un mail donde algo parece una cita y no se sabe dónde empieza |
+| Qué no sale nunca | Adjuntos, contactos, ubicaciones, lo citado de un mail, el nombre del grupo, los chats silenciados o archivados, y lo que llegó antes de prenderlo o mientras el plugin no estaba |
+| A quién | Al modelo que elijas entre los proveedores de Pi a los que se les pregunta directo. El panel muestra la dirección exacta; si cambia o manda a otra, no se manda nada |
+| Tope por día | 300 mensajes y 3 centavos de dólar; de una sola conversación, 60 |
+
+**Qué no garantiza.** Un secreto puede salir si está escrito de una forma que no reconoce, aunque el mensaje lo anuncie. También una firma o un domicilio. Lo demás del mensaje sale como está escrito: si alguien cuenta algo privado en sus primeras palabras, sale. De un mail se quitan las firmas más comunes, no todas.
+
+**Lo que cuesta taparlo.** Lo que no se manda sigue con las reglas de siempre. Suele ser un aviso de acceso o un código, y a veces algo importante.
+
+- **Primero las reglas:** los remitentes en **Siempre** o **Nunca** y las reacciones como «jaja» u «ok» no se mandan. **Siempre** y **Nunca** ganan también sobre lo ya ordenado.
+- **Espera 20 segundos** antes de mirar uno nuevo, por si el siguiente dice de qué se trataba.
+- **Justo antes de mandar** se vuelve a mirar: si lo leíste, lo silenciaste o lo archivaste, no sale.
+- **Vos ganás:** **Es importante** y **No es importante** (mantené apretada la fila, o botón derecho) corrigen y se recuerdan para ese remitente y ese tipo de mensaje.
+- **Un aviso urgente de un desconocido** (algo que falla, vence, se debe o te piden) se muestra con «fijate que sea real». En WhatsApp, desconocido es un número que no guardaste. «Aviso de seguridad» a secas, solo si Gmail comprobó quién lo manda y ya te escribía hace tiempo.
+- **Si falla,** tarda o no hay saldo, siguen las reglas de siempre y lo dice una vez, arriba de la lista.
+- **Se puede equivocar.** Lo que saca de atención sigue en la lista, sin leer y con el motivo.
+- **Qué se guarda:** una palabra por mensaje («pregunta», «charla»), un mes. Ni el texto ni quién lo mandó.
+
+Un proveedor con una dirección propia (Compatible endpoint) no se puede usar: Pi solo lo deja usar desde una sesión.
+
 ## Lo que piden los agentes no se pierde
 
 Sigue estando en la bandeja de Pi: acá solo se muestra. El botón de Pi se oculta mientras Inbox puede mostrar **todos** los pedidos. Si algo falla, vuelve solo. Los ya contestados están ahí: **Agentes** → **La bandeja de Pi**, o Cmd+K.

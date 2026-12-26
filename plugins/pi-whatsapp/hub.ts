@@ -7,6 +7,7 @@ import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Line as Status } from "./contract.ts";
 import { Copy } from "./copy.ts";
+import type { Incoming, Unread } from "./inbox.contract.ts";
 import { Line, world } from "./line.ts";
 import type { Kept } from "./store.ts";
 import { type Trouble, WhatsappError } from "./trouble.ts";
@@ -90,6 +91,16 @@ export class Hub {
 	}
 	waiting(owner: PersonId): number {
 		return this.#open.get(owner)?.line.waiting ?? 0;
+	}
+	/** For the Inbox to say what needs the person (`inbox.contract.ts`): what isn't read, and one of those as it is now. */
+	unreadSince(owner: PersonId, since: number): Unread[] {
+		return this.#open.get(owner)?.line.copy.unreadSince(since) ?? [];
+	}
+	saved(owner: PersonId, chat: string): boolean {
+		return this.#open.get(owner)?.line.copy.saved(chat) ?? false;
+	}
+	unreadOne(owner: PersonId, chat: string, id: string): Incoming | undefined {
+		return this.#open.get(owner)?.line.copy.unreadOne(chat, id);
 	}
 	line(owner: PersonId): Line {
 		const open = this.#open.get(owner);

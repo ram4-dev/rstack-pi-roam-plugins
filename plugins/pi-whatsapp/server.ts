@@ -39,6 +39,7 @@ import { ASK_MS, answer, asking } from "./ai.ts";
 import { ChatId, DeskKind } from "./contract.ts";
 import { isGroup, phoneOf } from "./copy.ts";
 import { Hub, type Keep } from "./hub.ts";
+import { IncomingSources } from "./inbox.contract.ts";
 import { world } from "./line.ts";
 import { messages } from "./messages.ts";
 import { whatsappPlugin } from "./plugin.ts";
@@ -229,6 +230,15 @@ export default defineFacet((host) => {
 		},
 	});
 	serveRoutes(host, running);
+	// Only while the person has the Inbox sort.
+	contribute(host, whatsappPlugin.id("incoming"), (self) => {
+		self.contribute(IncomingSources, {
+			id: "whatsapp",
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { conversation, message }) => running().unreadOne(person, conversation, message),
+			known: async (person, who) => running().saved(person, who),
+		});
+	});
 });
 
 /** A name with any letter, as a piece of an address. */

@@ -50,3 +50,13 @@ for (const [known, served, folder] of SOURCES)
 		assert.equal(piece(`../../${folder}/source.web.ts`), piece("../source.web.ts"));
 		assert.deepEqual([served.name, served.version], [known.Registry.name, known.Registry.version]);
 	});
+
+for (const folder of ["pi-mail", "pi-whatsapp"])
+	it(`the server's contract in ${folder} is this one`, () => {
+		const piece = (path: string) => {
+			const text = readFileSync(new URL(path, import.meta.url), "utf8");
+			return text.slice(text.indexOf("import { type PersonId"));
+		};
+		assert.ok(piece("../incoming.ts").length > 1_000);
+		assert.equal(piece(`../../${folder}/inbox.contract.ts`), piece("../incoming.ts"));
+	});

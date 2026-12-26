@@ -4,6 +4,7 @@
 import { contribute, type FacetHost, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Sources } from "./agent-access.contract.ts";
 import type { Hub } from "./hub.ts";
+import { IncomingSources } from "./inbox.contract.ts";
 import { mailPlugin } from "./plugin.ts";
 import { parsed, SOURCE } from "./scope.ts";
 
@@ -19,6 +20,18 @@ export function serveForAgents(host: FacetHost<PiRoamPrincipal>, running: () => 
 				return at === undefined ? undefined : running().described(person, at, scope);
 			},
 			read: async (person, scope, asked) => running().said(person, parsed(scope)!, asked),
+		});
+	});
+}
+
+/** What isn't read, for the Inbox to say what needs the person: only while they have it sort (`inbox.contract.ts`). */
+export function serveForInbox(host: FacetHost<PiRoamPrincipal>, running: () => Hub): void {
+	contribute(host, mailPlugin.id("incoming"), (self) => {
+		self.contribute(IncomingSources, {
+			id: "mail",
+			unread: async (person, since) => running().unreadSince(person, since),
+			one: async (person, { message }) => running().unreadOne(person, message),
+			known: async (person, who) => running().knows(person, who),
 		});
 	});
 }

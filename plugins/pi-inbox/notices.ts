@@ -26,9 +26,27 @@ export function quieted(source: string, answer: SourceAnswer, aside: readonly Pu
 	return { ...answer, rows, waits: answer.waits - count(answer.rows) + count(rows) };
 }
 
-/** Of several rows `about` the same, one: the first in `order` that waits, or the first. */
-export function once(answers: Given, order: readonly string[]): Given {
-	const rank = (source: string) => (order.includes(source) ? order.indexOf(source) : order.length);
+const rankIn = (order: readonly string[]) => (source: string) =>
+	order.includes(source) ? order.indexOf(source) : order.length;
+/** Without what one that is still `starting` could say better, so that no row turns into another. */
+function settled(given: Given, order: readonly string[], starting: readonly string[]): Given {
+	const missing = order.findIndex((source) => starting.includes(source));
+	if (missing < 0) return given;
+	const rank = rankIn(order);
+	return Object.fromEntries(
+		Object.entries(given).map(([source, answer]) => {
+			if (rank(source) <= missing) return [source, answer];
+			const rows = answer.rows.filter(({ about }) => about === undefined);
+			const out = answer.rows.filter(({ about, waits }) => about !== undefined && waits).length;
+			return [source, { ...answer, rows, waits: answer.waits - out }];
+		}),
+	);
+}
+
+/** Of several rows `about` the same, one: the first in `order` that waits, or the first. `starting`: who hasn't said yet. */
+export function once(given: Given, order: readonly string[], starting: readonly string[] = []): Given {
+	const answers = settled(given, order, starting);
+	const rank = rankIn(order);
 	const about = new Map<string, { source: string; row: SourceRow }[]>();
 	for (const [source, { rows }] of Object.entries(answers))
 		for (const row of rows)
@@ -84,4 +102,24 @@ export function grouped<R extends SourceRow & { readonly source: string }>(
 		drawn.add(key);
 		return [{ key, rows: all as [R, ...R[]] }];
 	});
+}
+
+/** One that takes longer to say what it has keeps nothing of the others back. */
+const PATIENT_MS = 5_000;
+/** Since when each one is waited for, until it answers. */
+export class Patience {
+	readonly #since = new Map<string, number>();
+	/** Those `starting`, of `all`. Gives how long until one more is no longer waited for, plus a little. */
+	heard(all: readonly string[], starting: readonly string[], now: number): number | undefined {
+		for (const id of all) {
+			if (!starting.includes(id)) this.#since.delete(id);
+			else if (!this.#since.has(id)) this.#since.set(id, now);
+		}
+		const left = this.waited(starting, now).map((id) => (this.#since.get(id) ?? now) + PATIENT_MS - now);
+		return left.length === 0 ? undefined : Math.min(...left) + 1;
+	}
+	/** Which of those `starting` are still waited for. */
+	waited(starting: readonly string[], now: number): string[] {
+		return starting.filter((id) => id !== "" && now - (this.#since.get(id) ?? now) < PATIENT_MS);
+	}
 }

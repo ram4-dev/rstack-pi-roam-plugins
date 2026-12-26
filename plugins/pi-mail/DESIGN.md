@@ -83,7 +83,7 @@ Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes n
 - **Una persona:** `signs.ts` separa avisos y listas por sus encabezados. `sender.ts` decide si quien nunca recibió un mail tuyo parece una persona, sumando señales: descarta con dos en contra, una de ellas propia de un programa; con menos, es un primer contacto. «Le escribiste» sale de Para y Cc de todos los Enviados, de todas tus cuentas.
 - **iCloud** no tiene una marca propia. No se intenta adivinar qué aviso importa: ningún encabezado lo dice, y el texto no se lee.
 - **Abrirlo** es el `\Seen` del servidor, venga de donde venga. Volver a marcarlo como no leído lo trae otra vez aunque sea viejo o estuviera en **Listo** (`risen`).
-- **Listo** no marca el mail como leído: solo se guarda acá (`calm`).
+- **Listo** se guarda acá (`calm`) y marca el mail como leído en el servidor.
 - **Se cuenta una vez** por cambio, para la barra y para todas las páginas.
 
 ## Cambiar la copia sin volver a bajarla
@@ -96,11 +96,15 @@ Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes n
 
 0.5.3 suma `heed` (desde cuándo mira cada cuenta), `always` (los remitentes en **Siempre**) y `risen`. Un `trigger` las limpia aunque quien quite la cuenta sea una versión anterior.
 
+0.6.3 suma `facts` (si Google comprobó al remitente, y si responde a otro) y `own` (solo lo que escribió el remitente, y aparte lo que cita).
+
 `test/first.test.ts` hace el mismo recorrido desde el 0.5.1 publicado, y vuelve a 0.5.1, 0.5.0 y 0.4.1. `test/waits.test.ts` parte de una copia hecha por el 0.4.1 publicado, la corta en cada paso con `SIGKILL`, sin lugar, y la vuelve a abrir con las dos versiones.
 
 ## Para el Inbox
 
 `source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 4, que solo suma; las anteriores se siguen aceptando. Lo que usan los agentes no cambió.
+
+`inbox.contract.ts` le da al servidor de Inbox lo que no se leyó, solo mientras la persona tiene prendido **Ordenar con IA** ahí. Correo no le manda nada a nadie.
 
 ## Servidor chico
 
