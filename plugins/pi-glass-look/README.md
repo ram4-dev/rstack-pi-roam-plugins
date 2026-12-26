@@ -25,7 +25,7 @@ Encendidos los dos, se ve este. Quedan de RAM4 los íconos, el inicio y el colli
 ## Cómo está hecho
 
 - `tokens.module.css` pone los colores sobre los tokens de Elanor, así que alcanza a los plugins que los usen. `npm test` dice si algún texto no se lee: sobre el vidrio con cualquier color detrás, y sobre las luces en cualquier punto de la ventana.
-- **Qué tan fuerte es el fondo** es un solo número, `--glass-ambience`, en ese archivo: 1 es el de fábrica y 0, un fondo liso. `AMBIENCE=1.3 npm test` dice si con otro valor todo se sigue leyendo; hoy llega hasta 1,3.
+- **Qué tan fuerte es el fondo** es un solo número, `--glass-ambience`, en ese archivo: 0,6 es el de fábrica y 0, un fondo liso. `AMBIENCE=1.3 npm test` dice si con otro valor todo se sigue leyendo; hoy llega hasta 1,3.
 - `pieces.module.css` viste las piezas. Las nombra por sus marcas `data-` y sus roles, nunca por clases: si una versión de Pi cambia una, ese detalle vuelve al de Pi y lo demás sigue.
 - `air.module.css` pone el aire: una sola escala de cinco pasos para todo Pi. Lo resaltado nunca llega al borde de su pieza ni a lo de al lado; una esquina adentro de otra lleva el radio de afuera menos el aire. En el celular cada control tiene 44 px para el dedo, aunque se vea más chico. `test/crowded.browser.ts` lo mide en un Pi lleno.
 - `lens.ts` calcula la lente de cada pieza desde su forma, como un filtro SVG. El texto nunca pasa por el filtro. La idea de calcularla y no estirar una imagen es de [shuding/liquid-glass](https://github.com/shuding/liquid-glass) (MIT); el código es propio.

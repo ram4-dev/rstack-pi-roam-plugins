@@ -39,7 +39,7 @@
 	 * What is behind everything, so there is something to see through: four lights over the ground. How strong they are
 	 * is this one number: 0 is a plain ground. `tokens.test.ts` says if a text stops reading at any point of the window.
 	 */
-	--glass-ambience: 1;
+	--glass-ambience: 0.6;
 	--glass-glow-blue: light-dark(
 		rgb(132 120 255 / calc(0.42 * var(--glass-ambience))),
 		rgb(78 62 255 / calc(0.42 * var(--glass-ambience)))
