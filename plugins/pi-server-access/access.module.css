@@ -1,0 +1,215 @@
+/* The bar's entry, on the grid of the bar's own rows. */
+.entry {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline-end: var(--rail-row-end, 0);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+@media (width < 48rem) {
+	.entry {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+@media (hover: hover) {
+	.entry:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.entry[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.entry:has(> .entryLink:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.entryLink {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	align-self: stretch;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-inline-start: var(--rail-row-start, 0);
+	outline: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.entry[data-current] .entryLink {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.entryIcon {
+	display: flex;
+	flex: none;
+}
+
+.entryName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* It shows in its own section: left out of the tree while it is there. */
+[data-coding-rail]:has([data-server-access-rail]) [data-coding-places] li:has(> div [data-server-access-icon]) {
+	display: none;
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 44rem;
+	margin-inline: auto;
+	padding-block-end: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.words {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.everyone {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-text-negative);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.everyone > output {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.all {
+	display: grid;
+}
+
+.agents,
+.log {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.agents,
+.lives,
+.log {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding-block: 0;
+	list-style: none;
+}
+
+.agent {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.agentWords,
+.liveWords {
+	display: flex;
+	flex: 1 1 14rem;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.agentName {
+	color: inherit;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-decoration: none;
+}
+
+.agentName:hover,
+.agentName:focus-visible {
+	text-decoration: underline;
+}
+
+.faint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.warning {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.acts,
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.lives {
+	padding-inline: 0;
+}
+
+.loose .lives {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.foot {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small) 0;
+}
+
+.lives > li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+}
+
+.log > li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+	overflow-wrap: anywhere;
+}
+
+.stops {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+@media (width < 48rem) {
+	.agent > .acts {
+		flex: 1 1 100%;
+	}
+
+	.agent > .acts > * {
+		flex: 1;
+	}
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ram4.server-access",
+	"version": "0.1.0",
+	"title": "Server access",
+	"description": "Shows which sessions' agents may use the machine Pi runs on, and lets its owner take that back and undo it.",
+	"default": "off",
+	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.environments", "pi.terminals"]
+}
