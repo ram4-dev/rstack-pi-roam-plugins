@@ -31,7 +31,13 @@ export const ErrandStore = inboxPlugin.local("errand-store", {
 	},
 });
 const own = { person: PersonId };
-const Rows = inboxPlugin.table("errands", { version: 1, columns: { ...own, ...ERRAND, state: str() }, key: ["person", "id"] });
+/** A column takes no limits: what comes in was looked at before. */
+const PLAIN = { id: str(), source: str(), conversation: str(), state: str() };
+const Rows = inboxPlugin.table("errands", {
+	version: 1,
+	columns: { ...own, ...ERRAND, ...PLAIN },
+	key: ["person", "id"],
+});
 const Lasts = inboxPlugin.table("errand-last", {
 	version: 1,
 	columns: { ...own, source: str(), to: str(), id: str(), name: str() },
@@ -46,7 +52,8 @@ export function serveErrandStore(host: FacetHost<PiRoamPrincipal>): void {
 			all: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const errands: { person: PersonId; errand: Errand }[] = [];
-					for await (const { person, ...errand } of tx.rows(rows, query(Rows))) errands.push({ person, errand: { ...errand, state: errand.state as Errand["state"] } });
+					for await (const { person, ...errand } of tx.rows(rows, query(Rows)))
+						errands.push({ person, errand: { ...errand, state: errand.state as Errand["state"] } });
 					const last: { person: PersonId; last: { source: string; whom: Whom } }[] = [];
 					for await (const { person, source, to, id, name } of tx.rows(lasts, query(Lasts)))
 						last.push({ person, last: { source, whom: { to: to as Whom["to"], id, name } } });

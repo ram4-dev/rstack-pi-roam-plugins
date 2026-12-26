@@ -7,8 +7,8 @@ import type { Asked, Errand, Whom } from "./errand-contract.ts";
 /** One that ended and was seen is forgotten after so long; and any, much later. */
 const SEEN_MS = 7 * 86_400_000;
 const OLD_MS = 60 * 86_400_000;
-/** Idle, and nobody can say how it ended, so many looks in a row: it won't. */
-const LOST = 4;
+/** Idle, with no answer, for so long: it won't come. What was just placed takes a moment to begin. */
+const GRACE_MS = 15_000;
 /** What the person reads when it can't be given: said as it is. */
 export class NotGiven extends Error {}
 
@@ -38,6 +38,7 @@ export class ErrandKeeper {
 	readonly #parts: Parts;
 	readonly #people = new Map<PersonId, Mine>();
 	readonly #now: () => number;
+	/** Since when each is idle with no answer. */
 	readonly #lost = new Map<string, number>();
 	/** One at a time, each person's: a second press finds the first. */
 	readonly #turns = new Map<PersonId, Promise<unknown>>();
@@ -161,11 +162,11 @@ export class ErrandKeeper {
 				}
 				const { state } = await this.#parts.hear(session, id);
 				if (state === "answered") await end("answered");
-				else if (state === "ended") await end(how === "failed" ? "failed" : "stopped");
-				else if (state !== "working") {
-					const times = (this.#lost.get(id) ?? 0) + 1;
-					this.#lost.set(id, times);
-					if (times >= LOST) await end(how === "failed" ? "failed" : "stopped");
+				else if (state === "working") this.#lost.delete(id);
+				else {
+					const since = this.#lost.get(id) ?? now;
+					this.#lost.set(id, since);
+					if (now - since >= GRACE_MS) await end(how === "failed" ? "failed" : "stopped");
 				}
 			} catch (error) {
 				// Its worker is starting, or was just replaced: the next look asks again.

@@ -24,8 +24,9 @@ import {
 	WHATSAPP,
 } from "./services.ts";
 import { SESSIONS_SOURCE } from "./sessions.tsx";
-import { SORTED, sortedBy, type Verdicts } from "./sorted.ts";
+import { SORTED, sortedBy, type Verdicts, withErrands } from "./sorted.ts";
 import type { LaterAct, Source, SourceAct, SourceAnswer, SourceAsk } from "./source.web.ts";
+import { useErrands } from "./use-errands.ts";
 
 /** `desk`: its own section, if the person has it. */
 export type Service = { readonly source: Source; readonly id: string; readonly title: string; readonly desk?: ThingId };
@@ -88,10 +89,19 @@ export function useAnswers(
 		state: SourceAnswer["state"] | undefined,
 	) => { readonly ask: SourceAsk; readonly instead?: boolean },
 	/** What sorting says, while it is on. */
-	verdicts?: Verdicts,
+	sorting?: Verdicts,
 ) {
 	const { t } = useMessages(messages);
 	const { aside } = useAside();
+	const { errands } = useErrands();
+	const verdicts = useMemo(() => withErrands(sorting, errands), [sorting, errands]);
+	/** Whether something is said of what that one gives. */
+	const told = useCallback(
+		(id: string) =>
+			(sorting !== undefined && SORTED.has(id)) ||
+			(verdicts !== undefined && errands.some(({ source }) => source === id)),
+		[sorting, verdicts, errands],
+	);
 	const [answers, setAnswers] = useState<Answers>({});
 	/** What isn't read of those that are sorted, where only what waits was asked for. */
 	const [unread, setUnread] = useState<Answers>({});
@@ -103,9 +113,10 @@ export function useAnswers(
 		if (id === AGENTS) requestsBroke();
 		heard(id, { ...FAILED });
 	};
-	const feeds = services.flatMap(({ id, source: { Feed } }) => {
+	const feeds = services.flatMap(({ id, source }) => {
+		const { Feed } = source;
 		const given = ask(id, answers[id]?.state);
-		const raises = verdicts !== undefined && SORTED.has(id) && given.ask.view === "waits";
+		const raises = source.asides !== true && told(id) && given.ask.view === "waits";
 		// What it takes out of the number is known by its rows.
 		const asked = raises ? { ...given, ask: { ...given.ask, limit: Math.max(given.ask.limit, SORT_WAITS) } } : given;
 		return [
@@ -148,19 +159,23 @@ export function useAnswers(
 		const said = services.flatMap(({ id, source }): (readonly [string, SourceAnswer])[] => {
 			const answer = answers[id];
 			if (answer === undefined) return [];
-			if (verdicts !== undefined && SORTED.has(id)) {
-				const words = (said: string) => t(`said_${said}` as "said_");
+			const words = (said: string) => {
+				const [, state, name = ""] = /^(working|answered|failed|stopped) (.*)$/s.exec(said) ?? [];
+				return state === undefined ? t(`said_${said}` as "said_") : t(`errand_${state as "working"}`, name);
+			};
+			if (verdicts !== undefined && told(id) && source.asides !== true) {
 				return [
 					[id, sortedBy(id, answer, verdicts, words, view === "waits" ? (unread[id] ?? NOTHING) : undefined)],
 				];
 			}
 			if (source.asides !== true) return [[id, answer] as const];
-			const now = quieted(id, answer, aside, id === AGENTS ? t("notAnswered") : undefined);
+			const rest = quieted(id, answer, aside, id === AGENTS ? t("notAnswered") : undefined);
+			const now = verdicts !== undefined && told(id) ? sortedBy(id, rest, verdicts, words, NOTHING) : rest;
 			// It gives all there is: what was put aside isn't what is asked for, but in the whole list.
 			return [[id, whole ? now : { ...now, rows: now.rows.filter(({ waits }) => waits) }] as const];
 		});
 		return once(Object.fromEntries(said), FIRST, waited.split(" "));
-	}, [waited, services, answers, unread, verdicts, aside, view, whole, t]);
+	}, [waited, services, answers, unread, verdicts, told, aside, view, whole, t]);
 	return { answers: here, feeds };
 }
 /** Of the page, not of a list: opened again, one that says nothing isn't waited for again. */

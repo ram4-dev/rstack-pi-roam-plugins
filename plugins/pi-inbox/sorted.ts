@@ -36,8 +36,12 @@ export function sortedBy(
 		const verdict = verdicts.get(`${source} ${row.id}`);
 		if (verdict === undefined || (row.unread === 0 && verdict.firm !== true)) return row;
 		// With something later, only that it matters is still so.
-		if (row.at > verdict.at && !verdict.important) return row;
-		const { why: _why, reason: _reason, first: _first, ...rest } = row;
+		if (row.at > verdict.at && !verdict.important)
+			return verdict.firm === true ? { ...row, note: words(verdict.said) } : row;
+		const { why: _why, reason: _reason, first: _first, ...shown } = row;
+		// What an agent has is read here, wherever it is of.
+		const { href: _href, ...inside } = shown;
+		const rest = verdict.firm === true ? inside : shown;
 		if (!verdict.important)
 			// Said also of what it takes out: nothing goes without a word.
 			return row.waits || verdict.firm === true

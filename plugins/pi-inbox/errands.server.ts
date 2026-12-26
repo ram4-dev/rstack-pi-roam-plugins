@@ -96,7 +96,7 @@ export function serveErrands(host: FacetHost<PiRoamPrincipal>): void {
 				const { location: usual } = await nearestDefaults(home, root);
 				const placed = await placers.value?.place({ home, owner: by.person, usual }, at, root);
 				if (typeof placed === "string") throw refused(messages.message("askNoRoom", placed));
-				return { session: placed?.session ?? (await at(undefined)), name };
+				return { session: placed?.session ?? (await at(undefined)), name: "" };
 			};
 			/** The collie's own session: Collies says which; without its word, the one that goes by its place's name. */
 			const collieAt = async (place: WorkspaceId, name: string, root: Root): Promise<SessionId> => {

@@ -29,7 +29,8 @@ export function useErrands(): ErrandsHere {
 			of: (source, conversation) =>
 				mine?.errands.find((each) => each.source === source && each.conversation === conversation),
 			last: (source) => mine?.last.find((each) => each.source === source)?.whom,
-			give: plain === undefined ? undefined : (asked) => host.root((ctx) => plain.give(asked, ctx), BACKGROUND_CONTEXT),
+			give:
+				plain === undefined ? undefined : (asked) => host.root((ctx) => plain.give(asked, ctx), BACKGROUND_CONTEXT),
 			answer: async (id) =>
 				plain === undefined ? "" : (await host.root((ctx) => plain.answer({ id }, ctx), BACKGROUND_CONTEXT)).text,
 			see: async (id, seen) => {

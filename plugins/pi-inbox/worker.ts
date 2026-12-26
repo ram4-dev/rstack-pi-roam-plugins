@@ -15,7 +15,7 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import { SAID_MAX } from "@earendil-works/pi-roam/v1/sessions";
 import { defineExtension, defineTask, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -25,7 +25,7 @@ import {
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Answer, Asking, type Question } from "./engine.ts";
-import { ErrandEntry, Heard } from "./errand-contract.ts";
+import { type ErrandData, ErrandEntry, Heard } from "./errand-contract.ts";
 import { onlyTo, quiet } from "./model-request.ts";
 import { inboxPlugin } from "./plugin.ts";
 
@@ -181,8 +181,10 @@ function serveHeard(host: FacetHost<PiRoamPrincipal>): void {
 						for (let pages = 0; pages < PAGES; pages += 1) {
 							const page = await tx.scanEntries(query, PAGE, cursor);
 							for (const entry of page.items) {
-								if (ErrandEntry.is(entry)) {
-									if (entry.data.id === id)
+								// The harness keeps this plugin's data beside its author.
+								const given = entry.kind === ErrandEntry.kind ? drawnInput(entry)?.data : undefined;
+								if (given !== undefined) {
+									if ((given as ErrandData).id === id)
 										return answer !== ""
 											? { state: "answered" as const, text: answer }
 											: { state: run === undefined ? ("ended" as const) : ("working" as const), text: "" };
