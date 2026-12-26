@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1]
+
+- Un aviso de un plugin, como el de una máquina sin lugar, dice «Te avisa», y qué le falta en tu idioma: no frenó a nadie.
+
+## [0.5.0]
+
+- **Pull requests que te necesitan,** con GitHub PRs 0.8.0: te pidieron una revisión, pidieron cambios, hay conflictos o fallaron los checks. Una fila por pull request, que se abre ahí mismo. **Listo** la saca hasta que le pase algo nuevo.
+- Un límite o un borrador abierto ya no dice al pie que tu respuesta sale por ahí.
+
 ## [0.4.0]
 
 - **Todo en la misma lista:** además del correo, los chats y las preguntas de tus agentes, las sesiones que fallaron o te contestaron y no leíste, los avisos de tus collies y de las automatizaciones, los límites por agotarse y los borradores que te dejan los agentes. Cada plugin da lo suyo; si uno no está, no se nota.

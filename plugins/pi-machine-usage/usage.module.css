@@ -1,0 +1,293 @@
+/* The sidebar's Machines and a machine's detail. Every color is the theme's, and every corner is square. */
+
+.section {
+	min-inline-size: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The figures' columns, the same in the head and in every row. */
+.section .head,
+.row {
+	--figure: 2.6rem;
+
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start, 0) var(--rail-row-end, 0);
+	border-radius: 0;
+}
+
+.section .head {
+	display: flex;
+	justify-content: flex-start;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.head[aria-expanded="false"] .chevron {
+	rotate: -90deg;
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: repeat(2, var(--figure));
+	margin-inline-start: auto;
+	text-align: end;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 3.5rem repeat(2, var(--figure));
+	align-items: center;
+	column-gap: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.name {
+	overflow: hidden;
+	padding-inline-end: var(--semantic-dimension-space-gap-small);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.figure {
+	text-align: end;
+}
+
+.figure[data-short] {
+	color: var(--semantic-color-text-negative);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.note {
+	grid-column: 2 / -1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: end;
+}
+
+.row:is([data-state="off"], [data-state="cannot"]) {
+	grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.row:is([data-state="off"], [data-state="cannot"]) .name {
+	color: var(--semantic-color-text-secondary);
+}
+
+.low {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.row:has(.low) {
+	padding-block: calc((var(--semantic-dimension-size-medium) - 1.25rem) / 2);
+}
+
+.low svg {
+	flex: none;
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.spark {
+	display: block;
+	inline-size: 100%;
+	block-size: 1.125rem;
+}
+
+.line {
+	fill: none;
+	stroke: var(--semantic-color-text-link);
+	stroke-width: 1.5px;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.area {
+	fill: var(--semantic-color-text-link);
+	opacity: 0.18;
+}
+
+@media (width < 48rem) {
+	.section .head,
+	.row {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chevron {
+		transition: none;
+	}
+}
+
+.detail {
+	--semantic-dimension-radius-default: 0;
+	--semantic-dimension-radius-small: 0;
+	--semantic-dimension-radius-medium: 0;
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The dialog around it, which Pi draws, and its close button. */
+[data-sheet-frame]:has(.detail),
+[data-sheet-frame]:has(.detail) [data-sheet-close] {
+	border-radius: 0;
+}
+
+.detail :is(p, ul, dl, dd, figure) {
+	margin: 0;
+}
+
+.off,
+.lowLines {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: 3px solid var(--semantic-color-border-primary);
+}
+
+.lowLines {
+	list-style: none;
+	border-color: var(--semantic-color-text-negative);
+	color: var(--semantic-color-text-negative);
+}
+
+.off strong {
+	display: block;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.off strong::first-letter {
+	text-transform: uppercase;
+}
+
+.chart figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+}
+
+.chartName {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.quiet,
+.axis,
+.tick,
+.empty,
+.facts dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.quiet {
+	margin-inline-start: auto;
+}
+
+.plot {
+	--axis: 2.75rem;
+
+	position: relative;
+	block-size: 7rem;
+	padding-inline-end: var(--axis);
+	border-block: 1px solid var(--semantic-color-border-secondary);
+}
+
+/* The middle line. */
+.plot::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline: 0 var(--axis);
+	border-block-start: 1px dashed var(--semantic-color-border-secondary);
+}
+
+.plot:has(.empty)::before {
+	display: none;
+}
+
+.plot svg {
+	position: relative;
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.tick {
+	position: absolute;
+	inset-inline-end: 0;
+}
+
+.tick:nth-of-type(1) {
+	inset-block-start: 0;
+}
+
+.tick:nth-of-type(2) {
+	inset-block-start: 50%;
+	translate: 0 -50%;
+}
+
+.tick:nth-of-type(3) {
+	inset-block-end: 0;
+}
+
+.empty {
+	position: absolute;
+	inset: 0 var(--axis) 0 0;
+	display: grid;
+	place-items: center;
+}
+
+.axis {
+	display: flex;
+	justify-content: space-between;
+	padding-inline-end: 2.75rem;
+}
+
+.facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}

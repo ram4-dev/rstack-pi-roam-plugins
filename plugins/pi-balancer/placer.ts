@@ -84,12 +84,19 @@ export type Ticket = {
 	readonly extra?: string;
 };
 
+/** How it is said that a folder isn't on a machine: that one is of no use to who asked, and nothing failed there. */
+export const noFolder = (folder: string) => `can't open ${folder}: `;
+
 type Picking = {
 	/** Keeps its place on the machine chosen; answers the place's id. */
 	readonly keep: (best: Machine, why: string) => Promise<string>;
 	/** Those before it. */
 	readonly others?: readonly Kept[];
 	readonly held?: ReadonlyMap<string, string>;
+	/** Those already known not to have the folder, by id, and why. */
+	readonly lacks?: ReadonlyMap<string, string>;
+	/** Told of each machine found without it. */
+	readonly without?: (ids: readonly MachineId[], why: string) => void;
 };
 type Picked =
 	| {
@@ -208,7 +215,7 @@ export class Placer {
 		asker: Asker,
 		asked: PlaceAsked,
 		root: Root,
-		{ keep, others = [], held = new Map() }: Picking,
+		{ keep, others = [], held = new Map(), lacks = new Map(), without }: Picking,
 	): Promise<Picked> {
 		const discarded: Discarded[] = [];
 		const tried = new Set<MachineId>();
@@ -230,10 +237,12 @@ export class Placer {
 						const why =
 							one.ids.map((id) => held.get(id)).find((each) => each !== undefined) ??
 							(first !== undefined
-								? `"${first.name}" waits for it first`
+								? "another session waits for it first"
 								: failed
 									? "a session could not be opened there a moment ago"
 									: undefined);
+						const without = one.ids.map((id) => lacks.get(id)).find((each) => each !== undefined);
+						if (without !== undefined) return { ...one, lacks: without };
 						return why === undefined ? one : { ...one, held: why };
 					});
 				const choice = choose(config, left, asked, worker);
@@ -257,7 +266,9 @@ export class Placer {
 			} catch (error) {
 				await this.#giveBack(kept);
 				root.abortSignal?.throwIfAborted();
-				discarded.push({ machine: best.name, why: `can't open ${asked.folder}: ${why(error)}` });
+				const said = why(error);
+				discarded.push({ machine: best.name, why: said });
+				without?.(best.ids, said);
 				for (const each of best.ids) tried.add(each);
 			}
 		}
@@ -302,7 +313,10 @@ export class Placer {
 					FOLDER_MS,
 					(context) => placedLocation(asker.workspace, { machine, folder }, root, context),
 					root,
-				),
+				).catch((error: unknown) => {
+					root.abortSignal?.throwIfAborted();
+					throw new Error(`${noFolder(folder)}${why(error)}`);
+				}),
 			};
 		return usual != null && ids.includes(machineIn(usual)) ? usual : { kind: "scratch", machine };
 	}
@@ -477,6 +491,7 @@ export class Placer {
 					problem: measured?.problem ?? null,
 					sessions: sum("sessions"),
 					fresh: sum("fresh"),
+					ramTotalGb: who.get(way)?.measured.ramTotalGb,
 					promised: promisedOn(sum("needed"), measured?.told ?? null),
 					most: most[way],
 					heavy: measured?.told?.heavy ?? [],

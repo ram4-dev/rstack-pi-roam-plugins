@@ -1,12 +1,23 @@
-import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { MachineHosts, machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
-import { CONNECTOR, type Says, shared, TestMachine } from "./contract.ts";
+import { CONNECTOR, IDLE, type Says, shared, TestMachine } from "./contract.ts";
+
+type Waiter = {
+	readonly origin: string;
+	granted(ticket: string, root: unknown): Promise<void>;
+	ended(ticket: string, how: string, why: string, root: unknown): Promise<void>;
+};
+const Waiters = plugin("ram4.balancer").registry<Waiter, readonly Waiter[]>("waiters", { version: 1 });
 
 export default defineFacet((host) => {
 	thingServer(host, TestMachine, {
 		implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }),
 		deleted: (machine, ctx) => machineGone(machine, ctx),
+	});
+	// One whose sessions wait and who never comes for them.
+	contribute(host, IDLE, (self) => {
+		self.contribute(Waiters, { origin: IDLE, granted: async () => {}, ended: async () => {} });
 	});
 	contribute(host, CONNECTOR, (self) => {
 		self.contribute(MachineHosts, {
@@ -17,7 +28,7 @@ export default defineFacet((host) => {
 				if (how.get(machine) === "hangs") await new Promise(() => {});
 				return {
 					host: {
-						env: saying(() => {
+						env: saying(machine, () => {
 							if (how.get(machine) === "fails") throw new Error("connection refused");
 							asked.push(machine);
 							return says.get(machine)!;
@@ -36,8 +47,13 @@ export default defineFacet((host) => {
 });
 
 /** This device's environment, but a measure is answered with what `says` gives. */
-function saying(says: () => Says): NodeExecutionEnv {
+function saying(machine: string, says: () => Says): NodeExecutionEnv {
 	const env = new NodeExecutionEnv({ cwd: "/" });
+	const real = env.canonicalPath.bind(env);
+	env.canonicalPath = (async (path: string, context: never) =>
+		shared.balancerTestMachines!.noFolder.has(machine) && !path.includes("/scratch")
+			? { ok: false, error: { code: "not_found", message: "no such folder", path } }
+			: real(path, context)) as never;
 	const exec = env.exec.bind(env);
 	env.exec = async (command, options, context) => {
 		if (String(command).includes("rss=")) {

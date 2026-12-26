@@ -25,7 +25,9 @@ type Root = Ctx<PiRoamPrincipal>;
  * The starts asked by this server's code, by their `call`: they get no brief (whoever asked sends the first message),
  * and `full` says why there was no room. In memory: a start lives no longer than the server that runs it.
  */
-export const asked = new Map<string, { full?: string }>();
+export const asked = new Map<string, Asked>();
+/** `over`: it waited for a machine and waits no more; `full` says why. */
+type Asked = { full?: string; over?: "expired" | "cancelled" | "refused" };
 
 /** The nearest logbook seen from `at`, with its book. */
 async function bookAt(at: WorkspaceId, root: Root): Promise<{ thing: string; book: Book } | undefined> {
@@ -64,7 +66,7 @@ export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 				const found = await bookAt(place, root);
 				const captain = found?.book.captain as SessionId | null | undefined;
 				if (found === undefined || captain == null) throw new Error(`collies: no collie at ${place}`);
-				const note: { full?: string } = {};
+				const note: Asked = {};
 				asked.set(call, note);
 				try {
 					// As the captain itself, so its own rules decide.
@@ -83,7 +85,11 @@ export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 					);
 				} catch (error) {
 					if (note.full === undefined) throw error;
-					return { opened: false as const, why: note.full };
+					return {
+						opened: false as const,
+						why: note.full,
+						...(note.over === undefined ? {} : { over: note.over }),
+					};
 				} finally {
 					asked.delete(call);
 				}

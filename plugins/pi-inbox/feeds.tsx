@@ -19,6 +19,7 @@ import {
 	type Known,
 	LIMITS,
 	MAIL,
+	PRS,
 	SESSIONS,
 	WHATSAPP,
 } from "./services.ts";
@@ -56,6 +57,7 @@ export function useServices(workspace: WorkspaceId): {
 	const automations = useTeller(AUTOMATIONS);
 	const limits = useTeller(LIMITS);
 	const access = useTeller(ACCESS);
+	const prs = useTeller(PRS);
 	const [agents, sessions] = [t("agents"), t("sessions")];
 	return useMemo(() => {
 		const known = [mail, whatsapp];
@@ -66,13 +68,13 @@ export function useServices(workspace: WorkspaceId): {
 				),
 				{ id: AGENTS, source: AGENTS_SOURCE, title: agents },
 				{ id: SESSIONS, source: SESSIONS_SOURCE, title: sessions },
-				...[captains, automations, limits, access].filter((each) => each !== undefined),
+				...[captains, automations, limits, access, prs].filter((each) => each !== undefined),
 			],
 			apart: known.flatMap(({ source, desk, ...each }) =>
 				source !== undefined || desk === undefined ? [] : [{ ...each, desk }],
 			),
 		};
-	}, [mail, whatsapp, captains, automations, limits, access, agents, sessions]);
+	}, [mail, whatsapp, captains, automations, limits, access, prs, agents, sessions]);
 }
 
 export type Answers = Readonly<Record<string, SourceAnswer>>;

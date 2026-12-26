@@ -67,6 +67,35 @@ export const ReviewStore = githubPrsPlugin.local("review-store", {
 	},
 });
 
+const Since = obj({ pr: str(), since: int() });
+/** Since when each pull request is in conflict: GitHub doesn't say. */
+export const ConflictStore = githubPrsPlugin.local("conflict-store", {
+	version: 1,
+	params: {},
+	members: {
+		/** Those in conflict `at` that time; those `unknown` stay as they were, and any other is over. */
+		keep: method(obj({ yes: arr(str()), unknown: arr(str()), at: int() }), arr(Since)),
+	},
+});
+/** The pull requests the reports of the collies' flocks named, the newest kept. */
+export const FlockStore = githubPrsPlugin.local("flock-store", {
+	version: 1,
+	params: {},
+	members: { heard: method(obj({ prs: arr(str()), at: int() })), all: method(obj({}), arr(str())) },
+});
+const KEPT_FLOCK = 500;
+const FlockPrs = githubPrsPlugin.table("flock-prs", {
+	version: 1,
+	columns: { pr: str(), at: int() },
+	key: ["pr"],
+	indexes: { by_time: ["at"] },
+});
+const Conflicts = githubPrsPlugin.table("conflicts", {
+	version: 1,
+	columns: { pr: str(), since: int() },
+	key: ["pr"],
+});
+
 const Drafts = githubPrsPlugin.table("drafts", {
 	version: 1,
 	columns: {
@@ -108,6 +137,41 @@ const Submissions = githubPrsPlugin.table("submissions", {
 });
 
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(FlockStore, (_params, self) => {
+		const prs = self.table(FlockPrs);
+		const newest = query(FlockPrs).orderBy((row) => row.at, "desc");
+		const all = async (tx: Tx) => {
+			const found: string[] = [];
+			for await (const { pr } of tx.rows(prs, newest)) found.push(pr);
+			return found;
+		};
+		return {
+			heard: ({ prs: named, at }, ctx) =>
+				self.tx(async (tx) => {
+					const others = (await all(tx)).filter((pr) => !named.includes(pr));
+					for (const pr of others.slice(Math.max(0, KEPT_FLOCK - named.length))) tx.delete(prs, { pr });
+					for (const pr of named.slice(0, KEPT_FLOCK)) tx.put(prs, { pr, at });
+					return null;
+				}, ctx),
+			all: (_args, ctx) => self.tx(all, ctx),
+		};
+	});
+	host.serve(ConflictStore, (_params, self) => {
+		const conflicts = self.table(Conflicts);
+		return {
+			keep: ({ yes, unknown, at }, ctx) =>
+				self.tx(async (tx) => {
+					const before = new Map<string, number>();
+					for await (const { pr, since } of tx.rows(conflicts, query(Conflicts))) before.set(pr, since);
+					const kept = new Map<string, number>();
+					for (const pr of yes) kept.set(pr, before.get(pr) ?? at);
+					for (const pr of unknown) if (before.has(pr)) kept.set(pr, before.get(pr)!);
+					for (const pr of before.keys()) if (!kept.has(pr)) tx.delete(conflicts, { pr });
+					for (const [pr, since] of kept) if (!before.has(pr)) tx.put(conflicts, { pr, since });
+					return [...kept].map(([pr, since]) => ({ pr, since }));
+				}, ctx),
+		};
+	});
 	host.serve(ReviewStore, (_params, self) => {
 		const drafts = self.table(Drafts);
 		const submissions = self.table(Submissions);

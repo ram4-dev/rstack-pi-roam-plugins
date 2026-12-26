@@ -36,8 +36,12 @@ export type CrewQueue = {
 		make: Make,
 		root: Root,
 	): Promise<CrewPlaced | { readonly queued: Queued } | null>;
-	/** Takes it out of the queue, with nobody told. */
-	cancel(ticket: string, root: Root): Promise<void>;
+	/** Takes out one that still waits, with nobody told; `false`: too late, it has its machine, or it isn't there. */
+	cancel(ticket: string, root: Root): Promise<boolean>;
+	/** The same, its machine given back if it had one: nobody will open it. */
+	leave(ticket: string, root: Root): Promise<void>;
+	/** Which of `tickets` are in the queue. */
+	waiting(tickets: readonly string[], root: Root): Promise<readonly string[]>;
 };
 export const CrewQueues = plugin("ram4.captains").registry<CrewQueue, CrewQueue | undefined>("crew-queue", {
 	version: 1,
@@ -55,7 +59,8 @@ export type AutomationQueue = {
 		make: Make,
 		root: Root,
 	): Promise<{ readonly session: SessionId } | { readonly queued: Queued } | null>;
-	cancel(ticket: string, root: Root): Promise<void>;
+	/** Takes it out, its machine given back if it had one: nobody will open it. */
+	leave(ticket: string, root: Root): Promise<void>;
 };
 export const AutomationQueues = plugin("ram4.automations").registry<AutomationQueue, AutomationQueue | undefined>(
 	"queue",

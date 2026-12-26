@@ -68,6 +68,10 @@ npm test
 - Si cambiaste algo que se ve, corré también `CHROMIUM_BIN=/ruta/a/chromium npm run test:browser`.
 - Side full screen solo tiene tests de navegador. Dino, Harnesses, Modelos por fecha, Recordatorios y Working sessions no tienen estos scripts: ahí alcanza con el comando de la raíz.
 
+## La memoria de Collies
+
+Si cambiás cómo guarda o recibe sus notas un collie, medí si trabaja mejor o peor con [evals/collie-memory](evals/collie-memory/README.md). Gastan cupo de un modelo: no corren en el CI.
+
 ## La PR
 
 El CI corre solo el comando de la raíz, así que contá en la descripción:

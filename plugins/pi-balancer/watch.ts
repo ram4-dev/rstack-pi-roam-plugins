@@ -114,7 +114,8 @@ async function tell(placer: Placer, one: Machine, why: string, since: number, ro
 		{
 			workspace: pi,
 			input: { machine, name: one.name, why, sessions: one.sessions, who },
-			why,
+			// Pi shows this as it is, in no language of its own: the form says the reason in the reader's.
+			why: one.name,
 			by: { kind: "plugin", plugin: balancerPlugin.name },
 			key: `strained:${machine}:${since}`,
 			to: [owner],

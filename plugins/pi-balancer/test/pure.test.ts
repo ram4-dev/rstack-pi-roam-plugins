@@ -113,6 +113,19 @@ describe("the choice", () => {
 		assert.equal(later(one("a", {}, { measured: null }), {}), true, "one that doesn't answer may later");
 	});
 
+	it("with no minimum takes a session whatever there is, but one that says what it needs only where there is that", () => {
+		const free = one("a", { minRamGb: 0 }, { ram: 0.5 });
+		assert.equal(whyNot(free), undefined);
+		assert.equal(whyNot(free, { ramGb: 5 }), "0.5 GB of RAM available, needs 5: 5 for it and 0 left free");
+		assert.equal(whyNot(one("a", { minRamGb: null }, { ram: 6 }), { ramGb: 5 }), undefined);
+	});
+
+	it("says one never fits also while the machine doesn't answer, by what it last told", () => {
+		const silent = one("a", {}, { measured: null, problem: "no answer in 8 s", ramTotalGb: 8 });
+		assert.equal(whyNot(silent, { ramGb: 7 }), "7 GB never fit there: it has 8 and keeps 1.5 free");
+		assert.equal(choose(NO_CONFIG, [silent], { ramGb: 5 }, []).later.length, 1);
+	});
+
 	it("leaves out a machine that swaps, but not for swap it no longer needs", () => {
 		const swaps = (ramGb: number, swapUsedGb: number, swapPercent = 50) => {
 			const it = one("a", { brake: false });
@@ -481,6 +494,13 @@ describe("a measure", () => {
 			{ what: "npm test", folder: "/work/b", usedGb: 3, pendingGb: 0 },
 		]);
 		assert.equal(measured.promisedGb, 4);
+		// As the one published in rstack said it on a machine at work, one running and two waiting.
+		const real =
+			"@heavy\nheavy-turn\t1\t7746\t4409\t1024\nrun\t2779676\t178\t2800\t2800\t758\td\ttimeout\t/home/a/co/plugins\n" +
+			"wait\t2796573\t329\t2800\t2800\t0\td\ttimeout\t/home/a/repo\nwait\t2797621\t303\t2800\t2800\t0\td\ttimeout\t/home/a/rev\n";
+		assert.deepEqual(readMeasure(linux("0 0 0 1/9 5", "") + real).heavy, [
+			{ what: "timeout", folder: "/home/a/co/plugins", usedGb: 0.7, pendingGb: 2 },
+		]);
 	});
 
 	it("doesn't believe a machine that says what can't be", () => {

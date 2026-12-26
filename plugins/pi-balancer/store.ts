@@ -142,8 +142,13 @@ export const BalancerStore = balancerPlugin.local("store", {
 		keepWith: method(obj({ id: str(), extra: str() })),
 		/** Gives it `machine`, its place there held in the same commit. `false`: it is gone, or has one. */
 		give: method(obj({ id: str(), machine: MachineId, reason: str(), ramGb: num() }), bool()),
-		/** Nothing came of it: its place is given back and it waits again, where it was. */
-		takeBack: method(obj({ id: str(), why: str() })),
+		/**
+		 * Nothing came of it: its place is given back and it waits again, where it was, or `last`. `counts`: it was a try, of
+		 * the few it has.
+		 */
+		takeBack: method(obj({ id: str(), why: str(), counts: bool(), last: bool() })),
+		/** Takes out one that still waits; `false`: it is gone, or has its machine already. */
+		cancel: method(obj({ id: str() }), bool()),
 		/** `held`: its place is the session's that was made. */
 		unqueue: method(obj({ id: str(), held: bool() })),
 		move: method(obj({ id: str(), to: oneOf("first", "up", "down") })),
@@ -324,11 +329,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					keep(tx, id, machine, ramGb);
 					return true;
 				}, ctx),
-			takeBack: ({ id, why }, ctx) =>
+			cancel: ({ id }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(queue, { id });
+					if (row === undefined || row.machine !== "") return false;
+					tx.delete(queue, { id });
+					return true;
+				}, ctx),
+			takeBack: ({ id, why, counts, last }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(queue, { id });
 					if (row === undefined || row.machine === "") return null;
-					tx.update(queue, { id }, { machine: "", given: 0, reason: "", why, tries: row.tries + 1 });
+					const rank = last ? Math.max(...(await allKept(tx)).map((each) => each.rank)) + 1 : row.rank;
+					const tries = row.tries + (counts ? 1 : 0);
+					tx.update(queue, { id }, { machine: "", given: 0, reason: "", why, rank, tries });
 					dropHold(tx, id);
 					return null;
 				}, ctx),

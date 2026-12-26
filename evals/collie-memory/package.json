@@ -1,0 +1,14 @@
+{
+	"name": "collie-memory-evals",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"correr": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register correr.ts",
+		"informe": "node --disable-warning=ExperimentalWarning informe.ts",
+		"describir": "node --disable-warning=ExperimentalWarning describir.ts",
+		"revisar": "node --disable-warning=ExperimentalWarning --test revisar.test.ts"
+	}
+}

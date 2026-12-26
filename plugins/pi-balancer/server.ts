@@ -225,7 +225,7 @@ export default defineFacet((host) => {
 		};
 		every(LOOK_MS, "the queue was not looked at", (root) => queue.pass(root));
 		every(WATCH_MS, "the machines were not looked at", (root) => watchMachines(placer, root));
-		const cancel = async (ticket: string, root: Root) => {
+		const leave = async (ticket: string, root: Root) => {
 			await (await root.get(BalancerStore, {})).unqueue({ id: ticket, held: false }, root);
 		};
 		self.contribute(CrewQueues, {
@@ -238,7 +238,12 @@ export default defineFacet((host) => {
 				if (placed.place !== undefined) return { queued: { place: placed.place, why: placed.why } };
 				throw forbidden(`balancer: ${placed.why}, so nothing was opened${othersOf(placed.discarded)}`);
 			},
-			cancel,
+			cancel: async (ticket, root) => (await root.get(BalancerStore, {})).cancel({ id: ticket }, root),
+			leave,
+			waiting: async (tickets, root) => {
+				const all = await (await root.get(BalancerStore, {})).waiting({}, root);
+				return all.filter(({ id }) => tickets.includes(id)).map(({ id }) => id);
+			},
 		});
 		self.contribute(AutomationQueues, {
 			place: async ({ home, owner, usual, ticket }, make, root) => {
@@ -249,7 +254,7 @@ export default defineFacet((host) => {
 				if (placed.place !== undefined) return { queued: { place: placed.place, why: placed.why } };
 				throw forbidden(`balancer: ${placed.why}, so nothing was opened${othersOf(placed.discarded)}`);
 			},
-			cancel,
+			leave,
 		});
 		self.contribute(CrewPlacers, {
 			place: async ({ home, owner, captain, ...asked }, make, root) => {
@@ -320,10 +325,12 @@ export default defineFacet((host) => {
 					asServer(async (root) => {
 						const row = (await store.waiting({}, root)).find((each) => each.id === id);
 						const mine = caller.kind !== "agent" || (row !== undefined && askedBy(row) === caller.session);
-						if (row === undefined || !mine) throw invalid("args", "balancer: that one waits no more");
-						if (row.machine !== "") throw invalid("args", "balancer: it has its machine and is being opened");
-						if (caller.kind === "agent") await store.unqueue({ id, held: false }, root);
-						else await queue.end(row, "cancelled", "a person cancelled it", root);
+						if (row === undefined || !mine)
+							throw invalid("args", "balancer: that one waits no more: it opened already, or was taken out");
+						// Out first: given its machine in this moment, it is opened, and that is what is said.
+						if (!(await store.cancel({ id }, root)))
+							throw invalid("args", "balancer: too late: it has its machine and is being opened");
+						if (caller.kind !== "agent") await queue.tellEnd(row, "cancelled", "a person cancelled it", root);
 						return null;
 					}, ctx),
 				myWaiting: async (_args, ctx) => {

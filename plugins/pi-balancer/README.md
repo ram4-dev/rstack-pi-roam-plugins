@@ -95,7 +95,9 @@ Cuando una sesión que piden un collie, una automatización o un agente no tiene
 
 - **En orden de llegada,** primero las urgentes (`priority: "high"`). A las 2 horas cualquiera pasa a urgente. Nadie nuevo se le adelanta en una máquina que le sirve.
 - **De a una,** con 60 segundos entre una y otra, para que la medición muestre la anterior.
-- **Una grande no espera para siempre:** mientras no entra pasan las que sí. A la media hora se le guarda la máquina con más memoria disponible.
+- **Una grande no espera para siempre:** mientras no entra pasan las que sí. A la media hora se le guarda la máquina con más memoria disponible. Cada máquina se guarda 10 minutos por hora en total, sean cuales sean las que esperan.
+- **Con `folder`, espera a una máquina que tenga esa carpeta.** Las que no la tienen no cuentan como intento.
+- **Si nadie abre la que ya tiene máquina** en 2 minutos, pierde el turno y pasa al final. Una automatización en pausa sale de la cola.
 - **Quien la pidió recibe un mensaje** cuando se abre, si pasaron 24 horas o si ya no puede abrirse.
 - **Sobrevive a un reinicio** sin perder ni repetir ninguna.
 - **No todo se encola.** Si ninguna regla la deja (repo, rol, complejidad, pausada) o no entra nunca por tamaño, se rechaza al momento.

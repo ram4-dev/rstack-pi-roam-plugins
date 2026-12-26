@@ -1,4 +1,5 @@
 import { formatTime } from "@earendil-works/pi-roam/v1";
+import { inSpanish } from "./balancer-reasons.ts";
 import { captainsPlugin } from "./plugin.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
@@ -174,6 +175,7 @@ export const messages = captainsPlugin.messages({
 		crew: "Flock",
 		noCrew: "The collie starts sessions as the work needs them.",
 		noCrewTitle: "No flock yet",
+		queueReason: (why: string) => why,
 		inQueue: (place: number) => `Waits for a machine, number ${place}`,
 		issues: "Issues",
 		noIssues: "No issues yet.",
@@ -516,6 +518,7 @@ export const messages = captainsPlugin.messages({
 		crew: "Rebaño",
 		noCrew: "El collie abre sesiones cuando el trabajo las pide.",
 		noCrewTitle: "Todavía no hay rebaño",
+		queueReason: inSpanish,
 		inQueue: (place: number) => `Espera una máquina, número ${place}`,
 		issues: "Issues",
 		noIssues: "Todavía no hay issues.",

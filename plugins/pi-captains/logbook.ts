@@ -59,12 +59,19 @@ import { trackerMembers } from "./tracker-members.ts";
 import {
 	askedAgain,
 	endedText,
+	noteOpened,
+	openedAs,
 	openedText,
+	openingOnce,
 	type Pending,
 	Pendings,
+	Standings,
 	shownWaiting,
 	stillAsked,
 	ticketOf,
+	withOver,
+	without,
+	withPlace,
 } from "./waiting.ts";
 import type { InQueue, StartedOrWaits } from "./waiting-contract.ts";
 import { EMPTY_WIKI } from "./wiki.ts";
@@ -149,7 +156,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 	// last place.
 	const crewLine = lines<WorkspaceId>();
 	thingServer(host, LogbookKind, {
-		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Oweds, Signs],
+		values: [Books, Looks, Links, Copies, Wikis, Boards, Pendings, Standings, Oweds, Signs],
 		// Sessions still on an older version's code while an update is applied go on leading and reporting.
 		accepts: {
 			1: BEFORE_PLACES,
@@ -201,6 +208,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			const placer = self.registry(CrewPlacers);
 			const queue = self.registry(CrewQueues);
 			const pendings = Pendings.at(self, thing);
+			const standing = Standings.at(self, thing);
 			const listeners = self.registry(CrewListeners);
 			const now = () => value.value.value;
 			const asServer = <T>(fn: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
@@ -313,8 +321,10 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const made = await makeWorkspace(things, SessionWorkspace, { workspace: home, name, input, by }, root);
 					return sessionOf(made.workspace);
 				}, BACKGROUND_CONTEXT);
-			const forgetPending = (id: string, ctx: Root) =>
-				pendings.update((all) => all.filter((each) => each.id !== id), ctx);
+			const forgetPending = async (id: string, ctx: Root) => {
+				await standing.update((now) => without(now, id), ctx);
+				return pendings.update((all) => all.filter((each) => each.id !== id), ctx);
+			};
 			/** Told once whatever is repeated; a collie that takes no message any more holds up nothing. */
 			const tellCollie = (id: string, what: string, text: string, ctx: Root) =>
 				asServer(async (root) => {
@@ -343,7 +353,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						return row !== undefined && !row.archived;
 					}, ctx));
 				if (one === undefined || home === null || captain === null || !live || (one.door && !stillAsked(id))) {
-					await asServer(async (root) => queue.value?.cancel(id, root), ctx);
+					await asServer(async (root) => queue.value?.leave(id, root), ctx);
 					return forgetPending(id, ctx);
 				}
 				// Its automation asks again within half a minute, and it opens then.
@@ -383,6 +393,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						const machine = await machineOf(session, root);
 						const machines = await machinesHere(at, root);
 						const where = machines.find((each) => each.machine === machine)?.name ?? "its machine";
+						noteOpened(id, session);
 						await tellCollie(id, "opened", openedText(name, session, where, note), root);
 						await forgetPending(id, root);
 						return session;
@@ -407,6 +418,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 				const id = ticketOf(home, thing, call);
 				// Asked by the server's code (`automations.ts`): it sends the first message itself.
 				const door = askedHere.get(call);
+				const over = standing.value.value.over.find((each) => each.id === id);
+				if (door !== undefined && over !== undefined) {
+					door.over = over.how;
+					door.full = over.why;
+					throw forbidden(`collies: it waits no more: ${over.why}`);
+				}
 				const work = issue === undefined ? undefined : workOn(issue);
 				const make = (location: LocationChoiceInput | undefined) => makeOne(at, { name, model }, location);
 				/** Undoes a start that failed, each step whatever becomes of the others, also when the caller is gone. */
@@ -485,11 +502,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { place, why } = started.queued;
 					const row: Pending = {
 						...{ id, name, brief, call, asked: JSON.stringify({ ...asked, ramGb }), door: door !== undefined },
-						...{ place, why, at: epochNow(), before: null },
+						...{ at: epochNow(), before: null },
 						...(model === undefined ? {} : { model }),
 						...(issue === undefined ? {} : { issue }),
 					};
 					await pendings.update((all) => (all.some((each) => each.id === id) ? all : [...all, row]), ctx);
+					await standing.update((now) => withPlace(now, { id, place, why }), ctx);
 					if (door === undefined) return { queued: { id, place, why } };
 					askedAgain(id);
 					door.full = `it waits in the queue, place ${place}: ${why}`;
@@ -585,27 +603,39 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					return placed === undefined ? { session: session! } : { session: session!, placed };
 				},
 				startOrWait: (asked, ctx) => begin(asked, true, ctx),
-				waiting: () => self.derive([pendings.value], ([all]) => shownWaiting(all)),
+				waiting: () => self.derive([pendings.value, standing.value], ([all, now]) => shownWaiting(all, now)),
 				cancelWaiting: async ({ id }, ctx) => {
 					lead();
+					const open = openedAs(id);
+					if (open !== undefined)
+						throw invalid("args", `collies: too late: it is open already, as session ${open}`);
 					if (!pendings.value.value.some((each) => each.id === id))
-						throw invalid("args", "collies: that one waits no more: it opened, or never waited");
-					await asServer(async (root) => queue.value?.cancel(id, root), ctx);
+						throw invalid("args", "collies: that one waits no more: it opened already, or was taken out");
+					const going = await asServer(async (root) => {
+						if (queue.value === undefined || (await queue.value.cancel(id, root))) return false;
+						return (await queue.value.waiting([id], root)).length > 0;
+					}, ctx);
+					if (going)
+						throw invalid(
+							"args",
+							"collies: too late: it has its machine and is being opened; you get a message with its session",
+						);
 					return forgetPending(id, ctx);
 				},
 				waitingNews: async ({ id, news }, ctx) => {
 					if (caller.kind !== "server") throw forbidden("collies: only the server tells what waits");
-					if (news.kind === "granted") return openWaiting(id, ctx);
-					if (news.kind === "moved")
-						return pendings.update((all) => {
-							const one = all.find((each) => each.id === id);
-							if (one !== undefined) Object.assign(one, { place: news.place, why: news.why });
-							return all;
-						}, ctx);
+					if (news.kind === "granted") return openingOnce(id, () => openWaiting(id, ctx));
+					if (news.kind === "moved") {
+						const { place, why } = news;
+						return pendings.value.value.some((each) => each.id === id)
+							? standing.update((now) => withPlace(now, { id, place, why }), ctx)
+							: null;
+					}
 					const one = pendings.value.value.find((each) => each.id === id);
-					// An automation's run ends by its own rules: it asks again.
-					if (one !== undefined && !one.door)
-						await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
+					// An automation asks again: then it hears that it is over, and its run ends.
+					if (one?.door === true)
+						await standing.update((now) => withOver(now, { id, ...{ how: news.how, why: news.why } }), ctx);
+					else if (one !== undefined) await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
 					return forgetPending(id, ctx);
 				},
 				owed: () => self.derive([owed.value.value, signs.value.value], ([all, kept]) => shownOwed(all, kept)),
