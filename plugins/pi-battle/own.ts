@@ -2,10 +2,10 @@
 import { type Chart, type Creature, dicer, type Move, type Stats, type Words } from "./engine.ts";
 
 /** Each does more on the next one, and less on the one before: a ring. */
-const RING = ["wool", "bug", "code", "cloud"] as const;
+const RING = ["wool", "glitch", "code", "cloud"] as const;
 export const OWN_TYPES: Readonly<Record<string, Words>> = {
 	wool: { es: "Lana", en: "Wool" },
-	bug: { es: "Bicho", en: "Bug" },
+	glitch: { es: "Falla", en: "Glitch" },
 	code: { es: "Código", en: "Code" },
 	cloud: { es: "Nube", en: "Cloud" },
 };
@@ -43,7 +43,7 @@ export const OWN: readonly Creature[] = [
 		"wool",
 		[95, 80, 95, 60, 85, 55],
 		[
-			move("Topetazo", "Headbutt", "wool", 75),
+			move("Topetazo", "Wool Bonk", "wool", 75),
 			move("Avalancha de lana", "Wool Slide", "wool", 100, 75),
 			move("Siesta en la nube", "Cloud Nap", "cloud", 55, 100, { drain: 50 }),
 			move("Balido certero", "Sharp Bleat", "code", 65, 95),
@@ -53,11 +53,11 @@ export const OWN: readonly Creature[] = [
 		"bug",
 		"Bichito",
 		"Glitchy",
-		"bug",
+		"glitch",
 		[70, 95, 65, 70, 65, 105],
 		[
-			move("Mordisco suelto", "Loose Bite", "bug", 75),
-			move("Pánico total", "Total Panic", "bug", 110, 70),
+			move("Mordisco suelto", "Loose Bite", "glitch", 75),
+			move("Pánico total", "Total Panic", "glitch", 110, 70),
 			move("Carrera", "Race Condition", "wool", 45, 100, { priority: 1 }),
 			move("Desborde", "Overflow", "cloud", 70, 95),
 		],
@@ -71,7 +71,7 @@ export const OWN: readonly Creature[] = [
 		[
 			move("Compilar", "Compile", "code", 75),
 			move("Despliegue de viernes", "Friday Deploy", "code", 110, 70),
-			move("Parche rápido", "Quick Patch", "bug", 45, 100, { priority: 1 }),
+			move("Parche rápido", "Quick Patch", "glitch", 45, 100, { priority: 1 }),
 			move("Tirón de cable", "Cable Yank", "wool", 65, 95),
 		],
 	),
@@ -84,7 +84,7 @@ export const OWN: readonly Creature[] = [
 		[
 			move("Chaparrón", "Downpour", "cloud", 75),
 			move("Apagón regional", "Region Outage", "cloud", 110, 70),
-			move("Sorber tokens", "Token Sip", "bug", 55, 100, { drain: 50 }),
+			move("Sorber tokens", "Token Sip", "glitch", 55, 100, { drain: 50 }),
 			move("Rayo de datos", "Data Bolt", "code", 70, 95),
 		],
 	),

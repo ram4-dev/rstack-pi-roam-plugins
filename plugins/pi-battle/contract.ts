@@ -13,8 +13,10 @@ import {
 	Server,
 	type Static,
 	str,
+	ThingId,
 	union,
 	viewer,
+	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
@@ -163,6 +165,11 @@ export const ArenaKind = battlePlugin.thing("arena", {
 /** Held by a page while it shows the game: holding it is being there. */
 export const Here = battlePlugin.remote(
 	"here",
-	{ version: 1, params: {}, hostAddress: () => Server(), admission: obj({}), state: { here: bool() } },
+	{
+		version: 1,
+		/** The arena, and from where it is opened. */
+		params: { workspace: WorkspaceId, thing: ThingId },
+		...{ hostAddress: () => Server(), admission: obj({}), state: { here: bool() } },
+	},
 	{ linger: false },
 );

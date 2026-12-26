@@ -1,5 +1,7 @@
 import { join } from "node:path";
 import {
+	type Admission,
+	type AdmitSelf,
 	allow,
 	type Context,
 	type Ctx,
@@ -11,11 +13,14 @@ import {
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
+	type ThingId,
+	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { callerOfPrincipal, givesTo, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Arena } from "./arena.ts";
 import { ArenaKind, Here } from "./contract.ts";
-import { Dex, Unreachable } from "./dex.ts";
+import { Cancelled, Dex, Unreachable } from "./dex.ts";
 import { levelFor } from "./level.ts";
 import { OWN_CHART, OWN_TYPES, ownTeam } from "./own.ts";
 import { battlePlugin } from "./plugin.ts";
@@ -45,66 +50,110 @@ class Running {
 		this.arena = new Arena({
 			now: Date.now,
 			random: Math.random,
-			draw: (api) => this.#draw(api),
+			draw: (api, wanted) => this.#draw(api, wanted),
 			put: (rows) => this.#write(async (store, ctx) => store.put({ rows: [...rows] }, ctx)),
 			drop: (kind: Kind, id) => this.#write(async (store, ctx) => store.drop({ kind, id }, ctx)),
 			today: () => new Date().toLocaleDateString("sv"),
 			changed: () => {
 				for (const listener of this.#listeners) listener();
 			},
+			failed: (error) => this.#failed("something went wrong", error),
 		});
+	}
+	/** What nobody waits for ends here: nothing of this plugin may stop Pi. */
+	#failed(what: string, error: unknown): void {
+		if (!this.#isStopping) reportError(`battle: ${what}`, error, this.#context);
+	}
+	get #isStopping(): boolean {
+		return this.#context.abortSignal?.aborted === true;
 	}
 	async start(): Promise<void> {
 		const [people, battles, settings] = await this.#host.root(async (ctx) => {
 			const store = await ctx.get(Store, {});
-			const of = async (kind: Kind) => (await store.all({ kind }, ctx)).map((body) => JSON.parse(body) as unknown);
+			const of = async (kind: Kind) => (await store.all({ kind }, ctx)).flatMap((body) => this.#parsed(body));
 			return [await of("person"), await of("battle"), await of("setting")];
 		}, this.#context);
 		this.arena.restore(people as Person[], battles as Playing[], (settings as { api: boolean }[])[0]?.api ?? false);
 	}
-	async stop(): Promise<void> {
+	/** One that can't be read is left where it is, and the rest is played with. */
+	#parsed(body: string): unknown[] {
+		try {
+			return [JSON.parse(body) as unknown];
+		} catch (error) {
+			this.#failed("something kept could not be read", error);
+			return [];
+		}
+	}
+	stop(): void {
 		this.arena.close();
-		await this.#writes;
+		this.dex.close();
+	}
+	/** Who has the game open now. With nobody, nothing more is asked for. */
+	here(people: ReadonlyMap<string, string>): void {
+		if (people.size === 0) this.dex.cancel();
+		this.arena.here(people);
+		for (const [person, name] of people) this.enter(person, name);
+	}
+	setApi(on: boolean): void {
+		if (!on) this.dex.cancel();
+		this.arena.setApi(on);
 	}
 	listen(listener: () => void): () => void {
 		this.#listeners.add(listener);
 		return () => this.#listeners.delete(listener);
 	}
 
-	enter(person: string, name: string): void {
+	private enter(person: string, name: string): void {
 		this.arena.enter(person, name);
 		const now = Date.now();
 		if (this.#used === undefined || this.#used.at + LEVELS_MS < now)
 			this.#used = { at: now, used: allUsed(this.#host, this.#makers, this.#context) };
-		void this.#used.used.then((used) => this.arena.levels(used, levelFor));
+		this.#used.used
+			.catch((error: unknown) => {
+				this.#failed("the tokens could not be counted", error);
+				return undefined;
+			})
+			.then((used) => this.arena.levels(used, levelFor))
+			.catch((error: unknown) => this.#failed("the levels could not be told", error));
 	}
 
-	async #draw(api: boolean) {
+	/** Always answers, but for one that nobody wants any more. */
+	async #draw(api: boolean, wanted: () => boolean) {
 		const seed = Math.floor(Math.random() * 2 ** 31);
 		if (api)
-			try {
-				return { team: await this.dex.team(seed), api: true };
-			} catch (error) {
-				if (!(error instanceof Unreachable)) reportError("battle: PokéAPI's answer was not understood", error);
-				const kept = await this.dex.kept();
-				if (kept.length > 1) {
-					const team = await this.dex.team(seed, kept).catch(() => undefined);
-					if (team !== undefined) return { team, api: true };
+			for (const which of ["any", "kept"] as const)
+				try {
+					const kept = which === "kept" ? await this.dex.kept() : undefined;
+					if (kept !== undefined && kept.length < 2) break;
+					return { team: await this.dex.team(seed, kept, wanted), api: true };
+				} catch (error) {
+					if (error instanceof Cancelled) return undefined;
+					if (!(error instanceof Unreachable)) this.#failed("a team could not be drawn", error);
 				}
-			}
 		return { team: { creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART }, api: false };
 	}
 	#write(what: (store: Awaited<ReturnType<typeof storeOf>>, ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>): void {
 		this.#writes = this.#writes
 			.then(() => this.#host.root(async (ctx) => what(await storeOf(ctx), ctx), this.#context))
-			.catch((error) => {
-				// Pi is stopping: what was kept until here is what there will be.
-				if (this.#context.abortSignal?.aborted !== true)
-					reportError("battle: something was not kept", error, this.#context);
-			});
+			// Pi is stopping: what was kept until here is what there will be.
+			.catch((error: unknown) => this.#failed("something was not kept", error));
 	}
 }
 const storeOf = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(Store, {});
+
+const CANNOT_PLAY: Admission<never> = deny("battle: only who can play");
+/** Whoever may play the arena, from where they open it: being there makes Pi draw a team for them. */
+function admitPlayer(
+	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
+	principal: PiRoamPrincipal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
+	if (principal.kind !== "person") return constant(CANNOT_PLAY);
+	return self.derive([givesTo(self, workspace, callerOfPrincipal(principal))], ([answers]) => {
+		const arena = Object.hasOwn(answers, thing) ? answers[thing] : undefined;
+		return arena?.kind === ArenaKind.name && arena.ticks.includes("play") ? allow({}) : CANNOT_PLAY;
+	});
+}
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -125,10 +174,7 @@ export default defineFacet((host) => {
 			const mine = new Running(runtime.value, ctx);
 			await mine.start();
 			const watch = await present.watch(ctx);
-			const tell = (people: Record<string, string>) => {
-				for (const [person, name] of Object.entries(people)) mine.enter(person, name);
-				mine.arena.here(new Map(Object.entries(people)));
-			};
+			const tell = (people: Record<string, string>) => mine.here(new Map(Object.entries(people)));
 			running = mine;
 			tell(watch.value);
 			watch.start(async (call) => {
@@ -138,7 +184,7 @@ export default defineFacet((host) => {
 				"abort",
 				() => {
 					if (running === mine) running = undefined;
-					void mine.stop();
+					mine.stop();
 				},
 				{ once: true },
 			);
@@ -148,9 +194,7 @@ export default defineFacet((host) => {
 	host.serve(
 		Here,
 		(_params, _principal, _admitted, self) => ({ here: self.derive([self.writable(true)], ([value]) => value) }),
-		{
-			admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : deny("battle: people only")),
-		},
+		{ admit: admitPlayer },
 	);
 
 	thingServer(host, ArenaKind, {
@@ -173,7 +217,8 @@ export default defineFacet((host) => {
 				clock: async () => Date.now(),
 				picture: async ({ id, kind }) => {
 					const { arena, dex } = now();
-					const bytes = arena.api ? await dex.picture(id, kind) : undefined;
+					// One that was called off is asked for again by whoever still wants it.
+					const bytes = arena.api ? await dex.picture(id, kind).catch(() => undefined) : undefined;
 					return { data: bytes === undefined ? "" : Buffer.from(bytes).toString("base64") };
 				},
 				draw: async () => {
@@ -193,7 +238,10 @@ export default defineFacet((host) => {
 				giveUp: mine((arena, { match }) => arena.giveUp(person, match)),
 				again: mine((arena, { match }) => arena.again(person, match)),
 				leave: mine((arena, { match }) => arena.leave(person, match)),
-				setApi: mine((arena, { on }) => arena.setApi(on)),
+				setApi: async ({ on }) => {
+					now().setApi(on);
+					return null;
+				},
 			};
 		},
 	});
