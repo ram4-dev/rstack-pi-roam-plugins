@@ -4,8 +4,8 @@ import { afterEach, beforeEach, it, mock } from "node:test";
 import { Arena, ASK_MS, GONE_MS, type Outside, TURN_MS } from "../arena.ts";
 import { dicer } from "../engine.ts";
 import { levelFor } from "../level.ts";
-import { OWN_CHART, OWN_TYPES, ownTeam } from "../own.ts";
-import type { Person, Playing } from "../store.ts";
+import { type Person, type Playing, personOf, playingOf } from "../store.ts";
+import { invented } from "./invented.ts";
 
 type World = Awaited<ReturnType<typeof world>>;
 let w: World;
@@ -20,7 +20,7 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 	const failed: unknown[] = [];
 	const state = {
 		day: "2026-01-01",
-		reachable: false,
+		reachable: true,
 		draws: 0,
 		breaks: false,
 		holds: undefined as Promise<void> | undefined,
@@ -28,12 +28,13 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 	const out: Outside = {
 		now: Date.now,
 		random,
-		draw: async (api) => {
+		draw: async (wanted) => {
 			state.draws++;
 			await state.holds;
 			if (state.breaks) throw new SyntaxError("Unexpected end of JSON input");
-			const team = { creatures: ownTeam(state.draws), types: { ...OWN_TYPES }, chart: OWN_CHART };
-			return { team, api: api && state.reachable };
+			if (!wanted()) return undefined;
+			if (!state.reachable) return "unreachable";
+			return { creatures: invented.team(state.draws), types: {}, chart: invented.chart };
 		},
 		put: (rows) => {
 			for (const { kind, id, body } of rows) kept.set(`${kind}/${id}`, body);
@@ -44,7 +45,7 @@ async function world(before?: { people: Person[]; battles: Playing[] }) {
 		failed: (error) => void failed.push(error),
 	};
 	const arena = new Arena(out);
-	arena.restore(before?.people ?? [], before?.battles ?? [], false);
+	arena.restore(before?.people ?? [], before?.battles ?? []);
 	const come = async (person: string, tokens = 0) => {
 		people.set(person, person.toUpperCase());
 		arena.enter(person, person.toUpperCase());
@@ -249,7 +250,7 @@ it("a battle outlives Pi's stop, and each has a minute to come back", async () =
 	after.arena.close();
 });
 
-it("another draw, once a day; with PokéAPI out of reach, the plugin's own and the day isn't spent", async () => {
+it("another draw, once a day; one that can't be had says so, and the day isn't spent", async () => {
 	const names = (person: string) => w.view(person).team.map(({ creature }) => creature.id);
 	const draws = w.state.draws;
 	await w.arena.redraw("ana");
@@ -259,17 +260,101 @@ it("another draw, once a day; with PokéAPI out of reach, the plugin's own and t
 	assert.equal(w.state.draws, draws + 1);
 	w.state.day = "2026-01-02";
 	assert.equal(w.view("ana").canDraw, true);
-	const own = names("ana");
-	w.arena.setApi(true);
-	await settle();
-	assert.deepEqual([w.view("ana").from, names("ana"), w.view("ana").ready], ["offline", own, true]);
+	const before = names("ana");
+	w.state.reachable = false;
 	await w.arena.redraw("ana");
-	assert.equal(w.view("ana").canDraw, true);
+	const view = w.view("ana");
+	assert.deepEqual([view.unreachable, names("ana"), view.ready, view.canDraw], [true, before, true, true]);
 	w.state.reachable = true;
 	await w.arena.redraw("ana");
-	assert.deepEqual([w.view("ana").from, w.view("ana").canDraw], ["api", false]);
-	w.arena.setApi(false);
-	assert.deepEqual(names("ana"), own);
+	assert.deepEqual([w.view("ana").unreachable, w.view("ana").canDraw], [false, false]);
+	assert.notDeepEqual(names("ana"), before);
+});
+
+it("nothing to play with: it says so, is asked for again by whoever wants, and never invents them", async () => {
+	w.state.reachable = false;
+	await w.come("carla");
+	const none = w.view("carla");
+	assert.deepEqual([none.ready, none.unreachable, none.drawing, none.team], [false, true, false, []]);
+	w.arena.seek("carla", true);
+	await w.arena.machine("carla");
+	assert.deepEqual([w.view("carla").seeking, w.view("carla").match], [0, null]);
+	await w.arena.retry("carla");
+	assert.deepEqual([w.view("carla").ready, w.view("carla").unreachable], [false, true]);
+	const go = hold();
+	const waiting = w.arena.retry("carla");
+	assert.deepEqual([w.view("carla").unreachable, w.view("carla").drawing], [false, true], "it is being tried");
+	w.state.reachable = true;
+	go();
+	await waiting;
+	assert.deepEqual([w.view("carla").ready, w.view("carla").team.length], [true, 2]);
+	// With a team, against the machine: whose can't be had.
+	await w.arena.machine("ana");
+	w.arena.giveUp("ana", w.match("ana").id);
+	w.arena.leave("ana", w.match("ana").id);
+	await settle();
+	await w.arena.machine("beto");
+	w.arena.giveUp("beto", w.match("beto").id);
+	w.arena.leave("beto", w.match("beto").id);
+	w.state.reachable = false;
+	for (let times = 0; times < 3 && !w.view("ana").unreachable; times++) {
+		await w.arena.machine("ana");
+		const { match } = w.view("ana");
+		if (match === null) continue;
+		w.arena.giveUp("ana", match.id);
+		w.arena.leave("ana", match.id);
+	}
+	assert.deepEqual([w.view("ana").match, w.view("ana").unreachable, w.view("ana").ready], [null, true, true]);
+	w.state.reachable = true;
+	await w.arena.retry("ana");
+	assert.equal(w.view("ana").unreachable, false);
+});
+
+it("what 0.1 kept: battles won stay, a pair of the plugin's own goes, and so does a battle with them", async () => {
+	const past = [{ at: 5, rival: "Beto", machine: false, won: true, why: "fainted" as const }];
+	const theirs = { drawnOn: "", won: 3, lost: 1, past };
+	const team = { creatures: invented.team(3), types: {}, chart: invented.chart };
+	const own = { ...team, creatures: team.creatures.map((each) => ({ ...each, id: "own-x", art: "own:x" })) };
+	const people = [
+		{ person: "ana", own, api: null, ...theirs },
+		{ person: "beto", own, api: team, ...theirs },
+	].map(personOf);
+	assert.ok(people.every((each) => !("own" in each) && !("api" in each)));
+	assert.deepEqual(personOf(people[1]!), people[1]);
+	w.arena.seek("ana", true);
+	w.arena.seek("beto", true);
+	const [playing] = [...w.kept].flatMap(([key, body]) =>
+		key.startsWith("battle") ? [JSON.parse(body) as Playing] : [],
+	);
+	assert.equal(playingOf(playing!), playing);
+	const old = structuredClone(playing!);
+	old.battle.sides[0].team[1]!.creature.art = "own:x";
+	assert.equal(playingOf(old), undefined);
+	const after = await world({ people, battles: [] });
+	const draws = after.state.draws;
+	await after.come("ana");
+	await after.come("beto");
+	assert.ok(after.state.draws > draws);
+	for (const person of ["ana", "beto"]) {
+		const { ready, won, lost, past: kept, team } = after.view(person);
+		assert.deepEqual([ready, won, lost, kept, team.length], [true, 3, 1, past, 2]);
+	}
+	assert.deepEqual(
+		after.view("beto").team.map(({ creature }) => creature.id),
+		team.creatures.map(({ id }) => id),
+	);
+	after.arena.close();
+});
+
+it("what an ability or an attack is, is told of one's own only", () => {
+	const [mine] = w.view("ana").team;
+	const id = Number(mine!.creature.art);
+	assert.equal(w.arena.calledOf("ana", id, -1), "");
+	assert.equal(w.arena.calledOf("ana", id, 2), mine!.creature.moves[2]!.name.en);
+	const his = w.view("beto").team.map(({ creature }) => Number(creature.art));
+	const other = his.find((each) => !w.view("ana").team.some(({ creature }) => creature.art === `${each}`))!;
+	assert.equal(w.arena.calledOf("ana", other, -1), undefined);
+	assert.equal(w.arena.calledOf("nadie", id, -1), undefined);
 });
 
 it("who closes the page stops looking, and a reload doesn't", async () => {
@@ -302,7 +387,6 @@ it("a draw that breaks is told, and nobody is left without an answer", async () 
 	const note = (error: unknown) => void unhandled.push(error);
 	process.on("unhandledRejection", note);
 	w.state.breaks = true;
-	w.arena.setApi(true);
 	await w.come("carla");
 	await w.arena.machine("ana");
 	await w.arena.redraw("ana");
@@ -310,23 +394,21 @@ it("a draw that breaks is told, and nobody is left without an answer", async () 
 	process.off("unhandledRejection", note);
 	assert.deepEqual(unhandled, []);
 	assert.ok(w.failed.length > 0);
+	assert.equal(w.view("carla").unreachable, true);
 	w.state.breaks = false;
-	w.arena.setApi(false);
-	await settle();
+	await w.arena.retry("carla");
 	assert.equal(w.view("carla").ready, true);
 });
 
-it("the set is changed while somebody's team is on its way: they get one of the other", async () => {
-	w.state.reachable = true;
-	w.arena.setApi(true);
-	await settle();
+it("who goes and comes back while their team is on its way gets one", async () => {
 	const go = hold();
 	await w.come("carla");
+	w.go("carla");
+	await w.come("carla");
 	assert.equal(w.view("carla").ready, false);
-	w.arena.setApi(false);
 	go();
 	await settle();
-	assert.deepEqual([w.view("carla").ready, w.view("carla").from, w.view("carla").team.length], [true, "own", 2]);
+	assert.deepEqual([w.view("carla").ready, w.view("carla").team.length], [true, 2]);
 });
 
 it("a no stands while they look, however many times they are asked", () => {
@@ -361,28 +443,9 @@ it("nobody plays who isn't there: neither on the list, nor asked, nor against th
 	await settle();
 	w.arena.giveUp("beto", w.match("beto").id);
 	const go = hold();
-	w.arena.setApi(true);
-	w.arena.setApi(false);
 	const waiting = w.arena.machine("ana");
 	w.go("ana");
 	go();
 	await waiting;
 	assert.equal(w.view("ana").match, null);
-});
-
-it("a rematch while the other set is on its way: with the same creatures", () => {
-	w.arena.seek("ana", true);
-	w.arena.seek("beto", true);
-	const { id, you } = w.match("ana");
-	w.arena.giveUp("ana", id);
-	const go = hold();
-	w.arena.setApi(true);
-	w.arena.again("ana", id);
-	w.arena.again("beto", id);
-	assert.deepEqual([w.match("ana").id === id, w.match("ana").end], [false, null]);
-	assert.deepEqual(
-		w.match("ana").you.team.map((each) => each?.name),
-		you.team.map((each) => each?.name),
-	);
-	go();
 });

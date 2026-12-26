@@ -11,6 +11,12 @@ const inBoth = (es: string | undefined, en: string) => [
 	...(es === undefined ? [] : [{ name: es, language: link("language", "es") }]),
 	{ name: en, language: link("language", "en") },
 ];
+/** What it is told to be, over the years: of the last, only that it isn't used; and in screens' lines. */
+const told = (es: string | undefined, en: string) =>
+	[en, en, "Not used."].flatMap((text, at) => [
+		{ flavor_text: text.replace(" ", at === 0 ? "\n" : "\f"), language: link("language", "en") },
+		...(es === undefined ? [] : [{ flavor_text: at === 2 ? "Sin uso." : es, language: link("language", "es") }]),
+	]);
 const KINDS = 18;
 const EACH = 12;
 const kindOf = (at: number) => `k${((at - 1) % KINDS) + 1}`;
@@ -40,14 +46,17 @@ function answerOf(path: string): unknown {
 				priority: at % 13 === 0 ? 1 : 0,
 				damage_class: link("move-damage-class", at % 2 ? "physical" : "special"),
 			},
+			flavor_text_entries: told(`Pega el gol\u00ad\npe ${at}.`, `Lands hit ${at}.`),
 			...{ type: link("type", kindOf(Math.ceil(at / EACH))), meta: at % 17 === 0 ? { drain: 50 } : null },
 		};
 	}
-	if (what === "ability" || what === `${CREATURE}-species`)
+	if (what === "ability")
 		return {
-			name: id,
-			names: what === "ability" ? inBoth(`Don ${at}`, `Gift ${at}`) : inBoth(`Criatura ${at}`, `Creature ${at}`),
+			...{ name: id, names: inBoth(`Don ${at}`, `Gift ${at}`) },
+			// Some, in one language only.
+			flavor_text_entries: told(at % 2 ? undefined : `Lo que hace el don ${at}.`, `What gift ${at} does.`),
 		};
+	if (what === `${CREATURE}-species`) return { name: id, names: inBoth(`Criatura ${at}`, `Creature ${at}`) };
 	const random = dicer(at);
 	const stat = (name: string) => ({ base_stat: 35 + Math.floor(random() * 80), stat: link("stat", name) });
 	const place = at === 13 ? "https://elsewhere.example/" : PICTURES;
