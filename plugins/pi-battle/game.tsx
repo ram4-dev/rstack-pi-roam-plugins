@@ -1,16 +1,27 @@
 // The screen before and after a battle: your team, where your level comes from, and against whom.
 import { Button } from "@earendil-works/elanor-react";
-import { ErrorLine, type ThingViewProps, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo } from "react";
+import {
+	ErrorLine,
+	InputRow,
+	RowList,
+	type ThingSettingsProps,
+	type ThingViewProps,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { useMemo, useState } from "react";
 import { About, useAbout } from "./about.tsx";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useAhead, useNow } from "./clock.ts";
-import { type ArenaKind, type Card, Here, type View } from "./contract.ts";
+import { type ArenaKind, type Card, type FarView, Here, type View } from "./contract.ts";
 import { movesOf } from "./engine.ts";
 import { Fight } from "./fight.tsx";
 import { HIGHEST, tokensFor } from "./level.ts";
 import { messages } from "./messages.ts";
+import { shown } from "./names.ts";
+import { OtherPis } from "./other-pis.tsx";
 import { Pictures, usePictures } from "./pictures.ts";
 import { type Language, nameOf, TypeChip } from "./types.tsx";
 
@@ -18,7 +29,7 @@ const NOTHING = [] as const;
 /** Without anybody, how long until the machine is offered. */
 const LONELY_MS = 20_000;
 
-type Props = ThingViewProps<typeof ArenaKind, readonly ["view"]>;
+type Props = ThingViewProps<typeof ArenaKind, readonly ["view", "far"]>;
 export function Game({ held, workspace, thing }: Props) {
 	// Held while this is on screen: that is being here.
 	useHeld(
@@ -38,13 +49,26 @@ export function Game({ held, workspace, thing }: Props) {
 function Playing({ held, play }: { readonly held: Props["held"]; readonly play: Play }) {
 	const { t } = useMessages(messages);
 	const ahead = useAhead(play);
-	const { view } = held.data;
+	const { view, far } = held.data;
 	const lang = t("lang") as Language;
+	// One that is going on, before one that ended.
+	const isFar = far.match !== null && (view.match === null || view.match.end !== null);
+	const match = isFar ? far.match : view.match;
+	const types = isFar ? far.types : view.types;
+	const settings = match === null ? <Settings held={held} /> : null;
 	return (
 		<div className={styles.page} data-battle-page="">
 			<div className={styles.inside}>
-				{view.match !== null ? (
-					<Fight ahead={ahead} key={view.match.id} lang={lang} match={view.match} play={play} types={view.types} />
+				{match !== null ? (
+					<Fight
+						ahead={ahead}
+						far={isFar ? far : undefined}
+						key={match.id}
+						lang={lang}
+						match={match}
+						play={play}
+						types={types}
+					/>
 				) : !view.ready && view.unreachable ? (
 					<Unreachable play={play} view={view} />
 				) : !view.ready ? (
@@ -53,8 +77,9 @@ function Playing({ held, play }: { readonly held: Props["held"]; readonly play: 
 						<span>{t("firstTime")}</span>
 					</output>
 				) : (
-					<Home ahead={ahead} lang={lang} play={play} view={view} />
+					<Home ahead={ahead} far={far} lang={lang} play={play} view={view} />
 				)}
+				{settings}
 			</div>
 		</div>
 	);
@@ -90,14 +115,20 @@ function Unreachable({ view, play }: { readonly view: View; readonly play: Play 
 	);
 }
 
-type HomeProps = { readonly view: View; readonly play: Play; readonly ahead: number; readonly lang: Language };
-function Home({ view, play, ahead, lang }: HomeProps) {
+type HomeProps = {
+	readonly view: View;
+	readonly far: FarView;
+	readonly play: Play;
+	readonly ahead: number;
+	readonly lang: Language;
+};
+function Home({ view, far, play, ahead, lang }: HomeProps) {
 	return (
 		<>
-			<Asked ahead={ahead} play={play} view={view} />
+			<Asked ahead={ahead} far={far} play={play} view={view} />
 			<Level view={view} />
 			{view.unreachable ? <Unreachable play={play} view={view} /> : null}
-			<Rivals ahead={ahead} play={play} view={view} />
+			<Rivals ahead={ahead} far={far} play={play} view={view} />
 			<Team lang={lang} play={play} view={view} />
 			<Past view={view} />
 		</>
@@ -130,15 +161,18 @@ function Level({ view: { level, tokens, sessions, counts } }: { readonly view: V
 }
 
 /** Who challenges you: over everything else wherever the page is at, as it stands only for a while. */
-function Asked({ view: { asked }, play, ahead }: Omit<HomeProps, "lang">) {
+function Asked({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
+	const asked = [...view.asked, ...far.asked];
 	const now = useNow(ahead, asked.length > 0);
 	return (
 		<>
 			{asked.map(({ person, name, level, until }) => (
 				<div className={styles.asked} data-battle-asked={name} key={person} role="alert">
-					<strong>{t("asked", name, level)}</strong>
+					<strong>
+						{person.startsWith("far:") ? t("askedFar", shown(name)) : t("asked", shown(name), level)}
+					</strong>
 					<span className={styles.quiet}>{secondsTo(until, now)} s</span>
 					<span className={styles.buttons}>
 						<Button
@@ -162,10 +196,13 @@ function Asked({ view: { asked }, play, ahead }: Omit<HomeProps, "lang">) {
 	);
 }
 
-function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
+function Rivals({ view, far, play, ahead }: Omit<HomeProps, "lang">) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
-	const { seeking, seekers, asking, refused } = view;
+	const seeking = view.seeking || far.seeking;
+	const seekers = [...view.seekers, ...far.seekers];
+	const asking = view.asking ?? far.asking;
+	const refused = view.refused || far.refused;
 	const now = useNow(ahead, seeking !== 0 || asking !== null);
 	const lonely = seeking !== 0 && now - seeking >= LONELY_MS;
 	const machine = (
@@ -178,6 +215,20 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 			{t("playMachine")}
 		</Button>
 	);
+	if (far.preparing !== null) {
+		const { id, name, answered } = far.preparing;
+		return (
+			<section className={styles.panel} data-battle-rivals="">
+				<h2>{t("rivals")}</h2>
+				<div className={styles.seeking} data-battle-preparing="">
+					<output>{t(answered ? "farWaiting" : "farPreparing", shown(name))}</output>
+					<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.giveUp({ match: id }, ctx))}>
+						{t(answered ? "farCancel" : "giveUp")}
+					</Button>
+				</div>
+			</section>
+		);
+	}
 	return (
 		<section className={styles.panel} data-battle-rivals="">
 			<h2>{t("rivals")}</h2>
@@ -211,10 +262,14 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 			<ul className={styles.list}>
 				{seekers.map(({ person, name, level }) => (
 					<li data-battle-seeker={name} key={person}>
-						<span className={styles.rivalName}>{name}</span>
-						<span className={styles.quiet}>{t("levelShort", level)}</span>
+						<span className={styles.seeker}>
+							<span className={styles.rivalName}>{shown(name)}</span>
+							<span className={styles.quiet}>
+								{person.startsWith("far:") ? t("farEven") : t("levelShort", level)}
+							</span>
+						</span>
 						<Button
-							aria-label={t("challengeOne", name)}
+							aria-label={t("challengeOne", shown(name))}
 							density="compact"
 							hierarchy="secondary"
 							disabled={action.pending || asking !== null}
@@ -226,16 +281,21 @@ function Rivals({ view, play, ahead }: Omit<HomeProps, "lang">) {
 				))}
 			</ul>
 			{asking !== null ? (
-				<output data-battle-asking="">{t("asking", asking.name, secondsTo(asking.until, now))}</output>
-			) : refused === "no" || refused === "silent" || refused === "gone" ? (
+				<output data-battle-asking="">{t("asking", shown(asking.name), secondsTo(asking.until, now))}</output>
+			) : refused === "no" ||
+				refused === "silent" ||
+				refused === "gone" ||
+				refused === "unready" ||
+				refused === "wait" ? (
 				<output data-battle-refused={refused}>{t(`refused_${refused}`)}</output>
 			) : null}
 			<ErrorLine text={action.error} />
+			{far.referee === "" ? null : <OtherPis far={far} play={play} />}
 		</section>
 	);
 }
 
-function Team({ view, play, lang }: Omit<HomeProps, "ahead">) {
+function Team({ view, play, lang }: Omit<HomeProps, "ahead" | "far">) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	return (
@@ -363,7 +423,7 @@ function Past({ view: { past, won, lost } }: { readonly view: View }) {
 						<span className={styles.result} data-won={each.won ? "" : undefined}>
 							{each.won ? t("wonOne") : t("lostOne")}
 						</span>
-						<span className={styles.rivalName}>{each.machine ? t("machine") : each.rival}</span>
+						<span className={styles.rivalName}>{each.machine ? t("machine") : shown(each.rival)}</span>
 						<time className={styles.quiet} dateTime={new Date(each.at).toISOString()}>
 							{new Date(each.at).toLocaleDateString(t("lang"), { day: "numeric", month: "short" })}
 						</time>
@@ -373,3 +433,42 @@ function Past({ view: { past, won, lost } }: { readonly view: View }) {
 		</section>
 	);
 }
+
+/** For who runs Pi: at the foot of it, and in its Settings. */
+function Settings({ held }: { readonly held: Props["held"] }) {
+	const { t } = useMessages(messages);
+	const change = held.can.manage;
+	const action = useAction(change);
+	const { referee } = held.data.far;
+	const [address, setAddress] = useState(referee);
+	const saveAddress = () => {
+		if (change !== undefined) void action.run((ctx) => change.setReferee({ address }, ctx));
+	};
+	if (change === undefined) return null;
+	return (
+		<div className={styles.settings} data-battle-settings="">
+			<RowList>
+				<InputRow
+					data={{ "data-battle-referee": "" }}
+					description={t("refereeAbout")}
+					end={
+						address.trim() === referee ? undefined : (
+							<Button data-battle-referee-save="" density="compact" hierarchy="secondary" onClick={saveAddress}>
+								{t("refereeSave")}
+							</Button>
+						)
+					}
+					label={t("referee")}
+					onChange={setAddress}
+					onSubmit={saveAddress}
+					placeholder="https://"
+					value={address}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</div>
+	);
+}
+export const GameSettings = ({ held }: ThingSettingsProps<typeof ArenaKind, readonly ["view", "far"]>) => (
+	<Settings held={held} />
+);

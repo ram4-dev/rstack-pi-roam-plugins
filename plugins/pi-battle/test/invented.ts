@@ -42,4 +42,10 @@ const team = (seed: number): Creature[] => {
 	const next = dicer(seed);
 	return [all[Math.floor(next() * 151)]!, all[Math.floor(next() * 151)]!];
 };
-export const invented = { all, team, chart };
+/** Whole, as they come from PokéAPI. */
+const whole = (seed: number) => ({
+	creatures: team(seed),
+	types: Object.fromEntries(TYPES.map((type) => [type, words(type)])),
+	chart,
+});
+export const invented = { all, team, chart, whole };

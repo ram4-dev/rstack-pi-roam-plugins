@@ -7,9 +7,11 @@ import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useNow } from "./clock.ts";
 import { colorOf } from "./colors.ts";
-import type { Event, Match, Pick, Shown, View, Who } from "./contract.ts";
+import type { Event, FarView, Match, Pick, Shown, View, Who } from "./contract.ts";
 import { LASTS } from "./engine.ts";
 import { messages } from "./messages.ts";
+import { shown } from "./names.ts";
+import { FarSwitch } from "./other-pis.tsx";
 import { framesOf, type Scene, settled } from "./replay.ts";
 import { type Language, nameOf, TypeChip } from "./types.tsx";
 
@@ -21,6 +23,8 @@ type Props = {
 	readonly types: View["types"];
 	readonly ahead: number;
 	readonly lang: Language;
+	/** Of one with another Pi. */
+	readonly far: FarView | undefined;
 };
 
 /** What to draw now: each turn is told step by step; one that was there when the page opened, already told. */
@@ -61,15 +65,16 @@ function useFocusHere(ref: RefObject<HTMLElement | null>): void {
 	}, [ref]);
 }
 
-export function Fight({ match, play, types, ahead, lang }: Props) {
+export function Fight({ match, play, types, ahead, lang, far }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	const { scene, telling } = useScene(match);
 	const [sure, setSure] = useState(false);
 	const { id, turn, you, rival, end } = match;
-	const choosing = !telling && end === null && !match.chose && !action.pending;
+	const cut = far !== undefined && far.line !== "on";
+	const choosing = !telling && end === null && !match.chose && !action.pending && !cut;
 	const now = useNow(ahead, end === null);
-	const rivalName = rival.machine ? t("machine") : rival.name;
+	const rivalName = rival.machine ? t("machine") : shown(rival.name);
 	const mine = you.team[scene.active.you] ?? null;
 	const bench = you.team.find((each) => each !== null && !each.active) ?? null;
 	const choose = (pick: Pick) => {
@@ -138,6 +143,7 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 					{t("gone", rivalName, goneIn)}
 				</output>
 			) : null}
+			{far === undefined ? null : <OfFar far={far} lang={lang} match={match} play={play} />}
 			{end !== null && !telling ? (
 				<Result match={match} play={play} rivalName={rivalName} />
 			) : (
@@ -230,8 +236,32 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 					) : null}
 				</>
 			)}
+			{far !== undefined && end === null ? <FarSwitch far={far} play={play} /> : null}
 			<ErrorLine text={action.error} />
 		</section>
+	);
+}
+
+/** What there is to know of a battle with another Pi. */
+function OfFar(props: { readonly far: FarView; readonly match: Match; readonly play: Play; readonly lang: Language }) {
+	const { far, match, play, lang } = props;
+	const { t } = useMessages(messages);
+	const action = useAction(play);
+	const [one, two] = far.theirs;
+	if (far.line !== "on" && match.end === null)
+		return (
+			<div className={styles.seeking} data-battle-lost="">
+				<output className={styles.gone}>{t("farLost")}</output>
+				<Button hierarchy="secondary" onClick={() => action.run((ctx) => play.leave({ match: match.id }, ctx))}>
+					{t("farQuit")}
+				</Button>
+			</div>
+		);
+	if (match.end !== null) return null;
+	return (
+		<p className={styles.quiet} data-battle-theirs="">
+			{one === undefined || two === undefined ? null : t("farTheirs", shown(match.rival.name), one[lang], two[lang])}
+		</p>
 	);
 }
 
@@ -301,7 +331,7 @@ function Stage({ match, scene, types, lang, rivalName }: StageProps) {
 						<Box
 							hp={hp}
 							lang={lang}
-							name={who === "you" ? match.you.name : rivalName}
+							name={who === "you" ? shown(match.you.name) : rivalName}
 							one={one}
 							player={match[who]}
 							scene={scene}

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0]
+
+- Se puede jugar con gente de otros Pis, con un árbitro en internet. Apagado de fábrica, y cada persona lo enciende para sí.
+- El árbitro es un servicio para Cloudflare, en `referee/`, con las mismas reglas del juego. Cada uno puede montar el suyo.
+- Los dos juegan con criaturas de PokéAPI. Si uno no consigue los datos, no se juega y nadie pierde.
+- Entre Pis, rendirse mientras se preparan las criaturas cuenta como derrota, salvo que falte solo la respuesta del rival.
+- Sin red, sortear otro equipo lo dice en unos segundos. Una descripción rara de PokéAPI ya no deja afuera a la criatura.
+- Quien ya dijo que no a un desafío no lo vuelve a recibir mientras busca partida.
+
 ## [0.2.0]
 
 - Las criaturas son siempre las de PokéAPI: al jugar, el servidor de Pi se conecta a pokeapi.co. Ya no hay criaturas propias ni un ajuste para elegir.

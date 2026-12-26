@@ -12,6 +12,8 @@ const FIRST = 151;
 const TYPES = 18;
 const GAP_MS = 100;
 const PATIENCE_MS = 10_000;
+/** And until it begins to answer: with no network, somebody is waiting to be told. */
+const ANSWER_MS = 4_000;
 /** After it could not be reached, how long it isn't asked again. */
 const REST_MS = 60_000;
 /** The biggest answer there is today is under a quarter of it. */
@@ -100,9 +102,12 @@ function wordsOf(answer: Raw): Words {
 	const en = inLanguage("en") ?? spelled(slug(answer.name));
 	return { es: inLanguage("es", "es-419") ?? en, en };
 }
-/** A description in one line, without the breaks of the screens it was written for. One too long is none. */
+/**
+ * A description in one line, without the breaks of the screens it was written for. One too long, or that isn't a text, is
+ * none: nothing is played with it, so it spoils nothing else.
+ */
 function line(value: unknown): string {
-	if (typeof value !== "string") throw new Wrong("not a text");
+	if (typeof value !== "string") return "";
 	const said = value
 		.replace(/\u00ad\s*/g, "")
 		.replace(/[\s\p{Cc}]+/gu, " ")
@@ -114,7 +119,8 @@ function line(value: unknown): string {
  * may only say that it isn't used any more.
  */
 function aboutOf(answer: Raw): Words {
-	const all = list(answer.flavor_text_entries ?? []).map(raw);
+	const told = answer.flavor_text_entries;
+	const all = Array.isArray(told) ? told.slice(0, 2000).filter(isRaw) : [];
 	const inLanguage = (language: string): string => {
 		const times = new Map<string, number>();
 		for (const each of all) {
@@ -193,8 +199,9 @@ function isWords(value: unknown): Words {
 	return { es: text(es), en: text(en) };
 }
 function isTold(value: Raw): Told {
-	if (value.about === undefined) return {};
-	const { es, en } = raw(value.about);
+	// Another shape: as if it hadn't been kept.
+	if (!isRaw(value.about)) return {};
+	const { es, en } = value.about;
 	return { about: { es: line(es), en: line(en) } };
 }
 const isNamed = (value: unknown): Named => ({ ...isWords(value), ...isTold(raw(value)) });
@@ -315,16 +322,21 @@ export class Dex {
 		const check = () => {
 			if (signal.aborted || this.#isClosed) throw new Cancelled("nobody wants it");
 		};
+		let isAsked = false;
 		const turn = this.#line.then(async () => {
 			check();
 			if (Date.now() < this.#restUntil) throw new Unreachable("resting");
+			isAsked = true;
+			const late = new AbortController();
+			const timer = setTimeout(() => late.abort(), ANSWER_MS);
 			try {
 				const response = await fetch(url, {
 					headers: { "User-Agent": AGENT },
 					// Neither of them sends anywhere else.
 					redirect: "error",
-					signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]),
+					signal: AbortSignal.any([signal, late.signal, AbortSignal.timeout(PATIENCE_MS)]),
 				});
+				clearTimeout(timer);
 				if (!response.ok) {
 					await response.body?.cancel();
 					throw new Error(`${response.status}`);
@@ -340,9 +352,12 @@ export class Dex {
 					this.#restUntil = Date.now() + REST_MS;
 				}
 				throw new Unreachable(String(error));
+			} finally {
+				clearTimeout(timer);
 			}
 		});
-		const pause = () => new Promise((done) => setTimeout(done, signal.aborted ? 0 : GAP_MS));
+		// Only after somebody was asked for something: out of reach, a draw goes through many at once.
+		const pause = () => (isAsked && !signal.aborted ? new Promise((done) => setTimeout(done, GAP_MS)) : undefined);
 		this.#line = turn.then(pause, pause);
 		return turn;
 	}

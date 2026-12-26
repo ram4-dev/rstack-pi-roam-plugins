@@ -1,0 +1,22 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "pi-battle-referee",
+	"main": "worker.ts",
+	"compatibility_date": "2026-12-01",
+	// Its address is <name>.<your subdomain>.workers.dev: no domain is needed.
+	"workers_dev": true,
+	"preview_urls": false,
+	// No log of ours: neither what is said nor from where.
+	"observability": { "enabled": false },
+	"send_metrics": false,
+	"durable_objects": { "bindings": [{ "name": "REFEREE", "class_name": "BattleReferee" }] },
+	"exports": { "BattleReferee": { "type": "durable-object", "storage": "sqlite" } },
+	// By address: 30 connections a minute.
+	"ratelimits": [{ "name": "DOOR", "namespace_id": "7301", "simple": { "limit": 30, "period": 60 } }],
+	"vars": {
+		"BATTLES_PER_DAY": "1000",
+		"CONNECTIONS": "200",
+		"CONNECTIONS_PER_ADDRESS": "8",
+		"BATTLES_PER_ADDRESS": "40"
+	}
+}

@@ -26,6 +26,8 @@ export type Person = {
 	lost: number;
 	/** The last ones, the newest first. */
 	past: Past[];
+	/** Playing with other Pis; left out: never turned on. */
+	far?: { on: boolean; name: string };
 };
 /** `person` is `""` for the machine. */
 export type Seated = { person: string; name: string; level: number; goneAt: number; again: boolean; left: boolean };
@@ -38,6 +40,8 @@ export type Playing = {
 	/** When its last turn was played, and when the one going on ends. */
 	at: number;
 	endsAt: number;
+	/** Of one between two Pis: each one's creatures, for each Pi to know them by. */
+	drawn?: { seeds: [number, number] };
 };
 
 /* What 0.1 kept, as it is now: it had creatures of its own besides, and a setting (`api`) to choose between them. */
@@ -54,7 +58,7 @@ export const playingOf = (kept: Playing): Playing | undefined =>
 		? undefined
 		: kept;
 
-/** `body`: JSON, a `Person` or a `Playing`; `setting` was of 0.1. */
+/** `body`: JSON, a `Person`, a `Playing`, or a setting: the referee's address (`referee`); `api` was of 0.1. */
 const KeptTable = battlePlugin.table("kept", {
 	version: 1,
 	columns: { kind: str(), id: str(), body: str() },

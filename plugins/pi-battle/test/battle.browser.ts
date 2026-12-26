@@ -7,14 +7,14 @@ import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	LocaleChoice,
-	SIGN_IN_STORAGE,
+	until,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
-	Browser,
+	type Browser,
 	DESKTOP,
 	openPage,
 	owner,
@@ -24,59 +24,11 @@ import {
 	SHOTS,
 	type TestServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Here } from "../contract.ts";
+import { ArenaKind, Here } from "../contract.ts";
 import { api } from "./api.ts";
-import { asServer, BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
+import { another, fits, type Hands, hands, pause, q } from "./hands.ts";
+import { arenaOf, BATTLE, LIMITS, LOOK, piOf, session, used } from "./world.ts";
 
-const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
-const fits = "document.documentElement.scrollWidth <= innerWidth";
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** `browser`, as somebody plays with it. */
-function hands(browser: Browser) {
-	const has = (selector: string) => browser.wait(`${q(selector)} !== null`);
-	const press = async (selector: string) => {
-		await browser.wait(
-			`${q(selector)} !== null && !${q(selector)}.disabled && ${q(selector)}.ariaDisabled !== 'true'`,
-		);
-		await browser.evaluate(`${q(selector)}.click()`);
-	};
-	return {
-		...{ browser, has, press },
-		gone: (selector: string) => browser.wait(`${q(selector)} === null`),
-		text: (selector: string) => browser.evaluate<string>(`${q(selector)}?.innerText ?? ""`),
-		shot: (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)),
-		open: async () => {
-			await has("[data-battle-open]");
-			// Pi may still be choosing what a page just opened shows, over what was pressed meanwhile.
-			for (let tries = 0; tries < 10; tries++) {
-				await browser.evaluate(`${q("[data-battle-open]")}?.click()`);
-				for (let times = 0; times < 20; times++) {
-					await pause(100);
-					if (await browser.evaluate(`${q("[data-battle-page]")} !== null`)) return;
-				}
-			}
-			await has("[data-battle-page]");
-		},
-	};
-}
-type Hands = ReturnType<typeof hands>;
-
-/** The second person's browser, signed in as openPage signs in the first's. */
-async function another(t: TestServer, who: PagePerson): Promise<Browser> {
-	const { person, name } = who;
-	const { token } = await asServer(t, async (ctx) =>
-		(await ctx.get(SignIns, {})).issue(
-			{ person, name, provider: "test", subject: person, label: "browser test", kind: "browser" },
-			ctx,
-		),
-	);
-	const browser = await Browser.start();
-	await browser.size(PHONE);
-	await browser.open(`http://127.0.0.1:${t.port}/_pi-roam/signed-in`);
-	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
-	return browser;
-}
 const speak = async (t: TestServer, who: PagePerson, language: string) =>
 	(await t.client(who, context)).root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(language, ctx), context);
 const path = (pi: WorkspaceId) => `/at/w/${pi}?app=${CodingApp}`;
@@ -152,6 +104,30 @@ it(
 			await two.open();
 			await two.has("[data-battle-team]");
 			assert.ok(await second.evaluate(fits), "the team fits on a phone");
+
+			// A name as long and as wide as Pi lets one be: the page stays as it was.
+			const wide = await person(t, { name: "𒐫".repeat(60), in: [pi], role: "viewer" }, context);
+			await t.host.root(
+				async (ctx) => {
+					const params = { workspace: pi, thing: await arenaOf(t) };
+					const there = await ctx.get(Here, params);
+					const arena = withTicks(await ctx.get(ArenaKind.contract, params), "play")!;
+					await until(arena.view, ({ ready }) => ready, ctx);
+					await arena.seek({ on: true }, ctx);
+					await two.has("[data-battle-seeker]");
+					const isInside = `(() => {
+						const page = ${q("[data-battle-page]")};
+						return page.scrollWidth <= page.clientWidth && ${fits};
+					})()`;
+					assert.ok(await second!.evaluate(isInside), "the widest name fits");
+					await two.shot("nombre-ancho");
+					await arena.seek({ on: false }, ctx);
+					there.release();
+				},
+				context,
+				{ principal: wide },
+			);
+			await two.gone("[data-battle-seeker]");
 
 			// Ana looks; Beto sees her with her level, never her tokens, and asks.
 			await one.press("[data-battle-seek]");
@@ -237,7 +213,9 @@ it(
 			// One chose: it waits, and the other isn't told what.
 			await one.browser.evaluate(`${q("[data-battle-move='0']")}.focus()`);
 			await one.press("[data-battle-move='0']");
-			await one.browser.wait(`${q("[data-battle-said]")}.innerText.startsWith("Esperando a Beto")`);
+			await one.browser.wait(
+				`${q("[data-battle-said]")}.innerText.replace(/[\\u2068\\u2069]/g, "").startsWith("Esperando a Beto")`,
+			);
 			assert.equal(await second.evaluate(`${q("[data-battle-fight]")}.dataset.battleTurn`), "1");
 			await two.press("[data-battle-move='1']");
 			await one.browser.wait(`${q("[data-battle-fight]")}.dataset.battleTurn === "2"`);
@@ -281,7 +259,7 @@ it(
 			// Beto goes to something else: Ana is told, and in a minute she won.
 			await second.open("about:blank");
 			await one.has("[data-battle-gone]");
-			assert.match(await one.text("[data-battle-gone]"), /Beto se fue/);
+			assert.match(await one.text("[data-battle-gone]"), /Beto\u2069 se fue/);
 			await one.shot("se-fue");
 			await one.browser.wait(`${q("[data-battle-end=won]")} !== null`);
 			assert.match(await one.text("[data-battle-end]"), /Se fue por más de un minuto/);

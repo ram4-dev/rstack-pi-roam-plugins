@@ -19,9 +19,11 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, givesTo, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Arena } from "./arena.ts";
-import { ArenaKind, Here } from "./contract.ts";
+import { ArenaKind, type FarView, Here } from "./contract.ts";
 import { Cancelled, Dex, Unreachable } from "./dex.ts";
+import { anyName, FAR, Far, refereeAddress } from "./far.ts";
 import { levelFor } from "./level.ts";
+import { messages } from "./messages.ts";
 import { battlePlugin } from "./plugin.ts";
 import { type Kind, type Person, type Playing, personOf, playingOf, Store, serveStore } from "./store.ts";
 import { type AllUsed, allUsed } from "./tokens.ts";
@@ -37,6 +39,9 @@ const NO_WORDS = { es: "", en: "" };
 class Running {
 	readonly arena: Arena;
 	readonly dex: Dex;
+	readonly far: Far;
+	/** Where the referee between Pis is; `""`: nowhere. */
+	referee = "";
 	readonly #host: Runtime["host"];
 	readonly #context: Context;
 	readonly #listeners = new Set<() => void>();
@@ -57,10 +62,64 @@ class Running {
 			drop: (kind: Kind, id) => this.#write(async (store, ctx) => store.drop({ kind, id }, ctx)),
 			today: () => new Date().toLocaleDateString("sv"),
 			changed: () => {
-				for (const listener of this.#listeners) listener();
+				for (const person of this.arena?.present() ?? []) this.#found(person);
+				this.#changed();
 			},
 			failed: (error) => this.#failed("something went wrong", error),
 		});
+		this.far = new Far({
+			// A battle was asked for: it is tried now, though it was out of reach a moment ago.
+			draw: (seed) => {
+				this.dex.wake();
+				return this.dex.team(seed);
+			},
+			referee: () => this.referee,
+			save: (person, far) => this.arena.keepFar(person, far),
+			paired: (person) => this.arena.seek(person, false),
+			ended: (person, how) => this.arena.record(person, how),
+			changed: () => this.#changed(),
+			failed: (error) => this.#failed("something went wrong with another Pi", error),
+		});
+	}
+	#changed(): void {
+		for (const listener of this.#listeners) listener();
+	}
+	/** Who has the game open now. */
+	here(people: ReadonlyMap<string, string>): void {
+		// With nobody, nothing more is asked for.
+		if (people.size === 0) this.dex.cancel();
+		this.arena.here(people);
+		for (const [person, name] of people) this.enter(person, name);
+		this.far.here(new Map([...people.keys()].map((person) => [person, this.arena.farOf(person)])));
+	}
+	farOf(person: string): FarView {
+		return (
+			this.far.of(person)?.view() ?? {
+				...{ on: false, name: anyName(() => 0), referee: this.referee, line: "off", seeking: 0, seekers: [] },
+				...{ asked: [], asking: null, refused: "", preparing: null, match: null, types: [], theirs: [] },
+			}
+		);
+	}
+	setReferee(address: string): void {
+		this.referee = address;
+		this.#write(async (store, ctx) =>
+			store.put({ rows: [{ kind: "setting", id: "referee", body: JSON.stringify({ referee: address }) }] }, ctx),
+		);
+		this.far.refereeChanged();
+	}
+	/** Looks for a battle here, and in other Pis if they want to: the first one found stops the other. */
+	seek(person: string, on: boolean): void {
+		const link = this.far.of(person);
+		if (link?.busy === true) return;
+		this.arena.seek(person, on);
+		link?.seek(on && !this.arena.isPlaying(person));
+	}
+	/** One began here. */
+	#found(person: string): void {
+		const link = this.far.of(person);
+		if (link === undefined || !this.arena.isPlaying(person)) return;
+		if (link.busy) link.quit();
+		if (link.seeking) link.seek(false);
 	}
 	/** What nobody waits for ends here: nothing of this plugin may stop Pi. */
 	#failed(what: string, error: unknown): void {
@@ -70,7 +129,7 @@ class Running {
 		return this.#context.abortSignal?.aborted === true;
 	}
 	async start(): Promise<void> {
-		const [people, battles, setting] = await this.#host.root(async (ctx) => {
+		const [people, battles, settings] = await this.#host.root(async (ctx) => {
 			const store = await ctx.get(Store, {});
 			const of = async (kind: Kind) => (await store.all({ kind }, ctx)).flatMap((body) => this.#parsed(body));
 			return [await of("person"), await of("battle"), await of("setting")];
@@ -81,8 +140,10 @@ class Running {
 			if (playing !== undefined) kept.push(playing);
 			else this.#write(async (store, ctx) => store.drop({ kind: "battle", id: each.id }, ctx));
 		}
+		const { api, referee = "" } = Object.assign({}, ...(settings ?? [])) as { api?: boolean; referee?: string };
+		this.referee = referee;
 		// Of 0.1: whether PokéAPI's were played with.
-		if (setting?.length) this.#write(async (store, ctx) => store.drop({ kind: "setting", id: "api" }, ctx));
+		if (api !== undefined) this.#write(async (store, ctx) => store.drop({ kind: "setting", id: "api" }, ctx));
 		this.arena.restore((people as Person[]).map(personOf), kept);
 	}
 	/** One that can't be read is left where it is, and the rest is played with. */
@@ -96,13 +157,8 @@ class Running {
 	}
 	stop(): void {
 		this.arena.close();
+		this.far.stop();
 		this.dex.close();
-	}
-	/** Who has the game open now. With nobody, nothing more is asked for. */
-	here(people: ReadonlyMap<string, string>): void {
-		if (people.size === 0) this.dex.cancel();
-		this.arena.here(people);
-		for (const [person, name] of people) this.enter(person, name);
 	}
 	listen(listener: () => void): () => void {
 		this.#listeners.add(listener);
@@ -110,7 +166,7 @@ class Running {
 	}
 
 	private enter(person: string, name: string): void {
-		this.arena.enter(person, name);
+		void this.arena.enter(person, name);
 		const now = Date.now();
 		if (this.#used === undefined || this.#used.at + LEVELS_MS < now)
 			this.#used = { at: now, used: allUsed(this.#host, this.#makers, this.#context) };
@@ -156,7 +212,7 @@ class Running {
 	}
 	/** What an ability or an attack of one of theirs is. */
 	async about(person: string, creature: number, move: number) {
-		const called = this.arena.calledOf(person, creature, move);
+		const called = this.far.of(person)?.calledOf(creature, move) ?? this.arena.calledOf(person, creature, move);
 		if (called === undefined) return { name: NO_WORDS, text: NO_WORDS, reached: true };
 		this.dex.wake();
 		try {
@@ -241,10 +297,10 @@ export default defineFacet((host) => {
 				ctx.abortSignal?.addEventListener("abort", stop, { once: true });
 				changes.set(changes.value + 1);
 			});
-			const mine =
-				<A>(act: (arena: Arena, args: A) => unknown) =>
+			const doing =
+				<A>(act: (here: Running, args: A) => void) =>
 				async (args: A) => {
-					await act(now().arena, args);
+					act(now(), args);
 					return null;
 				};
 			return {
@@ -269,20 +325,52 @@ export default defineFacet((host) => {
 					await now().arena.redraw(person);
 					return null;
 				},
-				seek: mine<{ on: boolean }>((arena, { on }) => arena.seek(person, on)),
-				ask: mine<{ person: string }>((arena, { person: to }) => arena.ask(person, to)),
-				answer: mine<{ person: string; yes: boolean }>((arena, { person: from, yes }) =>
-					arena.answer(person, from, yes),
-				),
+				far: () => self.derive([changes], () => now().farOf(person)),
+				seek: doing<{ on: boolean }>((here, { on }) => here.seek(person, on)),
+				ask: doing<{ person: string }>(({ arena, far }, { person: to }) => {
+					const link = far.of(person);
+					if (link?.busy === true) return;
+					if (to.startsWith(FAR)) {
+						if (!arena.isPlaying(person)) link?.ask(to.slice(FAR.length));
+					} else arena.ask(person, to);
+				}),
+				answer: doing<{ person: string; yes: boolean }>(({ arena, far }, { person: from, yes }) => {
+					const link = far.of(person);
+					if (link?.busy === true) return;
+					if (from.startsWith(FAR)) {
+						if (!yes || !arena.isPlaying(person)) link?.answer(from.slice(FAR.length), yes);
+					} else arena.answer(person, from, yes);
+				}),
 				machine: async () => {
-					now().dex.wake();
-					await now().arena.machine(person);
+					const { arena, far, dex } = now();
+					dex.wake();
+					if (far.of(person)?.busy !== true) await arena.machine(person);
 					return null;
 				},
-				choose: mine((arena, { match, turn, pick }) => arena.choose(person, match, turn, pick)),
-				giveUp: mine((arena, { match }) => arena.giveUp(person, match)),
-				again: mine((arena, { match }) => arena.again(person, match)),
-				leave: mine((arena, { match }) => arena.leave(person, match)),
+				choose: doing(({ arena, far }, { match, turn, pick }) => {
+					if (!far.act(person, match, { turn, pick })) arena.choose(person, match, turn, pick);
+				}),
+				giveUp: doing(({ arena, far }, { match }) => {
+					if (!far.act(person, match, "quit")) arena.giveUp(person, match);
+				}),
+				again: doing(({ arena, far }, { match }) => {
+					if (!far.act(person, match, "again")) arena.again(person, match);
+				}),
+				leave: doing(({ arena, far }, { match }) => {
+					if (!far.act(person, match, "leave")) arena.leave(person, match);
+				}),
+				setFar: doing(({ far }, { on, name }) => {
+					if (!far.set(person, on, name))
+						throw invalid("args", "battle: no name", { message: messages.message("farNoName") });
+				}),
+				setReferee: doing((here, { address }) => {
+					const clean = address.trim() === "" ? "" : refereeAddress(address);
+					if (clean === undefined)
+						throw invalid("args", "battle: not a referee's address", {
+							message: messages.message("farBadAddress"),
+						});
+					here.setReferee(clean);
+				}),
 			};
 		},
 	});
