@@ -13,6 +13,8 @@ import { PR_SWITCHES, ReviewToolsKind } from "./contract.ts";
 import { OpenPr, PrHold } from "./Dock.tsx";
 import { messages } from "./messages.ts";
 import { type PrPlace, type PrRef, prRoute } from "./pr-route.ts";
+import { SOURCE } from "./source.tsx";
+import { PrsSource } from "./source.web.ts";
 import { Viewer } from "./Viewer.tsx";
 
 const web = plugin("ram4.github-prs");
@@ -49,7 +51,9 @@ function AreaHere({ session, conversation, open }: SideCommandsProps<PrPlace>) {
 	return <span ref={mark} hidden data-github-prs-area="" />;
 }
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(PrsSource, { compose: ([first]) => first?.value });
+	self.contribute(PrsSource, SOURCE);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, ReviewToolsKind, {
 		makeRow: CheckRow,

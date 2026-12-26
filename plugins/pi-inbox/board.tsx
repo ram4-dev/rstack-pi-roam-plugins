@@ -411,7 +411,7 @@ function Conversation({
 					<source.Icon />
 					<span>{t("cantAnswer", title)}</span>
 				</p>
-			) : name === AGENTS || name === MAIL.id || row === undefined || from === undefined ? null : (
+			) : source.asides === true || name === MAIL.id || row === undefined || from === undefined ? null : (
 				<p className={styles.from} data-inbox-via={name}>
 					<source.Icon />
 					<span>

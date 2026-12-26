@@ -79,6 +79,10 @@ export function fakeGithub() {
 		/** Run before a write takes effect, or after it: throwing after it loses the answer. */
 		before: undefined as ((write: Write) => void) | undefined,
 		after: undefined as ((write: Write) => void) | undefined,
+		/** The open ones of this account, and those it was asked to review, as a search gives them; and how often it was. */
+		open: [] as Row[],
+		asked: [] as Row[],
+		watched: 0,
 		/** How many times the PR was read. */
 		loads: 0,
 		/** Every read fails with this, or never answers. */
@@ -139,6 +143,10 @@ export function fakeGithub() {
 
 	function graphql(query: string): Row {
 		if (query.includes("fragment who")) return whole();
+		if (query.includes("asked: search(")) {
+			at.watched++;
+			return { viewer: { login: at.viewer }, mine: { nodes: at.open }, asked: { nodes: at.asked } };
+		}
 		if (query.includes("search(")) {
 			const node = (repo: string, number: number, title: string) => ({
 				...{

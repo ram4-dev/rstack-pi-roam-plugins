@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0]
+
+- With the Inbox on (0.5.0), the open pull requests that need you show there: a review asked of you, changes requested, conflicts or failed checks. One opened by a collie's flock only once it is stuck for a day.
+- GitHub is asked at most once every ten minutes for all of them together, only while a page of Pi is open, and never with the Inbox off.
+
 ## [0.7.0]
 
 - A pull request opens in less than half the time: it is read with two requests to GitHub at once instead of nine in three rounds. One too big for that is read as before.
