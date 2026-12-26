@@ -2,7 +2,7 @@
 
 /**
  * Every text in view whose contrast with what is painted behind it is under 4.5 (3 where it is large). A piece of glass
- * counts by its tint over the page's ground: over any other color, `tokens.test.ts` has it.
+ * counts by its tint over the page's ground: over any other color, and over the page's lights, `tokens.test.ts` has it.
  */
 export const DIM_TEXTS = `(() => {
 	const paint = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });

@@ -5,7 +5,8 @@ export const messages = glassPlugin.messages({
 	en: {
 		appearance: "Appearance",
 		glass: "Glass",
-		glassLine: "Automatic takes glass away where it would make the page slow, as a long chat full of code.",
+		glassLine:
+			"Automatic takes glass away while it makes the page slow, as in a long chat full of code, and brings it back.",
 		auto: "Automatic",
 		full: "Full",
 		solid: "No transparency",
@@ -13,7 +14,8 @@ export const messages = glassPlugin.messages({
 	es: {
 		appearance: "Apariencia",
 		glass: "Vidrio",
-		glassLine: "Automático lo saca donde haría lenta la página, como un chat largo con mucho código.",
+		glassLine:
+			"Automático lo saca mientras haga lenta la página, como en un chat largo con mucho código, y después lo repone.",
 		auto: "Automático",
 		full: "Completo",
 		solid: "Sin transparencia",
