@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { fellText, type Known, noSign, noSignText } from "../signs.ts";
+import { fellText, type Known, noSign, noSignText, signsText } from "../signs.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -12,7 +12,14 @@ const at = (step: Known["busy"][0]["step"], lastAt = 0, tools: string[] = []) =>
 	step,
 	tools,
 });
-const known = (more: Partial<Known>): Known => ({ given: null, busy: [], process: "up", why: "", ...more });
+const known = (more: Partial<Known>): Known => ({
+	given: null,
+	busy: [],
+	process: "up",
+	why: "",
+	sizeMb: null,
+	...more,
+});
 const kind = (one: Known, now: number) => noSign(one, now, HOUR)?.kind;
 
 describe("no sign of a session", () => {
@@ -63,5 +70,18 @@ describe("no sign of a session", () => {
 		const bad = noSignText([{ ...one, known: down, sign, did: { kind: "fellAgain", was } }], HOUR);
 		assert.match(bad, /started again once, and is down again/);
 		assert.match(bad, /read_crew/);
+		assert.match(bad, /go on in a new session/);
+		assert.doesNotMatch(good, /new session/);
+		const heavy = { ...down, sizeMb: 128 };
+		const shut = noSignText(
+			[{ ...one, known: heavy, sign, did: { kind: "unopened", was, why: "no answer in 15 s" } }],
+			HOUR,
+		);
+		assert.match(shut, /can't be opened \(no answer in 15 s\)[\s\S]*takes 128 MB[\s\S]*new session/);
+	});
+	it("is told apart from one that grew large", () => {
+		const text = signsText([], [{ session: "s1" as SessionId, name: "A", sizeMb: 84 }], HOUR);
+		assert.match(text, /^A session of your flock has a very large conversation:\n- "A" \(session s1\): 84 MB\./);
+		assert.doesNotMatch(text, /No signs/);
 	});
 });

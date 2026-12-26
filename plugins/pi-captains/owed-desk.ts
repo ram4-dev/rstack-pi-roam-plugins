@@ -232,9 +232,9 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 						workspace: home,
 						input: {
 							...{ home, collie: captain, name, doing, since: first.since },
-							reports: longest.map(({ run, session, name, at }) => ({ run, session, name, at })),
+							reports: open.map(({ run, session, name, at }) => ({ run, session, name, at })),
 						},
-						why: longest
+						why: open
 							.map((row) => row.name)
 							.join(", ")
 							.slice(0, 300),
@@ -246,7 +246,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 					ctx,
 				);
 				await change((all) => {
-					all.warned = longest.map(({ run }) => run);
+					all.warned = open.map(({ run }) => run);
 				}, ctx);
 			}
 		}
@@ -396,6 +396,12 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			change((all) => {
 				const row = all.rows.find((each) => each.run === run);
 				if (row !== undefined) Object.assign(row, { full, ready: true });
+			}, ctx),
+		/** Its collie is stopped: the report of `run` isn't sent now. It goes with the others once somebody wrote to it. */
+		hold: (run: string, ctx: Root) =>
+			change((all) => {
+				const row = all.rows.find((each) => each.run === run);
+				if (row !== undefined) row.soon = true;
 			}, ctx),
 		/** Pi took the message of the report of `run`. */
 		sent: (session: SessionId, run: string, ctx: Root) =>

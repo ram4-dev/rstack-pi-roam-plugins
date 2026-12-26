@@ -3,7 +3,7 @@
 // what `look` is told the time is.
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdtemp, realpath, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -71,8 +71,8 @@ const look = (minutes: number) =>
 			ctx,
 		),
 	);
-/** What the collie was told of sessions with no signs. */
-const told = async () => {
+/** All that is in the collie's conversation. */
+const given = async () => {
 	await pause(700);
 	const { items } = await t.host.root(
 		async (ctx) => {
@@ -82,8 +82,10 @@ const told = async () => {
 		context,
 		{ principal: owner },
 	);
-	return items.map((item) => JSON.stringify(item)).filter((item) => item.includes("No signs from"));
+	return items.map((item) => JSON.stringify(item));
 };
+/** What it was told of sessions with no signs. */
+const told = async () => (await given()).filter((item) => item.includes("No signs from"));
 const reports = () =>
 	asServer(async (ctx) => {
 		const book = await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook });
@@ -164,6 +166,41 @@ it("says so where it falls again as it is started", async () => {
 	for (const minutes of [15, 30, 300]) await look(minutes);
 	assert.equal((await told()).length, 1);
 	assert.equal(await runs(session), false);
+});
+
+it("says that one can't be started any more, and to go on in a new one", async () => {
+	const { session } = await inCommand("Broken");
+	await kill(session);
+	const store = join(t.dataDir, "workers", session, "store.sqlite");
+	assert.ok(existsSync(store));
+	for (const end of ["-wal", "-shm"]) await rm(`${store}${end}`, { force: true });
+	writeFileSync(store, "not a store any more ".repeat(1_000));
+	await look(0);
+	await look(6);
+	await look(9);
+	const [text, ...more] = await told();
+	assert.match(text!, /Broken[\s\S]*(is down again|can't be opened)[\s\S]*go on in a new session/);
+	assert.equal(more.length, 0);
+	for (const minutes of [15, 40, 300]) await look(minutes);
+	assert.equal((await told()).length, 1);
+});
+
+it("tells once of one at work whose conversation grew very large", async () => {
+	const { session } = await inCommand("Large");
+	await look(1);
+	assert.equal((await told()).length, 0);
+	// As large as it says, with nothing written.
+	const file = join(t.dataDir, "workers", session, "filler");
+	writeFileSync(file, "");
+	await truncate(file, 81 * 1024 ** 2);
+	await look(6);
+	const large = async () => (await given()).filter((item) => item.includes("very large conversation"));
+	const [text, ...more] = await large();
+	assert.match(text!, /Large[\s\S]*8[12] MB/);
+	assert.equal(more.length, 0);
+	for (const minutes of [11, 300]) await look(minutes);
+	assert.equal((await large()).length, 1);
+	assert.equal((await told()).length, 0);
 });
 
 it("only tells where starting them is turned off", async () => {

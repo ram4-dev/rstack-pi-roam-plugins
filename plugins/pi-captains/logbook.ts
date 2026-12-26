@@ -53,7 +53,7 @@ import { Oweds, owedOf, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { conversationsOf, Signs, signsOf } from "./signs-desk.ts";
+import { conversationsOf, Signs, signsOf, stoppedNow } from "./signs-desk.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
 import {
@@ -741,6 +741,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 							return all;
 						};
 						const all = first.ready ?? (await compose());
+						// Stopped, the collie isn't set to work by its flock either.
+						const own = (await sessionsIn(home, root)).find(({ workspace }) => sessionOf(workspace) === captain);
+						if (own?.presence.kind === "present" && stoppedNow(own.presence)) return owed.hold(run, root);
 						await (await root.get(SessionControl, { session: captain })).send(
 							{
 								text: all,

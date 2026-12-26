@@ -4,10 +4,11 @@
 
 - A report of the flock is kept as pending from the moment its run ends until the collie attends to it. Reading it is not that: the collie says so with `attend` (done, or it waits for its owner, for a session or for a date), or does it by telling or releasing that session once it had the report.
 - What is pending goes to the collie again after 10 minutes, then less and less often, all in one short message. Never while it works, nor while a message with it waits in its queue. With nothing pending nothing is sent.
-- A Stop of the collie loses no report. While it is stopped nothing is sent again until somebody writes to it; then what it never had goes to it whole. If its process went down, it is started again when a report is due.
+- A Stop of the collie loses no report. While it is stopped its flock's reports, new ones too, are kept until somebody writes to it; then all it never had goes to it in one message, whole. If its process went down, it is started again when a report is due.
 - If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
 - The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
-- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A fallen one is started again once, and the message says what came of it; if it falls again within the hour, it is left so and told. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A fallen one is started again once, and the message says what came of it; if it falls again within the hour, or can't be opened, it is left so and told. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- The collie is told once of a session at work whose conversation grew past 80 MB: some of 128 MB could not be opened any more.
 - `list_crew` and the **Flock** tab say when anything new last came of a session at work.
 - The three times are in the collie's setup, and can be turned off, as starting fallen sessions again can.
 - Reports from before the update are not sent again.

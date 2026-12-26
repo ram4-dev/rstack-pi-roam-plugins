@@ -41,7 +41,8 @@ export function UnattendedForm({ input, canAnswer, pending, answer }: RequestFor
 	const links = useLinks();
 	const book = useLogbook(input.home, OWED);
 	const open = book.kind === "ready" ? book.held.data.owed.rows.filter(({ state }) => state === "open") : undefined;
-	const left = input.reports.filter(({ run }) => open === undefined || open.some((each) => each.run === run));
+	// As it is now: more may have come since, and some been seen to.
+	const left = open ?? input.reports;
 	return (
 		<Stack align="stretch" data-captain-unattended="" gap="small">
 			<span>

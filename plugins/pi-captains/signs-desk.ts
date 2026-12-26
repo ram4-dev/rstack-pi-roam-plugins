@@ -1,6 +1,8 @@
 // The sessions of one collie's flock that have work, on the server: whether Pi still sees signs of it, and the one
 // message to the collie when it doesn't. A session is asked nothing, and no process is started to look.
 
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	arr,
 	bool,
@@ -33,7 +35,7 @@ import { MINUTE } from "./minute.ts";
 import { CollieEar, DEFAULT_SILENT } from "./owed-contract.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { fellText, type Known, lastOf, noSign, noSignText, type Unseen } from "./signs.ts";
+import { type Did, fellText, type Known, LARGE_MB, lastOf, noSign, signsText, type Unseen } from "./signs.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -47,6 +49,8 @@ const Kept = obj({
 	/** Whether a fallen one is started again, and which were: `told`: its collie heard what came of it. */
 	lift: bool(),
 	lifted: arr(obj({ session: SessionId, at: EpochMs, was: str(), told: bool() })),
+	/** Those it was told have a very large conversation. */
+	large: arr(SessionId),
 	/** On its way to the collie: sent again after a cut, it is placed once. */
 	sending: union([obj({ id: str(), text: str() }), nul()]),
 });
@@ -55,7 +59,7 @@ type Kept = Static<typeof Kept>;
 export const Signs = captainsPlugin.thingValue(LogbookKind, "signs", {
 	version: 1,
 	schema: Kept,
-	empty: { silent: DEFAULT_SILENT, given: [], told: [], lift: true, lifted: [], sending: null },
+	empty: { silent: DEFAULT_SILENT, given: [], told: [], lift: true, lifted: [], large: [], sending: null },
 });
 
 const LOOK_MS = 5 * MINUTE;
@@ -83,6 +87,17 @@ export async function conversationsOf(session: SessionId, root: Root) {
 	const { rows: conversations } = await until(agent.conversations, () => true, root);
 	const newest = Math.max(0, ...conversations.map(({ lastActivityAt }) => lastActivityAt));
 	return { conversations, lastEntryAt: newest === 0 ? null : (newest as EpochMs) };
+}
+
+/** What a session's process keeps in `folder`, in MB, by its files' sizes alone; `null`: it can't be told. */
+async function sizeOf(folder: string): Promise<number | null> {
+	try {
+		const files = (await readdir(folder, { withFileTypes: true })).filter((each) => each.isFile());
+		const sizes = await Promise.all(files.map(async ({ name }) => (await stat(join(folder, name))).size));
+		return Math.round(sizes.reduce((sum, size) => sum + size, 0) / 1024 ** 2);
+	} catch {
+		return null;
+	}
 }
 
 /** The process of `session`, as Pi's runner has it now. */
@@ -126,8 +141,20 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					];
 				}),
 				...processOf(await runtime.value.runner(root), session),
+				sizeMb: await sizeOf(join(runtime.value.dataDir, "workers", session)),
 			};
 		}, ctx);
+
+	/** Asks `session` anything, which starts its process if there is none; why it can't answer, `null`: it does. */
+	const unopened = async (session: SessionId, ctx: Root): Promise<string | null> => {
+		try {
+			await asServer(async (root) => (await root.get(CollieEar, { session })).fates({ ids: [] }, root), ctx);
+			return null;
+		} catch (error) {
+			ctx.abortSignal?.throwIfAborted();
+			return error instanceof Error ? error.message.slice(0, 200) : "";
+		}
+	};
 
 	const send = async (captain: SessionId, { id, text }: { readonly id: string; readonly text: string }, ctx: Root) => {
 		await asServer(async (root) => {
@@ -213,9 +240,16 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					if (left > 0) waits.push(left);
 					else if (mute) waits.push(LOOK_MS);
 					else {
-						const kind = sign?.kind === "down" ? ("fellAgain" as const) : ("goesOn" as const);
+						const { was } = last;
+						const why = sign?.kind === "down" || known.busy.length === 0 ? null : await unopened(session, ctx);
+						const did: Did =
+							sign?.kind === "down"
+								? { kind: "fellAgain", was }
+								: why === null
+									? { kind: "goesOn", was }
+									: { kind: "unopened", was, why };
 						const seen = { kind: sign?.kind ?? "still", last: lastOf(known) || last.at };
-						unseen.push({ session, name, known, sign: seen, did: { kind, was: last.was } });
+						unseen.push({ session, name, known, sign: seen, did });
 						waits.push(LOOK_MS);
 					}
 					continue;
@@ -254,7 +288,15 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			for (const session of downAt.keys())
 				if (flock.has(session) && !at.some(([one]) => one === session)) downAt.delete(session);
 			const isLifted = (session: SessionId) => lifts.some((each) => each.session === session);
-			const sending = unseen.length === 0 ? null : { id: uuidv7(), text: noSignText(unseen, now) };
+			const large = mute
+				? []
+				: all.flatMap(({ session, name, known }) =>
+						known?.sizeMb != null && known.sizeMb >= LARGE_MB && !kept.large.includes(session)
+							? [{ session, name, sizeMb: known.sizeMb }]
+							: [],
+					);
+			const sending =
+				unseen.length + large.length === 0 ? null : { id: uuidv7(), text: signsText(unseen, large, now) };
 			await change((kept) => {
 				kept.given = kept.given.filter(
 					({ session, at }) =>
@@ -288,15 +330,13 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						),
 					...lifts.map((each) => ({ ...each, at: now, told: false })),
 				];
+				kept.large = [...kept.large.filter((each) => flock.has(each)), ...large.map(({ session }) => session)];
 				if (sending !== null) kept.sending = sending;
 			}, ctx);
 			for (const { session } of lifts) {
 				downAt.delete(session);
 				// Asked anything, its process starts and goes on with its work. Whether it does is seen at the next look.
-				await asServer(
-					async (root) => (await root.get(CollieEar, { session })).fates({ ids: [] }, root),
-					ctx,
-				).catch(() => ctx.abortSignal?.throwIfAborted());
+				await unopened(session, ctx);
 			}
 			if (sending !== null) {
 				await send(captain, sending, ctx);

@@ -376,13 +376,27 @@ describe("a collie at work", () => {
 		await rests(who);
 		for (const minutes of [11, 59]) await look(who, minutes);
 		assert.equal(await alerts(), 0);
+		// One that ends meanwhile doesn't set it to work, and counts.
+		await reports(who, await sheep(who, "C"), "C is done.");
+		await rests(who);
+		assert.equal((await given(who)).length, 1);
 		await look(who, 61);
 		await look(who, 500);
 		assert.equal(await alerts(), 1);
 		const told = await inbox();
-		assert.match(told, /stopped, 2 reports wait|"doing":"stopped"/);
-		assert.match(told, /A, B/);
+		assert.match(told, /"doing":"stopped"/);
+		assert.match(told, /A, B, C/);
 		assert.equal((await given(who)).length, 1, "nothing started it");
+		await writes(who, "Go on.");
+		await rests(who);
+		await look(who, 501);
+		await rests(who);
+		const all = await given(who);
+		assert.equal(all.length, 3, "what was written to it, and one message with the three");
+		assert.match(all[2]!, /3 reports[\s\S]*A is done\.[\s\S]*B is done\.[\s\S]*C is done\./);
+		assert.equal(all[2]!.match(/never reached you/g)?.length, 3);
+		await look(who, 502);
+		assert.equal((await given(who)).length, 3);
 		free();
 	});
 
