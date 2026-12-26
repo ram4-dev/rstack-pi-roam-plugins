@@ -2,18 +2,23 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	sessionOf,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	callAnswer,
+	ids,
 	owner,
 	type PagePerson,
 	person,
+	TEST_MODEL_PROVIDER,
 	type TestServer,
+	testModelProvider,
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
@@ -26,7 +31,7 @@ let t: TestServer;
 let who: PagePerson;
 let pi: WorkspaceId;
 before(async () => {
-	t = await testServer({ plugins: [ROOT, MACHINES] }, context);
+	t = await testServer({ plugins: [ROOT, MACHINES, TEST_MODEL_PROVIDER] }, context);
 	who = await owner(t, context);
 	pi = await piOf(t);
 });
@@ -65,6 +70,31 @@ it("each machine its person sees, live, measured once however many look", async 
 	assert.equal(shared().started.get(good), 1);
 	assert.equal(shared().started.get(off) ?? 0, 0);
 	await eventually("nobody looks: it stops", () => shared().running.get(good) === 0);
+});
+
+it("the sessions at work on a machine, of those who asks sees", async () => {
+	const by = { kind: "person", person: who.person } as const;
+	const script = [callAnswer("bash", { command: "sleep 60" }), "Done."];
+	const provider = await asServer(t, () => testModelProvider(t, { workspace: pi, by: who, script }, context));
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	await asServer(t, async (ctx) => {
+		const input = { workspace: pi, name: "At work", input: { shared: true, model }, by };
+		const { workspace } = await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, input, ctx);
+		const author = { kind: "plugin", plugin: ids.plugin("test.maker"), name: "Test" } as const;
+		const control = await ctx.get(SessionControl, { session: sessionOf(workspace) });
+		await control.send({ text: "Work.", author, requestId: "tell:1" }, ctx);
+	});
+	await asPerson(t, who, pi, async (usage, ctx) => {
+		const rows = await until(usage.machines, (rows) => rows.length > 0, within("rows", ctx));
+		const here = named(rows, "This device")!.machine;
+		let count = 0;
+		for (let tries = 0; tries < 60 && count === 0; tries++) {
+			count = await usage.sessions({ machine: here }, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 250));
+		}
+		assert.equal(count, 1);
+		assert.equal(await usage.sessions({ machine: named(rows, "alfa")!.machine }, ctx), 0);
+	});
 });
 
 it("a guest, someone not here and an agent see nothing", async () => {
