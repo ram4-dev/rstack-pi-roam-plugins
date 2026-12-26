@@ -2,18 +2,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { after, before, it } from "node:test";
-import {
-	type Context,
-	BACKGROUND_CONTEXT as context,
-	type SessionId,
-	Workspace,
-	withCancel,
-} from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { MARK } from "../contract.ts";
-import { Guard } from "../guard.ts";
 import { Processes } from "../processes.ts";
-import { everyoneWords } from "../state.ts";
+import { everyoneWords, stateOf } from "../state.ts";
+import { guardOn } from "./other-guard.ts";
 import { bash, eventually, pause, type World, world } from "./world.ts";
 
 let w: World;
@@ -49,45 +42,14 @@ it("a program that won't end holds up neither the cut of the others nor of those
 });
 
 it("those that Pi doesn't answer for are told, tried again, and nobody says that it is cut for everyone", async () => {
-	const runtime = (await w.server().host.registry(ServerRuntime, context)).value;
 	const stuck = new Set<string>(await w.many("Stuck", 3));
 	let hangs = true;
 	// A Pi whose Share never answers for some.
-	const host = {
-		root: (fn: (ctx: object) => Promise<unknown>, at: Context, options: object) =>
-			runtime.host.root(
-				(ctx) =>
-					fn(
-						new Proxy(ctx, {
-							get: (target, key) => {
-								const value = Reflect.get(target, key);
-								if (key !== "get") return typeof value === "function" ? value.bind(target) : value;
-								return async (contract: { name?: string }, params: object) => {
-									const held = await (target.get as (...args: unknown[]) => Promise<object>)(contract, params);
-									if (contract !== (Workspace as unknown)) return held;
-									return new Proxy(held, {
-										get: (of, name) => {
-											const member = Reflect.get(of, name);
-											if (name !== "setRole") return typeof member === "function" ? member.bind(of) : member;
-											return (args: { party: { session: string } }, own: unknown) =>
-												hangs && stuck.has(args.party.session)
-													? new Promise(() => undefined)
-													: (member as (...all: unknown[]) => unknown).call(of, args, own);
-										},
-									});
-								};
-							},
-						}) as object,
-					),
-				at,
-				options,
-			),
-	};
-	const guard = new Guard(
-		() => new Proxy(runtime, { get: (of, key) => (key === "host" ? host : Reflect.get(of, key)) }),
+	const { guard, cancel } = await guardOn(w, (member, call, [args]) =>
+		member === "setRole" && hangs && stuck.has((args as { party: { session: string } }).party.session)
+			? new Promise(() => undefined)
+			: call(),
 	);
-	const { context: own, cancel } = withCancel(context);
-	void runtime.host.root((root) => guard.run(root), own).catch(() => undefined);
 	try {
 		await eventually("it knows them", async () => (await guard.view().catch(() => undefined))?.whole);
 		const cutting = guard.cutAll(true, "Ann");
@@ -105,6 +67,34 @@ it("those that Pi doesn't answer for are told, tried again, and nobody says that
 		hangs = false;
 		await eventually("tried again", async () => (await guard.view()).everyone.missing.length === 0, 40_000);
 		for (const session of stuck) assert.equal(await w.may(session as SessionId), false);
+	} finally {
+		cancel();
+	}
+});
+
+it("one with a role of its own that couldn't be cut at first is tried again, and nobody is blamed for it", async () => {
+	const own = await w.many("Own", 2);
+	for (const session of own) await w.inPi(session, "editor");
+	let hangs = true;
+	const { guard, cancel } = await guardOn(w, (member, call, [args]) =>
+		member === "setRole" && hangs && own.includes((args as { party: { session: SessionId } }).party.session)
+			? new Promise(() => undefined)
+			: call(),
+	);
+	const t = ((name: string) => name) as never;
+	const rows = async () => (await guard.view()).agents.filter(({ session }) => own.includes(session));
+	try {
+		await eventually("it knows them", async () => (await guard.view().catch(() => undefined))?.whole);
+		await guard.cutAll(true, "Ann");
+		for (const row of await rows()) assert.deepEqual([row.may, stateOf(row, t).text], [true, "notCut"]);
+		hangs = false;
+		await eventually("tried again", async () => (await rows()).every(({ may, trouble }) => !may && trouble === ""));
+		await guard.restore("Ann");
+		for (const session of own) assert.equal(await w.may(session), true);
+		// Once it was cut, what a person writes is theirs.
+		await guard.cut([own[0]!], true, "Ann");
+		await w.inPi(own[0]!, "editor");
+		await eventually("told", async () => (await rows()).some(({ trouble }) => trouble === "changed"));
 	} finally {
 		cancel();
 	}

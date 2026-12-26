@@ -174,6 +174,32 @@ it("given back and cut by hand while all are cut, it stays cut", async () => {
 	await w.give(a);
 });
 
+it("kept out in Pi before, let in there while all are cut: it is cut, and given back what it had then", async () => {
+	const [a, b] = [await w.session("Denied"), await w.session("Denied still")];
+	for (const one of [a, b]) await w.inPi(one, "none");
+	await w.cutAll();
+	assert.equal((await w.row(a)).how, "denied");
+	await w.inPi(a, "unset");
+	await eventually("cut", async () => (await w.row(a)).how === "all" && !(await w.may(a)));
+	await w.restore();
+	await pause(ROUND_MS);
+	assert.deepEqual(await mays([a, b]), [true, false]);
+});
+
+it("cut by hand while all are cut, one that still had it stays cut when all is given back", async () => {
+	const boss = await w.session("Still in");
+	await w.role(boss, "admin");
+	await w.cutAll(false);
+	assert.equal((await w.view()).everyone.missing.includes("Still in"), true);
+	await w.cut(boss, true);
+	assert.equal((await w.view()).everyone.stay.includes("Still in"), true);
+	await w.restore();
+	assert.deepEqual([await w.may(boss), (await w.row(boss)).how], [false, "one"]);
+	await w.give(boss);
+	assert.deepEqual([await w.may(boss), (await w.row(boss)).admin], [true, true]);
+	await w.cut(boss, true);
+});
+
 it("moved while all are cut, it is given back all the same", async () => {
 	const place = await w.place("Elsewhere");
 	const [a, b] = [await w.session("Moved"), await w.session("Moved, cut")];

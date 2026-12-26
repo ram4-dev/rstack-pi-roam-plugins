@@ -49,7 +49,7 @@ export const messages = accessPlugin.messages({
 		awayState: "It was left without access: it was in the archive when you gave it back to everyone.",
 		leftState: "Without access, but something it started is still running:",
 		maybeState: "Without access: it can't start anything new. This is still open, and may not be its own:",
-		endingState: "Without access. What it has running is being ended…",
+		endingState: "Without access. What it may still use on this machine is being looked at and ended…",
 		doorState: (names: Names) =>
 			`Without access, but it can still make programs here do things, through MCP: ${en(names)}. They couldn't be turned off from here.`,
 		notMine: "Pi doesn't give it access, and it wasn't taken here: there is nothing to give back.",
@@ -66,7 +66,8 @@ export const messages = accessPlugin.messages({
 			`Missing: ${en(names)}. It is tried again by itself, but not from those that administer Pi.`,
 		everyonePartly: (at: number, done: number) =>
 			`Taken from ${done} since ${when(at)}, but Pi hasn't told all its sessions yet: it goes on`,
-		everyoneEnding: (at: number) => `Nobody has access since ${when(at)}. What they have running is being ended…`,
+		everyoneEnding: (at: number) =>
+			`Nobody has access since ${when(at)}. What they may still use on this machine is being looked at and ended…`,
 		everyoneLeft: (at: number) =>
 			`Nobody has access since ${when(at)}, but something of theirs is still running: see it below`,
 		everyoneDoors: (at: number, names: Names) =>
@@ -164,7 +165,7 @@ export const messages = accessPlugin.messages({
 		awayState: "Quedó sin permiso: estaba archivada cuando devolviste a todos.",
 		leftState: "Sin permiso, pero algo que empezó sigue en marcha:",
 		maybeState: "Sin permiso: no puede empezar nada nuevo. Esto sigue abierto, y no sé si es suyo:",
-		endingState: "Sin permiso. Cerrando lo que tiene en marcha…",
+		endingState: "Sin permiso. Todavía reviso y cierro lo que puede usar en este equipo…",
 		doorState: (names: Names) =>
 			`Sin permiso, pero todavía puede hacer que corran cosas en este equipo por MCP: ${es(names)}. No pude apagarlo desde acá.`,
 		notMine: "Pi no le da permiso, y no se lo quité yo: acá no hay nada que devolver.",
@@ -181,7 +182,8 @@ export const messages = accessPlugin.messages({
 			`Me faltan: ${es(names)}. Sigo intentando solo, salvo con las que administran Pi.`,
 		everyonePartly: (at: number, done: number) =>
 			`Corté a ${done} desde ${desde(at)}, pero Pi todavía no me dijo todas sus sesiones: sigo`,
-		everyoneEnding: (at: number) => `Nadie tiene permiso desde ${desde(at)}. Cerrando lo que tienen en marcha…`,
+		everyoneEnding: (at: number) =>
+			`Nadie tiene permiso desde ${desde(at)}. Todavía reviso y cierro lo que pueden usar en este equipo…`,
 		everyoneLeft: (at: number) =>
 			`Nadie tiene permiso desde ${desde(at)}, pero algo de ellos sigue en marcha: miralo abajo`,
 		everyoneDoors: (at: number, names: Names) =>

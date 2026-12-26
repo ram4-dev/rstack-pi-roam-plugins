@@ -33,6 +33,8 @@ const CUT = {
 	lowered: bool(),
 	/** Those without the machine that could have opened it, when it was born: ids, one a line. */
 	openers: str(),
+	/** This wrote on the machine that it is kept out: before that, what is there is not a change of anybody's. */
+	taken: bool(),
 	/** Why it still may use the machine; `""`: it may not. */
 	trouble: str(),
 	/** What it ran was not ended yet, as far as is known. */
@@ -46,11 +48,19 @@ const Cuts = accessPlugin.table("cuts", {
 	key: ["session"],
 });
 
-/** An MCP server that was turned off: how it was reached, as JSON, and the sessions it was turned off for, one a line. */
+/**
+ * An MCP server that this turns off: how it was reached, as JSON, and the sessions it is off for, one a line. It stands
+ * until the server is seen to be as it was. `turning`: it is to be off, and wasn't seen so yet; `back`: a person gave it
+ * back, and it wasn't seen on yet. Either is gone on with after Pi starts again.
+ */
 const STOPPED = { server: str<ThingId>(), place: WorkspaceId, name: str(), transport: str(), users: str() };
-export const Stopped = obj(STOPPED);
+export const Stopped = obj({ ...STOPPED, phase: oneOf("turning", "off", "back") });
 export type Stopped = Static<typeof Stopped>;
-const StoppedTable = accessPlugin.table("mcp-off", { version: 1, columns: STOPPED, key: ["server"] });
+const StoppedTable = accessPlugin.table("mcp-off", {
+	version: 1,
+	columns: { ...STOPPED, phase: str<Stopped["phase"]>() },
+	key: ["server"],
+});
 
 const LogTable = accessPlugin.table("log", {
 	version: 1,

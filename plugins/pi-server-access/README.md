@@ -41,11 +41,11 @@ Primero quita el permiso, a todas las que correspondan. Después cierra lo que t
 
 **El plugin nunca da permiso por su cuenta.** Al cortar anota lo que esa sesión tenía. Al tocar **Devolver** repone eso, y nada más: el permiso, su rol propio en el equipo y el de administrar todo Pi, si se lo sacó.
 
-- **Si ya no tenía permiso,** porque se lo negaste desde Pi, no le quita ni le da nada.
+- **Si ya no tenía permiso,** porque se lo negaste desde Pi, no le quita ni le da nada. Si durante **Cortar todo** le sacás esa negación, la corta, anota lo que tiene en ese momento y eso repone.
 - **Si después del corte le diste otro permiso desde Pi,** no lo toca y lo dice. Negárselo de nuevo desde Pi no se distingue de este corte: **Devolver** le repone lo anotado.
 - **Las archivadas:** ahí no se les puede devolver. Al restaurarlas dicen que quedaron sin permiso, con un botón para devolvérselo.
 - **Las que se abrieron durante el corte** nacen de nuevo como siempre, salvo las que pudo abrir una que sigue cortada.
-- **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar.
+- **Los servidores MCP** vuelven cuando ninguna sin permiso los pueda usar. Si Pi se detuvo a mitad de camino, al arrancar termina lo que tocaste.
 - **Un rol de administrar prestado por un rato** no vuelve.
 
 ## Lo que cortar no deshace

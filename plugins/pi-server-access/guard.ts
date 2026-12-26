@@ -26,7 +26,7 @@ import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { AgentRow, Live, Preview, View } from "./contract.ts";
 import { each, over, soon, within, words } from "./limits.ts";
-import { AllMcp, Mcp } from "./mcp.ts";
+import { AllMcp, Mcp, type Without } from "./mcp.ts";
 import { accessPlugin } from "./plugin.ts";
 import { canLook, type Seen } from "./processes.ts";
 import { type Admin, Roles, type Root } from "./roles.ts";
@@ -68,12 +68,17 @@ export class Guard {
 	readonly #mcp: Mcp;
 	readonly #listeners = new Set<() => void>();
 	readonly #sessions = new Rows(AllSessions.name, () => this.#arrived());
-	readonly #servers = new Rows(AllMcp.name, () => this.#poke.mcp());
+	readonly #servers = new Rows(AllMcp.name, () => this.#heardServers());
 	readonly #lines = new Map<SessionId, Promise<unknown>>();
 	readonly #places = new Map<WorkspaceId, { name: string; kind: string }>();
 	readonly #ending = new Set<SessionId>();
-	/** Those there now that were looked at when they showed up. */
-	#here = new Set<SessionId>();
+	/** Those there now that were looked at when they showed up, and where each was. */
+	#here = new Map<SessionId, WorkspaceId>();
+	/** Those without the machine for which the MCP servers were looked at, and where each was then. */
+	readonly #checked = new Map<SessionId, WorkspaceId>();
+	/** Those cut since the last look at the MCP servers began. */
+	readonly #unlooked = new Set<SessionId>();
+	#serversSeen = "";
 	/** Those that nobody without the machine could have opened. */
 	readonly #free = new Set<SessionId>();
 	readonly #poke = { patrol: () => {}, mcp: () => {} };
@@ -192,7 +197,13 @@ export class Guard {
 		const admin = admins.get(session);
 		const note: Cut = {
 			...{ session, name, at: Date.now(), how: own.row === "none" && !own.may ? "denied" : how, row: own.row },
-			...{ admin: admin?.role === true, extras: admin?.extras.join("\n") ?? "", lowered: false, openers },
+			...{
+				admin: admin?.role === true,
+				extras: admin?.extras.join("\n") ?? "",
+				lowered: false,
+				openers,
+				taken: false,
+			},
 			...{ trouble: own.may ? "still" : "", unfinished: true },
 		};
 		await this.#write({ cuts: [note] });
@@ -210,11 +221,12 @@ export class Guard {
 		let trouble = "";
 		try {
 			await this.#roles.setRow(session, "none");
+			now = { ...note, taken: true };
 			const admin = lower ? (await this.#roles.admins()).get(session) : undefined;
 			if (admin !== undefined) {
 				if (admin.role) {
 					// Noted before it goes. One that a person gave it since the note is taken by a person too.
-					now = { ...note, admin: true, extras: admin.extras.join("\n"), lowered: true };
+					now = { ...now, admin: true, extras: admin.extras.join("\n"), lowered: true };
 					await this.#write({ cuts: [now] });
 				}
 				await this.#roles.lower(session, admin);
@@ -227,7 +239,8 @@ export class Guard {
 		if (trouble === "" && act !== null) said.push({ act, who, name });
 		now = { ...now, trouble };
 		await this.#write({ cuts: [now], notes: said });
-		this.#mcp.stale = true;
+		this.#checked.delete(session);
+		this.#unlooked.add(session);
 		this.#changed();
 		return now;
 	}
@@ -312,15 +325,22 @@ export class Guard {
 				if (isCut(note) && (note.unfinished || note.trouble !== "")) this.#end([session], true);
 				return;
 			}
-			// A person wrote it, and this never writes one that lets in while a note stands: it is that person's word.
-			if (own.person) {
+			if (own.person && note.taken) {
+				// This kept it out and never writes one that lets in while a note stands: it is a person's word.
 				if (note.trouble !== "changed") await this.#write({ cuts: [{ ...note, trouble: "changed" }] });
 				return;
 			}
 			if (note.trouble === "admin" && (await this.#roles.admins()).has(session)) return;
-			// Pi didn't give it before and does now, by nobody's word: only while it is taken from everyone is it cut.
-			if (note.how === "denied" && this.#everyoneAt === 0) return;
-			const again = await this.#take(note, { ...quiet, act: note.trouble === "" ? "cutAgain" : null });
+			if (note.how === "denied") {
+				// Pi didn't give it before and does now. Only while it is taken from everyone is it cut: from now, with what it
+				// has now.
+				if (this.#everyoneAt === 0 || own.person) return;
+				note = await this.#note(row, "all");
+				if (!isCut(note)) return;
+			}
+			// It was never taken: what it has now is what it had.
+			else if (!note.taken) note = { ...note, row: own.row };
+			const again = await this.#take(note, { ...quiet, act: note.taken ? "cutAgain" : null });
 			if (again.trouble === "") this.#end([session], true);
 		});
 	}
@@ -329,10 +349,32 @@ export class Guard {
 	#arrived(): void {
 		if (this.#root === undefined || over(this.#root)) return;
 		const rows = this.#rows();
-		for (const row of rows) if (!this.#here.has(row.session)) void this.#look(row);
-		// Back from the archive, one is new again.
-		this.#here = new Set([...(this.#sessions.whole ? [] : this.#here), ...rows.map(({ session }) => session)]);
+		let moved = false;
+		for (const row of rows) {
+			if (this.#here.get(row.session) === row.parent) continue;
+			void this.#look(row);
+			moved = true;
+		}
+		// Back from the archive, one is new again; somewhere else, it may use other MCP servers.
+		this.#here = new Map([
+			...(this.#sessions.whole ? [] : this.#here),
+			...rows.map(({ session, parent }) => [session, parent] as const),
+		]);
+		for (const [session, parent] of this.#checked)
+			if (this.#here.get(session) !== parent) this.#checked.delete(session);
+		if (moved) this.#poke.mcp();
 		this.#changed();
+	}
+
+	/** One made, moved or gone: what was looked at isn't any more. */
+	#heardServers(): void {
+		const seen = this.#servers.rows
+			.map(({ row, parent }) => `${row} ${parent}`)
+			.sort()
+			.join("\n");
+		if (seen !== this.#serversSeen) this.#checked.clear();
+		this.#serversSeen = seen;
+		this.#poke.mcp();
 	}
 
 	/** Settles one, now or at the next round. */
@@ -380,8 +422,10 @@ export class Guard {
 		await each(rows, (row) =>
 			this.#line(row.session, async () => {
 				const old = this.#notes.get(row.session);
-				const stands = old !== undefined && old.how !== "given" && (old.how !== "denied" || how === "all");
+				const stands = isCut(old);
 				let note = stands ? old : await this.#note(row, how);
+				// Cut by hand, it stays so when all is given back.
+				if (how === "one" && isCut(note)) note = { ...note, how };
 				// A person let it in since, in Pi, and cuts it again: what they gave it is what it had.
 				if (note.trouble === "changed") note = { ...note, row: (await this.#roles.own(row.session)).row };
 				if (!isCut(note)) return;
@@ -418,8 +462,8 @@ export class Guard {
 		const said: Noted[] = [];
 		const [own, admins] = await Promise.all([this.#roles.own(session), this.#roles.admins()]);
 		// What administers Pi gets in over the row this wrote, which is there still.
-		const left = !own.person && (!own.may || admins.has(session));
-		if (left && row !== "none") await this.#roles.setRow(session, row);
+		const left = !note.taken || (!own.person && (!own.may || admins.has(session)));
+		if (left && note.taken && row !== "none") await this.#roles.setRow(session, row);
 		if (!left || !quiet) said.push({ act: left ? "given" : "changed", who, name });
 		if (lowered) {
 			const changed = admins.has(session) || (await this.#roles.onPi(session));
@@ -495,35 +539,37 @@ export class Guard {
 		const notes = [...this.#notes.values()];
 		if (this.#everyoneAt === 0 && !notes.some(isCut))
 			await this.#write({ gone: notes.map(({ session }) => session) });
-		await this.#mcp.giveBack(
-			notes.filter(isCut).map(({ session }) => session),
-			new Set(this.#rows().map(({ session }) => session)),
-		);
+		await this.#mcp.giveBack(() => this.#without());
+	}
+
+	/** Those without the machine now, by what was taken. */
+	#without(): Without {
+		const there = new Set(this.#rows().map(({ session }) => session));
+		const cut = [...this.#notes.values()].filter(isCut).map(({ session }) => session);
+		return { here: cut.filter((one) => there.has(one)), away: cut.filter((one) => !there.has(one)) };
 	}
 
 	/** Turns off each MCP server with a program here that one without the machine could use. */
 	async #shut(): Promise<void> {
 		if (!this.#servers.whole) return;
-		const here = new Set(this.#rows().map(({ session }) => session));
-		const cut = [...this.#notes.values()].filter((note) => isCut(note) && here.has(note.session));
 		const servers = this.#servers.rows.map(({ row, name, parent }) => ({
 			...{ server: row as string as ThingId, name, place: parent },
 		}));
-		await this.#mcp.shut(
-			servers,
-			cut.map(({ session }) => session),
-		);
+		const seen = this.#serversSeen;
+		this.#unlooked.clear();
+		const were = this.#rows().filter(({ session }) => isCut(this.#notes.get(session)));
+		await this.#mcp.shut(servers, () => this.#without());
+		// Unless one moved, or a server did, meanwhile.
+		if (seen === this.#serversSeen)
+			for (const { session, parent } of were)
+				if (this.#here.get(session) === parent && !this.#unlooked.has(session)) this.#checked.set(session, parent);
 		this.#changed();
 	}
 
 	/** Turns one MCP server on again, once nobody without the machine is left for whom it was turned off. */
 	mcpOn(server: ThingId): Promise<void> {
 		return this.#inTurn(async () => {
-			await this.#mcp.giveBack(
-				[...this.#notes.values()].filter(isCut).map(({ session }) => session),
-				new Set(this.#rows().map(({ session }) => session)),
-				server,
-			);
+			await this.#mcp.giveBack(() => this.#without(), server);
 		});
 	}
 
@@ -631,7 +677,10 @@ export class Guard {
 					.flatMap((id) => (id === "" ? [] : [this.#notes.get(id as SessionId)?.name ?? ""]))
 					.join(", "),
 				ending:
-					!may && isCut(note) && (this.#ending.has(session) || (this.#mcp.stale && this.#servers.rows.length > 0)),
+					!may &&
+					isCut(note) &&
+					(this.#ending.has(session) ||
+						(!(this.#servers.whole && this.#servers.rows.length === 0) && this.#checked.get(session) !== parent)),
 				doors: isCut(note) ? this.#mcp.doorsOf(session) : [],
 				trouble: note === undefined || note.how === "given" ? "" : note.trouble,
 			};

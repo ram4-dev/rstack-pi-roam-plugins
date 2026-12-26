@@ -99,8 +99,9 @@ it("Balancer opens where it did, and what it opens is born without it", async ()
 			(await ctx.get(BalancerKind.contract, { workspace: at, thing })) as never,
 			tick as never,
 		) as never as Say;
+	// Without its brake: how busy this machine is now is not what is tested.
 	await w.as(w.owner, async (ctx) =>
-		(await balancer(w.pi, "edit", ctx)).setMachine!({ machine: shop, rule: { receives: "on" } }, ctx),
+		(await balancer(w.pi, "edit", ctx)).setMachine!({ machine: shop, rule: { receives: "on", brake: false } }, ctx),
 	);
 	const answer = await w.as(agentOf(asker), async (ctx) =>
 		(await balancer(asker, "use", ctx)).open!({ workspace: place, name: "Placed" }, ctx),

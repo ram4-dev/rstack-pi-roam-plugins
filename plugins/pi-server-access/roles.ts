@@ -59,13 +59,13 @@ export class Roles {
 		within(what, this.#runtime().host.root(fn, this.#root) as Promise<T>);
 
 	/** `fn` as the machine's owner. */
-	asOwner = <T>(what: string, fn: (own: Root) => Promise<T>): Promise<T> =>
-		within(
-			what,
-			this.#runtime().host.root(fn, this.#root, {
-				principal: { kind: "person", person: this.owner, name: "" },
-			}) as Promise<T>,
-		);
+	asOwner = <T>(what: string, fn: (own: Root) => Promise<T>): Promise<T> => within(what, this.asOwnerUnbound(fn));
+
+	/** The same, for as long as it takes: its caller says how long to wait. */
+	asOwnerUnbound = <T>(fn: (own: Root) => Promise<T>): Promise<T> =>
+		this.#runtime().host.root(fn, this.#root, {
+			principal: { kind: "person", person: this.owner, name: "" },
+		}) as Promise<T>;
 
 	/** The ticks the agents of `session` have on `thing`, seen from `workspace`. */
 	async ticks(session: SessionId, workspace: WorkspaceId, thing: ThingId | WorkspaceId): Promise<readonly string[]> {
