@@ -121,3 +121,22 @@ export function topOf(most: number): number {
 	const unit = 10 ** Math.floor(Math.log10(most));
 	return [1, 2, 5, 10].map((step) => step * unit).find((top) => top >= most)!;
 }
+
+/** From where a limit is news. */
+export const NEWS_AT = 90;
+const HOUR_MS = 3_600_000;
+export type RunningOut = {
+	readonly line: ProviderLimits;
+	readonly window: LimitWindow;
+	/** The same until it is renewed, though its provider tells the second a little differently each time. */
+	readonly mark: number;
+};
+/** What is about to run out now. */
+export const runningOut = (lines: readonly ProviderLimits[], now: number): RunningOut[] =>
+	lines
+		.filter((line) => line.at > 0 && !isStale(line, now))
+		.flatMap((line) =>
+			line.windows
+				.filter((window) => window.percent >= NEWS_AT && !isOver(window, now))
+				.map((window) => ({ line, window, mark: Math.round(window.resetsAt / HOUR_MS) * HOUR_MS })),
+		);

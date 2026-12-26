@@ -1,0 +1,133 @@
+# Tercera tanda: se escribió después del último cambio del freno, y no lo cambió.
+# negaciones
+Agregá el botón, no el menú.
+No subas nada hasta que te avise.
+Ese token no, usá el de lectura.
+{Eh,} no es por ahí, es por la otra función.
+Dejalo sin sombra, sin borde y sin ícono.
+Nunca le contestes a un cliente sin que yo lo lea.
+Que el agente pregunte, no que adivine.
+{Bueno,} si no entra, no insistas.
+No lo arregles, solo decime qué es.
+Ni se te ocurra tocar producción.
+Mandalo por Telegram, no por mail.
+Tampoco es para tanto, dejalo.
+Quiero el resumen, no la transcripción.
+{A ver,} por qué no me dejaste el link.
+Cancelá la tarea, no la sesión.
+Sin comentarios en el código, salvo los raros.
+No confíes en el cache, ni en el tuyo.
+Si el test no pasa, no lo saltees.
+Cerrá todo, excepto la terminal.
+Ningún cambio en la base, solo lectura.
+Está listo, pero no lo publiques.
+Hacelo vos, no se lo pases a otro.
+No, gracias.
+Eso no, lo otro.
+{Digamos,} no me cierra el diseño.
+# comandos y código
+Tirá un docker system prune, no un docker rmi.
+Agregá un try, un catch y un finally.
+Corré ls menos la en la carpeta de logs.
+Pasá de fetch a axios, no al revés.
+Hacé git reset --soft HEAD~1 y volvé a commitear.
+Poné el breakpoint en la línea del return, {eh,} antes del if.
+Exportá la variable PATH y recargá la shell.
+Buscá con fd, no con find.
+{Bueno,} ejecutá make clean y make.
+Convertí el callback en promesa, la promesa en await.
+Usá grid, no flex, para la grilla.
+Subí la imagen con el tag latest y el tag beta.
+Corré {en,} en paralelo los dos linters.
+Cambiá == por === en todo el módulo.
+Escribí un mock de la API, {digamos,} uno bien simple.
+Abrí package.json y sacá left-pad.
+Hacé un merge de main a la rama, no de la rama a main.
+Bajá el nivel de log a warn, no a error.
+Reemplazá var por let, y let por const donde se pueda.
+Agregá la migración, corrélá y mostrame el esquema.
+Clonalo con --depth 1, {eh,} es enorme.
+Si devuelve null, tirá un error, si devuelve undefined, no.
+Documentá la función sum, la función sub no.
+Corré strace, no ltrace.
+El alias gs hace git status, el gp hace git push.
+# nombres raros
+Decile a Ulises que mire Meilisearch.
+Pasá de Vercel a Coolify, no a Railway.
+Usá Bun, {eh,} Node lo dejamos para después.
+Probá Tauri, no Electron.
+{Bueno,} agregá a Ximena y a Yago al repo.
+Fijate si Plausible reemplaza a Matomo.
+Cambiá pino por winston, no por bunyan.
+Poné Caddy adelante, Traefik no.
+Instalá helix, no neovim.
+{A ver,} compará Mastra con LangGraph.
+Mové los backups de Backblaze a Hetzner.
+Sumá Vale, el linter de texto, al CI.
+Avisale a Vale que Vale ya anda.
+El dominio va en Porkbun, no en Namecheap.
+Usamos Biome, {digamos,} para formatear.
+Que Gemini lea el PDF, Codex que escriba.
+Pedile a Tadeo la clave de Resend.
+Sacá Sass, no Tailwind.
+Probá con gh, no con hub.
+El canal se llama Ahí Va, no Ahí Vamos.
+La librería es zod, con zeta, no joi.
+Migrá Cypress a Playwright, {eh,} sin apuro.
+Usá duckdb, no pandas.
+Bajá Zellij y sacá tmux.
+Contratá Hetzner, no OVH, para staging.
+# números, unidades y listas
+Quedan tres tareas, no dos.
+Achicá la foto a la mitad, no a un cuarto.
+Mandá el reporte los lunes, miércoles y viernes.
+{Eh,} subilo de cien a ciento veinte.
+Los colores son negro, verde y blanco.
+Dame dos opciones, no cinco.
+Son las ocho, las ocho y media como mucho.
+Poné 2 rem arriba y 3 em abajo.
+Cobrá quince por hora, {eh,} más impuestos.
+El código es cuatro, cuatro, siete, uno.
+Dejá un segundo de espera, no un minuto.
+Las etapas son idea, prueba, venta.
+Tiene que pesar menos de 50 kilobytes.
+Uno para vos, uno para mí.
+Corré el primero, el tercero y el quinto.
+# se corrige en voz alta: queda entero
+Escribile a soporte, no, perdón, a ventas.
+Cerrá la sesión vieja, digo, la nueva.
+Usá el modelo grande, no, el chico.
+Publicalo mañana, mejor pasado.
+Poné la barra a la izquierda, perdón, a la derecha.
+Se llama Tomás, no, Matías.
+El bug está en Safari, digo, en Firefox.
+Contale a Juan, no, a Pedro, lo del cambio.
+Son mil pesos, perdón, mil dólares.
+Hacelo con React, o mejor sin React.
+# muletillas y repeticiones
+{Eh, a ver,} pasame la lista de pendientes.
+{Bueno,} hagamos una prueba corta.
+Quiero ver {el,} el estado de cada oveja.
+{Digamos,} me gustaría algo más sobrio.
+{Podemos,} podemos dejarlo para mañana.
+Explicame {por,} por partes cómo funciona.
+{Mmm, bueno,} seguí con lo otro.
+El texto, {eh,} se corta en el celular.
+La idea, {digamos,} es que ande solo.
+Necesito {una,} una mano con el informe.
+{O sea,} se entiende poco.
+Te mando {las,} las capturas ahora.
+Anda bárbaro, {viste}.
+{Ah,} agregá también el modo oscuro.
+Me gusta {que,} que avise antes de borrar.
+# palabras que parecen muletillas y no lo son
+¿Este o el otro?
+Bueno está, mejor imposible.
+Decime si viste el correo.
+Andá, a ver, andá.
+No sé, digamos que veinte.
+Este año no, el que viene.
+Ah no, eso no.
+Cuando digo que no, es no.
+Un tipo raro, tipo serio.
+Es lo mismo, lo mismo de siempre.

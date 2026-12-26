@@ -246,6 +246,7 @@ export function Board({
 							hierarchy="tertiary"
 							onClick={() =>
 								void action.run(async (ctx) => {
+									await held.can.read!.act({ ...done.of!, place: "inbox", act: "unread" }, ctx);
 									await held.can.read!.settle({ ...done.of!, done: false }, ctx);
 									setDone(undefined);
 								})

@@ -62,6 +62,10 @@ const LOOKS_ES: Readonly<Record<string, string>> = {
 export const messages = captainsPlugin.messages({
 	en: {
 		captain: "Collie",
+		toldAnswered: "It answered",
+		toldFailed: "It failed",
+		toldLetBeShort: "Failed, and nobody looked",
+		toldLetBe: (collie: string) => `${collie} hasn't looked at it in half an hour.`,
 		captains: "Collies",
 		newCaptain: "New collie",
 		empty: "A collie herds a flock of sessions for you.",
@@ -336,9 +340,39 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Stopped",
 		sheep_pastando: "Free for more work",
 		neverReported: "Quiet, no report yet",
+		lobby: "Lobby",
+		lobbyField: (collies: number, sheep: number) =>
+			`A field with ${collies === 1 ? "one collie" : `${collies} collies`} and ${sheep === 1 ? "one sheep" : `${sheep} sheep`}. The list of collies says the same.`,
+		lobbyBroke: "The field couldn't be drawn. The list of collies says the same.",
+		lobbyNone: "There are no collies yet",
+		sheepWait: (count: number, more: boolean) =>
+			count === 1 && !more ? "1 sheep waits for you" : `${count}${more ? "+" : ""} sheep wait for you`,
+		sheepWork: (count: number) => `${count} working`,
+		sheepFail: (count: number) => `${count} failed`,
+		collieQuiet: "Quiet",
+		notKnown: "State not available",
+		notRead: "Answer not read yet",
+		openChat: "Open its chat",
+		role: "Role",
+		role_worker: "Worker",
+		role_verifier: "Verifier",
+		role_validation: "Validation",
+		role_architect: "Architect",
+		issueOn: "Issue",
+		reported: "Last report",
+		notReported: "None yet",
+		itsFlock: "Its flock",
+		notDrawn: (count: number) =>
+			count === 1
+				? "1 quiet one isn't in the field: there are many."
+				: `${count} quiet ones aren't in the field: there are many.`,
 	},
 	es: {
 		captain: "Collie",
+		toldAnswered: "Contestó",
+		toldFailed: "Falló",
+		toldLetBeShort: "Falló y nadie la miró",
+		toldLetBe: (collie: string) => `${collie} no la miró en media hora.`,
 		captains: "Collies",
 		newCaptain: "Nuevo collie",
 		empty: "Un collie arrea un rebaño de sesiones por vos.",
@@ -613,5 +647,31 @@ export const messages = captainsPlugin.messages({
 		sheep_dormida: "Detenida",
 		sheep_pastando: "Libre para más trabajo",
 		neverReported: "Quieta, sin informes todavía",
+		lobby: "Lobby",
+		lobbyField: (collies: number, sheep: number) =>
+			`Un campo con ${collies === 1 ? "un collie" : `${collies} collies`} y ${sheep === 1 ? "una oveja" : `${sheep} ovejas`}. La lista de collies dice lo mismo.`,
+		lobbyBroke: "No se pudo dibujar el campo. La lista de collies dice lo mismo.",
+		lobbyNone: "Todavía no hay collies",
+		sheepWait: (count: number, more: boolean) =>
+			count === 1 && !more ? "1 oveja te espera" : `${count}${more ? "+" : ""} ovejas te esperan`,
+		sheepWork: (count: number) => `${count} trabajando`,
+		sheepFail: (count: number) => (count === 1 ? "1 falló" : `${count} fallaron`),
+		collieQuiet: "Quieto",
+		notKnown: "Estado no disponible",
+		notRead: "Respuesta sin leer",
+		openChat: "Abrir su chat",
+		role: "Rol",
+		role_worker: "Worker",
+		role_verifier: "Verificador",
+		role_validation: "Validación",
+		role_architect: "Arquitecto",
+		issueOn: "Issue",
+		reported: "Último informe",
+		notReported: "Todavía ninguno",
+		itsFlock: "Su rebaño",
+		notDrawn: (count: number) =>
+			count === 1
+				? "1 quieta no está en el campo: son muchas."
+				: `${count} quietas no están en el campo: son muchas.`,
 	},
 });

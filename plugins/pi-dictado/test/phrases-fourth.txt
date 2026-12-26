@@ -1,0 +1,133 @@
+# Cuarta tanda, también nueva, después de tocar cómo se tratan dos muletillas seguidas. El freno no cambió desde acá.
+# negaciones y órdenes opuestas
+Aprobá la PR, no la rechaces.
+{Eh, bueno,} no apruebes nada sin leerlo.
+Dejá swc, no babel.
+No hagas commit, hacé stash.
+{Bueno, eh,} no quiero otra tabla, quiero otra columna.
+Desactivá el plugin, no lo desinstales.
+{A ver, bueno,} por qué no arrancó el cron.
+Que no se entere el cliente, {digamos,} todavía.
+Sacá los acentos, no las eñes.
+Nunca corras eso en producción, en staging sí.
+No es urgente, pero no lo olvides.
+Contestale que no, y que no insista.
+Probá primero sin plugins, después con todos.
+No quiero ver ni un warning.
+Bajalo, no lo instales.
+Tirá la rama local, la remota no.
+{Eh,} ojo que no es la misma clave.
+Si no es viernes, deployá, si es viernes, no.
+Que revise otro, no el que lo escribió.
+Ponelo en privado, no en público.
+No me traduzcas los nombres de variables.
+Cambiá solo el título, nada más.
+Eso no se toca, {eh,} ni por error.
+Agregale un test, no un comentario.
+No, eso ya lo probamos.
+# comandos y código
+{Eh, a ver,} hacé un git log corto.
+Corré pytest menos k login, no todo.
+Pasá los imports a relativos, no a absolutos.
+Usá pg_dump, {eh,} no copies los archivos.
+Hacé un curl a la salud del server.
+Poné strict en true, no en false.
+Escribí el enum con guiones, no con mayúsculas.
+Llamá a init, a load y a run.
+{Bueno,} limpiá los volúmenes de docker.
+Bajá el log de hoy con scp.
+Convertí ese for en un map, el while no.
+Mové la constante a config, {digamos,} al principio.
+Usá async iterators, no callbacks.
+Corré {las,} las migraciones para atrás.
+Creá el bucket con terraform apply.
+Volvé atrás el último commit, no los dos últimos.
+Agregá el header authorization, no el cookie.
+Borrá el container, {eh,} la imagen dejala.
+Hacé un grep de error, warn y fatal.
+El flag es menos menos force, no menos f.
+Copiá el dist a la carpeta public.
+Corré {con,} con sudo el instalador.
+Si el exit code es uno, reintentá, si es dos, no.
+Renombrá el hook a use take, no a use record.
+Cerrá el socket antes de borrar el archivo.
+# nombres raros
+Pedile a Guido que mire lo de Axiom.
+Sacá Pinia y dejá Vuex.
+Usá podman, no nerdctl.
+{Bueno, eh,} avisale a Nerea que ya está.
+Cambiá Fastify por Hono, no por Koa.
+El bug es de Firefox, no de Safari.
+Probá gofumpt, {eh,} gofmt ya lo corrimos.
+Sumá a Bautista y a Benja, a Bruno no.
+Pasá el dominio de Gandi a Cloudflare.
+Fijate en Datadog, no en Grafana.
+Usá mosh, no ssh, cuando viajo.
+Reemplazá nodemon por watchexec.
+Mandáselo a Eli, no a Elu.
+El modelo es Gemma, no Gemini.
+Instalá lazygit, btop y dust.
+Abrí Figma, no Penpot.
+El perro se llama Bueno.
+Agregá Tinybird a la lista, {digamos,} para probarlo.
+Migrá las colas de Rabbit a NATS.
+{A ver,} comparame Neon con PlanetScale.
+Usá pdm, no poetry.
+Llamalo Collie, no Border.
+Buscá en Hacker News lo de Zig.
+Poné Inter, no Roboto.
+Hablá con Teo, Leo no puede.
+# números, unidades y listas
+Dejá cuatro columnas, no cinco.
+{Eh,} poné el margen en doce píxeles.
+Son mil cien, no mil diez.
+La cita es el 3 a las 15, no a las 13.
+Ordená por precio, por fecha y por nombre.
+Dame los diez primeros, no los diez últimos.
+Subí el sueldo un ocho por ciento.
+Hacé tres versiones, una corta, una media y una larga.
+Que pese un mega, no diez.
+El pin es dos, dos, cuatro, seis.
+Bajá el brillo al veinte, {eh,} de noche.
+Contá hasta tres y cortá.
+Agendá una hora, no media.
+Cobrales en dólares, no en pesos.
+La ruta tiene seis pasos, sacale uno.
+# se corrige en voz alta: queda entero
+Pasalo a la rama dev, no, perdón, a main.
+Llamá a Sofi, digo, a Flor.
+Hacelo en Figma, no, mejor en papel.
+Usá el puerto 80, perdón, el 443.
+El archivo es config, no, settings.
+Mandalo ahora, o mejor a la tarde.
+Borrá la primera, digo, la última.
+Cerrá el Inbox, no, el Mail.
+Era Android, perdón, iOS.
+Que lo haga Codex, no, mejor Claude.
+# muletillas y repeticiones
+{Bueno, a ver,} arranquemos por el logo.
+{Eh,} me gusta, pero {es que,} es que queda chico.
+{Hay que,} hay que avisarle a todos.
+Pasame {el,} el número de la reserva.
+La foto, {este,} quedó cortada abajo.
+{Mmm, eh,} mostrame otra opción.
+Armá una lista {de,} de cosas para hoy.
+{O sea,} está bien así.
+Decime {cuándo, eh,} cuándo sale la próxima versión.
+El color, {digamos,} es muy fuerte.
+Está bastante mejor, {viste}.
+{Quiero que,} quiero que lo leas en voz alta.
+{Ah, bueno,} entonces seguí vos.
+Ponele {un,} un título más corto.
+Buscá la nota {que, eh,} que te pasé ayer.
+# palabras que parecen muletillas y no lo son
+Ese no, este.
+Bueno para nada.
+Viste mal, fijate de nuevo.
+{A ver,} a ver.
+Digamos basta.
+Este finde no trabajo.
+Es así, así lo quiero.
+No, no, no.
+Lo digo y lo repito.
+Mejor no.

@@ -47,6 +47,14 @@ export type SourceRow = {
 	readonly draft?: boolean;
 	/** Something else to say of it, in a few words. */
 	readonly note?: string;
+	/** Where it is: pressed, one goes there, and `View` isn't drawn. */
+	readonly href?: string;
+	/** What it is about, `session:<id>` say: of several rows about the same, from any service, one shows. */
+	readonly about?: string;
+	/** Whose it is, when it is a program that repeats itself: several of one show together. */
+	readonly origin?: string;
+	/** Of a service with `asides`: put aside at this, only a greater one asks again; left out: `at`. */
+	readonly mark?: number;
 	readonly acts: readonly SourceAct[];
 	readonly also?: readonly LaterAct[];
 	/** Found by a message's words: which one, for `View`. */
@@ -81,6 +89,11 @@ export type Source = {
 	readonly Icon: ComponentType;
 	/** `false`: one can't answer from here yet. */
 	readonly answers?: false;
+	/**
+	 * It has no place of its own for what the person put aside: it says what there is, and the Inbox remembers. `act` hears
+	 * `done` some seconds after, once it isn't taken back, for what else there is to do.
+	 */
+	readonly asides?: true;
 	/**
 	 * Draws nothing: it tells what there is, again each time it changes. `instead`: the Inbox shows it, so while this is
 	 * drawn the service leaves its own entry out of the bar; gone, for whatever reason, it is back.

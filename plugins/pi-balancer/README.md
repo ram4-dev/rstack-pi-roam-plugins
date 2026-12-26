@@ -139,7 +139,7 @@ La sesión creada espera un mensaje, igual que con la herramienta normal.
 
 ## Con Collies
 
-Desde Collies 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Desde 0.15.0, si no hay lugar la sesión espera en la cola; con uno anterior, falla con el motivo. Los contratos son registros de Collies, `ram4.captains.crew-placer` y `crew-queue`, copiados acá en `captains.ts` y `crew-queue.ts`. El aviso de que llegó su turno es de este plugin: `contract.server.ts`. Con un Collies anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
+Desde Collies 0.6.0, si este plugin está instalado y configurado, `start` le pide la máquina y responde `placed`: dónde, por qué y qué descartó. Desde 0.16.0, si no hay lugar la sesión espera en la cola; con uno anterior, falla con el motivo. Los contratos son registros de Collies, `ram4.captains.crew-placer` y `crew-queue`, copiados acá en `captains.ts` y `crew-queue.ts`. El aviso de que llegó su turno es de este plugin: `contract.server.ts`. Con un Collies anterior, o sin él, el balanceador funciona igual para los demás agentes; el log de Pi anota una vez `registry_undeclared`, sin consecuencias.
 
 ## Con Automatizaciones
 

@@ -6,6 +6,10 @@
 - A run that waited a day for room fails, and its owner is told. That doesn't count towards pausing it.
 - An automation made in the first moments of a new Pi no longer makes it look like a copy, with none running until a person confirmed it.
 
+## [0.2.4]
+
+- With the Inbox on, an automation that failed, paused by itself or waits for room shows there, with the notices you asked for: one row for each automation. The sign in the sidebar's entry goes away meanwhile.
+
 ## [0.2.3]
 
 - The sidebar's entry shows with the sidebar when Pi is opened again, without waiting for the server.

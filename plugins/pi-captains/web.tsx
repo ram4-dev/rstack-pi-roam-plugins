@@ -8,10 +8,18 @@ import { Captain, CaptainView, LogbookKind } from "./contract.ts";
 import { CaptainPanelParts } from "./contract.web.ts";
 import { CaptainIcon } from "./icon.tsx";
 import { captainRoute } from "./issue-route.ts";
+import { LobbyIcon } from "./lobby-button.tsx";
+import { LobbyKind, LobbyView } from "./lobby-contract.ts";
+import { LobbyPage } from "./lobby-page.tsx";
+import { lobbyRoute } from "./lobby-route.ts";
 import { LOGBOOK_READ, LogbookSettings } from "./logbook-panel.tsx";
 import { messages } from "./messages.ts";
+import { SOURCE } from "./source.tsx";
+import { CaptainsSource } from "./source.web.ts";
 
 export default defineFacet((host, self) => {
+	host.serve(CaptainsSource, { compose: ([first]) => first?.value });
+	self.contribute(CaptainsSource, SOURCE);
 	host.serve(CaptainPanelParts, {
 		compose: (table, { report }) =>
 			[...collectedByKey(table, ({ part }) => part, report).values()]
@@ -29,6 +37,20 @@ export default defineFacet((host, self) => {
 		icon: MenuBookIcon,
 		views: [],
 		settings: { component: LogbookSettings, read: LOGBOOK_READ },
+	});
+	thingPage(self, LobbyKind, {
+		title: messages.message("lobby"),
+		icon: LobbyIcon,
+		views: [
+			{
+				id: LobbyView,
+				title: messages.message("lobby"),
+				area: "main",
+				component: LobbyPage,
+				route: lobbyRoute,
+				read: [],
+			},
+		],
 	});
 	self.contribute(CodingRailSections, [CAPTAINS_SECTION]);
 	self.contribute(CodingRailActions, [CHANGE_ICON]);
