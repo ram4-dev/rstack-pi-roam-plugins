@@ -113,12 +113,14 @@ export const EMPTY_OWED: OwedAll = {
 };
 
 /** What the panel, the Inbox and the collie read. */
-export const Owed = obj({ every: int(), late: int(), silent: int(), rows: arr(OwedShown) });
+export const Owed = obj({ every: int(), late: int(), silent: int(), lift: bool(), rows: arr(OwedShown) });
 export type Owed = Static<typeof Owed>;
 export const OwedTimes = obj({
 	every: opt(int({ min: 0, max: 24 * 60 })),
 	late: opt(int({ min: 0, max: 7 * 24 * 60 })),
 	silent: opt(int({ min: 0, max: 7 * 24 * 60 })),
+	/** Whether a session whose process fell is started again. */
+	lift: opt(bool()),
 });
 
 export const Attend = obj({

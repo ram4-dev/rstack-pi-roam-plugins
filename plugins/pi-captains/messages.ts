@@ -356,6 +356,10 @@ export const messages = captainsPlugin.messages({
 		owedSilent: "Sessions with no signs",
 		owedSilentHint:
 			"The collie is told once when a session at work shows nothing new for this long, or its process went down. One running a command doesn't count.",
+		owedLift: "Start fallen sessions again",
+		owedLiftHint:
+			"Once for each fall; its work goes on where it was, and the collie is told. If it falls again within the hour, it is only told.",
+		lastEntry: "Last new entry",
 		owedNever: "Never",
 		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "A collie isn't attending to its flock",
@@ -693,6 +697,10 @@ export const messages = captainsPlugin.messages({
 		owedSilent: "Sesiones sin señales",
 		owedSilentHint:
 			"El collie recibe un aviso cuando una sesión que trabaja no muestra nada nuevo en este tiempo, o si se cayó su proceso. Una que corre un comando no cuenta.",
+		owedLift: "Levantar sesiones caídas",
+		owedLiftHint:
+			"Una vez por caída; el trabajo sigue donde estaba y el collie se entera. Si vuelve a caer dentro de la hora, solo se le avisa.",
+		lastEntry: "Última entrada",
 		owedNever: "Nunca",
 		owedMinutes: (count: number) => (count < 60 ? `${count} min` : `${count / 60} h`),
 		unattended: "Un collie no está atendiendo a su rebaño",

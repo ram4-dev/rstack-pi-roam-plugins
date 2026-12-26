@@ -105,6 +105,23 @@ it("goes on from 0.15.0, back to it, and on again", { skip: hasCommit(OLD) ? fal
 		await apply(putNew);
 		assert.deepEqual(await waiting(), []);
 		assert.equal(await look(600), null, "what came before is told to nobody again");
+		// A collie still on the older code lists its flock as it knew it, without what came since.
+		const captain = await readBook(
+			LogbookKind,
+			async (book, ctx) => (await until(book.book, () => true, ctx)).captain!,
+		);
+		const listed = await t.host.root(
+			async (ctx) => {
+				const book = await ctx.get(old.LogbookKind.contract, { workspace: captain, thing });
+				return withTicks(book, "work")!.listCrew({}, ctx);
+			},
+			context,
+			{ principal: { kind: "worker", session: captain } },
+		);
+		assert.deepEqual(
+			listed.map((row) => "lastEntryAt" in row),
+			[false, false],
+		);
 		// Sessions still on the older code report as they did.
 		await report(old.LogbookKind, a, "after-a");
 		await report(LogbookKind, b, "after-b");

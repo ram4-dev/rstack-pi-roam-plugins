@@ -102,7 +102,8 @@ export function captainTools(
 			name: named("list-crew"),
 			scope: "main",
 			description:
-				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report.",
+				"Lists your flock's sessions now, each with its state, role, machine and the start of its newest report. " +
+				"`lastEntryAt`: when anything new last came of it (ms); a long command shows nothing until it ends.",
 			parameters: obj({}),
 			structuredOutputSchema: arr(CrewRow),
 			replay: "safe",

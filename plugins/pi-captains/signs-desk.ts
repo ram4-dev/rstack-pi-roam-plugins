@@ -3,6 +3,7 @@
 
 import {
 	arr,
+	bool,
 	type Ctx,
 	EpochMs,
 	epochNow,
@@ -29,10 +30,10 @@ import { AgentKind, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { LogbookKind } from "./contract.ts";
 import { Books, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
-import { DEFAULT_SILENT } from "./owed-contract.ts";
+import { CollieEar, DEFAULT_SILENT } from "./owed-contract.ts";
 import { inTime } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { type Known, lastOf, noSign, noSignText, type Unseen } from "./signs.ts";
+import { fellText, type Known, lastOf, noSign, noSignText, type Unseen } from "./signs.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -43,6 +44,9 @@ const Kept = obj({
 	given: arr(obj({ session: SessionId, at: EpochMs })),
 	/** Told already, by the newest sign there was then: with a newer one it may be told again. */
 	told: arr(obj({ session: SessionId, last: EpochMs })),
+	/** Whether a fallen one is started again, and which were: `told`: its collie heard what came of it. */
+	lift: bool(),
+	lifted: arr(obj({ session: SessionId, at: EpochMs, was: str(), told: bool() })),
 	/** On its way to the collie: sent again after a cut, it is placed once. */
 	sending: union([obj({ id: str(), text: str() }), nul()]),
 });
@@ -51,12 +55,15 @@ type Kept = Static<typeof Kept>;
 export const Signs = captainsPlugin.thingValue(LogbookKind, "signs", {
 	version: 1,
 	schema: Kept,
-	empty: { silent: DEFAULT_SILENT, given: [], told: [], sending: null },
+	empty: { silent: DEFAULT_SILENT, given: [], told: [], lift: true, lifted: [], sending: null },
 });
 
 const LOOK_MS = 5 * MINUTE;
 /** Pi starts a fallen process again by itself where somebody watches it, and all of them after a restart: so long. */
 const FALLEN_MS = 5 * MINUTE;
+/** Started again, it is given so long to show whether it stays up; and within the hour it isn't started twice. */
+const PROVED_MS = 2 * MINUTE;
+const HOUR_MS = 60 * MINUTE;
 /** Since when each was seen down. */
 const downAt = new Map<SessionId, number>();
 /** Those that could not be read, so that it is reported once. */
@@ -67,6 +74,16 @@ export const stoppedNow = (own: {
 	readonly attention: string;
 	readonly summary?: { readonly run?: unknown } | null | undefined;
 }) => own.attention === "none" && own.summary?.run === "stopped";
+
+/** What the agents of `session` do, as its process last said, and the time of their newest entry (`null`: none yet). */
+export async function conversationsOf(session: SessionId, root: Root) {
+	const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
+	const { rows } = await until(list, (all) => all.rows.length > 0, root);
+	const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
+	const { rows: conversations } = await until(agent.conversations, () => true, root);
+	const newest = Math.max(0, ...conversations.map(({ lastActivityAt }) => lastActivityAt));
+	return { conversations, lastEntryAt: newest === 0 ? null : (newest as EpochMs) };
+}
 
 /** The process of `session`, as Pi's runner has it now. */
 export function processOf(runner: WorkerRunner | undefined, session: SessionId): Pick<Known, "process" | "why"> {
@@ -93,10 +110,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 	/** As the server has it: nothing here reaches the session's process. */
 	const known = (session: SessionId, given: number | null, ctx: Root): Promise<Known> =>
 		asServer(async (root) => {
-			const { list } = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
-			const { rows } = await until(list, (all) => all.rows.length > 0, root);
-			const agent = await root.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
-			const { rows: conversations } = await until(agent.conversations, () => true, root);
+			const { conversations } = await conversationsOf(session, root);
 			return {
 				given,
 				busy: conversations.flatMap(({ run, lastActivityAt }) => {
@@ -135,9 +149,10 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			change((kept) => {
 				kept.given = [...kept.given.filter((each) => each.session !== session), { session, at: epochNow() }];
 			}, ctx),
-		setSilent: (silent: number, ctx: Root) =>
+		set: (to: { readonly silent?: number | undefined; readonly lift?: boolean | undefined }, ctx: Root) =>
 			change((kept) => {
-				kept.silent = silent;
+				kept.silent = to.silent ?? kept.silent;
+				kept.lift = to.lift ?? kept.lift;
 			}, ctx),
 		/** Does what is due at `now`; how long until the next look, `null`: nobody has work. */
 		look: async (home: WorkspaceId, now: EpochMs, ctx: Root): Promise<number | null> => {
@@ -148,9 +163,9 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 			// Put away, all of it or the collie alone: nobody to tell.
 			const own = flock.get(captain)?.presence;
 			if (!flock.delete(captain)) return kept.given.length === 0 ? null : 60 * MINUTE;
-			// Stopped, nothing of this starts it again: it is told once somebody wrote to it.
-			if (own?.kind === "present" && stoppedNow(own)) return LOOK_MS;
-			if (kept.sending !== null) await send(captain, kept.sending, ctx);
+			// Stopped, nothing of this starts it again: it is told once somebody wrote to it. Its flock works on.
+			const mute = own?.kind === "present" && stoppedNow(own);
+			if (kept.sending !== null && !mute) await send(captain, kept.sending, ctx);
 			const given = new Map(kept.given.map(({ session, at }) => [session, at]));
 			// A report may be of the run before what it was given last: what it does then says the rest.
 			const reports = new Map(book.value.value.reports.map(({ session, at }) => [session, at]));
@@ -159,9 +174,13 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				return at === undefined || (reports.get(session) ?? 0) >= at ? null : at;
 			};
 			const over = new Set<SessionId>();
+			const lifted = new Map(kept.lifted.map((each) => [each.session, each]));
+			const lifts: { session: SessionId; was: string }[] = [];
 			const at = [...flock].filter(
 				([session, { presence }]) =>
-					given.has(session) || (presence.kind === "present" && presence.attention === "working"),
+					given.has(session) ||
+					lifted.get(session)?.told === false ||
+					(presence.kind === "present" && presence.attention === "working"),
 			);
 			const after = kept.silent * MINUTE;
 			const waits: number[] = [];
@@ -188,6 +207,19 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				unread.delete(session);
 				const sign = noSign(known, now, after);
 				if (sign?.kind !== "down") downAt.delete(session);
+				const last = lifted.get(session);
+				if (last?.told === false) {
+					const left = last.at + PROVED_MS - now;
+					if (left > 0) waits.push(left);
+					else if (mute) waits.push(LOOK_MS);
+					else {
+						const kind = sign?.kind === "down" ? ("fellAgain" as const) : ("goesOn" as const);
+						const seen = { kind: sign?.kind ?? "still", last: lastOf(known) || last.at };
+						unseen.push({ session, name, known, sign: seen, did: { kind, was: last.was } });
+						waits.push(LOOK_MS);
+					}
+					continue;
+				}
 				if (known.busy.length === 0 && known.given === null) {
 					// It rests. What waited in its queue starts at once.
 					if (now - (reports.get(session) ?? 0) < 2 * MINUTE) waits.push(MINUTE);
@@ -207,11 +239,21 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 							continue;
 						}
 					}
-					unseen.push({ session, name, sign, known });
+					const again = last !== undefined && now - last.at < HOUR_MS;
+					if (sign.kind === "down" && kept.lift && !again) {
+						lifts.push({ session, was: fellText(known) });
+						waits.push(PROVED_MS);
+					} else if (mute) waits.push(LOOK_MS);
+					else
+						unseen.push({
+							...{ session, name, sign, known },
+							did: sign.kind === "down" && again && kept.lift ? { kind: "left" } : undefined,
+						});
 				}
 			}
 			for (const session of downAt.keys())
 				if (flock.has(session) && !at.some(([one]) => one === session)) downAt.delete(session);
+			const isLifted = (session: SessionId) => lifts.some((each) => each.session === session);
 			const sending = unseen.length === 0 ? null : { id: uuidv7(), text: noSignText(unseen, now) };
 			await change((kept) => {
 				kept.given = kept.given.filter(
@@ -227,10 +269,35 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						({ session }) =>
 							at.some(([one]) => one === session) && !unseen.some((each) => each.session === session),
 					),
-					...unseen.map(({ session, sign }) => ({ session, last: sign.last as EpochMs })),
+					// Of one that goes on, what comes next is news.
+					...unseen
+						.filter(({ did }) => did?.kind !== "goesOn")
+						.map(({ session, sign }) => ({ session, last: sign.last as EpochMs })),
+				];
+				// Kept before they are started: cut off in between, what came of it is looked at all the same.
+				kept.lifted = [
+					...kept.lifted
+						.filter(
+							({ session, at, told }) =>
+								flock.has(session) && (!told || now - at < HOUR_MS) && !isLifted(session),
+						)
+						.map((each) =>
+							unseen.some(({ session, did }) => session === each.session && did !== undefined)
+								? { ...each, told: true }
+								: each,
+						),
+					...lifts.map((each) => ({ ...each, at: now, told: false })),
 				];
 				if (sending !== null) kept.sending = sending;
 			}, ctx);
+			for (const { session } of lifts) {
+				downAt.delete(session);
+				// Asked anything, its process starts and goes on with its work. Whether it does is seen at the next look.
+				await asServer(
+					async (root) => (await root.get(CollieEar, { session })).fates({ ids: [] }, root),
+					ctx,
+				).catch(() => ctx.abortSignal?.throwIfAborted());
+			}
 			if (sending !== null) {
 				await send(captain, sending, ctx);
 				waits.push(LOOK_MS);

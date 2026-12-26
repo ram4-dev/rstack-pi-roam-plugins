@@ -7,8 +7,9 @@
 - A Stop of the collie loses no report. While it is stopped nothing is sent again until somebody writes to it; then what it never had goes to it whole. If its process went down, it is started again when a report is due.
 - If a report has waited for an hour, the collie's owner gets one notice in Pi's Inbox, which says what the collie is doing.
 - The **Flock** tab says which reports wait, for whom and since when, and an editor can mark them as attended. What waits for the owner shows in the Inbox plugin too.
-- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
-- The three times are in the collie's setup, and can be turned off.
+- A session that has work and shows no signs of it no longer goes unnoticed: the collie gets one message when its process went down, when it is at work with nothing new for an hour, or when it stopped without a report. A fallen one is started again once, and the message says what came of it; if it falls again within the hour, it is left so and told. A command that runs, however long, is not that. Looking starts no process and asks the session nothing.
+- `list_crew` and the **Flock** tab say when anything new last came of a session at work.
+- The three times are in the collie's setup, and can be turned off, as starting fallen sessions again can.
 - Reports from before the update are not sent again.
 
 ## [0.16.0]

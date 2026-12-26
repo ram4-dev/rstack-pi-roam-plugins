@@ -48,14 +48,28 @@ export type Unseen = {
 	readonly name: string;
 	readonly sign: NoSign;
 	readonly known: Known;
+	/** What was done about it, in place of what is said of its sign. */
+	readonly did?: Did | undefined;
 };
+/** `was`: how it fell, as `fellText` said it then. */
+export type Did =
+	| { readonly kind: "goesOn" | "fellAgain"; readonly was: string }
+	/** It fell again within the hour of being started again: left as it is. */
+	| { readonly kind: "left" };
+
+const doingOf = ({ busy }: Known) =>
+	busy.map(({ step, tools }) => (step === "tools" ? `running ${tools.join(", ")}` : step)).join("; ");
+
+/** How a session's process fell, kept for the message that tells what came of starting it again. */
+export function fellText(known: Known): string {
+	const doing = doingOf(known);
+	return `its process went down${known.why === "" ? "" : ` (${known.why})`}${doing === "" ? "" : ` while it was at work (${doing})`}`;
+}
 
 /** One message for all of them. */
 export function noSignText(all: readonly Unseen[], now: number): string {
-	const lines = all.map(({ session, name, sign, known }) => {
-		const doing = known.busy
-			.map(({ step, tools }) => (step === "tools" ? `running ${tools.join(", ")}` : step))
-			.join("; ");
+	const lines = all.map(({ session, name, sign, known, did }) => {
+		const doing = doingOf(known);
 		const what = {
 			down:
 				`its process is down${known.why === "" ? "" : ` (${known.why})`}, so it does nothing` +
@@ -64,13 +78,22 @@ export function noSignText(all: readonly Unseen[], now: number): string {
 			quiet: "it isn't at work, and sent no report of what you gave it",
 		}[sign.kind];
 		const last = `Last sign: ${new Date(sign.last).toISOString()}, ${minutes(now - sign.last)} ago.`;
-		return `- ${JSON.stringify(name)} (session ${session}): ${what}. ${last}`;
+		const done = {
+			goesOn: `. It was started again, and ${known.busy.length > 0 ? "goes on with its work" : "has ended its work since"}`,
+			fellAgain: ". It was started again once, and is down again: it is left so",
+			left: ". It had been started again less than an hour before, so this time it is left so",
+		};
+		const said =
+			did === undefined ? what : `${did.kind === "left" ? "its process went down again" : did.was}${done[did.kind]}`;
+		return `- ${JSON.stringify(name)} (session ${session}): ${said}. ${last}`;
 	});
 	return [
 		all.length === 1
 			? "No signs from a session of your flock that has work:"
 			: `No signs from ${all.length} sessions of your flock that have work:`,
 		...lines,
-		"You are told once. `read_crew({ session })` shows what it last said, and starts a process that is down: its work goes on where it was. Else tell it, stop it or release it.",
+		all.every(({ did }) => did?.kind === "goesOn")
+			? "You are told once, and need do nothing."
+			: "You are told once. `read_crew({ session })` shows what it last said, and starts a process that is down: its work goes on where it was. Else tell it, stop it or release it.",
 	].join("\n");
 }

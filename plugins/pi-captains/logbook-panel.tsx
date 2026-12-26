@@ -258,7 +258,7 @@ function OwedRows({ home, readOnly }: { readonly home: WorkspaceId; readonly rea
 	const held = thing.kind === "ready" ? thing.held : undefined;
 	const action = useAction(held);
 	if (held === undefined) return null;
-	const { every, late, silent } = held.data.owed;
+	const { every, late, silent, lift } = held.data.owed;
 	const edit = readOnly ? undefined : held.can.edit;
 	const row = (
 		key: "every" | "late" | "silent",
@@ -284,6 +284,17 @@ function OwedRows({ home, readOnly }: { readonly home: WorkspaceId; readonly rea
 			{row("every", t("owedEvery"), t("owedEveryHint"), every, EVERY)}
 			{row("late", t("owedLate"), t("owedLateHint"), late, LATE)}
 			{row("silent", t("owedSilent"), t("owedSilentHint"), silent, SILENT)}
+			{silent === 0 ? null : (
+				<SwitchRow
+					checked={lift}
+					data={{ "data-captain-lift": lift ? "on" : "off" }}
+					description={t("owedLiftHint")}
+					label={t("owedLift")}
+					{...(edit === undefined
+						? {}
+						: { onChange: (next: boolean) => action.run((ctx) => edit.setOwed({ lift: next }, ctx)) })}
+				/>
+			)}
 			<ErrorLine text={action.error} />
 		</>
 	);

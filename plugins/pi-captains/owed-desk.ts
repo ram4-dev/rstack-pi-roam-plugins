@@ -470,8 +470,11 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 }
 
 /** What is told of them: without the reports whole, and without how they went. */
-export const shownOwed = ({ every, late, rows }: OwedAll, silent: number): Owed => ({
-	...{ every, late, silent },
+export const shownOwed = (
+	{ every, late, rows }: OwedAll,
+	{ silent, lift }: { readonly silent: number; readonly lift: boolean },
+): Owed => ({
+	...{ every, late, silent, lift },
 	rows: rows.map(({ run, session, name, outcome, at, start, state, note, since, on, until }) => ({
 		...{ run, session, name, outcome, at, start, state, note, since, on, until },
 	})),

@@ -5,6 +5,7 @@
 import {
 	arr,
 	bool,
+	EpochMs,
 	editor,
 	type IdOf,
 	int,
@@ -136,13 +137,19 @@ const CrewRowV5 = obj({ ...CREW_ROW, role: union([CrewRoleV5, nul()]), machine: 
 export const CrewRole = oneOf("worker", "verifier", "validation", "architect");
 export type CrewRole = Static<typeof CrewRole>;
 
-/** A crew session as the captain lists it. */
-export const CrewRow = obj({
+const CREW_ROW_V6 = {
 	...CREW_ROW,
 	/** The role it was started in; `null`: none was given. */
 	role: union([CrewRole, nul()]),
 	/** The name of the machine it works on now. */
 	machine: union([str(), nul()]),
+};
+const CrewRowV6 = obj(CREW_ROW_V6);
+/** A crew session as the captain lists it. */
+export const CrewRow = obj({
+	...CREW_ROW_V6,
+	/** When its newest entry came, its subagents' too: at work, how long nothing new was seen. */
+	lastEntryAt: union([EpochMs, nul()]),
 });
 
 const CrewPost = obj({ session: SessionId, role: CrewRole });
@@ -395,7 +402,7 @@ const LogbookKindV5 = LogbookKindV4.evolve((e) =>
 const LogbookKindV6 = LogbookKindV5.evolve((e) =>
 	e
 		.method("start", obj({ ...START, issue: opt(union([int({ min: 1 }), IssueRef])), ...PLACE_ASKED }), Started)
-		.result("listCrew", arr(CrewRow)),
+		.result("listCrew", arr(CrewRowV6)),
 );
 
 /** Version 7: the way each issue of GitHub came, for the map. */
@@ -559,6 +566,7 @@ const LogbookKindV10 = LogbookKindV9.evolve((e) =>
 export const LogbookKind = LogbookKindV10.evolve((e) =>
 	e
 		.addState("owed", Owed)
+		.result("listCrew", arr(CrewRow))
 		/** Those that ended, the newest last. */
 		.addMethod("owedPast", obj({}), arr(OwedPast))
 		.addMethod("attend", obj({ reports: arr(Attend, { min: 1, max: 100 }) }), arr(Attended))

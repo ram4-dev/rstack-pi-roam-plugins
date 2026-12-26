@@ -53,7 +53,7 @@ import { Oweds, owedOf, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
 import { captainsPlugin } from "./plugin.ts";
-import { Signs, signsOf } from "./signs-desk.ts";
+import { conversationsOf, Signs, signsOf } from "./signs-desk.ts";
 import { Copies, Links, trackerOf } from "./tracker.ts";
 import { trackerMembers } from "./tracker-members.ts";
 import {
@@ -108,6 +108,12 @@ type Root = Ctx<PiRoamPrincipal>;
 type StartAsked = Parameters<NonNullable<Reference<typeof LogbookKind.contract>["startOrWait"]>>[0];
 
 const sameArgs = <T>(args: T): T => args;
+/** Holders built before a session's newest entry was listed. */
+const BEFORE_ENTRIES = {
+	listCrew: {
+		result: (rows: readonly Static<typeof CrewRow>[]) => rows.map(({ lastEntryAt: _lastEntryAt, ...row }) => row),
+	},
+};
 /** Holders built before `write` told what it replaced. */
 const BEFORE_PAGES = { write: { args: sameArgs, result: () => null } };
 const onlySession = ({ session }: Started) => ({ session });
@@ -130,7 +136,10 @@ const BEFORE_BALANCER = {
 		start: { args: sameArgs, result: onlySession },
 		listCrew: {
 			result: (rows: readonly Static<typeof CrewRow>[]) =>
-				rows.map(({ role, ...row }) => ({ ...row, role: role === "architect" ? null : role })),
+				rows.map(({ role, lastEntryAt: _lastEntryAt, ...row }) => ({
+					...row,
+					role: role === "architect" ? null : role,
+				})),
 		},
 	},
 };
@@ -148,12 +157,12 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			3: BEFORE_PLACES,
 			4: BEFORE_PLACES,
 			5: BEFORE_BALANCER,
-			6: { methods: BEFORE_PAGES },
-			7: { methods: BEFORE_PAGES },
+			6: { methods: { ...BEFORE_PAGES, ...BEFORE_ENTRIES } },
+			7: { methods: { ...BEFORE_PAGES, ...BEFORE_ENTRIES } },
 			// Only added to since.
-			8: {},
-			9: {},
-			10: {},
+			8: { methods: BEFORE_ENTRIES },
+			9: { methods: BEFORE_ENTRIES },
+			10: { methods: BEFORE_ENTRIES },
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);
@@ -599,8 +608,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						await tellCollie(id, news.how, endedText(one.name, news.how, news.why), ctx);
 					return forgetPending(id, ctx);
 				},
-				owed: () =>
-					self.derive([owed.value.value, signs.value.value], ([all, { silent }]) => shownOwed(all, silent)),
+				owed: () => self.derive([owed.value.value, signs.value.value], ([all, kept]) => shownOwed(all, kept)),
 				owedPast: async () => [...owed.value.value.value.past],
 				attend: async ({ reports }, ctx) => {
 					const { home, captain } = lead();
@@ -615,8 +623,8 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					await owed.mark(run, ctx);
 					return null;
 				},
-				setOwed: async ({ silent, ...times }, ctx) => {
-					if (silent !== undefined) await signs.setSilent(silent, ctx);
+				setOwed: async ({ silent, lift, ...times }, ctx) => {
+					await signs.set({ silent, lift }, ctx);
 					await owed.times(times, ctx);
 					return null;
 				},
@@ -632,7 +640,10 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						]);
 						const listed = async (row: ChildRow) => {
 							const session = sessionOf(row.workspace);
-							const machine = await machineOf(session, root);
+							const [machine, { lastEntryAt }] = await Promise.all([
+								machineOf(session, root),
+								conversationsOf(session, root),
+							]);
 							const report = reports.find((each) => each.session === session);
 							const attention = row.presence.kind === "present" ? row.presence.attention : "none";
 							return {
@@ -642,6 +653,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 								report: report === undefined ? null : { outcome: report.outcome, text: report.text },
 								role: posts.find((each) => each.session === session)?.role ?? null,
 								machine: machines.find((each) => each.machine === machine)?.name ?? machine,
+								lastEntryAt,
 							};
 						};
 						return Promise.all(crew.map(listed));

@@ -17,7 +17,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LogbookKind } from "../contract.ts";
 import { OwedDesk } from "../owed-contract.ts";
@@ -56,7 +56,9 @@ async function starts(name: string, script: string[]): Promise<SessionId> {
 async function inCommand(name: string) {
 	const [began, go] = [join(folder, `${name}-began`), join(folder, `${name}-go`)];
 	const command = `touch "${began}"; while [ ! -e "${go}" ]; do sleep 0.1; done`;
-	const session = await starts(name, [callAnswer("bash", { command }), "Done at last."]);
+	// Cut off by a fall, a command is not run again by itself: the agent hears of it, and here it runs it anew.
+	const run = callAnswer("bash", { command });
+	const session = await starts(name, [run, run, run, "Done at last."]);
 	await when(() => existsSync(began), "it works");
 	await when(async () => (await stateOf(session)) === "working", "it shows as working");
 	return { session, free: () => writeFileSync(go, "") };
@@ -97,25 +99,118 @@ async function kill(session: SessionId) {
 	await pause(3_000);
 }
 
-it("tells once of one whose process fell at work, and reading it sets it going again", async () => {
+const runs = async (session: SessionId) => (await t.workers(context))[session]?.status === "running";
+const set = (times: { silent?: number; lift?: boolean }) =>
+	t.host.root(
+		async (ctx) =>
+			withTicks(await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook }), "edit")!.setOwed(
+				times,
+				ctx,
+			),
+		context,
+		{ principal: owner },
+	);
+
+it("starts one that fell again, once, and tells what came of it", async () => {
 	const { session, free } = await inCommand("Fallen");
+	const entry = (await crew(one)).find((each) => each.session === session)!.lastEntryAt!;
+	assert.ok(Math.abs(Date.now() - entry) < 60_000, "its newest entry is listed");
 	await kill(session);
 	assert.equal(await stateOf(session), "working", "as Pi goes on showing it");
 	assert.equal((await t.workers(context))[session], undefined, "and nothing starts it");
 	await look(0);
-	assert.equal((await told()).length, 0, "it may come back by itself");
+	assert.equal(await runs(session), false, "it may come back by itself");
 	await look(6);
+	assert.equal(await runs(session), true);
+	assert.equal((await told()).length, 0, "not before it is known whether it stays up");
+	await look(9);
 	const [text, ...more] = await told();
-	assert.match(text!, /Fallen[\s\S]*its process is down[\s\S]*running bash[\s\S]*Last sign/);
+	assert.match(
+		text!,
+		/Fallen[\s\S]*process went down[\s\S]*running bash[\s\S]*started again, and goes on with its work/,
+	);
+	assert.match(text!, /need do nothing/);
 	assert.equal(more.length, 0);
-	for (const minutes of [7, 70, 600]) await look(minutes);
+	for (const minutes of [10, 30]) await look(minutes);
 	assert.equal((await told()).length, 1);
-	assert.equal((await reports()).length, 0);
+	// Down again within the hour: it is left so, and told.
+	await kill(session);
+	await look(40);
+	await look(46);
+	assert.equal(await runs(session), false);
+	const [, second, ...rest] = await told();
+	assert.match(second!, /went down again[\s\S]*less than an hour before/);
+	assert.equal(rest.length, 0);
+	for (const minutes of [50, 200, 900]) await look(minutes);
+	assert.equal((await told()).length, 2);
+	assert.equal(await runs(session), false, "and stays so: it is the same fall");
 	free();
 	await as(one, (book, ctx) => book.readCrew({ session }, ctx));
-	await when(async () => (await reports()).length === 1, "it goes on, and reports");
+	await when(async () => (await reports()).length === 1, "read, it goes on, and reports");
 	assert.match((await reports())[0]!.text, /Done at last/);
-	await look(10);
+});
+
+it("says so where it falls again as it is started", async () => {
+	const { session } = await inCommand("Twice");
+	await kill(session);
+	await look(0);
+	await look(6);
+	assert.equal(await runs(session), true);
+	await kill(session);
+	await look(9);
+	const [text, ...more] = await told();
+	assert.match(text!, /Twice[\s\S]*started again once, and is down again/);
+	assert.equal(more.length, 0);
+	for (const minutes of [15, 30, 300]) await look(minutes);
+	assert.equal((await told()).length, 1);
+	assert.equal(await runs(session), false);
+});
+
+it("only tells where starting them is turned off", async () => {
+	const { session, free } = await inCommand("Left");
+	await set({ lift: false });
+	await kill(session);
+	await look(0);
+	await look(6);
+	const [text] = await told();
+	assert.match(text!, /Left[\s\S]*its process is down[\s\S]*running bash[\s\S]*Last sign/);
+	assert.equal(await runs(session), false);
+	for (const minutes of [7, 70, 600]) await look(minutes);
+	assert.equal((await told()).length, 1);
+	free();
+});
+
+it("starts one of a stopped collie too, and lets the collie be", async () => {
+	// Its first run is a long command.
+	await close();
+	await open([join(beside, "stall")], [callAnswer("bash", { command: "sleep 300" }), "ok"]);
+	const { session } = await inCommand("Alone");
+	await asServer(async (ctx) => {
+		const control = await ctx.get(SessionControl, { session: one.captain });
+		const author = { kind: "person", person: owner.person, name: "Ana" } as const;
+		await control.send({ text: "Hello.", author, requestId: "hello" }, ctx);
+	});
+	const own = () =>
+		asServer(async (ctx) => (await (await ctx.get(SessionControl, { session: one.captain })).answer({}, ctx)).state);
+	await when(async () => (await own()) === "working", "the collie works");
+	await asServer(async (ctx) => (await ctx.get(SessionControl, { session: one.captain })).stop({}, ctx));
+	await when(async () => (await own()) === "idle", "it is stopped");
+	await pause(1_000);
+	await kill(session);
+	for (const minutes of [0, 6]) await look(minutes);
+	assert.equal(await runs(session), true);
+	for (const minutes of [9, 30]) await look(minutes);
+	assert.equal((await told()).length, 0);
+	await asServer(async (ctx) => {
+		const author = { kind: "person", person: owner.person, name: "Ana" } as const;
+		await (await ctx.get(SessionControl, { session: one.captain })).send(
+			{ text: "Go on.", author, requestId: "go" },
+			ctx,
+		);
+	});
+	await when(async () => (await own()) === "idle", "it answered");
+	await pause(1_000);
+	await look(35);
 	assert.equal((await told()).length, 1);
 });
 
@@ -163,15 +258,7 @@ it("tells once of one that ended without a report, and nothing of those that rep
 
 it("tells nothing where its owner turned it off", async () => {
 	const { session } = await inCommand("Off");
-	await t.host.root(
-		async (ctx) =>
-			withTicks(await ctx.get(LogbookKind.contract, { workspace: one.home, thing: one.logbook }), "edit")!.setOwed(
-				{ silent: 0 },
-				ctx,
-			),
-		context,
-		{ principal: owner },
-	);
+	await set({ silent: 0 });
 	await kill(session);
 	await look(0);
 	assert.equal(await look(600), null);

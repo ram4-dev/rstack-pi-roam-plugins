@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { type Known, noSign, noSignText } from "../signs.ts";
+import { fellText, type Known, noSign, noSignText } from "../signs.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -51,5 +51,17 @@ describe("no sign of a session", () => {
 			/2 sessions[\s\S]*"A \\"b\\"" \(session s1\): its process is down[^\n]*running bash[^\n]*60 min ago/,
 		);
 		assert.match(text, /s2\): it isn't at work, and sent no report/);
+	});
+	it("tells what came of starting it again", () => {
+		const down = known({ busy: [at("tools", 0, ["bash"])], process: "none" });
+		const was = fellText(down);
+		const one = { session: "s1" as SessionId, name: "A", known: known({ busy: [at("thinking")] }) };
+		const sign = { kind: "down", last: 0 } as const;
+		const good = noSignText([{ ...one, sign, did: { kind: "goesOn", was } }], HOUR);
+		assert.match(good, /went down while it was at work \(running bash\)\. It was started again, and goes on/);
+		assert.match(good, /need do nothing/);
+		const bad = noSignText([{ ...one, known: down, sign, did: { kind: "fellAgain", was } }], HOUR);
+		assert.match(bad, /started again once, and is down again/);
+		assert.match(bad, /read_crew/);
 	});
 });

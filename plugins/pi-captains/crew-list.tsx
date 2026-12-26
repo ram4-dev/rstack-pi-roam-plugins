@@ -1,9 +1,9 @@
 // The captain's crew: each session as a sheep that shows what it does, the same in words, and what it last said.
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
-import { type EpochMs, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type EpochMs, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useHeld, useLinks, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
-import { markOf, reasonOf, SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { markOf, reasonOf, SessionMark, TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useId } from "react";
 import styles from "./captains.module.css";
 import { type Book, CaptainSessions, type CrewRole, CrewRoles } from "./contract.ts";
@@ -17,6 +17,7 @@ import { useAsking } from "./use-asking.ts";
 import { useLogbook } from "./use-logbook.ts";
 
 const ROLES = ["roles"] as const;
+const CONVERSATIONS = ["conversations"] as const;
 const WAITING = ["waiting", "owed"] as const;
 
 /** An issue as a row names it: with its repository only where there are several. */
@@ -122,6 +123,19 @@ export function CrewList({
 	);
 }
 
+/** Since when a session at work shows nothing new: held only for those, while the tab is looked at. */
+function LastEntry({ session }: { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const agent = useSessionAgent(session, CONVERSATIONS);
+	const rows = agent.kind === "ready" ? agent.held.data.conversations.rows : [];
+	const at = Math.max(0, ...rows.map(({ lastActivityAt }) => lastActivityAt));
+	return at === 0 ? null : (
+		<span data-captain-last-entry={at}>
+			{t("lastEntry")} <TimeAgo at={at as EpochMs} />
+		</span>
+	);
+}
+
 function CrewItem({
 	row,
 	book,
@@ -176,6 +190,7 @@ function CrewItem({
 							{shortRef(on, tracker.repos.length)}
 						</button>
 					)}
+					{status === "working" ? <LastEntry session={session} /> : null}
 					{ended && said === "" ? <TimeAgo at={ended.at as EpochMs} /> : null}
 				</span>
 				{report === undefined || said === "" ? null : (

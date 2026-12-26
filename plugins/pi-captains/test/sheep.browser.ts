@@ -35,6 +35,10 @@ it("shows each session of the flock as its sheep, and says it", { skip: BROWSER_
 			throw new Error(JSON.stringify(await seen()), { cause: error });
 		});
 		for (const [name, , says] of await seen()) assert.match(says, FLOCK.find((each) => each.name === name)!.says);
+		// Those at work say since when nothing new came of them, and no others.
+		await browser.wait(
+			`${LIST}.every((row) => (row.querySelector("[data-captain-last-entry]") !== null) === ["casco", "lentes", "soporte", "minera", "clasica"].includes(row.dataset.captainSheep))`,
+		);
 		// One mark for one thing: Pi's shows only for an answer not read yet.
 		assert.equal(
 			await browser.evaluate(

@@ -103,8 +103,8 @@ export const locationOf = (session: SessionId) =>
 		return (await ctx.get(AgentKind.contract, { workspace: session, thing })).location.value;
 	});
 
-/** Starts the world, its captain `one` aboard; for a `beforeEach`. */
-export async function open(beside: readonly string[] = []): Promise<void> {
+/** Starts the world, its captain `one` aboard and answering by `script`; for a `beforeEach`. */
+export async function open(beside: readonly string[] = [], script?: string[]): Promise<void> {
 	machines.clear();
 	folder = await realpath(await mkdtemp(join(tmpdir(), "captains-places-")));
 	shared.captainsTestMachines = { home: folder, how: new Map() };
@@ -113,7 +113,7 @@ export async function open(beside: readonly string[] = []): Promise<void> {
 	await cp(MACHINES, machinesPlugin, { recursive: true });
 	t = await testServer({ plugins: [ROOT, machinesPlugin, ...beside, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
-	one = await captain("One");
+	one = await captain("One", "", script);
 }
 
 /** Ends it; for an `afterEach`. */
