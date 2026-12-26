@@ -1,0 +1,150 @@
+// The glass look on a real Pi: it reads on every screen, nothing in it is out of reach, it wins over RAM4's look and it
+// leaves without a trace. PI_ROAM_SHOTS: where the pictures go. Run: npm run test:browser (needs a Chromium).
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { BROWSER_SKIP, type Browser } from "@earendil-works/pi-roam/v1/testing";
+import { DIM_TEXTS, LOOK_OF_PAGE, PRESSABLE } from "./page-checks.ts";
+import { at, dressed, GLASS, LOOK, PHONE, sharp, WIDE } from "./world.ts";
+
+const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const WORN = `document.documentElement.getAttribute("data-glass")`;
+const APPS = [at("pi-inbox"), at("pi-whatsapp"), at("pi-mail")];
+
+/** The system's own answers to a page that asks. */
+const asks = (browser: Browser, features: Readonly<Record<string, string>>) =>
+	browser.call("Emulation.setEmulatedMedia", {
+		features: Object.entries(features).map(([name, value]) => ({ name, value })),
+	});
+
+/** Reads the screen in both themes, and leaves a picture of each. */
+async function reads(p: Awaited<ReturnType<typeof dressed>>, name: string, faults: string[]) {
+	for (const scheme of ["dark", "light"] as const) {
+		await p.browser.colorScheme(scheme);
+		await rest(700);
+		await p.shot(`${name}-${scheme}`);
+		faults.push(...(await p.browser.evaluate<string[]>(DIM_TEXTS)).map((each) => `${name} ${scheme}: ${each}`));
+	}
+	const pressed = await p.browser.evaluate<Record<string, boolean>>(PRESSABLE);
+	faults.push(
+		...Object.entries(pressed)
+			.filter(([, reached]) => !reached)
+			.map(([each]) => `${name}: ${each} is covered`),
+	);
+}
+
+const leave = async (browser: Browser) => {
+	for (const type of ["keyDown", "keyUp"])
+		await browser.call("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+};
+
+it("every screen reads and answers, on a desktop", { skip: BROWSER_SKIP }, async () => {
+	const p = await dressed({ viewport: WIDE });
+	const { browser, press, has } = p;
+	const faults: string[] = [];
+	try {
+		await sharp(browser, WIDE);
+		await p.collie();
+		await browser.wait(`${WORN} === "lens"`);
+		await reads(p, "collie", faults);
+		await press("[data-captain-crew] [data-coding-more], [data-coding-more]");
+		await has("[role=menu]");
+		await reads(p, "menu", faults);
+		await leave(browser);
+		await p.talk(2);
+		await reads(p, "chat", faults);
+		await p.inbox();
+		await reads(p, "inbox", faults);
+		await press("[data-inbox-row^='Contrato']");
+		await has("[data-mail-thread]");
+		await reads(p, "mail", faults);
+		await press("[data-command-menu-button]");
+		await has("[role=dialog]");
+		await reads(p, "buscar", faults);
+		await leave(browser);
+		await press("[data-account]");
+		await press("[data-me-section='preferences']");
+		await has("[data-preference-choice='ram4.glass.amount']");
+		await reads(p, "preferencias", faults);
+		assert.deepEqual([...new Set(faults)], []);
+	} finally {
+		await p.end();
+	}
+});
+
+it("every screen reads and answers, on a phone", { skip: BROWSER_SKIP }, async () => {
+	const p = await dressed({ viewport: PHONE });
+	const faults: string[] = [];
+	try {
+		await sharp(p.browser, PHONE);
+		await p.collie();
+		await reads(p, "cel-collie", faults);
+		await p.press("[data-coding-rail-open]");
+		await p.has("[data-coding-drawer]");
+		await reads(p, "cel-barra", faults);
+		await leave(p.browser);
+		await p.talk(1);
+		await reads(p, "cel-chat", faults);
+		assert.deepEqual([...new Set(faults)], []);
+	} finally {
+		await p.end();
+	}
+});
+
+for (const [name, beside] of [
+	["RAM4's look", [LOOK]],
+	["Pi's own look", []],
+] as const)
+	it(`on it wins over ${name}, off it leaves no trace, and nothing loads again`, { skip: BROWSER_SKIP }, async () => {
+		const p = await dressed({ plugins: [...APPS, ...beside, GLASS], post: false, flock: [] });
+		const { browser, turn } = p;
+		try {
+			const look = () => browser.evaluate(LOOK_OF_PAGE);
+			const settle = async (worn: boolean) => {
+				await browser.wait(`(${WORN} !== null) === ${worn}`);
+				await rest(1500);
+			};
+			await p.talk(1);
+			await turn(false, "ram4.glass");
+			await settle(false);
+			const before = await look();
+			await browser.evaluate(`window.stays = true`);
+			await turn(true, "ram4.glass");
+			await settle(true);
+			assert.equal(
+				await browser.evaluate(
+					`getComputedStyle(document.body).getPropertyValue("--semantic-color-background-canvas")`,
+				),
+				await browser.evaluate(`getComputedStyle(document.body).getPropertyValue("--glass-ground")`),
+			);
+			assert.notDeepEqual(await look(), before);
+			await turn(false, "ram4.glass");
+			await settle(false);
+			assert.deepEqual(await look(), before);
+			assert.equal(await browser.evaluate(`window.stays`), true, "the same page all along");
+		} finally {
+			await p.end();
+		}
+	});
+
+it("follows the person's setting and the system's", { skip: BROWSER_SKIP }, async () => {
+	const p = await dressed({ plugins: [GLASS], post: false, flock: [] });
+	const { browser } = p;
+	const behind = `getComputedStyle(document.querySelector("[data-composer]")).backdropFilter`;
+	try {
+		await p.talk(1);
+		await browser.wait(`${WORN} === "lens" && ${behind}.includes("url(")`);
+		for (const [name, value] of [
+			["prefers-reduced-transparency", "reduce"],
+			["prefers-contrast", "more"],
+		] as const) {
+			await asks(browser, { [name]: value });
+			await browser.wait(`${WORN} === "solid" && ${behind} === "none"`);
+			await asks(browser, {});
+			await browser.wait(`${WORN} === "lens"`);
+		}
+		await p.glass(2);
+		await browser.wait(`${WORN} === "solid"`);
+	} finally {
+		await p.end();
+	}
+});

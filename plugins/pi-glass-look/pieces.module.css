@@ -1,0 +1,341 @@
+/*
+ * The pieces. Glass is only what floats: windows, what opens from a button, and the field over its chat. What is beside
+ * the page (the rail, the panels) is the same glass with nothing behind it, so it is painted once and costs nothing. What
+ * is read stays firm. Pi's pieces are named by their `data-` marks and roles: where one goes, that detail is Pi's again.
+ */
+
+/* ── Glass ── */
+
+:root:root:root:root {
+	/* What opens, and windows. In a page that hasn't measured them yet, or can't bend light, they frost. */
+	& [data-base-ui-portal] [data-side][data-open]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
+	& [data-base-ui-portal] [data-side][data-ending-style]:not([role="presentation"], [role="tooltip"], [aria-hidden]),
+	& [data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side]),
+	& [data-composer] {
+		--glass-face: var(--glass-tint);
+		--glass-behind: blur(18px) saturate(1.6);
+
+		border: 0;
+		background: var(--glass-face);
+		-webkit-backdrop-filter: var(--glass-behind);
+		backdrop-filter: var(--glass-behind);
+		box-shadow:
+			inset 0 1px 0 var(--glass-lit),
+			inset 0 0 0 1px var(--glass-side),
+			inset 0 -1px 0 var(--glass-back),
+			var(--glass-shadow-high);
+	}
+
+	& [data-base-ui-portal] [data-side]:not([role="presentation"], [role="tooltip"], [aria-hidden]) {
+		border-radius: 20px;
+		scrollbar-width: none;
+	}
+
+	& [data-base-ui-portal] :is([role="dialog"], [role="alertdialog"]):not([data-side]) {
+		border-radius: 28px;
+	}
+
+	& [data-glass-tint] {
+		flood-color: var(--glass-tint);
+	}
+
+	/* The lens brings its own tint. */
+	&[data-glass="lens"] [style*="--glass-lens"] {
+		--glass-face: transparent;
+		--glass-behind: var(--glass-lens);
+	}
+
+	/* Without transparency: the same piece, firm. */
+	&[data-glass="solid"]
+		:is([data-base-ui-portal] :is([data-side], [role="dialog"], [role="alertdialog"]), [data-composer]) {
+		--glass-face: var(--glass-panel);
+		--glass-behind: none;
+	}
+
+	/* Before a chat's first message there is nothing behind the field. */
+	& [data-coding-start-composer] [data-composer] {
+		--glass-face: var(--glass-panel);
+		--glass-behind: none;
+	}
+
+	/* Automatic, where the computer can't keep up: what stays on the page goes firm; what opens for a moment doesn't. */
+	&[data-glass="still"] [data-composer] {
+		--glass-face: var(--glass-panel);
+		--glass-behind: none;
+	}
+}
+
+/* ── The rail and the panels: the same glass, with nothing behind ── */
+
+:root:root:root:root {
+	& [data-coding-app="desktop"] [data-coding-sidebar]:not([data-collapsed]) {
+		inset-block: 10px;
+		inset-inline-start: 10px;
+		inline-size: calc(var(--sidebar-width) - 16px);
+		padding-block-end: 8px;
+	}
+
+	& [data-coding-sidebar],
+	& [data-captain-side]:not([data-whole]),
+	& [data-pr-dock="beside"] {
+		--semantic-color-background-canvas: var(--glass-panel);
+
+		overflow: hidden;
+		border: 0;
+		border-radius: 26px;
+		background: var(--glass-panel);
+		box-shadow:
+			inset 0 1px 0 var(--glass-lit),
+			inset 0 0 0 1px var(--glass-side),
+			var(--glass-shadow);
+	}
+
+	& [data-captain-side]:not([data-whole]) {
+		overflow-y: auto;
+		margin-block-end: 10px;
+		margin-inline-end: 10px;
+		scrollbar-width: none;
+	}
+
+	& [data-coding-splitter]:not(:hover, :focus-visible) {
+		background: transparent;
+	}
+
+	/* Where the reader is: the one full block of blue. */
+	& [data-coding-rail] :is(:has(> a[data-active]), [data-current]) {
+		--semantic-color-text-primary: #ffffff;
+		--semantic-color-text-secondary: #ffffff;
+		--semantic-color-text-link: #ffffff;
+		--semantic-color-icon-primary: #ffffff;
+		--semantic-color-icon-secondary: #ffffff;
+		--semantic-color-background-fill-ghost-neutral-hover: transparent;
+		--semantic-color-background-fill-ghost-neutral-active: transparent;
+
+		border-radius: 18px;
+		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
+		box-shadow:
+			inset 0 0.5px 0 rgb(255 255 255 / 0.6),
+			inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+		color: #ffffff;
+	}
+
+	& [data-coding-rail] a {
+		border-radius: 18px;
+	}
+}
+
+/* ── The field over its chat ── */
+
+:root:root:root:root {
+	/* The chat goes on under it, to the window's edge. `--glass-dock` is its height, once measured (`place-glass.ts`). */
+	& [data-transcript] ~ *:has([data-main-foot]) {
+		position: relative;
+		z-index: 3;
+		margin-block-start: calc(-1 * var(--glass-dock, 0px));
+		pointer-events: none;
+	}
+
+	& [data-transcript] ~ * [data-main-foot] > * {
+		pointer-events: auto;
+	}
+
+	& [data-transcript-scroller] > [data-selectable] {
+		padding-block-end: calc(var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px) + 12px);
+	}
+
+	& [data-transcript] :has(> [data-transcript-to-end]) {
+		padding-block-end: calc(12px + var(--transcript-dock-overlap, 0px) + var(--glass-dock, 0px));
+	}
+
+	/* Below it the chat goes out: half a line under a window's edge is noise. */
+	& [data-transcript] ~ * [data-main-foot]::after {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset-block: 60% 0;
+		inset-inline: -100vw;
+		background: linear-gradient(transparent, var(--glass-ground) 70%);
+		pointer-events: none;
+	}
+
+	& [data-main-foot] > :not([data-composer])::before {
+		content: none;
+	}
+
+	& [data-composer] {
+		padding: 4px 4px 2px;
+		border-radius: 26px;
+	}
+
+	& [data-composer] [data-composer-field],
+	& [data-composer] [data-composer-field]:is(:hover, :focus-within, [data-pressed]) {
+		border-color: transparent;
+		background: transparent;
+		box-shadow: none;
+	}
+}
+
+/* ── What is pressed ── */
+
+:root:root:root:root {
+	& :is(button, a)[data-hierarchy] {
+		border-radius: 99px;
+		box-shadow: none;
+		font-style: normal;
+	}
+
+	& :is(button, a)[data-hierarchy="primary"] {
+		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
+		box-shadow:
+			inset 0 0.5px 0 rgb(255 255 255 / 0.6),
+			inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+	}
+
+	& [data-composer-send]:not([disabled], [data-disabled]) {
+		border-radius: 99px;
+		background: linear-gradient(var(--glass-block-lit), var(--glass-block));
+		color: #ffffff;
+	}
+
+	/* A choice of a few: its seat slides to the one chosen. */
+	& [role="group"]:has(> button[data-pressed]) {
+		--ram4-corner: 99px;
+
+		border-radius: 99px;
+		background: var(--glass-fill);
+
+		&::after {
+			content: none;
+		}
+
+		&::before {
+			background: var(--glass-seat);
+			box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+		}
+
+		& > button {
+			border-radius: 99px;
+		}
+	}
+
+	& [role="menu"] > :is([role^="menuitem"], [role="group"] > *) {
+		border-radius: 14px;
+	}
+
+	& :is([role^="menuitem"], [role="option"])[data-highlighted] {
+		background: var(--glass-fill-more);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root:root:root:root :is(button, a)[data-hierarchy] {
+		transition:
+			scale var(--glass-touch),
+			background-color 150ms;
+
+		&:active:not([data-disabled]) {
+			scale: 0.94;
+			translate: none;
+			transition-duration: 90ms, 150ms;
+		}
+	}
+}
+
+/* ── What is read ── */
+
+:root:root:root:root {
+	& :is(h1, h2, h3, h4) {
+		font-family: var(--semantic-font-family-ui);
+		font-style: normal;
+		letter-spacing: -0.018em;
+	}
+
+	& :is(time, [data-coding-session-time], [data-composer-figures]) {
+		font-family: var(--semantic-font-family-ui);
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0;
+	}
+
+	/* What a group of rows is called: small words, not code. */
+	& :is(nav div:has(+ ul), [role="group"] > :first-child:not([role], button)) {
+		font: 600 0.75rem / 1.45 var(--semantic-font-family-ui);
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	/* Tabs: the one in use is a drop on the band, with no line under it. */
+	& :is([data-pane-tabs], [data-coding-strip]) {
+		--tab-edge: transparent;
+
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+
+	& :is([data-pane-tabs], [data-coding-strip]) [role="tablist"] {
+		border: 0;
+	}
+
+	& :is([data-pane-tab], [data-coding-chip]) {
+		border: 0;
+		border-radius: 99px;
+		background: transparent;
+	}
+
+	& :is([data-pane-tab], [data-coding-chip])[data-active] {
+		background: var(--glass-fill);
+		box-shadow: inset 0 0 0 1px var(--glass-side);
+	}
+
+	& :is([data-pane-tab], [data-coding-chip], [data-pane-tab] [role="tab"], [data-coding-chip] [role="tab"]) {
+		&::before,
+		&::after {
+			content: none;
+		}
+	}
+
+	& :is(p, li, td, th) code {
+		border-radius: 6px;
+	}
+
+	& [data-code-snippet][data-variant="block"] {
+		--semantic-color-background-fill-secondary: var(--glass-firm);
+
+		color-scheme: inherit;
+		padding-block-start: 0;
+		border: 1px solid var(--glass-line);
+		border-radius: 18px;
+		background: var(--glass-firm);
+
+		&::before {
+			content: none;
+		}
+	}
+
+	/* The Inbox: the list is firm, its rows round, and what waits for the reader is told from afar. */
+	& [data-inbox-row] {
+		border-radius: 14px;
+	}
+
+	& [data-ready] > [data-inbox-row] {
+		border-radius: 14px 6px 6px 14px;
+	}
+
+	& [data-inbox-act="done"] {
+		border-radius: 6px 14px 14px 6px;
+	}
+
+	& [data-inbox-row][data-unread],
+	& [data-inbox-act="done"] {
+		background: var(--glass-new);
+	}
+
+	& :is([data-inbox-row], [data-inbox-act="done"])[data-waits] {
+		background: var(--glass-needs);
+	}
+
+	& [data-inbox-row][aria-current] {
+		background: var(--glass-fill-more);
+		box-shadow: inset 0 0 0 1.5px var(--glass-blue);
+	}
+}
