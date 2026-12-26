@@ -17,6 +17,9 @@ export const HISTORY_MAX = 200_000;
 export const VERSIONS_MAX = 30;
 /** How many pages one call reads. */
 export const READ_MAX = 12;
+/** How many texts one call looks for, and how many lines it gives of each. */
+export const FIND_MAX = 6;
+export const FOUND_MAX = 12;
 const SOURCES_MAX = 8;
 
 /** The files kept whole beside the pages: they have a history too. */
@@ -148,6 +151,23 @@ export const PageSaved = union([
 	obj({ kind: oneOf("changed"), now: union([Page, nul()]) }),
 ]);
 export type PageSaved = Static<typeof PageSaved>;
+
+/** A line of a page: which, counted from 1, and when the page was last changed. */
+export const FoundLine = obj({
+	page: str(),
+	line: int(),
+	text: str(),
+	/** The day of its last change; none: from before there were pages. */
+	changed: opt(str()),
+	/** Where the page's text came from that neither the captain nor its owner wrote. */
+	sources: opt(arr(str())),
+});
+export type FoundLine = Static<typeof FoundLine>;
+/** Where `text` is, best first; `more`: lines there was no room for. */
+export const TextFound = obj({ text: str(), lines: arr(FoundLine), more: int() });
+export type TextFound = Static<typeof TextFound>;
+export const FindTexts = obj({ texts: arr(str({ min: 1, max: 200 }), { min: 1, max: FIND_MAX }) });
+export type FindTexts = Static<typeof FindTexts>;
 
 export const PagesRead = obj({ pages: arr(Page), missing: arr(str()) });
 export type PagesRead = Static<typeof PagesRead>;

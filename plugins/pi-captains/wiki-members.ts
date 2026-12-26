@@ -35,6 +35,8 @@ import {
 	type DropPage,
 	type EditPage,
 	type FileKey,
+	type FindTexts,
+	type FoundLine,
 	isFile,
 	type Page,
 	type PageAct,
@@ -44,9 +46,11 @@ import {
 	type PageVersion,
 	type PutPage,
 	type StoredPage,
+	type TextFound,
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
+import { alsoSaid, findText } from "./wiki-find.ts";
 import { wholePages } from "./wiki-marks.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -111,15 +115,33 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 	const change = (work: (wiki: Wiki, who: Writer) => ReturnType<typeof putPage>, ctx: Root): Promise<PageSaved> => {
 		const who = writer();
 		return inLine(thing, async () => {
-			const done = refusing(() => work(current().wiki, who));
+			const before = current().wiki;
+			const done = refusing(() => work(before, who));
 			if ("now" in done) return { kind: "changed", now: done.now === null ? null : shown(done.now) };
 			const key = done.page?.key;
 			await store(isCaptain() && key !== undefined ? withUsed(done.wiki, [key]) : done.wiki, ctx);
 			if (done.page === null) return { kind: "saved", page: null };
-			const note = pinNote(done.page);
-			return { kind: "saved", page: shown(done.page), ...(note === undefined ? {} : { note }) };
+			const { page } = done;
+			const was = before.pages.find((each) => each.key === key);
+			const notes = [
+				pinNote(page),
+				was?.text === page.text ? undefined : alsoNote(alsoSaid(before.pages, was, page)),
+			];
+			const note = notes.filter((each) => each !== undefined).join("\n");
+			return { kind: "saved", page: shown(page), ...(note === "" ? {} : { note }) };
 		});
 	};
+	/** Where else something was said of what a page now says anew. */
+	const alsoNote = (lines: readonly FoundLine[]): string | undefined =>
+		lines.length === 0
+			? undefined
+			: [
+					"Other pages say something of this too. Where one says what no longer holds, change it now (read_pages gives its `rev`); leave what still holds:",
+					...lines.map(({ page, line, text, sources }) => {
+						const from = sources === undefined ? "" : ` {data from ${sources.join(", ")}}`;
+						return `- ${page}, line ${line}${from}: ${text}`;
+					}),
+				].join("\n");
 	/** Why a pinned page doesn't come whole. */
 	const pinNote = ({ key, pinned, sources }: StoredPage): string | undefined => {
 		if (!pinned || wholePages(book.value.value, index(), epochNow()).has(key)) return undefined;
@@ -221,6 +243,9 @@ export function wikiMembers({ thing, caller, book, kept }: Logbook) {
 					});
 				return { pages: found, missing };
 			},
+			/** What it finds is not read: the pages in use stay as they were. */
+			findTexts: async ({ texts }: FindTexts): Promise<TextFound[]> =>
+				[...new Set(texts)].map((text) => findText(current().wiki.pages, text)),
 			putPage: (asked: PutPage, ctx: Root) => change((wiki, who) => putPage(wiki, asked, who), ctx),
 			editPage: (asked: EditPage, ctx: Root): Promise<PageSaved> => {
 				const key = pageName(asked.page);

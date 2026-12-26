@@ -38,6 +38,7 @@ import { captainsPlugin } from "./plugin.ts";
 import {
 	DropPage,
 	EditPage,
+	FindTexts,
 	Page,
 	PageName,
 	PageSaved,
@@ -45,6 +46,7 @@ import {
 	PageVersion,
 	PutPage,
 	READ_MAX,
+	TextFound,
 	WikiIndex,
 } from "./wiki-contract.ts";
 
@@ -479,7 +481,7 @@ const LogbookKindV8 = LogbookKindV7.evolve((e) =>
 );
 
 /** Version 9: the board follows the pull requests of its issues by itself, unless a person turns that off. */
-export const LogbookKind = LogbookKindV8.evolve((e) =>
+const LogbookKindV9 = LogbookKindV8.evolve((e) =>
 	e
 		.addState("board", BoardState)
 		.addMethod("setBoard", obj({ on: bool() }), nul())
@@ -538,6 +540,26 @@ export const LogbookKind = LogbookKindV8.evolve((e) =>
 				"sawPull",
 			],
 		}),
+);
+
+/** Version 10: words are looked for in the text of all the pages. */
+export const LogbookKind = LogbookKindV9.evolve((e) =>
+	e.addMethod("findTexts", FindTexts, arr(TextFound)).changeTick("read", {
+		gives: [
+			"book",
+			"captain",
+			"icon",
+			"tracker",
+			"refresh",
+			"showIssue",
+			"history",
+			"wiki",
+			"readPages",
+			"findTexts",
+			"pageHistory",
+			"board",
+		],
+	}),
 );
 export type LogbookId = IdOf<typeof LogbookKind>;
 export const LogbookId = str<LogbookId>();
