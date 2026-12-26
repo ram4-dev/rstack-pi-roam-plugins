@@ -43,6 +43,8 @@ export class Stage {
 	readonly #world: World;
 	readonly #drawing: Drawing;
 	readonly #sized: ResizeObserver;
+	/** Told of each new field: everybody stands elsewhere in it. */
+	readonly #onField: () => void;
 	#shown: Shown = { still: false, paused: false, night: false, chosen: undefined, foot: 0 };
 	#scale = 1;
 	/** The field as it was last put on the page. */
@@ -57,8 +59,9 @@ export class Stage {
 	/** What the names are, read once as they change: where each stands is set at every frame. */
 	#names: readonly { readonly element: HTMLElement; readonly id: string; readonly width: number }[] = [];
 
-	constructor(elements: Elements, sheets: Sheets) {
+	constructor(elements: Elements, sheets: Sheets, onField: () => void) {
 		this.#elements = elements;
+		this.#onField = onField;
 		this.#drawing = new Drawing(elements.canvas, sheets);
 		this.#world = new World(viewAt(this.#size(), 1));
 		// Once it stays: a window's edge being dragged has a hundred sizes, and each is a field.
@@ -162,6 +165,7 @@ export class Stage {
 		if (anew) {
 			this.#laid = world.field;
 			this.#lay();
+			this.#onField();
 		}
 		const { scrollTop, clientHeight } = this.#elements.field;
 		const rows = Math.ceil(world.field.depth / 2);

@@ -37,21 +37,25 @@ export function LobbyField({ flocks, told, paused, still, chosen, foot, covered,
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const names = useRef<HTMLDivElement>(null);
 	const [stage, setStage] = useState<Stage>();
+	/** How many fields there were: in each, where they stand is another place. */
+	const [fields, setFields] = useState(0);
 	useEffect(() => {
 		if (typeof sheets === "string") return;
 		const made = new Stage(
 			{ field: field.current!, ground: ground.current!, canvas: canvas.current!, names: names.current! },
 			sheets,
+			() => setFields((before) => before + 1),
 		);
 		setStage(made);
 		return () => made.stop();
 	}, [sheets]);
 	useEffect(() => stage?.show({ still, paused, night, chosen, foot }), [stage, still, paused, night, chosen, foot]);
 	useEffect(() => stage?.tell(told), [stage, told]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `fields`: in a new one the chosen is brought in view again.
 	useEffect(() => {
 		const side = chosen === undefined ? undefined : stage?.reveal(chosen, covered);
 		if (side !== undefined) onSide(side);
-	}, [stage, chosen, covered, onSide]);
+	}, [stage, fields, chosen, covered, onSide]);
 	const count = told.reduce((sum, { sheep }) => sum + sheep.length, 0);
 	return (
 		// Under a card the field goes on, so who stands at its foot can be brought out from there.

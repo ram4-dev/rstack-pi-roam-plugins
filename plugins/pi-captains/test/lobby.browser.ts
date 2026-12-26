@@ -165,6 +165,13 @@ it("says of each session what the sidebar does, live, and links to it", { skip: 
 		await browser.click("[data-coding-rail-collapse]");
 		await browser.wait(`document.querySelector("[data-title-bar-title]")?.innerText.includes("Lobby")`);
 		assert.ok(await browser.evaluate(`document.querySelector("[data-lobby] h2").offsetWidth <= 1`));
+		// The field has another width then, and who is chosen another place: its card goes to the other side of it.
+		await pause(1_000);
+		const beside = `(() => {
+			const [card, name] = ["${CARD}", "[data-lobby-name]"].map((each) => document.querySelector(each).getBoundingClientRect());
+			return name.right <= card.left || name.left >= card.right;
+		})()`;
+		await browser.wait(beside);
 		await browser.click("[data-lobby-pause]");
 		await browser.wait(`document.querySelector("[data-lobby-pause=paused]") !== null`);
 		assert.deepEqual(errors(browser), []);
