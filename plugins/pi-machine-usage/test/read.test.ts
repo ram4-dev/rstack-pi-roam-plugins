@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -88,14 +88,19 @@ it("what a machine shouldn't tell is refused or missing, never 0", () => {
 	assert.equal(read.length, 1);
 });
 
+/** As a Mac told them (macOS 26, arm64); the pages are of the test's own. */
 const MAC: Record<string, string> = {
 	uname: "echo Darwin",
+	df: `cat <<END
+Filesystem     1024-blocks      Used Available Capacity  Mounted on
+/dev/disk3s5   971298980 533342672 404469848    57%    /System/Volumes/Data
+END`,
 	iostat: `[ "$*" = "-n 0 -c 2 -w 1" ] || [ "$*" = "-n 0 -c 2 -w 5" ] || exit 1
 cat <<END
       cpu    load average
  us sy id   1m   5m   15m
-  9  9 82  2.18 2.40 2.52
- 12  8 80  2.18 2.40 2.52
+  9  9 82  4.65 4.92 5.19
+ 28  3 69  4.65 4.92 5.19
 END`,
 	vm_stat: `cat <<END
 Mach Virtual Memory Statistics: (page size of 16384 bytes)
@@ -107,58 +112,94 @@ Pages throttled:                              0.
 "Translation faults":                1234567890.
 END`,
 	sysctl: `for name; do case $name in
-vm.loadavg) echo "vm.loadavg: { 2.18 2.40 2.52 }" ;;
-vm.swapusage) echo "vm.swapusage: total = 3072.00M  used = 1033.25M  free = 2038.75M  (encrypted)" ;;
+vm.loadavg) echo "vm.loadavg: { 4.65 4.92 5.19 }" ;;
+vm.swapusage) echo "vm.swapusage: total = 8192.00M  used = 7141.50M  free = 1050.50M  (encrypted)" ;;
 kern.memorystatus_vm_pressure_level) echo "kern.memorystatus_vm_pressure_level: \${PRESSURE:-1}" ;;
-hw.logicalcpu) echo "hw.logicalcpu: 8" ;;
-hw.memsize) echo "hw.memsize: 17179869184" ;;
-kern.boottime) echo "kern.boottime: { sec = 1799900000, usec = 5 } Thu Jan 14 09:33:20 2027" ;;
+hw.logicalcpu) echo "hw.logicalcpu: 10" ;;
+hw.memsize) echo "hw.memsize: 25769803776" ;;
+kern.boottime) echo "kern.boottime: { sec = 1796178783, usec = 686890 } Tue Dec  1 23:33:03 2026" ;;
 *) exit 1 ;;
 esac; done`,
 };
+/** macOS's own `sh` is bash 3.2: `test/bash32.sh` builds one. */
+const BASH32 = process.env.BASH32_BIN;
 
-it("macOS: the script's own commands, answered with samples", async () => {
+/** What the script tells in `shell` where the commands are the Mac's. */
+async function onMac(shell: readonly string[], PRESSURE: string) {
 	const folder = await mkdtemp(join(tmpdir(), "usage-mac-"));
 	try {
-		await mkdir(join(folder, "bin"));
 		for (const [name, script] of Object.entries(MAC)) {
-			await writeFile(join(folder, "bin", name), `#!/bin/sh\n${script}\n`);
-			await chmod(join(folder, "bin", name), 0o755);
+			await writeFile(join(folder, name), `#!/bin/sh\n${script}\n`);
+			await chmod(join(folder, name), 0o755);
 		}
 		const [, ...args] = command({ turns: 1, every: 5, slow: 1 });
-		for (const shell of ["sh", "bash"])
-			for (const PRESSURE of ["1", "4"]) {
-				const { stdout } = await run(shell, args, {
-					cwd: "/",
-					timeout: 20_000,
-					env: { PATH: `${join(folder, "bin")}:${process.env.PATH}`, PRESSURE },
-				});
-				const [read] = readAll(`${stdout}`);
-				assert.equal(read!.pressed, PRESSURE === "4");
-				assert.deepEqual(
-					{ ...read!.now, disk: null },
-					{
-						...{ cpu: 20, memoryTotal: 16384, memoryLeft: 2048, swapTotal: 3072, swapUsed: 1033, load: 2.2 },
-						...{ disk: null, cores: 8, startedAt: 1_799_900_000_000 },
-					},
-				);
-			}
+		const { stdout } = await run(shell[0]!, [...shell.slice(1), ...args], {
+			cwd: "/",
+			timeout: 20_000,
+			env: { PATH: `${folder}:${process.env.PATH}`, PRESSURE },
+		});
+		// The disk may be told after the turn.
+		const disk = stdout.split("\n").find((line) => line.startsWith("disk "));
+		return readAll(`${disk}\n${stdout}`)[0]!;
 	} finally {
 		await rm(folder, { recursive: true, force: true });
 	}
+}
+
+for (const [name, shell] of [
+	["sh", ["sh"]],
+	["bash", ["bash", "--posix"]],
+	["bash 3.2, macOS's sh", BASH32 === undefined ? undefined : [BASH32, "--posix"]],
+] as const)
+	it(
+		`macOS, in ${name}: the script's own commands, answered as a Mac does`,
+		{
+			skip: shell === undefined && "BASH32_BIN isn't set (test/bash32.sh)",
+		},
+		async () => {
+			for (const pressure of ["1", "4"]) {
+				const { now, pressed } = await onMac(shell!, pressure);
+				assert.equal(pressed, pressure === "4");
+				assert.deepEqual(now, {
+					...{ cpu: 31, memoryTotal: 24576, memoryLeft: 2048, swapTotal: 8192, swapUsed: 7142, load: 4.7 },
+					...{ disk: { total: 948534, left: 394990 }, cores: 10, startedAt: 1_796_178_783_000 },
+				});
+			}
+		},
+	);
+
+it("no `case` inside `$( )`: bash 3.2 ends it at the pattern's `)`", () => {
+	const script = command({ turns: 1, every: 1, slow: 1 })[2]!;
+	/** What bash 3.2 takes for the inside of each `$( )`. */
+	const inside = (text: string) =>
+		[...text.matchAll(/\$\((?!\()/g)].map(({ index }) => {
+			let depth = 0;
+			for (let at = index + 1; at < text.length; at++) {
+				if (text[at] === "(") depth++;
+				if (text[at] === ")" && --depth === 0) return text.slice(index, at + 1);
+			}
+			return text.slice(index);
+		});
+	assert.ok(inside(script).length > 5);
+	assert.deepEqual(
+		inside(script).filter((each) => /\bcase\b/.test(each)),
+		[],
+	);
+	assert.equal(inside('x "$(a | while read l; do case $l in b) c ;; esac; done)"')[0]!.includes("case"), true);
 });
 
-it("Linux: the script itself, on this machine", { skip: process.platform !== "linux" }, async () => {
-	const [shell, ...args] = command({ turns: 2, every: 1, slow: 20 });
-	const { stdout } = await run(shell!, args, { cwd: "/", timeout: 20_000 });
-	const read = readAll(stdout, 1_000);
-	assert.equal(read.length, 2);
-	const { now } = read[1]!;
-	assert.ok(now.cpu !== null && now.cpu >= 0 && now.cpu <= 100, JSON.stringify(now));
-	assert.ok(now.memoryLeft > 0 && now.memoryLeft < now.memoryTotal && now.cores > 0, JSON.stringify(now));
-	assert.ok(now.disk !== null && now.disk.left <= now.disk.total && now.startedAt !== null, JSON.stringify(now));
-	assert.ok(stdout.length / 2 < 1_500, `${stdout.length} characters`);
-});
+for (const shell of ["sh", ...(BASH32 === undefined ? [] : [BASH32])])
+	it(`Linux: the script itself, on this machine, in ${shell}`, { skip: process.platform !== "linux" }, async () => {
+		const [, ...args] = command({ turns: 2, every: 1, slow: 20 });
+		const { stdout } = await run(shell, args, { cwd: "/", timeout: 20_000 });
+		const read = readAll(stdout, 1_000);
+		assert.equal(read.length, 2);
+		const { now } = read[1]!;
+		assert.ok(now.cpu !== null && now.cpu >= 0 && now.cpu <= 100, JSON.stringify(now));
+		assert.ok(now.memoryLeft > 0 && now.memoryLeft < now.memoryTotal && now.cores > 0, JSON.stringify(now));
+		assert.ok(now.disk !== null && now.disk.left <= now.disk.total && now.startedAt !== null, JSON.stringify(now));
+		assert.ok(stdout.length / 2 < 1_500, `${stdout.length} characters`);
+	});
 
 it("the hour: averages by column, and a gap where nobody measured", () => {
 	const history = new History();

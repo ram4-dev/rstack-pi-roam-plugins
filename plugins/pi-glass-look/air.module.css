@@ -1,0 +1,434 @@
+/*
+ * The air: how far apart things stand, and nothing else. One scale, five steps, for all of Pi. What is lit is never as
+ * far as the edge of the piece it is in, nor as far as its neighbor; its words are never as far as its own end. A corner
+ * inside another is round by the outer one's radius less the air between them. `test/crowded.browser.ts` measures it.
+ */
+:root:root:root:root {
+	/* One row and the next. */
+	--glass-air-row: 0.125rem;
+	/* A control and its neighbor; what is lit and the edge around it. */
+	--glass-air-near: 0.25rem;
+	/* One group of controls and the next; a piece and what it holds. */
+	--glass-air-apart: 0.5rem;
+	/* The words and the end of what they are lit in. */
+	--glass-air-words: 0.75rem;
+	/* A piece and what is beside it. */
+	--glass-air-piece: 1rem;
+
+	/* A control in a bar, alike along it; one that holds others is that and their air. A finger's zone. */
+	--glass-control: 1.75rem;
+	--glass-finger: 2.75rem;
+}
+
+/* ── A choice of a few ── */
+
+:root:root:root:root [role="group"]:has(> button[data-pressed]) {
+	gap: var(--glass-air-near);
+	padding: var(--glass-air-near);
+
+	& > button {
+		min-block-size: calc(var(--glass-control) - var(--glass-air-near));
+		padding-block: 0;
+		padding-inline: var(--glass-air-words);
+	}
+}
+
+/* Four of them in a side panel, as far from its top as from its sides. */
+:root:root:root:root :has(> [role="group"] > button[data-captain-tab]) {
+	padding-block: var(--glass-air-apart);
+}
+
+:root:root:root:root [role="group"] > button[data-captain-tab] {
+	padding-inline: var(--glass-air-apart);
+}
+
+/* ── The top of the window ── */
+
+:root:root:root:root {
+	& [data-title-bar][data-top-bar="row"] {
+		& [data-icon-button][data-density="compact"] {
+			inline-size: var(--glass-control);
+			block-size: var(--glass-control);
+		}
+
+		& :is([data-limits-bar], [data-account]) {
+			block-size: var(--glass-control);
+			min-block-size: 0;
+			padding-block: 0;
+			padding-inline: var(--glass-air-words);
+			border-radius: 99px;
+		}
+
+		/* It says as much as fits its room: what is a gap here is a figure less there. */
+		& [data-limits-bar] {
+			gap: var(--glass-air-apart);
+			padding-inline: var(--glass-air-apart);
+		}
+	}
+
+	/* A collie's: its face, its name, what of it is shown. */
+	& [data-captain-screen] > header {
+		gap: var(--glass-air-apart);
+		margin-inline: var(--glass-air-apart);
+
+		& [data-captain-change-icon] {
+			--face: 2rem;
+
+			margin-inline: var(--glass-air-near);
+		}
+
+		& > :has(> [data-captain-plan]) {
+			align-items: center;
+			gap: var(--glass-air-apart);
+		}
+
+		& [data-captain-plan] {
+			inline-size: var(--glass-control);
+			block-size: var(--glass-control);
+		}
+	}
+
+	/* Tabs: each a drop, clear of the band's edges and of the next one. */
+	& [data-pane-tabs] {
+		& [role="tablist"] {
+			align-items: center;
+			block-size: var(--tab-height);
+			gap: var(--glass-air-near);
+			padding-inline-start: var(--glass-air-apart);
+		}
+
+		& [data-pane-tab] {
+			gap: var(--glass-air-near);
+			block-size: calc(var(--tab-height) - 2 * var(--glass-air-near));
+		}
+
+		& [role="tab"],
+		& [role="tab"]:last-child {
+			padding-inline: var(--glass-air-words);
+		}
+
+		& [role="tab"]:has(~ * [data-pane-close]) {
+			padding-inline-end: 0;
+		}
+
+		& :has(> [data-pane-close]) {
+			margin-inline-end: var(--glass-air-near);
+		}
+
+		& [data-pane-close] {
+			inline-size: calc(var(--glass-control) - 2 * var(--glass-air-near));
+			block-size: calc(var(--glass-control) - 2 * var(--glass-air-near));
+		}
+
+		& > [data-pane-group-end] {
+			gap: var(--glass-air-near);
+			margin-inline-start: var(--glass-air-near);
+		}
+
+		& > [data-icon-button],
+		& > span > [data-icon-button] {
+			inline-size: var(--glass-control);
+			block-size: var(--glass-control);
+		}
+
+		& > :last-child:not([data-pane-group-end]) {
+			margin-inline-end: var(--glass-air-apart);
+		}
+	}
+}
+
+/*
+ * A collie's page and the Lobby have their own row under the window's, where that one is too narrow for both: with the
+ * limits in it, theirs would be one over the other.
+ */
+@media (48rem <= width < 75rem) {
+	:root:root:root:root:has([data-title-bar] [data-limits-bar]) :is([data-captain-screen], [data-lobby]) > header {
+		margin-block-start: var(--title-row-block-size, 0px);
+		/* biome-ignore lint/complexity/noImportantStyles: over what they write on the element itself. */
+		padding-inline: 0 !important;
+	}
+}
+
+/* ── The rail ── */
+
+:root:root:root:root {
+	& :is([data-coding-sidebar], [data-coding-drawer]) {
+		--rail-row-start: var(--glass-air-words);
+		--rail-row-end: var(--glass-air-words);
+	}
+
+	& [data-coding-rail] li + li,
+	& [data-coding-rail] li > * + ul,
+	& [data-coding-rail-actions] > * + *,
+	& [data-machine-usage] > ul {
+		margin-block-start: var(--glass-air-row);
+	}
+
+	& [data-coding-rail] [data-sleeping-sessions] {
+		margin-block-end: var(--glass-air-row);
+	}
+
+	& [data-coding-rail] [data-working-sessions-bottom] {
+		padding-block-start: var(--glass-air-row);
+	}
+
+	/* A row that holds buttons keeps its end whole: its name gives way, as it does to all else. */
+	& [data-coding-rail] div:has(> [data-coding-row]):has([data-coding-row-control]) {
+		grid-template-columns: minmax(0, 1fr) max-content;
+
+		&:has(> :nth-child(3)) {
+			grid-template-columns: auto minmax(0, 1fr) max-content;
+		}
+	}
+
+	/* As round as the panel, less its air: 26 and 8. */
+	& [data-coding-rail] :is([data-machine], [data-inbox-rail], [data-automations-rail]) {
+		border-radius: 18px;
+	}
+
+	/* A section's name and its buttons. */
+	& [data-coding-rail] :has(> [data-captains-fold]) {
+		gap: var(--glass-air-near);
+
+		& > [data-captains-lobby],
+		& > [data-captains-new] {
+			inline-size: var(--glass-control);
+			block-size: var(--glass-control);
+		}
+
+		& + * {
+			margin-block-start: var(--glass-air-row);
+		}
+	}
+
+	& [data-coding-rail-foot] :is([data-icon-button], [data-coding-rail-collapse]) {
+		inline-size: var(--glass-control);
+		block-size: var(--glass-control);
+		border-radius: 99px;
+	}
+
+	& :is([data-coding-sidebar], [data-coding-drawer]) :is([data-space], [data-spaces-menu]) {
+		border-radius: 99px;
+	}
+
+	& [data-space]:has(> :nth-child(2)) {
+		padding-inline: var(--glass-air-apart) var(--glass-air-words);
+	}
+
+	/* What a space asks for stands on its icon, inside what is lit. */
+	& [data-space] [data-status] {
+		inset-block-start: -2px;
+		inset-inline-end: -4px;
+	}
+}
+
+/* ── What opens ── */
+
+:root:root:root:root {
+	& [role^="menuitem"] + [role^="menuitem"],
+	& [role="option"] + [role="option"],
+	& [data-providers-jump] + [data-providers-jump] {
+		margin-block-start: var(--glass-air-row);
+	}
+
+	& [role="menu"] [role="separator"] {
+		margin-block: var(--glass-air-near);
+	}
+}
+
+/* ── The field ── */
+
+:root:root:root:root {
+	& [data-composer-footer] {
+		margin-inline: var(--glass-air-apart);
+		padding-inline: 0;
+
+		& :is([role="combobox"], [data-figure]) {
+			box-sizing: border-box;
+			block-size: var(--glass-control);
+			padding-block: 0;
+			padding-inline: var(--glass-air-words);
+			border-radius: 99px;
+		}
+
+		& [data-icon-button] {
+			inline-size: var(--glass-control);
+			block-size: var(--glass-control);
+		}
+
+		& > *,
+		& [data-composer-figures] {
+			align-items: center;
+			column-gap: var(--glass-air-near);
+		}
+	}
+}
+
+/* ── What is read ── */
+
+:root:root:root:root {
+	& [data-terminals-new] + * {
+		margin-inline-start: var(--glass-air-near);
+	}
+
+	/* A row over a line of its own: what lights it up stays clear of both lines. */
+	&
+		:is(
+			[data-things-row],
+			[data-things-account-row],
+			[data-things-interface-group],
+			[data-preference-choice],
+			[data-chrome-plugin]
+		) {
+		margin-block: var(--glass-air-row);
+	}
+
+	/* As Pi's own rows beside it. */
+	& li:has([data-limits-show]) {
+		padding-inline: var(--semantic-dimension-space-padding-small);
+	}
+}
+
+@media not (pointer: coarse) {
+	:root:root:root:root [data-transcript-answer-foot] {
+		--action-gap: var(--glass-air-near);
+	}
+}
+
+/* ── The Inbox ── */
+
+:root:root:root:root {
+	& [data-ready]:has(> [data-inbox-act="done"]) {
+		gap: var(--glass-air-near);
+	}
+
+	& [data-inbox-trouble] {
+		margin-block-end: var(--glass-air-apart);
+	}
+
+	& [data-inbox-all-ask] {
+		margin-block-end: var(--glass-air-row);
+	}
+}
+
+/* ── A finger ── */
+
+/*
+ * What is small to the eye is not to a finger: its zone is 44 px around its middle, and what is beside it stands far
+ * enough for the two not to meet: a small button is 1.5rem.
+ */
+@media (width < 48rem) {
+	:root:root:root:root {
+		& [data-title-bar] [data-open-pr],
+		& [data-captain-change-icon],
+		& [data-coding-strip] :is([role="tab"], [data-icon-button]),
+		& [data-transcript-answer-foot] button,
+		& [data-coding-here],
+		& [data-composer] :is([data-icon-button], [role="combobox"], [data-figure]),
+		& [data-coding-rail-foot] :is(a, button),
+		& [data-coding-rail] [data-coding-row-control] {
+			position: relative;
+
+			&::after {
+				content: "";
+				position: absolute;
+				inset: min(0px, 50% - var(--glass-finger) / 2);
+			}
+		}
+
+		& [data-title-bar] [data-limits-bar] {
+			gap: var(--glass-air-apart);
+			block-size: var(--glass-finger);
+			padding-inline: var(--glass-air-near);
+		}
+
+		& [data-title-bar] [data-title-bar-title] {
+			margin-inline-start: var(--glass-air-near);
+		}
+
+		& [data-captain-screen] > header {
+			min-block-size: calc(var(--glass-finger) + 2 * var(--glass-air-near));
+
+			& button:not([data-icon-button]) {
+				min-block-size: var(--glass-finger);
+			}
+		}
+
+		& [data-coding-here] {
+			z-index: 1;
+		}
+
+		& [data-coding-strip] {
+			align-items: center;
+			min-block-size: calc(var(--glass-finger) + var(--glass-air-near));
+
+			& [role="tablist"] {
+				align-items: center;
+				gap: var(--glass-air-near);
+				padding-inline-start: var(--glass-air-apart);
+			}
+
+			/* It scrolls, so it cuts: room for what a tab's zone is taller than the tab. */
+			& [data-coding-strip-views] {
+				gap: var(--glass-air-near);
+				padding-block: var(--glass-air-near);
+			}
+
+			& [role="tab"] {
+				padding-inline: var(--glass-air-words);
+			}
+
+			& > [data-coding-add] {
+				margin-inline-start: var(--glass-air-apart);
+			}
+
+			& > [data-pane-group-menu] {
+				margin-inline-end: var(--glass-air-apart);
+			}
+		}
+
+		& [data-transcript-answer-foot] {
+			--action-gap: calc(var(--glass-finger) - 1.5rem);
+		}
+
+		& [data-composer-footer] > * {
+			column-gap: var(--glass-air-apart);
+		}
+
+		& [data-inbox-filter],
+		& [data-coding-rail] :has(> [data-captains-fold]) > :is([data-captains-lobby], [data-captains-new]) {
+			inline-size: var(--glass-finger);
+			block-size: var(--glass-finger);
+		}
+
+		& [data-inbox-all-ask] {
+			min-block-size: var(--glass-finger);
+		}
+
+		& [data-coding-drawer] {
+			--semantic-dimension-size-large: var(--glass-finger);
+			--semantic-dimension-size-x-large: var(--glass-finger);
+
+			inline-size: min(100vw - var(--glass-finger), 23rem);
+			max-inline-size: none;
+		}
+
+		& [data-coding-rail-foot] {
+			gap: var(--glass-air-piece);
+		}
+
+		& [data-coding-rail] :has(> [data-coding-new-more]) {
+			gap: var(--glass-air-near);
+		}
+
+		/* A row's buttons a finger apart; the room comes from what stands before its name. */
+		& [data-coding-rail] :has(> [data-coding-row-control]) {
+			gap: calc(var(--glass-finger) - 1.5rem);
+			padding-inline: calc((var(--glass-finger) - 1.5rem) / 2);
+		}
+
+		& [data-coding-rail] [data-captain-crew] > div:has(> * > [data-flock-sheep]) {
+			padding-inline-start: var(--glass-air-apart);
+		}
+	}
+}

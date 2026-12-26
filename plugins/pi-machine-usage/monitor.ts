@@ -53,8 +53,8 @@ export const PACE: Pace = {
 const QUIET_LONGEST_MS = 10 * 60_000;
 /** After its last turn a program only waits for the disk's answer, which may never come. */
 const LAST_MS = 2_000;
-/** One whose system can't be measured won't change soon. */
-const CANNOT_MS = 10 * 60_000;
+/** One that can't be measured may be after an update of it or of this: while someone looks, it is tried this often. */
+const CANNOT_MS = 60_000;
 
 export type Reach = (workspace: WorkspaceId, machine: MachineId, context: Context) => Promise<MachineHost | undefined>;
 export type View = Omit<MachineUsage, "machine" | "name">;
@@ -315,10 +315,10 @@ export class Monitor {
 		watched.kept = undefined;
 		watched.missed ||= Date.now();
 		watched.history.cut();
-		const ms = cannot ? CANNOT_MS : againMs * 2 ** Math.min(watched.failures++, 8);
+		const ms = againMs * 2 ** Math.min(watched.failures++, 8);
 		this.#changed();
 		if (this.#isLookedAt(watched.id))
-			this.#later(watched, cannot ? ms : Math.min(longestMs, ms), () => this.#start(watched, true));
+			this.#later(watched, cannot ? CANNOT_MS : Math.min(longestMs, ms), () => this.#start(watched, true));
 		else this.#quietly(watched, Math.min(QUIET_LONGEST_MS, Math.max(this.#pace.quietMs, ms)));
 	}
 

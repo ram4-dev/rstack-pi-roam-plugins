@@ -1,0 +1,597 @@
+// The arena: who is here, who looks for a battle, who asks whom, and the battles going on. It decides everything; a
+// page only asks and is told. It knows people by a name and a level that whoever makes it gives, so another meeting
+// point could use it as it is.
+import type { Event, Match, Pick, Rival, Shown, View, Who } from "./contract.ts";
+import type { Team } from "./dex.ts";
+import {
+	activeOf,
+	anyAttack,
+	type Battle,
+	begin,
+	type Choice,
+	canChange,
+	effectOn,
+	endFor,
+	healthOf,
+	lengthOf,
+	machine,
+	movesOf,
+	other,
+	play,
+	type Seat,
+	type Side,
+} from "./engine.ts";
+import { HIGHEST, LOWEST } from "./level.ts";
+import type { Kind, Person, Playing, Seated } from "./store.ts";
+import type { Used } from "./tokens.ts";
+
+export const TURN_MS = 30_000;
+/** Who goes for longer loses. */
+export const GONE_MS = 60_000;
+export const ASK_MS = 20_000;
+/** A reload takes less: until then, who looks for a battle still does. */
+const BLINK_MS = 4_000;
+const PAST = 8;
+/** An ended battle nobody closed. */
+const KEPT_MS = 10 * 60_000;
+
+export type Outside = {
+	readonly now: () => number;
+	readonly random: () => number;
+	/**
+	 * Two creatures: PokéAPI's, or the plugin's with `api` off or when they can't be had. `undefined`: it was called off,
+	 * as when nobody is here or `wanted` says no more.
+	 */
+	readonly draw: (api: boolean, wanted: () => boolean) => Promise<Drawn | undefined>;
+	readonly put: (rows: readonly { kind: Kind; id: string; body: string }[]) => void;
+	readonly drop: (kind: Kind, id: string) => void;
+	readonly today: () => string;
+	readonly changed: () => void;
+	/** Something went wrong where nobody waits for it: it is told, and the game goes on. */
+	readonly failed: (error: unknown) => void;
+};
+type Drawn = { readonly team: Team; readonly api: boolean };
+type Level = { level: number; used: Used; counts: boolean };
+type Asked = { from: string; to: string; until: number };
+
+const NOBODY: Omit<Person, "person"> = { own: null, api: null, drawnOn: "", won: 0, lost: 0, past: [] };
+const NO_LEVEL: Level = { level: LOWEST, used: { tokens: 0, sessions: 0 }, counts: false };
+const NO_WORDS = { es: "", en: "" };
+
+export class Arena {
+	readonly #out: Outside;
+	readonly #people = new Map<string, Person>();
+	readonly #names = new Map<string, string>();
+	readonly #levels = new Map<string, Level>();
+	readonly #here = new Set<string>();
+	/** Since when each one looks for a battle, whom they said no to, and when they left the page (0: they are there). */
+	readonly #seeking = new Map<string, { since: number; no: Set<string>; goneAt: number }>();
+	#asks: Asked[] = [];
+	readonly #refused = new Map<string, string>();
+	readonly #playing = new Map<string, Playing>();
+	readonly #drawing = new Set<string>();
+	/** Asked for again while it was on its way, as after another choice of creatures. */
+	readonly #redraw = new Set<string>();
+	/** Whose draw couldn't reach PokéAPI: they play with the plugin's until it can. */
+	readonly #offline = new Set<string>();
+	/** The machine's next team, asked for before it is needed. */
+	#spare: Promise<Drawn | undefined> | undefined;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#api = false;
+	#closed = false;
+
+	constructor(out: Outside) {
+		this.#out = out;
+	}
+
+	/** What was kept, when Pi starts. Nobody is there yet, so each one's minute to come back begins. */
+	restore(people: readonly Person[], battles: readonly Playing[], api: boolean): void {
+		this.#api = api;
+		for (const each of people) this.#people.set(each.person, each);
+		for (const each of battles) {
+			const now = this.#out.now();
+			for (const seated of each.seats)
+				if (seated.person !== "" && !this.#here.has(seated.person)) seated.goneAt = now;
+			each.endsAt = Math.max(each.endsAt, now + TURN_MS);
+			this.#playing.set(each.id, each);
+		}
+		this.#told();
+	}
+	close(): void {
+		this.#closed = true;
+		clearTimeout(this.#timer);
+	}
+	get api(): boolean {
+		return this.#api;
+	}
+
+	/** Who has the game open now, by the pages that hold it. */
+	here(now: ReadonlyMap<string, string>): void {
+		const at = this.#out.now();
+		for (const [person, name] of now) {
+			this.#names.set(person, name);
+			if (this.#here.has(person)) continue;
+			this.#here.add(person);
+			const seek = this.#seeking.get(person);
+			if (seek !== undefined) seek.goneAt = 0;
+			this.#seatOf(person, (seated) => {
+				seated.goneAt = 0;
+			});
+		}
+		for (const person of [...this.#here]) {
+			if (now.has(person)) continue;
+			this.#here.delete(person);
+			this.#dropAsks(person);
+			const seek = this.#seeking.get(person);
+			if (seek !== undefined) seek.goneAt = at;
+			this.#seatOf(person, (seated, playing) => {
+				if (playing.battle.end === null) seated.goneAt = at;
+			});
+		}
+		// What was being drawn for whoever comes next was called off with the last one.
+		if (this.#here.size === 0) this.#spare = undefined;
+		this.#told();
+	}
+	/** Somebody opened the game: their team, if they have none. */
+	enter(person: string, name: string): void {
+		this.#names.set(person, name);
+		if (!this.#people.has(person)) this.#people.set(person, { person, ...structuredClone(NOBODY) });
+		if (this.#needsTeam(person)) this.#getTeam(person);
+		else void this.#getSpare();
+	}
+	#needsTeam = (person: string): boolean => this.#people.get(person)?.[this.#api ? "api" : "own"] === null;
+	#getTeam(person: string): void {
+		if (this.#drawing.has(person)) this.#redraw.add(person);
+		else this.#draw(person).catch(this.#out.failed);
+	}
+	/** Two creatures; never rejects. */
+	async #creatures(wanted: () => boolean): Promise<Drawn | undefined> {
+		try {
+			return await this.#out.draw(this.#api, wanted);
+		} catch (error) {
+			this.#out.failed(error);
+			return undefined;
+		}
+	}
+	#getSpare(): Promise<Drawn | undefined> {
+		this.#spare ??= this.#creatures(() => this.#here.size > 0);
+		return this.#spare;
+	}
+	levels(used: ReadonlyMap<string, Used> | undefined, levelFor: (tokens: number) => number): void {
+		for (const person of this.#people.keys()) {
+			const mine = used?.get(person) ?? { tokens: 0, sessions: 0 };
+			this.#levels.set(person, { level: levelFor(mine.tokens), used: mine, counts: used !== undefined });
+		}
+		this.#told();
+	}
+
+	async #draw(person: string): Promise<boolean> {
+		if (this.#drawing.has(person)) return false;
+		this.#drawing.add(person);
+		this.#told();
+		let drawn: Drawn | undefined;
+		try {
+			drawn = await this.#creatures(() => this.#here.has(person));
+			const row = this.#people.get(person);
+			if (drawn === undefined || row === undefined) return false;
+			const { team, api } = drawn;
+			if (this.#api && !api) this.#offline.add(person);
+			else this.#offline.delete(person);
+			// Without internet, the plugin's own are played with, and the next time it is tried again.
+			if (api || row.own === null || !this.#api) row[api ? "api" : "own"] = team;
+			this.#putPerson(row);
+			if (this.#here.has(person)) void this.#getSpare();
+			return api === this.#api;
+		} finally {
+			this.#drawing.delete(person);
+			// Called off, or of the other set: whoever is still here needs theirs.
+			const again = this.#redraw.delete(person);
+			if (again && this.#here.has(person) && this.#needsTeam(person) && !this.#closed) this.#getTeam(person);
+			this.#told();
+		}
+	}
+	/** Another draw, once a day. One that could not reach PokéAPI isn't counted. */
+	async redraw(person: string): Promise<void> {
+		const row = this.#people.get(person);
+		if (row === undefined || row.drawnOn === this.#out.today() || this.#playingOf(person)?.battle.end === null)
+			return;
+		if (await this.#draw(person)) {
+			row.drawnOn = this.#out.today();
+			this.#putPerson(row);
+			this.#told();
+		}
+	}
+	setApi(on: boolean): void {
+		if (on === this.#api) return;
+		this.#api = on;
+		this.#out.put([{ kind: "setting", id: "api", body: JSON.stringify({ api: on }) }]);
+		this.#spare = undefined;
+		this.#offline.clear();
+		// Those that were on their way are of the other set.
+		for (const person of this.#here) this.enter(person, this.#names.get(person) ?? "");
+		this.#told();
+	}
+
+	seek(person: string, on: boolean): void {
+		this.#refused.delete(person);
+		if (!on) this.#seeking.delete(person);
+		else if (
+			this.#here.has(person) &&
+			this.#isFree(person) &&
+			this.#teamOf(person) !== undefined &&
+			!this.#seeking.has(person)
+		) {
+			this.#dropAsks(person);
+			// Both asked for a battle: there it is. Not with who just said no to them.
+			const [rival] = [...this.#seeking].filter(([, { no, goneAt }]) => goneAt === 0 && !no.has(person));
+			if (rival !== undefined) {
+				this.#begin(person, rival[0]);
+				return;
+			}
+			this.#seeking.set(person, { since: this.#out.now(), no: new Set(), goneAt: 0 });
+		}
+		this.#told();
+	}
+	ask(person: string, to: string): void {
+		const theirs = this.#seeking.get(to);
+		const canPlay = this.#here.has(person) && this.#isFree(person) && this.#teamOf(person) !== undefined;
+		if (person === to || !canPlay) return;
+		if (theirs === undefined || theirs.goneAt !== 0) {
+			this.#refused.set(person, "gone");
+			this.#told();
+			return;
+		}
+		// A no stands while they look: asking again would only bother them.
+		if (theirs.no.has(person)) {
+			this.#refused.set(person, "no");
+			this.#told();
+			return;
+		}
+		this.#refused.delete(person);
+		this.#asks = this.#asks.filter(({ from }) => from !== person);
+		this.#asks.push({ from: person, to, until: this.#out.now() + ASK_MS });
+		this.#told();
+	}
+	answer(person: string, from: string, yes: boolean): void {
+		if (!this.#asks.some((each) => each.from === from && each.to === person)) return;
+		if (yes && this.#isFree(from) && this.#isFree(person)) {
+			this.#begin(from, person);
+			return;
+		}
+		this.#asks = this.#asks.filter((each) => each.from !== from || each.to !== person);
+		this.#seeking.get(person)?.no.add(from);
+		this.#refused.set(from, "no");
+		this.#told();
+	}
+	async machine(person: string): Promise<void> {
+		const canPlay = () => this.#here.has(person) && this.#isFree(person) && this.#teamOf(person) !== undefined;
+		if (!canPlay()) return;
+		// One that was called off with somebody who left is asked for again, once.
+		let drawn = await this.#getSpare();
+		this.#spare = undefined;
+		if (drawn === undefined && canPlay()) drawn = await this.#getSpare();
+		this.#spare = undefined;
+		// It took a moment: they may have found somebody, or gone.
+		if (drawn === undefined || this.#closed || !canPlay()) return;
+		const near = this.#levelOf(person) + Math.floor(this.#out.random() * 5) - 2;
+		const level = Math.min(HIGHEST, Math.max(LOWEST, near));
+		const theirs: Seated = { person: "", name: "", level, goneAt: 0, again: true, left: false };
+		this.#start([this.#seat(person), theirs], [undefined, drawn.team]);
+		void this.#getSpare();
+	}
+
+	choose(person: string, id: string, turn: number, pick: Pick): void {
+		const [playing, seat] = this.#at(person, id) ?? [];
+		if (playing === undefined || seat === undefined) return;
+		const { battle } = playing;
+		// One pressed late is of a turn already played.
+		if (battle.end !== null || battle.turn !== turn || playing.choices[seat] !== null) return;
+		const side = battle.sides[seat];
+		if (pick === "change" ? !canChange(side) : Number(pick) >= movesOf(activeOf(side).creature).length) return;
+		playing.choices[seat] = pick === "change" ? { kind: "change" } : { kind: "attack", move: Number(pick) };
+		if (playing.seats[other(seat)].person === "")
+			playing.choices[other(seat)] = machine(battle, other(seat), this.#out.random);
+		if (playing.choices.every((each) => each !== null)) this.#play(playing);
+		this.#told();
+	}
+	giveUp(person: string, id: string): void {
+		const [playing, seat] = this.#at(person, id) ?? [];
+		if (playing === undefined || seat === undefined || playing.battle.end !== null) return;
+		playing.battle = endFor(playing.battle, seat, "gaveUp");
+		this.#finish(playing);
+		this.#told();
+	}
+	/** Another with the same rival, once both want it. */
+	again(person: string, id: string): void {
+		const [playing, seat] = this.#at(person, id) ?? [];
+		if (playing === undefined || seat === undefined || playing.battle.end === null) return;
+		const rival = playing.seats[other(seat)];
+		if (rival.left || (rival.person !== "" && !this.#here.has(rival.person))) return;
+		playing.seats[seat].again = true;
+		if (rival.person === "") {
+			this.#drop(playing);
+			this.machine(person).catch(this.#out.failed);
+		} else if (rival.again) {
+			// Who has no other yet (theirs may be on its way) goes on with the same.
+			const before = (seat: Seat): Team => ({
+				creatures: playing.battle.sides[seat].team.map(({ creature }) => creature),
+				...{ types: playing.types, chart: playing.battle.chart },
+			});
+			const seats = [this.#seat(playing.seats[0].person), this.#seat(playing.seats[1].person)] as const;
+			this.#start(
+				[...seats],
+				[this.#teamOf(seats[0].person) ?? before(0), this.#teamOf(seats[1].person) ?? before(1)],
+			);
+		}
+		this.#told();
+	}
+	/** The result was seen. */
+	leave(person: string, id: string): void {
+		const [playing, seat] = this.#at(person, id) ?? [];
+		if (playing === undefined || seat === undefined || playing.battle.end === null) return;
+		playing.seats[seat].left = true;
+		if (playing.seats.every(({ person, left }) => left || person === "")) this.#drop(playing);
+		this.#told();
+	}
+
+	#teamOf(person: string): Team | undefined {
+		const row = this.#people.get(person);
+		return (
+			(this.#api ? row?.api : undefined) ??
+			(this.#api && !this.#offline.has(person) ? undefined : row?.own) ??
+			undefined
+		);
+	}
+	#levelOf = (person: string): number => this.#levels.get(person)?.level ?? LOWEST;
+	#playingOf(person: string): Playing | undefined {
+		const all = [...this.#playing.values()].filter(({ seats }) =>
+			seats.some((each) => each.person === person && !each.left),
+		);
+		return all.find(({ battle }) => battle.end === null) ?? all.at(-1);
+	}
+	#isFree(person: string): boolean {
+		const playing = this.#playingOf(person);
+		return playing === undefined || playing.battle.end !== null;
+	}
+	#at(person: string, id: string): [Playing, Seat] | undefined {
+		const playing = this.#playing.get(id);
+		const seat = playing?.seats.findIndex((each) => each.person === person && !each.left) ?? -1;
+		return playing === undefined || seat < 0 ? undefined : [playing, seat as Seat];
+	}
+	/** Who is there isn't kept: after a stop, everybody's minute begins again. */
+	#seatOf(person: string, change: (seated: Seated, playing: Playing) => void): void {
+		for (const playing of this.#playing.values())
+			for (const seated of playing.seats) if (seated.person === person) change(seated, playing);
+	}
+	#seat = (person: string): Seated => ({
+		...{ person, name: this.#names.get(person) ?? "", level: this.#levelOf(person) },
+		...{ goneAt: this.#here.has(person) ? 0 : this.#out.now(), again: false, left: false },
+	});
+	#dropAsks(person: string): void {
+		this.#asks = this.#asks.filter(({ from }) => from !== person);
+	}
+
+	#begin(first: string, second: string): void {
+		this.#start([this.#seat(first), this.#seat(second)]);
+	}
+	/** `given`: the teams of those who don't bring theirs. */
+	#start(
+		seats: [Seated, Seated],
+		given: readonly [Team | undefined, Team | undefined] = [undefined, undefined],
+	): void {
+		const teams = seats.map(({ person }, seat) => given[seat] ?? this.#teamOf(person));
+		const [one, two] = teams;
+		if (one === undefined || two === undefined) return;
+		for (const { person } of seats) {
+			if (person === "") continue;
+			this.#seeking.delete(person);
+			this.#refused.delete(person);
+			// Whoever else asked either of them is told that they are playing.
+			for (const { from, to } of this.#asks)
+				if (to === person && !seats.some((each) => each.person === from)) this.#refused.set(from, "gone");
+			this.#asks = this.#asks.filter(({ from, to }) => from !== person && to !== person);
+			// The one before, still on the page of this one.
+			for (const before of [...this.#playing.values()])
+				if (before.battle.end !== null) {
+					for (const each of before.seats) if (each.person === person) each.left = true;
+					if (before.seats.every((each) => each.left || each.person === "")) this.#drop(before);
+				}
+		}
+		const now = this.#out.now();
+		const dice = Math.floor(this.#out.random() * 2 ** 31);
+		const entry = (seat: Seat) => ({ level: seats[seat].level, team: teams[seat]!.creatures });
+		const playing: Playing = {
+			...{ id: `${now.toString(36)}-${dice.toString(36)}`, seats, types: { ...one.types, ...two.types } },
+			battle: begin([entry(0), entry(1)], { ...one.chart, ...two.chart }, dice),
+			...{ choices: [null, null], at: now, endsAt: now + TURN_MS },
+		};
+		this.#playing.set(playing.id, playing);
+		this.#putPlaying(playing);
+		this.#told();
+	}
+
+	#play(playing: Playing): void {
+		const late: Seat[] = [];
+		const choice = (seat: Seat): Choice => {
+			const chosen = playing.choices[seat];
+			if (chosen !== null) return chosen;
+			if (playing.seats[seat].person === "") return machine(playing.battle, seat, this.#out.random);
+			late.push(seat);
+			return anyAttack(playing.battle, seat, this.#out.random);
+		};
+		playing.battle = play(playing.battle, [choice(0), choice(1)], late);
+		playing.choices = [null, null];
+		playing.at = this.#out.now();
+		// What happened is seen first; the time to choose is counted after.
+		playing.endsAt = playing.at + lengthOf(playing.battle.happened) + TURN_MS;
+		if (playing.battle.end !== null) this.#finish(playing);
+		else this.#putPlaying(playing);
+	}
+	#finish(playing: Playing): void {
+		const { battle, seats } = playing;
+		if (battle.end === null) return;
+		playing.at = this.#out.now();
+		playing.endsAt = playing.at + KEPT_MS;
+		const rows: Person[] = [];
+		for (const seat of [0, 1] as const) {
+			const row = this.#people.get(seats[seat].person);
+			if (row === undefined) continue;
+			const rival = seats[other(seat)];
+			const won = battle.end.winner === seat;
+			row[won ? "won" : "lost"] += 1;
+			const line = { at: playing.at, rival: rival.name, machine: rival.person === "", won, why: battle.end.why };
+			row.past = [line, ...row.past].slice(0, PAST);
+			rows.push(row);
+		}
+		// Together: a battle isn't counted twice, nor lost, if Pi stops now.
+		this.#out.put([
+			...rows.map((row) => ({ kind: "person" as const, id: row.person, body: JSON.stringify(row) })),
+			{ kind: "battle", id: playing.id, body: JSON.stringify(playing) },
+		]);
+	}
+	#drop(playing: Playing): void {
+		this.#playing.delete(playing.id);
+		this.#out.drop("battle", playing.id);
+	}
+	#putPerson = (row: Person) => this.#out.put([{ kind: "person", id: row.person, body: JSON.stringify(row) }]);
+	#putPlaying = (playing: Playing) =>
+		this.#out.put([{ kind: "battle", id: playing.id, body: JSON.stringify(playing) }]);
+
+	/** What the time that went by does to a battle. */
+	#pass(playing: Playing, now: number): void {
+		if (playing.battle.end !== null) {
+			if (playing.endsAt <= now) this.#drop(playing);
+			return;
+		}
+		// Both gone: whoever went first.
+		const gone = ([0, 1] as const)
+			.filter((seat) => playing.seats[seat].goneAt !== 0 && playing.seats[seat].goneAt + GONE_MS <= now)
+			.sort((a, b) => playing.seats[a].goneAt - playing.seats[b].goneAt)[0];
+		if (gone !== undefined) {
+			playing.battle = endFor(playing.battle, gone, "left");
+			this.#finish(playing);
+		} else if (playing.endsAt <= now) this.#play(playing);
+	}
+
+	/** What time alone changes, and when it next will: with nobody playing there is no timer. */
+	#told(): void {
+		if (this.#closed) return;
+		const now = this.#out.now();
+		for (const { from, until } of this.#asks) if (until <= now) this.#refused.set(from, "silent");
+		this.#asks = this.#asks.filter(({ until }) => until > now);
+		for (const [person, { goneAt }] of [...this.#seeking])
+			if (goneAt !== 0 && goneAt + BLINK_MS <= now) this.#seeking.delete(person);
+		for (const playing of [...this.#playing.values()])
+			try {
+				this.#pass(playing, now);
+			} catch (error) {
+				// One that can't be played on is dropped, and the others go on.
+				this.#playing.delete(playing.id);
+				this.#out.failed(error);
+				this.#out.drop("battle", playing.id);
+			}
+		const next = [
+			...this.#asks.map(({ until }) => until),
+			...[...this.#seeking.values()].flatMap(({ goneAt }) => (goneAt === 0 ? [] : [goneAt + BLINK_MS])),
+			...[...this.#playing.values()].flatMap(({ battle, seats, endsAt }) => [
+				endsAt,
+				...(battle.end === null ? seats.flatMap(({ goneAt }) => (goneAt === 0 ? [] : [goneAt + GONE_MS])) : []),
+			]),
+		];
+		clearTimeout(this.#timer);
+		this.#timer =
+			next.length === 0
+				? undefined
+				: setTimeout(
+						() => {
+							try {
+								this.#told();
+							} catch (error) {
+								this.#out.failed(error);
+							}
+						},
+						Math.max(20, Math.min(...next) - now),
+					);
+		// Node's; elsewhere it is a number.
+		if (typeof this.#timer === "object") this.#timer.unref();
+		this.#out.changed();
+	}
+
+	viewOf(person: string): View {
+		const row = this.#people.get(person);
+		const team = this.#teamOf(person);
+		const { level, used, counts } = this.#levels.get(person) ?? NO_LEVEL;
+		const playing = this.#playingOf(person);
+		const rivalOf = (id: string): Rival => ({
+			...{ person: id, name: this.#names.get(id) ?? "", level: this.#levelOf(id) },
+		});
+		const asking = this.#asks.find(({ from }) => from === person);
+		return {
+			ready: row !== undefined && team !== undefined && this.#levels.has(person),
+			...{ level, tokens: used.tokens, sessions: used.sessions, counts },
+			team: (team?.creatures ?? []).map((creature) => ({ creature, health: healthOf(creature.stats, level) })),
+			from: !this.#api ? "own" : this.#offline.has(person) && row?.api == null ? "offline" : "api",
+			types: Object.entries(playing?.types ?? team?.types ?? {}).map(([type, name]) => ({ type, name })),
+			canDraw: row !== undefined && row.drawnOn !== this.#out.today(),
+			drawing: this.#drawing.has(person),
+			...{ won: row?.won ?? 0, lost: row?.lost ?? 0, past: row?.past ?? [] },
+			seeking: this.#seeking.get(person)?.since ?? 0,
+			seekers: [...this.#seeking].flatMap(([id, { goneAt }]) =>
+				id === person || goneAt !== 0 ? [] : [rivalOf(id)],
+			),
+			asked: this.#asks.flatMap(({ from, to, until }) => (to === person ? [{ ...rivalOf(from), until }] : [])),
+			asking: asking === undefined ? null : { name: rivalOf(asking.to).name, until: asking.until },
+			refused: this.#refused.get(person) ?? "",
+			match: playing === undefined ? null : this.#matchOf(playing, person),
+			api: this.#api,
+		};
+	}
+
+	/** A battle as one of the two sees it: of the rival, only what came out. */
+	#matchOf({ id, seats, battle, choices, at, endsAt }: Playing, person: string): Match {
+		const mine: Seat = seats[0].person === person ? 0 : 1;
+		const theirs = other(mine);
+		const whoOf = (seat: Seat): Who => (seat === mine ? "you" : "rival");
+		const shown = (side: Side, slot: number, own: boolean): Shown | null => {
+			const fighter = side.team[slot]!;
+			if (!own && !side.seen[slot]) return null;
+			const { name, types, art } = fighter.creature;
+			const front = activeOf(battle.sides[theirs]).creature.types;
+			return {
+				...{ name, types, art, hp: fighter.hp, most: fighter.most, active: side.active === slot },
+				moves: !own
+					? []
+					: movesOf(fighter.creature).map(({ name, type, power, accuracy }) => ({
+							...{ name, type, power, accuracy, effect: effectOn(battle.chart, type, front) },
+						})),
+			};
+		};
+		const player = (seat: Seat) => ({
+			...{ name: seats[seat].name, machine: seats[seat].person === "", level: seats[seat].level },
+			team: battle.sides[seat].team.map((_each, slot) => shown(battle.sides[seat], slot, seat === mine)),
+		});
+		const rival = seats[theirs];
+		return {
+			...{ id, turn: battle.turn, you: player(mine), rival: player(theirs), at, endsAt },
+			happened: this.#eventsOf(battle, mine, whoOf),
+			chose: choices[mine] !== null,
+			goneAt: battle.end === null && rival.goneAt !== 0 ? rival.goneAt + GONE_MS : 0,
+			end: battle.end === null ? null : { won: battle.end.winner === mine, why: battle.end.why },
+			again: {
+				...{ you: seats[mine].again, rival: rival.again },
+				there: rival.person === "" || (!rival.left && this.#here.has(rival.person)),
+			},
+		};
+	}
+	#eventsOf(battle: Battle, mine: Seat, whoOf: (seat: Seat) => Who): Event[] {
+		return battle.happened.map((each): Event => {
+			const none = { name: NO_WORDS, slot: 0, move: NO_WORDS, type: "", hit: true, effect: 1, critical: false };
+			const event = { ...none, kind: each.kind, who: whoOf(each.seat), you: 0, rival: 0 };
+			if (each.kind === "in" || each.kind === "faint")
+				return { ...event, name: battle.sides[each.seat].team[each.slot]!.creature.name, slot: each.slot };
+			if (each.kind !== "attack") return event;
+			const { move, type, hit, effect, critical, hp } = each;
+			return { ...event, move, type, hit, effect, critical, you: hp[mine], rival: hp[other(mine)] };
+		});
+	}
+}
