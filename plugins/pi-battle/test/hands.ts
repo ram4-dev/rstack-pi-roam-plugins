@@ -25,7 +25,14 @@ export function hands(browser: Browser) {
 		shot: (name: string) => browser.screenshot(join(SHOTS, `${name}.png`)),
 		open: async () => {
 			await has("[data-battle-open]");
-			await browser.evaluate(`${q("[data-battle-open]")}.click()`);
+			// Pi may still be choosing what a page just opened shows, over what was pressed meanwhile.
+			for (let tries = 0; tries < 10; tries++) {
+				await browser.evaluate(`${q("[data-battle-open]")}?.click()`);
+				for (let times = 0; times < 20; times++) {
+					await pause(100);
+					if (await browser.evaluate(`${q("[data-battle-page]")} !== null`)) return;
+				}
+			}
 			await has("[data-battle-page]");
 		},
 	};
