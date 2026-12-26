@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.whatsapp",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"title": "WhatsApp",
 	"description": "Your WhatsApp in the sidebar, each person their own: read, search and answer your chats, with an AI that sums them up and drafts answers. Nothing is sent without you.",
 	"default": "off",

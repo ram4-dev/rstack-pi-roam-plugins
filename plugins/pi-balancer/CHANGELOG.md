@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Chooses the machine of the sessions you open from Inbox 0.8.0 too.
+
 ## [0.2.1]
 
 - Captains are called collies, and their crew the flock, as in their own plugin (0.10.0).

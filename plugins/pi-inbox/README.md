@@ -18,7 +18,7 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 - **Contestar:** ahí mismo. En un chat, al pie dice por dónde sale, desde qué cuenta y para quién; en un mail lo dice su editor. A un agente se le contesta con el formulario de Pi.
 - **Primer contacto:** quien te escribe por correo por primera vez y quizá no es una persona. No suma; está plegado al pie de **Necesitan tu atención**.
 - **Al acercar el mouse a una fila:** leído o no leído, silenciar, archivar y borrar, según el servicio. Se deshacen por unos segundos. Después de **Listo** en un mail podés elegir **Siempre** o **Nunca de este remitente**.
-- **Teclas:** `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
+- **Teclas:** `a` pide a un agente, `/` busca, `j` y `k` recorren la lista, `Enter` abre. En un mail: `e` archiva, `#` borra, `u` lo marca como leído o no leído; abierto, `s` lo destaca.
 
 **Qué necesita tu atención:** un mail importante, [hasta que lo abrís](../pi-mail/README.md#qué-necesita-tu-atención); un [chat](../pi-whatsapp/README.md#uso), hasta que lo mirás; el pedido de un agente, hasta que contestás o lo pasás a **Listo**. Un pedido en **Listo** queda en la lista como **Sin contestar**. Si la sesión se archiva o el pedido vence, sale solo.
 
@@ -37,6 +37,20 @@ Una sola lista con todos tus avisos: tu correo, tus chats de WhatsApp, lo que te
 
 - **Repetido:** tres o más avisos del mismo remitente se ven como uno; tocalo para ver cada uno.
 - **Lo mismo dicho dos veces** aparece una vez: la pregunta de una sesión gana a que haya contestado.
+
+## Pedir a un agente
+
+En cada aviso, menos en lo que te pregunta un agente: al acercar el mouse, en el menú de la fila, o arriba con el aviso abierto.
+
+1. **Qué querés:** una sugerencia, tus palabras o las dos.
+2. **Quién lo hace:** una sesión nueva, un collie o una sesión que ya está. Recuerda lo último que elegiste para ese tipo de aviso. Una sesión nueva empieza donde siempre; con Balancer, él elige la máquina.
+3. **Lo que recibe:** a la vista antes de mandar. De un mail o un chat va el último mensaje, o la conversación si lo pedís; de una pull request, el motivo y el enlace; de algo que falló, el error y el enlace. Los adjuntos no van.
+
+- **Quién lo tiene:** el aviso lo dice y sale de atención. Vuelve cuando el agente contesta, falla o se frena. **Listo** lo cierra.
+- **Un borrador:** con **Preparame una respuesta**, tocá **Usar como borrador** y queda en la caja de siempre. Sale solo si lo mandás vos.
+- **Solo vos podés pedirlo.** El agente recibe una copia de lo que viste, marcada como texto de otra persona. Por esto no entra a tu cuenta ni a tu Inbox. Es un agente como cualquier otro: puede hacer lo que esa sesión ya podía.
+- **Si parece traer una clave** o un código, lo avisa antes. No lo frena.
+- **Qué se guarda:** quién lo tiene, de quién era el aviso y su asunto. Lo que mandaste queda en la conversación de esa sesión.
 
 ## Ordenar con IA
 

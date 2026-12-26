@@ -17,7 +17,7 @@ import { ServerRuntime, serveSelections, thingServer } from "@earendil-works/pi-
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type AutomationPlacer, AutomationPlacers, ErrandPlacers } from "./automations.ts";
+import { type AutomationPlacer, AutomationPlacers } from "./automations.ts";
 import { CrewPlacers } from "./captains.ts";
 import {
 	BalancerKind,
@@ -33,6 +33,7 @@ import {
 import { dispatchPath } from "./dispatch.ts";
 import { fileOf, follow, refresh } from "./file.ts";
 import type { Server } from "./gauge.ts";
+import { ErrandPlacers } from "./inbox.contract.ts";
 import { configToV1, fromV1, ruleToV1 } from "./limits.ts";
 import { Placer, settingsNow, withChanges } from "./placer.ts";
 import { balancerPlugin } from "./plugin.ts";

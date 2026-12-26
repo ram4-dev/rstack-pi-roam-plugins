@@ -15,7 +15,7 @@ En **Files**, tocá el número de una línea para comentarla. Para un rango, toc
 
 - Si la PR tiene commits nuevos, los comentarios escritos antes quedan marcados como **Outdated**, con el código sobre el que se escribieron, y no se mandan. Se pueden mover solos si sus líneas siguen iguales, o eligiendo otra línea.
 - Si GitHub rechaza la review, los borradores quedan. Si la respuesta se pierde, no se sabe si llegó: el próximo envío (o **Check on GitHub**) la busca primero, por una marca invisible en su texto, y no manda dos.
-- Después de enviarla, **Ask a session for changes…** le pasa el link y los comentarios a la sesión de Pi que elijas. Nunca lo hace sola.
+- Después de enviarla, **Ask a session for changes…** le pasa el link y los comentarios a quien elijas. Con Inbox encendido es su **Pedir a un agente**, igual que en los demás avisos. Nunca lo hace sola.
 - **Send to session chat** sigue mandando una nota suelta al agente de la sesión. **Add note** en Overview sigue publicando un comentario general, con confirmación.
 
 ## Merge
