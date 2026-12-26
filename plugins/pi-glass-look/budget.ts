@@ -24,7 +24,7 @@ const SOON = 120_000;
 /** Where the glass was not to blame, how long nobody asks again. */
 const INNOCENT = 300_000;
 
-/** The middle gap of half a second of scrolling, and whether there was code in the chat. */
+/** The middle gap of a while of scrolling, and whether there was code in the chat. */
 export type Look = { readonly gap: number; readonly code: boolean };
 
 export const middle = (list: readonly number[]): number =>
@@ -88,21 +88,35 @@ export function automatic(bends: boolean) {
 	};
 }
 
-/** How long a look is (ms), and with how many frames it ends sooner or later. */
-const WINDOW = 500;
-const ENOUGH = 7;
-const LONGEST = 2000;
-/** With no scroll for this long (ms), nothing moves. */
+/** How much scrolling a look is (ms), and at least how many frames. Short flicks add up to one. */
+const WINDOW = 400;
+const ENOUGH = 5;
+/** With no scroll for this long (ms), nothing moves. A frame counts if there was one this lately: the still ones
+ * at the end of a gesture are quick, and would hide the slow. */
 const QUIET = 250;
+const MOVING = 100;
 const PACE_FRAMES = 10;
+
+/**
+ * Gathers the gaps of frames that move into looks: told each frame's gap and how long ago the last scroll was, answers
+ * the middle gap when there is enough for one. What a gesture leaves over goes to the next.
+ */
+export function gather() {
+	const kept: number[] = [];
+	return (gap: number, sinceScroll: number): number | undefined => {
+		if (sinceScroll < MOVING) kept.push(gap);
+		const whole = kept.length >= ENOUGH && kept.reduce((sum, each) => sum + each, 0) >= WINDOW;
+		return whole ? middle(kept.splice(0)) : undefined;
+	};
+}
 
 /** Watches every scroll of a chat, and puts the step that `automatic` says. Returns what stops it. */
 export function watchFrames(bends: boolean, put: (step: Step) => void): () => void {
 	const says = automatic(bends);
+	const gathers = gather();
 	let looking = false;
 	let request = 0;
 	let moved = Number.NEGATIVE_INFINITY;
-	let pause: ReturnType<typeof setTimeout> | undefined;
 	let rise: ReturnType<typeof setTimeout> | undefined;
 	const quiet = () => performance.now() - moved >= QUIET;
 	const change = (step: Step) => {
@@ -142,29 +156,25 @@ export function watchFrames(bends: boolean, put: (step: Step) => void): () => vo
 	const scrolled = ({ target }: Event) => {
 		if (!(target instanceof Element) || !target.matches("[data-transcript-scroller]")) return;
 		moved = performance.now();
-		clearTimeout(pause);
-		pause = setTimeout(settle, QUIET + 50);
 		if (looking) return;
 		looking = true;
 		const code = target.querySelector("pre, [data-code-snippet]") !== null;
-		const start = moved;
 		frames(
 			(gaps) => {
-				const at = performance.now();
-				const short = at - start < WINDOW || gaps.length < ENOUGH;
-				return short && at - start < LONGEST && !quiet();
-			},
-			(gaps) => {
-				looking = false;
 				// The first two bring what was there before.
-				if (gaps.length >= ENOUGH) says.look({ gap: middle(gaps.slice(2)), code });
+				const gap = gaps.length > 2 ? gathers(gaps.at(-1) ?? 0, performance.now() - moved) : undefined;
+				if (gap !== undefined) says.look({ gap, code });
+				return !quiet();
+			},
+			() => {
+				looking = false;
+				settle();
 			},
 		);
 	};
 	document.addEventListener("scroll", scrolled, { capture: true, passive: true });
 	return () => {
 		cancelAnimationFrame(request);
-		clearTimeout(pause);
 		clearTimeout(rise);
 		document.removeEventListener("scroll", scrolled, { capture: true });
 	};

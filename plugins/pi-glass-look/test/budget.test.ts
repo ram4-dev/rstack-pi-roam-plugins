@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { automatic, middle } from "../budget.ts";
+import { automatic, gather, middle } from "../budget.ts";
 
 const PACE = 16.7;
 type Machine = ReturnType<typeof automatic>;
@@ -63,4 +63,18 @@ it("goes up again after a rest, and rests longer where it was soon needed", () =
 it("a browser with no lens has no step between", () => {
 	assert.equal(scroll(automatic(false), 40, 0), "still");
 	assert.equal(middle([50, 16, 17]), 17);
+});
+
+it("the still frames at the end of a gesture don't hide the slow ones, and short gestures add up", () => {
+	const told = gather();
+	const looks: number[] = [];
+	const frame = (gap: number, sinceScroll: number) => {
+		const look = told(gap, sinceScroll);
+		if (look !== undefined) looks.push(look);
+	};
+	for (let gesture = 0; gesture < 2; gesture += 1) {
+		for (let n = 0; n < 3; n += 1) frame(80, 10);
+		for (let quiet = 110; quiet < 250; quiet += 17) frame(17, quiet);
+	}
+	assert.deepEqual(looks, [80]);
 });
