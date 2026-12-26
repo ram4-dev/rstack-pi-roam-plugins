@@ -121,6 +121,9 @@ it("shows the pages, and saves none over another's change unseen", { skip: BROWS
 		// Its owner's words and the collie's: neither goes over the other unseen.
 		await browser.type("[role=dialog] textarea", "Lo mío.");
 		await lead((book, ctx) => book.write({ file: "rules", text: "Tres." }, ctx));
+		// Its history grows by a line, which moves the button: pressed only once it is still.
+		await browser.wait(`document.querySelector('[role=dialog] [data-captain-versions="4"]') !== null`);
+		await browser.settled("[role=dialog]");
 		await browser.click("[data-captain-save]");
 		await has("[role=dialog] [data-captain-page-changed]", "Tres.");
 		assert.equal((await page.bookWhen(() => true)).rules, "Tres.");
