@@ -350,6 +350,11 @@
 			}
 		}
 
+		/* What Pi says of its plugins, when it has something to say, stands clear of the person's own. */
+		& [data-title-bar] [data-plugins-link] {
+			margin-inline-end: var(--glass-air-row);
+		}
+
 		& [data-title-bar] [data-limits-bar] {
 			gap: var(--glass-air-apart);
 			block-size: var(--glass-finger);
