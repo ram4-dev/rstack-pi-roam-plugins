@@ -44,6 +44,8 @@ export const messages = battlePlugin.messages({
 		retry: "Try again",
 		aboutMove: (name: string) => `What ${name} does`,
 		aboutAbility: "Ability",
+		moveFacts: (type: string, power: number, accuracy: number) =>
+			`Type ${type} · Power ${power} · Accuracy ${accuracy}%`,
 		aboutLoading: "Looking it up…",
 		aboutFailed: "The description could not be had.",
 		aboutNone: "PokéAPI has no description of it.",
@@ -183,6 +185,8 @@ export const messages = battlePlugin.messages({
 		retry: "Reintentar",
 		aboutMove: (name: string) => `Qué hace ${name}`,
 		aboutAbility: "Habilidad",
+		moveFacts: (type: string, power: number, accuracy: number) =>
+			`Tipo ${type} · Potencia ${power} · Precisión ${accuracy}%`,
 		aboutLoading: "Buscando…",
 		aboutFailed: "No se pudo traer la descripción.",
 		aboutNone: "PokéAPI no tiene la descripción.",

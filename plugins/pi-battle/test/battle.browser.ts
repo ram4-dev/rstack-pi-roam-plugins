@@ -86,10 +86,15 @@ it(
 			await one.press(`${card} [data-battle-about=ability]`);
 			await one.browser.wait(`/(don|gift) \\d+/.test(${q(`${card} [data-battle-about-open=ability]`)}?.innerText)`);
 			assert.match(await one.text(`${card} [data-battle-about-open]`), /todavía no actúa/);
+			await one.browser.evaluate(`${q(`${card} [data-battle-about-open]`)}.scrollIntoView({ block: "end" })`);
 			await one.shot("habilidad-equipo");
 			await one.press(`${card} [data-battle-about='1']`);
 			await one.browser.wait(`/Pega el golpe/.test(${q(`${card} [data-battle-about-open='1']`)}?.innerText)`);
 			await one.gone(`${card} [data-battle-about-open=ability]`);
+			assert.match(
+				await one.text(`${card} [data-battle-about-open='1']`),
+				/Tipo Clase \d+ · Potencia \d+ · Precisión \d+%/,
+			);
 			await one.press(`${card} [data-battle-about='1']`);
 			await one.gone(`${card} [data-battle-about-open]`);
 

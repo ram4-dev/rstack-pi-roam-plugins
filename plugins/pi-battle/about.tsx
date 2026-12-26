@@ -35,11 +35,13 @@ type Props = {
 	readonly creature: number;
 	readonly which: number | "ability";
 	readonly lang: Language;
+	/** An attack's own numbers, in words. */
+	readonly facts?: string | undefined;
 	/** Its name first, where it isn't right above. */
 	readonly named?: boolean;
 };
 /** Remounted for each one: give it a `key`. */
-export function About({ id, play, creature, which, lang, named = false }: Props) {
+export function About({ id, play, creature, which, lang, facts, named = false }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(play);
 	const [got, setGot] = useState<AboutIt | "none" | undefined>(undefined);
@@ -63,6 +65,7 @@ export function About({ id, play, creature, which, lang, named = false }: Props)
 	const spoken = typeof got === "object" && got.text[lang] === "" ? (lang === "es" ? "en" : "es") : lang;
 	return (
 		<div className={styles.about} data-battle-about-open={which} id={id}>
+			{facts === undefined ? null : <span className={styles.aboutNote}>{facts}</span>}
 			<output>
 				{got === undefined ? (
 					t("aboutLoading")

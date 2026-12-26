@@ -23,7 +23,7 @@ import { messages } from "./messages.ts";
 import { shown } from "./names.ts";
 import { OtherPis } from "./other-pis.tsx";
 import { Pictures, usePictures } from "./pictures.ts";
-import { type Language, TypeChip } from "./types.tsx";
+import { type Language, nameOf, TypeChip } from "./types.tsx";
 
 const NOTHING = [] as const;
 /** Without anybody, how long until the machine is offered. */
@@ -380,7 +380,16 @@ function CardView({ card: { creature, health }, level, types, play, lang }: Card
 								<span title={t("accuracy")}>{move.accuracy}%</span>
 							</span>
 						</button>
-						{open === at ? <About creature={Number(art)} id={id} lang={lang} play={play} which={at} /> : null}
+						{open === at ? (
+							<About
+								creature={Number(art)}
+								facts={t("moveFacts", nameOf(move.type, types, lang), move.power, move.accuracy)}
+								id={id}
+								lang={lang}
+								play={play}
+								which={at}
+							/>
+						) : null}
 					</li>
 				))}
 				{ability.en === "" ? null : (

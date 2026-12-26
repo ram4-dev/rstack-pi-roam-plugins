@@ -13,7 +13,7 @@ import { messages } from "./messages.ts";
 import { shown } from "./names.ts";
 import { FarSwitch } from "./other-pis.tsx";
 import { framesOf, type Scene, settled } from "./replay.ts";
-import { type Language, TypeChip } from "./types.tsx";
+import { type Language, nameOf, TypeChip } from "./types.tsx";
 
 const TURN_SECONDS = 30;
 
@@ -102,6 +102,7 @@ export function Fight({ match, play, types, ahead, lang, far }: Props) {
 		(sure ? keepOn : giveUp).current?.focus({ preventScroll: true });
 	}, [sure]);
 	const about = useAbout();
+	const read = typeof about.open === "number" ? mine?.moves[about.open] : undefined;
 	const fight = useRef<HTMLElement>(null);
 	useFocusHere(fight);
 	const left = secondsTo(match.endsAt, now);
@@ -224,6 +225,7 @@ export function Fight({ match, play, types, ahead, lang, far }: Props) {
 					{about.open !== undefined && mine !== null ? (
 						<About
 							creature={Number(mine.art)}
+							facts={read && t("moveFacts", nameOf(read.type, types, lang), read.power, read.accuracy)}
 							id={about.id}
 							key={`${mine.art}-${about.open}`}
 							lang={lang}
