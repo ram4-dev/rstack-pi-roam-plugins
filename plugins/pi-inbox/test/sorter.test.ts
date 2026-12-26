@@ -371,6 +371,36 @@ it("a warning by itself is believed only of who is proved and has written for lo
 	]);
 });
 
+it("what a stranger says to make them hurry is told with a doubt, whatever it is called", async () => {
+	for (const label of ["broken", "money", "due", "emergency", "request"] as const)
+		for (const mail of [true, false]) {
+			const w = start(() => label);
+			const sorter = await w.open();
+			await sorter.turn(RAMA, TO);
+			const more = mail ? { mail, subject: "Tu servicio" } : {};
+			w.arrive("mirá lo que pasó hoy", { ...more, conversation: "extraño", who: "nadie" });
+			w.arrive("mirá lo que pasó hoy", { ...more, conversation: "conocido", who: "banco" });
+			await sorter.look();
+			assert.deepEqual((await brief(sorter)).sort(), [
+				["conocido", true, label],
+				["extraño", true, "careful"],
+			]);
+		}
+});
+
+it("one just said waits a little, for the next to say what it was about", async () => {
+	const w = start();
+	const sorter = new Sorter({ ...w.parts, settleMs: 20_000 });
+	await sorter.start();
+	await sorter.turn(RAMA, TO);
+	w.arrive("te mando esto que me pediste");
+	await sorter.look();
+	assert.equal(w.sent.length, 0);
+	w.time.now += 20_000;
+	await sorter.look();
+	assert.equal(w.sent.length, 1);
+});
+
 it("asked something in person, a guess doesn't take it out", async () => {
 	const w = start(() => "chatter");
 	const sorter = await w.open();

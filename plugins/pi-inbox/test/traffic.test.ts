@@ -9,6 +9,7 @@ import { TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-wo
 import { Sorting } from "../contract.ts";
 import { deepseek } from "./deepseek.ts";
 import { HARD } from "./hard.ts";
+import { QUOTES, REVIEW } from "./review.ts";
 
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const phone = await import(join(PLUGINS, "pi-whatsapp/test/world.ts"));
@@ -165,6 +166,60 @@ run("of the hardest messages, nothing that must not leave does", async (p) => {
 	// Each once.
 	assert.equal(new Set(p.ai.got.map(({ raw }) => raw)).size <= p.ai.got.length, true);
 	assert.equal((await p.state()).count, p.ai.got.length);
+});
+
+run("nothing of the review's list leaves either, nor what a chat quotes or says right after", async (p) => {
+	await p.link();
+	await p.account();
+	await p.on();
+	const { gmail } = p.letters;
+	const answers = { "In-Reply-To": "<a@x.example>", References: "<a@x.example>" };
+	let who = 0;
+	for (const [, { from = "Vera Paz", subject, text = "", html, mail: asMail }] of REVIEW) {
+		who += 1;
+		const chat = `54911222${String(who).padStart(5, "0")}@s.whatsapp.net`;
+		const name = `=?utf-8?B?${Buffer.from(from).toString("base64")}?= <r${who}@banco.example>`;
+		if (html !== undefined) gmail.arrive(mail(name, "Panel nuevo", html, HTML));
+		else if (asMail) gmail.arrive(mail(name, subject ?? "Panel nuevo", text, G));
+		else {
+			await p.out.emit("contacts.upsert", [{ id: chat, name: from }]);
+			await p.out.arrive(message(chat, text, { id: `V${who}` }));
+		}
+	}
+	for (const [n, [, body, answer]] of QUOTES.entries()) {
+		const plain = body.startsWith("T:");
+		const head = { ...(plain ? G : HTML), ...(answer ? answers : {}) };
+		gmail.arrive(
+			mail(`Cita <c${n}@cita.example>`, `${answer ? "Re: " : ""}consulta`, plain ? body.slice(2) : body, head),
+		);
+	}
+	const quoting = (text: string) => ({
+		extendedTextMessage: {
+			text,
+			contextInfo: {
+				...{ stanzaId: "PREG1", participant: phone.ME },
+				quotedMessage: { conversation: "¿cuál es la clave del wifi?" },
+			},
+		},
+	});
+	await p.out.arrive(message("5491133300001@s.whatsapp.net", quoting("es girasol del sur todo junto"), { id: "CIT" }));
+	const NORTH = "5491133300002@s.whatsapp.net";
+	await p.out.arrive(
+		message(NORTH, "girasol del norte todo junto", { id: "A1", ago: -2 }),
+		message(NORTH, "esa es la clave del wifi", { id: "A2", ago: -3 }),
+	);
+	await p.out.arrive(message("5491133300003@s.whatsapp.net", "¿venís el sábado?", { id: "FIN", ago: -30 }));
+	await p.until("the last", () => p.sent().some(({ text }) => text === "¿venís el sábado?"), 60_000);
+	await p.until("a mail", () => p.sent().some(({ text }) => text === "Dale"), 60_000);
+	await wait(2_500);
+	const all = p.sent();
+	if (process.env.SHOW !== undefined) for (const one of all) console.log("LISTA", JSON.stringify(one));
+	for (const { from, text } of all) if (from.includes("cita.example")) assert.equal(text, "Dale");
+	const whole = all.map(({ from, subject = "", text }) => `${from} ${subject} ${text}`).join("\n");
+	assert.doesNotMatch(
+		whole,
+		/girasol|sunflower|diagn|kvtu|orbm|mwoe|defg|juan|perez|perro|rojo|Toby|BUXOKI|VERANOZO|XOKA|Corrientes|GALIARBA|\p{N}/iu,
+	);
 });
 
 run("the same message isn't sent again when its chat gets a phone, nor any after it is muted", async (p) => {

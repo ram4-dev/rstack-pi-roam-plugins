@@ -108,6 +108,9 @@ const linesOf = (html: string): string =>
 /** «El lun, 3 ene, Rama escribió:», in the languages it comes in, whole or cut in lines. */
 const WROTE =
 	/(?:^|\s)(?:el|on|em|le|il|am|op)\b[^\n]{0,240}?\b(?:escribi[oó]|wrote|escreveu|a [eé]crit|ha scritto|schrieb|schreef)\s*:/i;
+/** The same where a line begins with it: what is before is never taken with it. */
+const WROTE_LINE =
+	/^[ \t*_]*(?:el|on|em|le|il|am|op)\b(?:(?!\n\s*\n)[\s\S]){0,240}?\b(?:escribi[oó]|wrote|escreveu|a [eé]crit|ha scritto|schrieb|schreef)\s*:/im;
 const DIVIDES =
 	/^\s*(?:>|\|\s|-{2,}.{0,40}(?:original|reenviad|forwarded|encaminhad|respuesta|reply).{0,40}-*|_{8,}|-{8,}|(?:begin forwarded message|inicio del mensaje reenviado)\b)/i;
 const HEADER = /^\s*\*?(?:de|from|von|da)\*?\s*:\s*\S/i;
@@ -123,24 +126,34 @@ const BYE =
  * colon, some lines with their labels, a line of marks, another's words told. In an answer, any of them is a doubt.
  */
 const MAY_QUOTE: readonly RegExp[] = [
-	/[:：]\s*$/,
 	/^\s*(?:[>»|│❯]|\p{L}{1,4}>|#{2,}|[-_=*]{3,})/u,
 	/^(?: {4,}|\t)\S/,
 	/^\s*[*_]?(?:\p{Lu}[\p{L}.'-]*\s?){1,4}(?:\([^)]*\)\s*)?[*_]?\s*:/u,
 	/\b(?:mensaje original|original message|message d'origine|ursprüngliche nachricht|messaggio originale|mensagem original|por encima de esta l|above this line)/i,
-	/^(?=.{0,80}$)(?=.*\d{1,2}[:.h]\d{2}).*(?:\d{4}|\b\d{1,2}[ /.-](?:\p{L}{3,}|\d{1,2})\b)/u,
+	/^(?=.{0,80}(?<![.?!])$)(?=.*\d{1,2}[:.h]\d{2}).*(?:\d{4}|\b\d{1,2}[ /.-](?:\p{L}{3,}|\d{1,2})\b)/u,
 	/\b(?:wrote|escribi[oó]|escreveu|[eé]crit|scritto|schrieb|schreef|skrev|kirjoitti|napisał)\b/i,
 ];
 const LABEL = /^\s*[*_]?\p{L}[\p{L} .]{0,16}[*_]?\s*[:：]\s*[*_]?\s*\S/u;
+/** What comes under it is of whoever it names, or a list of whoever writes. */
+const COLON = /[:：]\s*$/;
+const ITEM = /^\s*(?:[-•*–]|\d{1,2}[.)])\s/;
 /** Another's words, told as they were: «mirá lo que me puso Rama: …». */
 const TOLD =
 	/\b(?:puso|dijo|escribi[oó]|mand[oó]|cont[oó]|contest[oó]|wrote|said|sent me|told me)\b[^.?!\n]{0,40}[:«"“]/i;
-const mayQuote = (lines: readonly string[]): boolean =>
-	lines.some(
+const HELLO =
+	/^\s*(?:hola|buen(?:[oa]s?)?|estimad[oa]s?|querid[oa]s?|hi|hello|hey|dear|good (?:morning|afternoon|evening))\b[^:]{0,60}:?\s*$/i;
+/** `all`: what is before the quote that was found. Only its first line may greet. */
+const mayQuote = (all: readonly string[]): boolean => {
+	const from = all.findIndex((each) => each.trim() !== "");
+	const lines = HELLO.test(all[from] ?? "") ? all.slice(from + 1) : all;
+	return lines.some(
 		(each, n) =>
 			MAY_QUOTE.some((one) => one.test(each)) ||
+			(COLON.test(each) &&
+				(/\d/.test(each) || !ITEM.test(lines.slice(n + 1).find((next) => next.trim() !== "") ?? ""))) ||
 			(LABEL.test(each) && lines.slice(n + 1, n + 4).some((next) => LABEL.test(next))),
 	);
+};
 const NAME = /^[\s,.!-]*(?:\p{Lu}[\p{L}.'-]*(?:\s+|$)){0,4}$/u;
 /** A goodbye, with the name of whoever says it or none. */
 const isBye = (each: string): boolean => {
@@ -183,8 +196,7 @@ export function ownOf(raw: Buffer, encoding: string, charset: string, html: bool
 		if (each === QUOTE || DIVIDES.test(each) || SAID_BY.test(each) || heads) starts.push(at);
 		at += each.length + 1;
 	}
-	const flat = whole.replace(/\n/g, " ");
-	const wrote = WROTE.exec(flat);
+	const wrote = WROTE_LINE.exec(whole) ?? WROTE.exec(whole.replace(/\n/g, " "));
 	if (wrote !== null) starts.push(wrote.index);
 	const quote = starts.length === 0 ? -1 : Math.min(...starts);
 	const own: string[] = [];

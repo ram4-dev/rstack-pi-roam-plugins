@@ -527,7 +527,10 @@ export class Copy {
 			// A card or a place is somebody's number or address.
 			text: WORDS.has(row.kind as Kind) ? this.#named(row.text as string, true) : "",
 			// The person's own too: what they asked for says what the answer is.
-			near: [quote?.text ?? "", ...around.map(({ text }) => text)].join("\n").slice(0, 4_000),
+			near: [quote?.text ?? "", ...around.map(({ text }) => text)]
+				.filter((said) => said !== "")
+				.join("\n")
+				.slice(0, 4_000),
 			...{ sure: true, proved: false, mail: false, group: isGroup(where) },
 		};
 	}
