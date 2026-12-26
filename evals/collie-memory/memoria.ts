@@ -27,13 +27,13 @@ type Line = { readonly about: string; readonly when: string };
 /** What a model wrote as each page's line, from its text alone (`describir.ts`). */
 const LINES = JSON.parse(readFileSync(new URL("./casos/indice.json", import.meta.url), "utf8")) as Record<string, Line>;
 
-export function pagesOf(world: World, size: Size) {
+export function pagesOf(world: World, size: Size): World["pages"] {
 	const own = world.pages;
-	const others = filler(SIZES[size]);
+	const others: World["pages"] = filler(SIZES[size]);
 	// The case's own among the rest, not all at the start or the end.
 	const step = Math.floor(others.length / own.length);
 	const mixed: World["pages"][number][] = [];
-	own.forEach((page, n) => mixed.push(page, ...others.slice(n * step, (n + 1) * step)));
+	for (const [n, page] of own.entries()) mixed.push(page, ...others.slice(n * step, (n + 1) * step));
 	const all = [...mixed, ...others.slice(own.length * step)];
 	// The names an update gives them are the names the cases know them by.
 	for (const { name, title } of all) if (slug(title) !== name) throw new Error(`"${title}" is not ${name}`);

@@ -10,11 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import {
-	contentText,
-	getSystemMessageText,
-	renderSystemMessageUpdate,
-} from "@earendil-works/pi-ai/utils/text";
+import { contentText, getSystemMessageText, renderSystemMessageUpdate } from "@earendil-works/pi-ai/utils/text";
 import type { Reply } from "./provider/contract.ts";
 
 type Tool = { readonly name: string; readonly description: string; readonly parameters: object };
@@ -43,11 +39,32 @@ export type Spent = {
 	ms: number;
 };
 
+type Usage = Readonly<Record<string, number>>;
+type Limits = {
+	readonly unifiedWindows?: Readonly<Record<string, { readonly utilization: number }>>;
+	readonly isUsingOverage?: boolean;
+};
+/** The lines of the command line's output that are read. */
+type Event =
+	| { readonly type: "assistant"; readonly message: { readonly id: string; readonly usage: Usage } }
+	| { readonly type: "rate_limit_event"; readonly rate_limit_info?: Limits }
+	| {
+			readonly type: "result";
+			readonly usage: Usage;
+			readonly total_cost_usd: number;
+			readonly is_error: boolean;
+			readonly result: string;
+	  };
+
 const IDS = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g;
 /** Calls of one answer arrive one after another: this long after the first, all are taken to be there. */
 const TOGETHER_MS = 150;
 
-type Call = { readonly tool: string; readonly args: Record<string, unknown>; readonly done: (text: string, isError: boolean) => void };
+type Call = {
+	readonly tool: string;
+	readonly args: Record<string, unknown>;
+	readonly done: (text: string, isError: boolean) => void;
+};
 
 export async function openBridge(quota: Quota) {
 	const talks = new Map<string, Talk>();
@@ -70,7 +87,14 @@ export async function openBridge(quota: Quota) {
 		talk(id: string, model: Model, script: readonly string[], summary: string) {
 			const talk = new Talk(`${base}/mcp/${id}`, model, [...script], summary, quota);
 			talks.set(id, talk);
-			return { url: `${base}/pi/${id}`, talk, close: () => (talk.end(), talks.delete(id)) };
+			return {
+				url: `${base}/pi/${id}`,
+				talk,
+				close: () => {
+					talk.end();
+					talks.delete(id);
+				},
+			};
 		},
 		close: () => {
 			for (const talk of talks.values()) talk.end();
@@ -189,9 +213,9 @@ export class Talk {
 		cli.on("error", (error) => this.#fail?.(error));
 		const seen = new Set<string>();
 		createInterface({ input: cli.stdout }).on("line", (line) => {
-			let event: any;
+			let event: Event;
 			try {
-				event = JSON.parse(line);
+				event = JSON.parse(line) as Event;
 			} catch {
 				return;
 			}
@@ -204,7 +228,7 @@ export class Talk {
 			if (event.type !== "result") return;
 			this.spent.input = inputOf(event.usage);
 			this.spent.cached = event.usage.cache_read_input_tokens ?? 0;
-			this.spent.output = event.usage.output_tokens;
+			this.spent.output = event.usage.output_tokens ?? 0;
 			this.spent.usd = event.total_cost_usd;
 			this.spent.ms = Date.now() - began;
 			if (event.is_error) this.#fail?.(new Error(`the model failed: ${String(event.result).slice(0, 300)}`));
@@ -220,7 +244,7 @@ export class Talk {
 		});
 	}
 
-	#limits(info: any): void {
+	#limits(info: Limits | undefined): void {
 		const { five_hour, seven_day } = info?.unifiedWindows ?? {};
 		if (five_hour !== undefined) this.quota.fiveHour = five_hour.utilization;
 		if (seven_day !== undefined) this.quota.week = seven_day.utilization;
@@ -246,7 +270,9 @@ export class Talk {
 		if (id === undefined) return void response.writeHead(202).end();
 		const give = (result: unknown) => {
 			if (!response.writableEnded)
-				response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+				response
+					.writeHead(200, { "content-type": "application/json" })
+					.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
 		};
 		if (method === "initialize")
 			return give({
@@ -256,7 +282,11 @@ export class Talk {
 			});
 		if (method === "tools/list")
 			return give({
-				tools: this.#tools.map(({ name, description, parameters }) => ({ name, description, inputSchema: parameters })),
+				tools: this.#tools.map(({ name, description, parameters }) => ({
+					name,
+					description,
+					inputSchema: parameters,
+				})),
 			});
 		if (method !== "tools/call") return give({});
 		if (typeof params.arguments?.code === "string") this.codes.push(params.arguments.code);
@@ -294,7 +324,7 @@ export class Talk {
 const updateText = (said: Said): string =>
 	said.role === "system" ? `[System] ${renderSystemMessageUpdate(said as never)}` : contentText(said.content as never);
 
-const inputOf = (usage: Record<string, number>): number =>
+const inputOf = (usage: Usage): number =>
 	(usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 
 async function bodyOf(request: IncomingMessage): Promise<string> {

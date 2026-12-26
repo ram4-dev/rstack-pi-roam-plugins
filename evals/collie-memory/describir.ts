@@ -11,7 +11,7 @@ import { filler } from "./relleno.ts";
 const FILE = new URL("./casos/indice.json", import.meta.url);
 const kept = JSON.parse(readFileSync(FILE, "utf8")) as Record<string, { about: string; when: string }>;
 const source = readFileSync(new URL("../../plugins/pi-captains/wiki-tools.ts", import.meta.url), "utf8");
-const said = /"(`about`: in a line[^]*?)you see of it later\./.exec(source)?.[1]?.replace(/" \+\s+"/g, "");
+const said = /"(`about`: in a line[\s\S]*?)you see of it later\./.exec(source)?.[1]?.replace(/" \+\s+"/g, "");
 if (said === undefined) throw new Error("wiki-tools.ts no longer says what about and when are");
 
 const all = [...prueba.pages, ...ajuste.pages, ...filler(40)].filter(({ name }) => kept[name] === undefined);

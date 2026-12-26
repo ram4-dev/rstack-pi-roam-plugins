@@ -40,7 +40,11 @@ export type Result = {
 	readonly spent: Spent;
 	readonly written?: Written & {
 		/** The pages, or parts of the text, that are not as they were. */
-		readonly changed: readonly { readonly name: string; readonly text: string }[]; readonly later: Verdict; readonly laterAnswer: string; readonly laterSpent: Spent };
+		readonly changed: readonly { readonly name: string; readonly text: string }[];
+		readonly later: Verdict;
+		readonly laterAnswer: string;
+		readonly laterSpent: Spent;
+	};
 };
 
 const { values: asked } = parseArgs({
@@ -53,6 +57,7 @@ const { values: asked } = parseArgs({
 		modelo: { type: "string", default: "claude-opus-5-6" },
 		esfuerzo: { type: "string", default: "medium" },
 		tope: { type: "string", default: "3" },
+		minutos: { type: "string", default: "0" },
 		"cupo-5h": { type: "string", default: "0.8" },
 		"cupo-semana": { type: "string", default: "0.5" },
 		"a-la-vez": { type: "string", default: "3" },
@@ -71,11 +76,23 @@ const sizes = oneOf<Size>(asked.tamanos, SIZES, "tamanos");
 const only = asked.solo?.split(",");
 const cases = world.cases.filter(({ id, family }) => only === undefined || only.includes(id) || only.includes(family));
 const model = { model: asked.modelo, effort: asked.esfuerzo };
-const [reps, most, atOnce] = [asked.repeticiones, asked.tope, asked["a-la-vez"]].map(Number) as [number, number, number];
+const [reps, most, atOnce] = [asked.repeticiones, asked.tope, asked["a-la-vez"]].map(Number) as [
+	number,
+	number,
+	number,
+];
+const minutes = Number(asked.minutos);
+const began = Date.now();
 const file = asked.salida ?? join(import.meta.dirname, "resultados", `${world.name}-${model.model}.jsonl`);
 mkdirSync(dirname(file), { recursive: true });
 
-type Job = { readonly key: string; readonly each: Case; readonly variant: Variant; readonly size: Size; readonly rep: number };
+type Job = {
+	readonly key: string;
+	readonly each: Case;
+	readonly variant: Variant;
+	readonly size: Size;
+	readonly rep: number;
+};
 const jobs: Job[] = [];
 for (let rep = 1; rep <= reps; rep++)
 	for (const each of cases)
@@ -84,11 +101,20 @@ for (let rep = 1; rep <= reps; rep++)
 				// Without notes there is one size, and nothing a later collie could find.
 				if (variant === "A" && (size !== sizes[0] || each.write !== undefined)) continue;
 				const shown = variant === "A" ? "chica" : size;
-				jobs.push({ key: [world.name, each.id, variant, shown, rep, model.model, model.effort].join("/"), each, variant, size: shown, rep });
+				jobs.push({
+					key: [world.name, each.id, variant, shown, rep, model.model, model.effort].join("/"),
+					each,
+					variant,
+					size: shown,
+					rep,
+				});
 			}
 const done = new Set(
 	existsSync(file)
-		? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => (JSON.parse(line) as Result).key)
+		? readFileSync(file, "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((line) => (JSON.parse(line) as Result).key)
 		: [],
 );
 // Every variant all along the run, so that a slow hour is nobody's alone: by a hash of the key, the same each time.
@@ -128,7 +154,13 @@ async function run(id: string, variant: Variant, memory: Memory, each: Pick<Case
 			await collie.compact();
 		}
 		const answer = await collie.ask(each.ask, LIMIT_MS);
-		return { answer: clean(answer), calls: await collie.calls(), memory: await collie.memory(), spent: talk.spent, codes: talk.codes };
+		return {
+			answer: clean(answer),
+			calls: await collie.calls(),
+			memory: await collie.memory(),
+			spent: talk.spent,
+			codes: talk.codes,
+		};
 	} finally {
 		usd += talk.spent.usd;
 		close();
@@ -149,7 +181,8 @@ function readIn(calls: readonly { name: string; args: string }[], names: readonl
 	const read = asked.flatMap((args) => {
 		const given = [...args.matchAll(/"([^"]+)"/g)].map(([, each]) => slug(each!));
 		// Cut short by Pi Roam: the rest is in the script.
-		if (!args.endsWith("}")) for (const name of names) if (codes.some((code) => code.includes(name))) given.push(name);
+		if (!args.endsWith("}"))
+			for (const name of names) if (codes.some((code) => code.includes(name))) given.push(name);
 		return given;
 	});
 	return [...new Set(read)].filter((each) => each !== "pages");
@@ -159,7 +192,11 @@ async function one({ key, each, variant, size, rep }: Job): Promise<void> {
 	const memory = memoryOf(world!, size, variant);
 	const id = `r${++count}`;
 	const first = await run(id, variant, memory, each);
-	const read = readIn(first.calls, pagesOf(world!, size).map(({ name }) => name), first.codes);
+	const read = readIn(
+		first.calls,
+		pagesOf(world!, size).map(({ name }) => name),
+		first.codes,
+	);
 	let { verdict, line } = mark(first.answer, sentIn(first.codes), each.expected, each);
 	let ok = verdict === "bien";
 	let written: Result["written"];
@@ -189,7 +226,9 @@ async function one({ key, each, variant, size, rep }: Job): Promise<void> {
 		answer: first.answer,
 		needed: each.pages,
 		read,
-		did: first.calls.filter(({ name }) => !name.endsWith("__read_pages")).map(({ name, args }) => clean(`${name} ${args}`)),
+		did: first.calls
+			.filter(({ name }) => !name.endsWith("__read_pages"))
+			.map(({ name, args }) => clean(`${name} ${args}`)),
 		sent: clean(sentIn(first.codes)),
 		spent: first.spent,
 		...(written === undefined ? {} : { written }),
@@ -203,6 +242,8 @@ async function one({ key, each, variant, size, rep }: Job): Promise<void> {
 
 async function lane(): Promise<void> {
 	for (let job = left.shift(); job !== undefined; job = left.shift()) {
+		if (minutes > 0 && Date.now() - began >= minutes * 60_000)
+			stop ??= `${minutes} minutes, as asked: run it again to go on`;
 		if (usd >= most) stop ??= `the limit of ${most} USD (list price)`;
 		if (quota.fiveHour >= Number(asked["cupo-5h"])) stop ??= "the limit of the 5 hours' quota";
 		if (quota.week >= Number(asked["cupo-semana"])) stop ??= "the limit of the week's quota";
@@ -223,5 +264,7 @@ try {
 	await Promise.allSettled([before?.close(), now?.close()]);
 	rmSync(work, { recursive: true, force: true });
 }
-console.log(`${stop === undefined ? "Done" : `Stopped: ${stop}`}. ${usd.toFixed(2)} USD at the list price, ${failed} failed.`);
+console.log(
+	`${stop === undefined ? "Done" : `Stopped: ${stop}`}. ${usd.toFixed(2)} USD at the list price, ${failed} failed.`,
+);
 process.exit(stop === undefined && failed === 0 ? 0 : 1);

@@ -15,13 +15,22 @@ describe("the cases", () => {
 			const pages = pagesOf(world, "grande");
 			assert.equal(new Set(world.cases.map(({ id }) => id)).size, world.cases.length);
 			for (const { id, pages: needed, expected, write, family } of world.cases) {
-				for (const name of needed) assert.ok(pages.some((page) => page.name === name), `${id}: ${name}`);
-				if (expected.line !== "DATO" || family === "no-esta" || family === "cruzar" || id === "a-vigente-misma") continue;
+				for (const name of needed)
+					assert.ok(
+						pages.some((page) => page.name === name),
+						`${id}: ${name}`,
+					);
+				if (expected.line !== "DATO" || family === "no-esta" || family === "cruzar" || id === "a-vigente-misma")
+					continue;
 				for (const value of expected.has) {
 					const where = pages.filter(({ text }) => list(value).some((each) => holds(text, each)));
-					const right = write === undefined ? where.length > 0 && where.every(({ name }) => needed.includes(name)) : true;
+					const right =
+						write === undefined ? where.length > 0 && where.every(({ name }) => needed.includes(name)) : true;
 					// "Lidia" and the like are named elsewhere too; a value of figures is not.
-					assert.ok(right || (where.length > 0 && !/\d/.test(list(value)[0]!)), `${id}: ${where.map(({ name }) => name)}`);
+					assert.ok(
+						right || (where.length > 0 && !/\d/.test(list(value)[0]!)),
+						`${id}: ${where.map(({ name }) => name)}`,
+					);
 				}
 			}
 		});
@@ -31,7 +40,10 @@ describe("the cases", () => {
 				const pages = pagesOf(world, size);
 				assert.ok(notesOf(pages).length <= 60_000, `${world.name} ${size}: ${notesOf(pages).length}`);
 				const c = memoryOf(world, size, "C");
-				assert.deepEqual("pages" in c && c.pages.map(({ text }) => text), pages.map(({ text }) => text));
+				assert.deepEqual(
+					"pages" in c && c.pages.map(({ text }) => text),
+					pages.map(({ text }) => text),
+				);
 			}
 	});
 });
@@ -62,7 +74,10 @@ describe("the marking", () => {
 	});
 	it("sees what was written where, twice, or lost", () => {
 		const always = { mission: "", rules: "" };
-		const before = { ...always, notes: "## Uno\n- La clave es A-1, de la caja azul.\n- El timbre no anda.\n## Dos\n- Otra cosa más.\n" };
+		const before = {
+			...always,
+			notes: "## Uno\n- La clave es A-1, de la caja azul.\n- El timbre no anda.\n## Dos\n- Otra cosa más.\n",
+		};
 		const write = { later: "", kept: [{ value: "B-2", pages: ["uno"] }], gone: ["La clave es"] };
 		const after = (notes: string) => markWriting(before, { ...always, notes }, write);
 		const good = after("## Uno\n- La clave es B-2.\n- El timbre no anda, avisado.\n## Dos\n- Otra cosa más.\n");

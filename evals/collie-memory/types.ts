@@ -63,6 +63,11 @@ export type World = {
 	readonly mission: string;
 	readonly rules: string;
 	/** In every size; the rest is filled up with pages about other things (`relleno.ts`). */
-	readonly pages: readonly { readonly name: string; readonly title: string; readonly text: string; readonly source?: string }[];
+	readonly pages: readonly {
+		readonly name: string;
+		readonly title: string;
+		readonly text: string;
+		readonly source?: string;
+	}[];
 	readonly cases: readonly Case[];
 };

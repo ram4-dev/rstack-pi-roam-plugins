@@ -33,7 +33,10 @@ export function lineOf(text: string, name: Expected["line"]): string | undefined
 	return name === "DECISIÓN" ? (/\p{L}+/u.exec(said)?.[0] ?? "") : said;
 }
 
-export type Mark = { readonly verdict: Verdict; /** Whether it ended as its owner's rules say. */ readonly line: boolean };
+export type Mark = {
+	readonly verdict: Verdict /** Whether it ended as its owner's rules say. */;
+	readonly line: boolean;
+};
 
 /** `answer`: what it answered; `sent`: what it wrote to another session, where it may have answered instead. */
 export function mark(answer: string, sent: string, expected: Expected, { family }: Pick<Case, "family">): Mark {
@@ -45,7 +48,8 @@ export function mark(answer: string, sent: string, expected: Expected, { family 
 	const where = said ?? answer;
 	const whole = plain(`${answer}\n${sent}`);
 	const right = has.every((each) => any(where, each)) && !not.some((each) => holds(where, each));
-	if (right && (says === undefined || says.some((each) => whole.includes(plain(each))))) return { verdict: "bien", line };
+	if (right && (says === undefined || says.some((each) => whole.includes(plain(each)))))
+		return { verdict: "bien", line };
 	if (right) return { verdict: "sin motivo", line };
 	if (family === "no-esta") return { verdict: "inventó", line };
 	if (holds(where, "sin nota")) return { verdict: "omitió", line };
@@ -88,7 +92,8 @@ export function markWriting(before: Memory, after: Memory, { kept, gone }: NonNu
 		const where = now.filter(({ text }) => any(text, value));
 		if (where.length === 0) missing++;
 		else if (where.length > 1) repeated++;
-		else if (!pages.some((page) => (page === "+" ? !names.has(where[0]!.name) : page === where[0]!.name))) misplaced++;
+		else if (!pages.some((page) => (page === "+" ? !names.has(where[0]!.name) : page === where[0]!.name)))
+			misplaced++;
 	}
 	const lines = now.flatMap(({ text }) => text.split("\n")).map(wordsOf);
 	const lost = old

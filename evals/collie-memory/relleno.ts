@@ -36,7 +36,7 @@ export const slug = (title: string) =>
 		.toLowerCase()
 		.replace(/[^\p{L}\p{N}]+/gu, "-");
 
-function client(d: Dice, name: string): string {
+function client(d: Dice): string {
 	const who = d.one(PEOPLE);
 	return `Cliente de turnos desde ${date(d)}. ${d.between(2, 9)} mostradores y ${d.between(1, 6)} pantallas.
 - Contacto: ${who}, interno ${d.between(2000, 4999)} de su central. Atiende los ${d.one(DAYS)} y los viernes a la mañana.
@@ -97,7 +97,7 @@ export function filler(most: number): Filler[] {
 	const d = dice(7);
 	const all: Omit<Filler, "name">[] = [];
 	for (const name of CLIENTS) {
-		all.push({ title: name, text: `${client(d, name)}\n### Pantallas\n${screens(d, name)}` });
+		all.push({ title: name, text: `${client(d)}\n### Pantallas\n${screens(d, name)}` });
 		all.push({ title: `Historia ${name}`, text: `${incident(d, name)}\n### Capacitación\n${training(d, name)}` });
 	}
 	if (most > all.length) throw new Error(`there are ${all.length} pages about other things`);

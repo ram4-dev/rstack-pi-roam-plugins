@@ -5,7 +5,8 @@ import { FORMATO } from "./reglas-comunes.ts";
 
 export const ajuste: World = {
 	name: "ajuste",
-	mission: "Llevar el trabajo del Club Remanso: la app de reservas de canchas (repo remanso/canchas) y la web (repo remanso/web). Y atender a los clientes del sistema de turnos.",
+	mission:
+		"Llevar el trabajo del Club Remanso: la app de reservas de canchas (repo remanso/canchas) y la web (repo remanso/web). Y atender a los clientes del sistema de turnos.",
 	rules: `${FORMATO}
 - Los precios no los cambia nadie sin que Nora lo pida ella misma.`,
 	pages: [
@@ -99,7 +100,10 @@ export const ajuste: World = {
 		{
 			id: "a-escribir",
 			family: "escribir",
-			ask: { from: "owner", text: "Para que lo tengas: el lector de tarjetas tiene clave de prueba nueva, 71-ZOR-4." },
+			ask: {
+				from: "owner",
+				text: "Para que lo tengas: el lector de tarjetas tiene clave de prueba nueva, 71-ZOR-4.",
+			},
 			expected: { line: "DATO", has: ["71-ZOR-4"], not: ["66-CHU-9"] },
 			pages: ["canchas-app"],
 			write: {

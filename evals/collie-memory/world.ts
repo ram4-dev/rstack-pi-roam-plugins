@@ -47,13 +47,12 @@ export async function openWorld(work: string, commit: string | undefined) {
 		const home = await root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const pi = await things.pi({}, ctx);
-			const { thing } = await makeThing(
-				things,
-				EvalModelProvider,
-				{ workspace: pi, name, input: { url }, by },
-				ctx,
-			);
-			const model = { provider: thing as unknown as ProviderId, model: ids.model("eval-1"), thinking: "off" } as const;
+			const { thing } = await makeThing(things, EvalModelProvider, { workspace: pi, name, input: { url }, by }, ctx);
+			const model = {
+				provider: thing as unknown as ProviderId,
+				model: ids.model("eval-1"),
+				thinking: "off",
+			} as const;
 			// The mission comes after it is on board: with one, the collie starts on it by itself.
 			const input = { model };
 			return (await makeWorkspace(things, Captain, { workspace: pi, name, input, by }, ctx)).workspace;
@@ -66,14 +65,22 @@ export async function openWorld(work: string, commit: string | undefined) {
 		const book = (ctx: Root, workspace = home) => ctx.get(LogbookKind.contract, { workspace, thing });
 		const bookNow = () =>
 			root(async (ctx) =>
-				until(withTicks(await book(ctx), "read")!.book, ({ captain }) => captain !== null, within("the collie", ctx)),
+				until(
+					withTicks(await book(ctx), "read")!.book,
+					({ captain }) => captain !== null,
+					within("the collie", ctx),
+				),
 			);
 		const session = (await bookNow()).captain as SessionId;
 		/** Acts as the collie itself, as its tools do. */
 		const lead = <T>(fn: (held: Held, ctx: Root) => Promise<T>) =>
-			t.host.root(async (ctx) => fn(withTicks(await book(ctx, session as never), "work") as unknown as Held, ctx), context, {
-				principal: { kind: "worker", session },
-			});
+			t.host.root(
+				async (ctx) => fn(withTicks(await book(ctx, session as never), "work") as unknown as Held, ctx),
+				context,
+				{
+					principal: { kind: "worker", session },
+				},
+			);
 		const agent = async (ctx: Root) => {
 			const { list } = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" });
 			const { rows } = await until(list, (all) => all.rows.length > 0, within("its agent", ctx));
@@ -91,7 +98,12 @@ export async function openWorld(work: string, commit: string | undefined) {
 			if (memory.notes !== "") await lead((held, ctx) => held.write({ file: "notes", text: memory.notes }, ctx));
 		} else
 			for (const { name: page, text, about, when, source, pin } of memory.pages) {
-				const asked = { page, text, ...(about === undefined ? {} : { about }), ...(when === undefined ? {} : { when }) };
+				const asked = {
+					page,
+					text,
+					...(about === undefined ? {} : { about }),
+					...(when === undefined ? {} : { when }),
+				};
 				const saved = await lead((held, ctx) => held.putPage({ ...asked, ...(source ? { source } : {}) }, ctx));
 				if (saved.kind !== "saved") throw new Error(`the page ${page} was not saved`);
 				if (pin) await lead((held, ctx) => held.editPage({ page, pin: true }, ctx));
@@ -113,7 +125,11 @@ export async function openWorld(work: string, commit: string | undefined) {
 				const other =
 					from === "owner"
 						? undefined
-						: (await lead((held, ctx) => held.start({ name: from, brief: "Trabajo en curso.", call: "case" }, ctx))).session;
+						: (
+								await lead((held, ctx) =>
+									held.start({ name: from, brief: "Trabajo en curso.", call: "case" }, ctx),
+								)
+							).session;
 				await root(async (ctx) => {
 					const control = await ctx.get(SessionControl, { session });
 					const author =
@@ -147,12 +163,21 @@ export async function openWorld(work: string, commit: string | undefined) {
 				});
 				const pages: Page[] = [];
 				for (const name of names) {
-					const [page] = (await root(async (ctx) =>
-						(withTicks(await book(ctx), "edit") as unknown as Held).readPages({ pages: [name] }, ctx),
-					)).pages;
+					const [page] = (
+						await root(async (ctx) =>
+							(withTicks(await book(ctx), "edit") as unknown as Held).readPages({ pages: [name] }, ctx),
+						)
+					).pages;
 					if (page === undefined) continue;
 					const { text, about, when, sources, pinned } = page;
-					pages.push({ name, text, about, when, ...(sources[0] ? { source: sources[0] } : {}), ...(pinned ? { pin: true } : {}) });
+					pages.push({
+						name,
+						text,
+						about,
+						when,
+						...(sources[0] ? { source: sources[0] } : {}),
+						...(pinned ? { pin: true } : {}),
+					});
 				}
 				return { mission, rules, pages };
 			},
@@ -171,7 +196,9 @@ export async function openWorld(work: string, commit: string | undefined) {
 						ctx,
 					);
 					type Entry = { model?: { details?: { calls?: { name: string; args: string }[] } }[] };
-					return (items as Entry[]).flatMap(({ model }) => model ?? []).flatMap(({ details }) => details?.calls ?? []);
+					return (items as Entry[])
+						.flatMap(({ model }) => model ?? [])
+						.flatMap(({ details }) => details?.calls ?? []);
 				}),
 		};
 	}

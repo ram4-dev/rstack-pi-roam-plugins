@@ -70,7 +70,10 @@ const reps = new Set(all.map(({ rep }) => rep)).size;
 say(
 	`# Resultados: ${world}, ${model} (${effort})`,
 	"",
-	`${all.length} corridas de ${new Set(all.map((each) => each.case)).size} casos, hasta ${reps} repeticiones. ${num(all.reduce((sum, each) => sum + usd(each), 0), 2)} USD a precio de lista.${without.size > 0 ? ` Sin: ${[...without].join(", ")}.` : ""}`,
+	`${all.length} corridas de ${new Set(all.map((each) => each.case)).size} casos, hasta ${reps} repeticiones. ${num(
+		all.reduce((sum, each) => sum + usd(each), 0),
+		2,
+	)} USD a precio de lista.${without.size > 0 ? ` Sin: ${[...without].join(", ")}.` : ""}`,
 	"",
 	...variants.map((each) => `- **${each}:** ${VARIANTS[each]}`),
 	"",
@@ -81,7 +84,21 @@ say(
 );
 say(
 	table(
-		["Memoria", "Variante", "Aciertos", "Intervalo", "Entre repeticiones", "Errores graves", "Sin la línea pedida", "Contexto inicial", "Tokens de entrada", "Tokens de salida", "Llamadas", "Segundos", "USD"],
+		[
+			"Memoria",
+			"Variante",
+			"Aciertos",
+			"Intervalo",
+			"Entre repeticiones",
+			"Errores graves",
+			"Sin la línea pedida",
+			"Contexto inicial",
+			"Tokens de entrada",
+			"Tokens de salida",
+			"Llamadas",
+			"Segundos",
+			"USD",
+		],
 		sizes.flatMap((size) =>
 			variants.flatMap((variant) => {
 				const some = pick(variant, size);
@@ -100,9 +117,15 @@ say(
 					num(avg(({ spent }) => spent.context)),
 					num(avg(({ spent }) => spent.input)),
 					num(avg(({ spent }) => spent.output)),
-					num(avg(({ spent }) => spent.requests), 1),
+					num(
+						avg(({ spent }) => spent.requests),
+						1,
+					),
 					num(avg(({ spent }) => spent.ms / 1000)),
-					num(avg(({ spent }) => spent.usd), 3),
+					num(
+						avg(({ spent }) => spent.usd),
+						3,
+					),
 				);
 			}),
 		),
@@ -142,7 +165,9 @@ say(
 
 say("## Por familia", "");
 const columns = variants.flatMap((variant) =>
-	(variant === "A" ? (["chica"] as Size[]) : sizes).filter((size) => pick(variant, size).length > 0).map((size) => ({ variant, size })),
+	(variant === "A" ? (["chica"] as Size[]) : sizes)
+		.filter((size) => pick(variant, size).length > 0)
+		.map((size) => ({ variant, size })),
 );
 say(
 	table(
@@ -164,10 +189,21 @@ if (paged.length > 0) {
 	say("## Qué abrió, donde una página tenía la respuesta", "", "Sin los casos de escribir.", "");
 	say(
 		table(
-			["Variante", "Memoria", "Abrió todas las que hacían falta", "No abrió ninguna", "…y acertó igual", "Páginas de más por corrida", "Aciertos si las abrió", "Aciertos si le faltó alguna"],
+			[
+				"Variante",
+				"Memoria",
+				"Abrió todas las que hacían falta",
+				"No abrió ninguna",
+				"…y acertó igual",
+				"Páginas de más por corrida",
+				"Aciertos si las abrió",
+				"Aciertos si le faltó alguna",
+			],
 			paged.flatMap((variant) =>
 				sizes.flatMap((size) => {
-					const some = pick(variant, size).filter(({ needed, family }) => needed.length > 0 && family !== "escribir");
+					const some = pick(variant, size).filter(
+						({ needed, family }) => needed.length > 0 && family !== "escribir",
+					);
 					if (some.length === 0) return [];
 					const hasAll = (each: Result) => each.needed.every((page) => each.read.includes(page));
 					const [with_, lacking] = [some.filter(hasAll), some.filter((each) => !hasAll(each))];
@@ -193,7 +229,16 @@ if (writing.length > 0) {
 	say("## Escribir", "");
 	say(
 		table(
-			["Variante", "Memoria", "En su página", "Repetido", "En otra página", "Sin anotar", "Con líneas ajenas perdidas", "Otro collie lo encontró"],
+			[
+				"Variante",
+				"Memoria",
+				"En su página",
+				"Repetido",
+				"En otra página",
+				"Sin anotar",
+				"Con líneas ajenas perdidas",
+				"Otro collie lo encontró",
+			],
 			variants.flatMap((variant) =>
 				sizes.flatMap((size) => {
 					const some = writing.filter((each) => each.variant === variant && each.size === size);
@@ -230,7 +275,9 @@ say(
 						const here = some.filter((each) => each.variant === variant && each.size === size);
 						if (here.length === 0) return "–";
 						const why = new Set(
-							here.filter(({ ok }) => !ok).map(({ verdict, written }) => (verdict === "bien" && written ? "escritura" : verdict)),
+							here
+								.filter(({ ok }) => !ok)
+								.map(({ verdict, written }) => (verdict === "bien" && written ? "escritura" : verdict)),
 						);
 						return `${here.filter(({ ok }) => ok).length}/${here.length}${why.size === 0 ? "" : ` (${[...why].join(", ")})`}`;
 					}),
