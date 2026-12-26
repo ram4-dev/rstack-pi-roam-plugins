@@ -149,6 +149,19 @@
 	}
 }
 
+/* With so little room, the rail and a collie's panel float closer to the edge: the chat between them has the rest. */
+@media (48rem <= width < 75rem) {
+	:root:root:root:root {
+		& [data-coding-app="desktop"] [data-coding-sidebar] {
+			margin-inline-start: var(--glass-air-near);
+		}
+
+		& [data-captain-side]:not([data-whole]) {
+			margin-inline-end: var(--glass-air-near);
+		}
+	}
+}
+
 /* ── The rail ── */
 
 :root:root:root:root {
@@ -160,6 +173,7 @@
 	& [data-coding-rail] li + li,
 	& [data-coding-rail] li > * + ul,
 	& [data-coding-rail-actions] > * + *,
+	& [data-coding-rail] [data-coding-archive],
 	& [data-machine-usage] > ul {
 		margin-block-start: var(--glass-air-row);
 	}
@@ -319,7 +333,7 @@
  */
 @media (width < 48rem) {
 	:root:root:root:root {
-		& [data-title-bar] [data-open-pr],
+		& [data-title-bar] :is([data-open-pr], [data-plugins-link]),
 		& [data-captain-change-icon],
 		& [data-coding-strip] :is([role="tab"], [data-icon-button]),
 		& [data-transcript-answer-foot] button,
