@@ -2,6 +2,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { About, useAbout } from "./about.tsx";
 import { Art } from "./art.tsx";
 import styles from "./battle.module.css";
 import { type Play, secondsTo, useNow } from "./clock.ts";
@@ -95,6 +96,7 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 		asked.current = sure;
 		(sure ? keepOn : giveUp).current?.focus({ preventScroll: true });
 	}, [sure]);
+	const about = useAbout();
 	const fight = useRef<HTMLElement>(null);
 	useFocusHere(fight);
 	const left = secondsTo(match.endsAt, now);
@@ -141,26 +143,39 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 				<>
 					<div className={styles.choices}>
 						{(mine?.moves ?? []).map((move, at) => (
-							<button
-								className={styles.choice}
-								data-battle-move={at}
-								// Never `disabled`: it would lose the focus, turn after turn.
-								aria-disabled={!choosing}
+							// Reading what it does is apart from choosing it: a finger, or the keyboard, can't take one for the other.
+							<div
+								className={styles.choiceBox}
 								// biome-ignore lint/suspicious/noArrayIndexKey: its place is what it is, so the focus stays when another comes in.
 								key={at}
-								onClick={() => choose(`${at}` as Pick)}
 								style={{ "--type": colorOf(move.type, types) } as CSSProperties}
-								type="button"
 							>
-								<span className={styles.moveName}>{move.name[lang]}</span>
-								<span className={styles.choiceMore}>
-									<TypeChip lang={lang} type={move.type} types={types} />
-									<span title={`${t("power")} · ${t("accuracy")}`}>
-										{move.power} · {move.accuracy}%
+								<button
+									className={styles.choice}
+									data-battle-move={at}
+									// Never `disabled`: it would lose the focus, turn after turn.
+									aria-disabled={!choosing}
+									onClick={() => choose(`${at}` as Pick)}
+									type="button"
+								>
+									<span className={styles.moveName}>{move.name[lang]}</span>
+									<span className={styles.choiceMore}>
+										<TypeChip lang={lang} type={move.type} types={types} />
+										<span title={`${t("power")} · ${t("accuracy")}`}>
+											{move.power} · {move.accuracy}%
+										</span>
+										<Effect effect={move.effect} />
 									</span>
-									<Effect effect={move.effect} />
-								</span>
-							</button>
+								</button>
+								<button
+									aria-label={t("aboutMove", move.name[lang])}
+									className={styles.info}
+									type="button"
+									{...about.props(at)}
+								>
+									<span aria-hidden="true">i</span>
+								</button>
+							</div>
 						))}
 					</div>
 					<div className={styles.buttons}>
@@ -173,6 +188,12 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 						>
 							{bench === null || bench.hp === 0 ? t("changeNo") : t("change", bench.name[lang])}
 						</Button>
+						<button className={styles.infoAbility} type="button" {...about.props("ability")}>
+							{t("aboutAbility")}
+							<span aria-hidden="true" className={styles.infoMark}>
+								i
+							</span>
+						</button>
 						{sure ? (
 							<span className={styles.sure}>
 								{t("giveUpSure")}
@@ -194,6 +215,17 @@ export function Fight({ match, play, types, ahead, lang }: Props) {
 							</Button>
 						)}
 					</div>
+					{about.open !== undefined && mine !== null ? (
+						<About
+							creature={Number(mine.art)}
+							id={about.id}
+							key={`${mine.art}-${about.open}`}
+							lang={lang}
+							named
+							play={play}
+							which={about.open}
+						/>
+					) : null}
 				</>
 			)}
 			<ErrorLine text={action.error} />

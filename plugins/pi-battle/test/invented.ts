@@ -33,7 +33,7 @@ const all: Creature[] = Array.from({ length: 151 }, (_each, at) => {
 	) as [number, number, number, number, number, number];
 	const types = [TYPES[between(0, 17)]!, ...(random() < 0.45 ? [TYPES[between(0, 17)]!] : [])];
 	return {
-		...{ id: `i${at}`, name: words(`Inventada ${at}`), types: [...new Set(types)], art: "own:sheep" },
+		...{ id: `${at + 1}`, name: words(`Inventada ${at}`), types: [...new Set(types)], art: `${at + 1}` },
 		...{ stats: { hp, atk, def, spa, spd, spe }, ability: words("") },
 		moves: [types[0]!, types.at(-1)!, TYPES[between(0, 17)]!, TYPES[between(0, 17)]!].map(attack),
 	};
