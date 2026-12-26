@@ -2,6 +2,7 @@
 // `claude` is signed in to: it says how much, and stops at the limits given. A file it finds there is gone on with.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -124,9 +125,16 @@ const done = new Set(
 				.map((line) => (JSON.parse(line) as Result).key)
 		: [],
 );
-// Every variant all along the run, so that a slow hour is nobody's alone: by a hash of the key, the same each time.
-const order = (key: string) => [...key].reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 7);
-const left = jobs.filter(({ key }) => !done.has(key)).sort((a, b) => a.rep - b.rep || order(a.key) - order(b.key));
+// All the variants of a case one after another, those begun before first: a run cut short is still a comparison. And the
+// cases of every world and family all along it, always in the same order.
+const mixed = (key: string) => createHash("sha256").update(key).digest("hex");
+const together = ({ each, size, rep }: Job) => `${rep}/${size}/${each.id}`;
+const begun = new Set(jobs.filter(({ key }) => done.has(key)).map(together));
+const left = jobs
+	.filter(({ key }) => !done.has(key))
+	.map((job) => ({ job, at: `${job.rep}${begun.has(together(job)) ? 0 : 1}${mixed(together(job))}${mixed(job.key)}` }))
+	.sort((a, b) => (a.at < b.at ? -1 : 1))
+	.map(({ job }) => job);
 console.log(`${jobs.length} runs, ${left.length} to do → ${file}`);
 
 // The server under test gets a home of its own, so nothing of the person's (skills, settings) reaches the collies.

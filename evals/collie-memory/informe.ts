@@ -55,10 +55,15 @@ const pick = (variant: Variant, size?: Size) =>
 	all.filter((each) => each.variant === variant && (size === undefined || each.size === size));
 const perCase = (of: readonly Result[], value: Of) =>
 	new Map([...group(of, (each) => `${each.case}`)].map(([key, some]) => [key, mean(some.map(value))]));
-/** `a` less `b`, case by case, where both ran. */
+/** `a` less `b`, case by case, from the sizes where both ran: in a run cut short they are not all there. */
 function against(a: readonly Result[], b: readonly Result[], value: Of): number[] {
-	const [one, other] = [perCase(a, value), perCase(b, value)];
-	return [...one].flatMap(([key, n]) => (other.has(key) ? [n - other.get(key)!] : []));
+	const key = ({ case: name, size }: Result) => `${size}/${name}`;
+	const [one, other] = [group(a, key), group(b, key)];
+	const differences = [...one].flatMap(([each, some]) => {
+		const with_ = other.get(each);
+		return with_ === undefined ? [] : [{ name: some[0]!.case, by: mean(some.map(value)) - mean(with_.map(value)) }];
+	});
+	return [...group(differences, ({ name }) => name).values()].map((some) => mean(some.map(({ by }) => by)));
 }
 const spentAll: Of = ({ spent, written }) => spent.input + (written?.laterSpent.input ?? 0);
 const usd: Of = ({ spent, written }) => spent.usd + (written?.laterSpent.usd ?? 0);
@@ -74,10 +79,10 @@ function verdictOf({ mean, low, high }: { mean: number; low: number; high: numbe
 
 const out: string[] = [];
 const say = (...lines: string[]) => out.push(...lines);
-const { model, effort, world } = all[0]!;
+const { model, effort } = all[0]!;
 const reps = new Set(all.map(({ rep }) => rep)).size;
 say(
-	`# Resultados: ${world}, ${model} (${effort})`,
+	`# Resultados: ${[...new Set(all.map(({ world }) => world))].join(", ")}; ${model} (${effort})`,
 	"",
 	`${all.length} corridas de ${new Set(all.map((each) => each.case)).size} casos, hasta ${reps} repeticiones. ${num(
 		all.reduce((sum, each) => sum + usd(each), 0),
@@ -198,7 +203,7 @@ say(
 				const tokens = interval(against(one, other, spentAll));
 				return row(
 					`${a} − ${b}`,
-					size ?? "**las tres**",
+					size ?? "**todas**",
 					signed(score.mean * 100, 1),
 					`${signed(score.low * 100, 1)} a ${signed(score.high * 100, 1)}`,
 					verdictOf(score),

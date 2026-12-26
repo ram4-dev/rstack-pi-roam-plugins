@@ -47,3 +47,9 @@ Se informan siempre los datos viejos dados, los inventados y las líneas perdida
 ## Cuándo se para
 
 Al llegar a 0,5 del cupo de 5 horas o de la semana. Se informa lo que haya, con cuántos casos entraron. El orden mezcla variantes, tamaños y mundos, así que lo hecho hasta ahí sirve.
+
+---
+
+## Agregados
+
+**26/12, con 255 de 720 corridas hechas**, al llegar al tope del cupo semanal. El orden no mezclaba bien: ningún caso había corrido en C y en N, así que lo hecho no dice nada de N − C. Desde ahora las variantes de un caso van seguidas, y primero las de los casos empezados. No cambian los casos, la corrección ni el plugin, y lo hecho se conserva.
