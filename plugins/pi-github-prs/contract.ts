@@ -140,6 +140,26 @@ const RecentSchema = obj({
 });
 export type Recent = Static<typeof RecentSchema>;
 
+/** Why an open pull request needs its owner: asked to review it, asked for changes, in conflict, or its checks failed. */
+export const NeedWhy = oneOf("review", "changes", "conflict", "checks");
+export type NeedWhy = Static<typeof NeedWhy>;
+/** `at`: when the last of its reasons came to be. */
+const NeedSchema = obj({ ...RefFields, title: str(), why: arr(NeedWhy), at: int() });
+export type Need = Static<typeof NeedSchema>;
+/** `late`: GitHub doesn't answer, and this is what was known. `again`: in how long there may be more. */
+const NeedsSchema = obj({ prs: arr(NeedSchema), late: bool(), again: int() });
+export type Needs = Static<typeof NeedsSchema>;
+
+/** What needs the owner, for the Inbox. Asking often asks GitHub no more: at most once every ten minutes (`watch.ts`). */
+export const PrNeeds = githubPrsPlugin.remote("needs", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: { now: method(obj({}), NeedsSchema) },
+});
+
 /** Held only by a signed-in owner; writes require a separate explicit method call. */
 export const PrRemote = githubPrsPlugin.remote("pr", {
 	version: 5,

@@ -402,7 +402,8 @@ async function during(p: Started, fn: () => Promise<void>): Promise<void> {
 	try {
 		await fn();
 		// Of a plugin that isn't installed, Chord says once in the console that nobody serves it: nothing else notices.
-		const known = /"unbound_long","waitingFor":"registry ram4\.(?:captains|automations|limits|agent-access)\.source"/;
+		const known =
+			/"unbound_long","waitingFor":"registry ram4\.(?:captains|automations|limits|agent-access|github-prs)\.source"/;
 		assert.deepEqual(
 			p.browser.errors.filter((each) => !known.test(each)),
 			[],
@@ -1155,6 +1156,133 @@ it("all that tells something is in the one list, once, and each goes where it is
 		await p.waits(0);
 	});
 });
+
+it(
+	"pull requests that need their owner: once, opened there, and none asked for without the Inbox",
+	{
+		skip: BROWSER_SKIP,
+	},
+	async () => {
+		const { fakeGh, fakeGithub } = await import(join(PLUGINS, "pi-github-prs/test/fake-github.ts"));
+		const { Captain, LogbookKind } = await import(join(PLUGINS, "pi-captains/contract.ts"));
+		const github = fakeGithub();
+		// Before Pi starts: nothing here may reach the real one.
+		const restore = await fakeGh(github);
+		const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+		const pull = (number: number, title: string, failed: number | null, more = {}) => ({
+			...{
+				number,
+				title,
+				createdAt: ago(200),
+				updatedAt: ago(1),
+				mergeable: "MERGEABLE",
+				author: { login: "rama" },
+			},
+			...{ repository: { nameWithOwner: "octocat/example" }, latestOpinionatedReviews: { nodes: [] } },
+			...{ timelineItems: { nodes: [{ createdAt: ago(5) }] } },
+			commits: {
+				nodes: [
+					{
+						commit: {
+							statusCheckRollup:
+								failed === null
+									? null
+									: {
+											state: "FAILURE",
+											contexts: { nodes: [{ conclusion: "FAILURE", completedAt: ago(failed) }] },
+										},
+						},
+					},
+				],
+			},
+			...more,
+		});
+		github.at.open = [
+			pull(127, "Tocar tres veces", 3, { mergeable: "CONFLICTING" }),
+			pull(128, "De una oveja, recién caída", 3),
+			pull(129, "De una oveja, trabada", 30),
+			pull(130, "Todo bien", null),
+		];
+		github.at.asked = [pull(9, "Puerta nueva", 1, { author: { login: "ana" } })];
+		const plugins = [at("pi-github-prs"), at("pi-captains"), at("pi-ram4-look")];
+		try {
+			const without = await start(plugins);
+			await during(without, async () => {
+				await without.home();
+				await new Promise((resolve) => setTimeout(resolve, 3_000));
+				assert.equal(github.at.watched, 0, "GitHub is asked for nothing");
+			});
+			const p = await start([at("pi-inbox"), ...plugins]);
+			await during(p, async () => {
+				const by = { kind: "person", person: p.page.as.person } as const;
+				const input = { model: { provider: p.provider, model: ids.model("faux-1"), thinking: "off" } } as const;
+				const make = (kind: unknown, workspace: WorkspaceId, name: string, more = {}) =>
+					p.asServer(async (ctx) => {
+						const made = { workspace, name, input: { ...input, ...more }, by } as never;
+						return (await makeWorkspace(await ctx.get(Things, {}), kind as never, made, ctx))
+							.workspace as WorkspaceId;
+					});
+				const place = await make(Captain, p.pi, "Guardia", { mission: "", folder: ids.folder(p.server.dataDir) });
+				const flock = await make(SessionWorkspace, place, "Oveja");
+				const collie = await p.asServer(async (ctx) => {
+					const { list } = await ctx.get(ThingsList, { workspace: place, kind: LogbookKind.name, from: "" });
+					const { thing } = (await until(list, (all) => all.rows.length > 0, ctx)).rows[0]!;
+					const { book } = withTicks(
+						(await ctx.get(LogbookKind.contract, { workspace: place, thing } as never)) as never,
+						"read" as never,
+					) as never as { book: Watchable<{ captain: WorkspaceId | null }> };
+					await until(book, ({ captain }) => captain !== null, ctx);
+					return thing;
+				});
+				// Its collie hears of two that one of its flock opened.
+				await p.server.host.root(
+					async (ctx) => {
+						const held = await ctx.get(LogbookKind.contract, { workspace: flock, thing: collie } as never);
+						const { report } = withTicks(held as never, "work" as never) as never as {
+							report: (told: object, ctx: object) => Promise<null>;
+						};
+						const text = "Quedaron https://github.com/octocat/example/pull/128 y octocat/example#129.";
+						await report({ run: "1", outcome: "answered", text }, ctx);
+					},
+					context,
+					{ principal: { kind: "worker", session: flock as never } },
+				);
+				await p.home();
+				await p.open();
+				await p.waits(3);
+				await p.count(3);
+				const rows = await p.browser.evaluate<string[]>(
+					`[...document.querySelectorAll("[data-inbox-row]")].map((each) => each.dataset.source + " " + each.querySelector("[class*=name]").innerText).sort()`,
+				);
+				assert.deepEqual(rows, ["prs example #127", "prs example #129", "prs example #9"]);
+				await p.browser.wait(`document.body.innerText.includes("Tiene conflictos · Fallaron los checks")`);
+				await p.shot("es-31-prs");
+				// However many pages ask, GitHub is asked once.
+				assert.equal(github.at.watched, 1);
+				await p.press("[data-inbox-row='Tocar tres veces']");
+				await p.browser.wait(`${q("[data-inbox-conversation]")}?.innerText.includes("Knock three times")`);
+				await p.gone("[data-inbox-via]");
+				await p.shot("es-32-pr-abierta");
+				// Looked at, it is as broken as it was.
+				await p.waits(3);
+				await p.browser.size(PHONE);
+				await p.open();
+				await p.waits(3);
+				assert.ok(await p.browser.evaluate(fits), "the list fits");
+				await p.shot("es-33-celular-prs", "[data-inbox-search]");
+				await p.press("[data-inbox-row='Puerta nueva'] ~ [data-inbox-act=done]");
+				await p.waits(2);
+				await p.press("[data-inbox-row='Tocar tres veces']");
+				await p.browser.wait(`${q("[data-inbox-conversation]")}?.innerText.includes("Knock three times")`);
+				assert.ok(await p.browser.evaluate(fits), "one open fits");
+				await p.shot("es-34-celular-pr");
+				assert.deepEqual([github.at.watched, github.at.writes], [1, []]);
+			});
+		} finally {
+			await restore();
+		}
+	},
+);
 
 it("on a phone", { skip: BROWSER_SKIP }, async () => {
 	const p = await start(ALL);

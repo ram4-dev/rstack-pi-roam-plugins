@@ -120,6 +120,11 @@ const en = {
 	toolSubmitLine: "In one review that says an agent wrote it.",
 
 	// Opening one
+	needTitle: "Open pull requests",
+	need_review: "Asks for your review",
+	need_changes: "Changes requested",
+	need_conflict: "In conflict",
+	need_checks: "Checks failed",
 	openPr: "Open a pull request…",
 	openPrTerm: "GitHub PR",
 	openTitle: "Open a pull request",
@@ -471,6 +476,11 @@ const es: { [K in keyof typeof en]: (typeof en)[K] extends string ? string : (ty
 	toolSubmit: "Enviar sus comentarios a GitHub",
 	toolSubmitLine: "En una sola review que dice que la escribió un agente.",
 
+	needTitle: "Pull requests abiertas",
+	need_review: "Pide tu revisión",
+	need_changes: "Pidieron cambios",
+	need_conflict: "Tiene conflictos",
+	need_checks: "Fallaron los checks",
 	openPr: "Abrir una pull request…",
 	openPrTerm: "PR de GitHub",
 	openTitle: "Abrir una pull request",

@@ -26,6 +26,17 @@ Si la PR es un borrador, ahí mismo está **Mark ready for review**, que la marc
 
 Nunca usa excepciones de administrador. Mergea con `PUT /pulls/{n}/merge-async` y `bypass_rules: false` ([docs](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously)), y antes comprueba por su cuenta las reglas de la rama (rulesets y protección clásica), porque a una cuenta exenta GitHub no se las aplica. Una regla que no puede comprobar para una cuenta exenta lo frena. Si ese camino no está disponible, no prueba otro.
 
+## En el Inbox
+
+Con [Inbox](../pi-inbox/README.md) encendido, las pull requests abiertas que te necesitan aparecen ahí, y se abren ahí mismo:
+
+- Las tuyas con checks caídos, cambios pedidos o conflictos, y las de otros que esperan tu revisión.
+- **Las que abrió el rebaño de un collie,** solo cuando llevan más de un día trabadas. Se reconocen porque una sesión del rebaño las nombró en un informe a su collie.
+- **Las olvidadas no aparecen:** checks que fallaron hace más de 7 días, o conflictos en una que nadie tocó en 7 días.
+- GitHub no dice desde cuándo hay un conflicto: se cuenta desde que se vio por primera vez.
+
+Pi le pregunta a GitHub como mucho una vez cada 10 minutos, por todas juntas, y solo mientras hay una página de Pi abierta. Con Inbox apagado no pregunta nada. Mira las 50 tuyas con cambios más recientes y las 50 que esperan tu revisión.
+
 ## Agentes
 
 Las herramientas `ram4__github_prs__review__*` dejan leer una PR (`read`), manejar los propios borradores (`drafts`, `comment`, `edit`, `remove`) y mandarlos en una review (`submit`). Los agentes solo comentan: no hay herramienta para aprobar, pedir cambios ni mergear. Cada review de un agente dice en su texto que la escribió un agente y desde qué sesión. Sus borradores van aparte de los tuyos: los ves en el diff como **Agent**, y podés descartarlos.
