@@ -44,12 +44,10 @@ async function linked(t: TestContext) {
 const naming = (text: string, who: string, more: object = {}) =>
 	message(GROUP, { extendedTextMessage: { text, contextInfo: { mentionedJid: [ME] } } }, { who, ...more });
 
-it("a person waits until they are answered, by words, by a reaction, from anywhere, or put aside", async (t) => {
+it("a person waits until they are read or answered, by words, by a reaction, from anywhere, or put aside", async (t) => {
 	const p = await linked(t);
 	assert.deepEqual(p.waits(), ["Ana Ríos"], "neither what came already read, nor a group that names nobody");
 	assert.equal(p.line().waiting, 1);
-	await p.line().read(ANA);
-	assert.deepEqual(p.waits(), ["Ana Ríos"], "read isn't answered");
 	await p.line().send(ANA, "Va", undefined);
 	assert.deepEqual(p.waits(), []);
 	await p.out.arrive(message(ANA, "¿Y?", { id: "A2" }));
@@ -80,6 +78,37 @@ it("a person waits until they are answered, by words, by a reaction, from anywhe
 	assert.deepEqual(p.waits().includes("Ana Ríos"), p.rows().find(({ id }) => id === ANA)!.waits);
 	await p.out.arrive(message(CARLA, "Hace mucho", { id: "V1", pushName: "Carla", ago: 40 * 86_400 }));
 	assert.ok(!p.waits().includes("Carla"), "a month later nobody waits any more");
+});
+
+it("looked at in Pi or read in the phone, nobody waits until something else comes; and nobody is told", async (t) => {
+	const p = await linked(t);
+	const inbox = () => p.rows().find(({ id }) => id === ANA)!;
+	const chats = () => p.rows({ pins: true }).find(({ id }) => id === ANA)!;
+	p.line().settle(ANA, true);
+	assert.deepEqual([p.waits(), inbox().unread, chats().unread, p.out.read], [[], 0, 1, []]);
+	assert.ok(!p.rows({ view: "unread" }).some(({ id }) => id === ANA));
+	assert.ok(p.rows({ view: "unread", pins: true }).some(({ id }) => id === ANA));
+	await p.out.arrive(message(ANA, "¿Hola?", { id: "B1", ago: -1 }));
+	assert.deepEqual([p.waits(), inbox().unread], [["Ana Ríos"], 2]);
+	// Read in the phone; and marked there as not read, or here.
+	await p.out.emit("chats.update", [{ id: ANA, unreadCount: 0 }]);
+	assert.deepEqual([p.waits(), inbox().unread], [[], 0]);
+	await p.out.emit("chats.update", [{ id: ANA, unreadCount: -1 }]);
+	assert.deepEqual(p.waits(), ["Ana Ríos"]);
+	p.line().settle(ANA, true);
+	assert.deepEqual(p.waits(), []);
+	p.line().settle(ANA, false);
+	assert.deepEqual(p.waits(), ["Ana Ríos"]);
+	await p.again();
+	assert.deepEqual([p.waits(), p.line().waiting], [["Ana Ríos"], 1]);
+	// Of a group, the same.
+	await p.out.arrive(naming("@Nadie ¿venís?", BRUNO, { id: "G4" }));
+	assert.ok(p.waits().includes("Asado del sábado"));
+	p.line().settle(GROUP, true);
+	assert.ok(!p.waits().includes("Asado del sábado"));
+	await p.out.arrive(message(GROUP, "Dale", { who: ANA, id: "G5", ago: -5 }));
+	assert.ok(!p.waits().includes("Asado del sábado"), "somebody else talks: nobody names the person again");
+	assert.deepEqual(p.out.read, []);
 });
 
 it("a group waits only if it names the person, and doesn't go up with each message", async (t) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1]
+
+- En Inbox, tocar de nuevo un mail que ya estaba abierto lo marca como leído, y también lo que llegó mientras lo mirabas.
+
 ## [0.6.0]
 
 - **Correo contesta y envía:** responder, responder a todos, reenviar y escribir uno nuevo, con Cc, Cco, adjuntos, negrita, cursiva y listas. Sale desde la dirección que recibió. También desde Inbox.

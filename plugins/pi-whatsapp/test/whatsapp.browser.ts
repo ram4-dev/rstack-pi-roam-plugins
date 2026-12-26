@@ -153,15 +153,15 @@ for (const [language, scheme] of [
 			// The bar and the list say so too.
 			await browser.wait(`${q("[data-wa-row='Ana Ríos']")}.dataset.unread === undefined`);
 			await says("[data-wa-row='Ana Ríos']", "plano");
-			// Read isn't answered: she still waits, until the person says otherwise, or takes it back.
-			await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "1"`);
-			await browser.click("[data-wa-act=done]");
+			// Looked at, she waits no more, until she writes again; here it can be said that it was seen.
 			await gone("[data-wa-waits]");
 			await out.arrive(message(ANA, "¿Lo viste?"));
 			await browser.wait(`${q("[data-wa-waits]")}?.dataset.waWaits === "1"`);
 			await browser.click("[data-wa-view=waits]");
 			await browser.wait(`document.querySelectorAll("[data-wa-row]").length === 1`);
 			await shot("05-te-esperan");
+			await browser.click("[data-wa-act=done]");
+			await gone("[data-wa-waits]");
 			await browser.click("[data-wa-view=all]");
 			await browser.click("[data-wa-act=mute]");
 			await has("[data-wa-row='Ana Ríos'][data-muted]");

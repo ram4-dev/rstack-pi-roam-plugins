@@ -50,6 +50,7 @@ it("another list shows, opens, answers and acts; without WhatsApp, it goes on", 
 			await press("[data-otra-row='Ana Ríos']");
 			await has("[data-wa-chat='Ana Ríos']");
 			await has("[data-wa-untold]");
+			await has("[data-otra-waits='0']");
 			assert.deepEqual(out.read, []);
 			await press("[data-otra-act='Ana Ríos mute']");
 			await has("[data-otra-act='Ana Ríos unmute']");

@@ -24,7 +24,7 @@ Llega lo que el teléfono decida entregar, no todo el historial. **Pedirle más 
 ## Uso
 
 - **Chats:** todos, los que te esperan, no leídos, grupos o archivados. El número de la barra son los que te esperan.
-- **Te esperan:** los chats donde la última palabra no es tuya, y los grupos que te nombraron o te respondieron, aunque estén silenciados. No cuentan los archivados, las personas silenciadas ni lo de hace más de 30 días. Se van al contestar, también con una reacción o desde el teléfono, o con **No espera respuesta** (✓), hasta que escriban de nuevo.
+- **Te esperan:** los chats sin mirar donde la última palabra no es tuya, y los grupos que te nombraron o te respondieron, aunque estén silenciados. No cuentan los archivados, las personas silenciadas ni lo de hace más de 30 días. Se van al abrirlos en Pi o en el teléfono, o al contestar, hasta que escriban de nuevo.
 - **Buscar:** nombres y mensajes, sin importar tildes. Solo en lo que hay en Pi.
 - **Mirar un chat no avisa que lo leíste.** Queda sin leer hasta que contestes o toques **Marcar como leído**; ahí le llega a quien te escribió, si tenés activadas las confirmaciones de lectura.
 - **Archivar y silenciar** cambian también en el teléfono, y al revés. Silenciar es para siempre, hasta que lo saques.

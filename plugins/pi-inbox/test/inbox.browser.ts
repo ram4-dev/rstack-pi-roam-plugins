@@ -141,6 +141,18 @@ async function start(plugins: readonly string[], language: "es" | "en" = "es") {
 			await has(selector);
 			await browser.evaluate(`${q(selector)}.click()`);
 		},
+		/** What is chosen to look for something: its buttons are out of sight until they are asked for. */
+		choose: async (selector: string) => {
+			if (await browser.evaluate(`${q("[data-inbox-filters]")} === null`))
+				await browser.evaluate(`${q("[data-inbox-filter]")}.click()`);
+			await has(selector);
+			await browser.evaluate(`${q(selector)}.click()`);
+		},
+		unfilter: async () => {
+			await has("[data-inbox-unfilter]");
+			await browser.evaluate(`${q("[data-inbox-unfilter]")}.click()`);
+			await browser.wait(`${q("[data-inbox-filtered]")} === null && ${q("[data-inbox-filters]")} === null`);
+		},
 		waits: (count: number) => browser.wait(`(${q("[data-inbox-waits]")}?.dataset.inboxWaits ?? "0") === "${count}"`),
 		count: (count: number) => browser.wait(`document.querySelectorAll("[data-inbox-row]").length === ${count}`),
 		shot: async (name: string, over = "[data-inbox-board]") => {
@@ -411,7 +423,7 @@ for (const language of ["es", "en"] as const)
 			await p.count(3);
 			await p.has("[data-inbox-off=mail] [data-inbox-home]");
 			await shot("01-todo");
-			await p.press("[data-inbox-view=waits]");
+			await p.choose("[data-inbox-view=waits]");
 			await p.count(2);
 			await shot("02-te-esperan");
 
@@ -419,6 +431,7 @@ for (const language of ["es", "en"] as const)
 			await p.press("[data-inbox-row='Ana Ríos']");
 			await p.has("[data-wa-chat='Ana Ríos']");
 			await p.has("[data-wa-untold]");
+			await p.waits(1);
 			await p.browser.wait(`${q("[data-inbox-via=whatsapp]")}.innerText.includes("+5491100000000")`);
 			await shot("03-chat");
 			assert.deepEqual(p.out.read, []);
@@ -443,7 +456,7 @@ for (const language of ["es", "en"] as const)
 			await p.waits(1);
 
 			// Done with from the list, and taken back.
-			await p.press("[data-inbox-view=all]");
+			await p.unfilter();
 			await p.has("[data-inbox-row='Ana Ríos']");
 			await p.browser.evaluate(
 				`${q("[data-inbox-row='Ana Ríos']")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`,
@@ -464,26 +477,29 @@ for (const language of ["es", "en"] as const)
 			await shot("05-buscar");
 			await p.fill("[data-inbox-search]", "");
 
-			// The filter used last is there on the next page.
-			await p.press("[data-inbox-service=whatsapp]");
-			await p.press("[data-inbox-view=unread]");
-			await p.count(1);
-			await new Promise((resolve) => setTimeout(resolve, 500));
+			// A filter is to look for something: it says so, and is gone with one press, or with the page.
+			await p.choose("[data-inbox-service=whatsapp]");
+			await p.count(2);
+			await p.choose("[data-inbox-view=unread]");
+			// Looked at, the group is read here.
+			await p.count(0);
+			await p.has(`[data-inbox-filtered='${language === "es" ? "Sin leer" : "Unread"} · WhatsApp']`);
+			await p.unfilter();
+			await p.count(3);
+			await p.choose("[data-inbox-service=whatsapp]");
+			await p.count(2);
 			await p.open();
-			await p.has("[data-inbox-service=whatsapp][aria-pressed=true]");
-			await p.count(1);
-			await p.press("[data-inbox-view=all]");
-			await p.press("[data-inbox-service=whatsapp]");
+			await p.gone("[data-inbox-filtered]");
+			await p.count(3);
 
 			// Pi's own Inbox is one press away, with its button while it is open.
-			await p.press("[data-inbox-service=agents]");
+			await p.choose("[data-inbox-service=agents]");
 			await p.count(1);
 			await p.press("[data-inbox-pi]");
 			await p.has("[data-coding-inbox]");
 			await p.seen(PI_BUTTON);
 			await p.open();
-			await p.has("[data-inbox-service=agents][aria-pressed=true]");
-			await p.press("[data-inbox-service=agents]");
+			await p.count(3);
 
 			// WhatsApp without a connection, and then unlinked: said, its entry back to put it right, and the rest goes on.
 			await p.out.close(408);
@@ -515,7 +531,7 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.gone("[data-inbox-off]");
 		await p.browser.wait(`document.body.innerText.includes("¿Lo pudiste ver?")`);
 		await p.shot("es-10-tres-juntos");
-		await p.press("[data-inbox-view=waits]");
+		await p.choose("[data-inbox-view=waits]");
 		await p.count(4);
 		// Folded under them, the first contact that nobody can be sure of.
 		await p.has("[data-inbox-firsts='1']");
@@ -524,9 +540,9 @@ it("the three together: mail opens, and is put away, as in Mail", { skip: BROWSE
 		await p.press("[data-inbox-firsts] summary");
 		assert.equal(await p.browser.evaluate(folded), true);
 		await p.shot("es-11-tres-te-esperan");
-		await p.press("[data-inbox-view=unread]");
+		await p.choose("[data-inbox-view=unread]");
 		await p.has("[data-inbox-row^='Tu resumen']");
-		await p.press("[data-inbox-view=all]");
+		await p.unfilter();
 
 		// Opened, it is read there, as from Mail; nothing else changes.
 		const flags = () => p.letters.icloud.box("INBOX").mails.map((each: { flags: Set<string> }) => [...each.flags]);
@@ -820,6 +836,158 @@ for (const look of ["ram4", "pi"] as const)
 		},
 	);
 
+/** The bar's number, the list's and how many rows say so: always the same. */
+const SAME = `(() => {
+	const bar = ${q("[data-inbox-waits]")}?.dataset.inboxWaits ?? "0";
+	const list = ${q("[data-inbox-attention]")}?.dataset.inboxAttention ?? "0";
+	const rows = document.querySelectorAll("[data-inbox-row][data-waits]").length;
+	return [bar, list, String(rows)];
+})()`;
+
+it("one press and it needs no more, in the three; with a finger, and all at once", { skip: BROWSER_SKIP }, async () => {
+	const p = await start(ALL);
+	await during(p, async () => {
+		await p.link();
+		await p.accounts();
+		await p.ask("¿Publico la versión 2.4 hoy o espera al lunes?", ["Hoy", "El lunes"], "Los checks pasaron");
+		const same = async (count: number) => {
+			await p.waits(count);
+			await p.browser.wait(`JSON.stringify(${SAME}) === '${JSON.stringify(Array(3).fill(String(count)))}'`);
+		};
+		const done = (row: string) => `li:has(> [data-inbox-row^='${row}']) > [data-inbox-act=done]`;
+		await p.open();
+		await p.count(10);
+		await same(3);
+		// In sight with nobody near, and gone with one press; and back.
+		for (const row of ["¿Publico", "Ana Ríos", "Contrato"]) {
+			assert.equal(await p.browser.evaluate(`${q(done(row))}.checkVisibility()`), true, row);
+			await p.press(done(row));
+			await p.gone(`[data-inbox-row^='${row}'][data-waits]`);
+			await same(2);
+			await p.has(`[data-inbox-row^='${row}']`);
+			if (row === "¿Publico") {
+				await p.browser.wait(`${q("[data-inbox-row^='¿Publico']")}.innerText.includes("Sin contestar")`);
+				await p.shot("es-20-pedido-listo");
+			}
+			await p.press("[data-inbox-undo]");
+			await p.has(`[data-inbox-row^='${row}'][data-waits]`);
+			await same(3);
+		}
+		assert.deepEqual([p.out.read, p.out.sent], [[], []], "nobody was told");
+
+		// All of them, asked twice; and back.
+		await p.press("[data-inbox-all-ask]");
+		await p.has("[data-inbox-all=sure]");
+		await p.shot("es-21-todo-listo");
+		await p.press("[data-inbox-all-yes]");
+		await same(0);
+		await p.browser.wait(`${q("[data-inbox-note=done]")}.innerText.includes("3 listos")`);
+		await p.press("[data-inbox-undo]");
+		await same(3);
+
+		// Its tab is kept behind another, and something else comes: it needs attention, and looked at again it doesn't.
+		const { gmail } = p.letters;
+		const to = { To: "nadie.de.prueba@gmail.com" };
+		const raw = mail("Marta Paz <marta.paz@cliente.example>", "Plano nuevo", "¿Lo ves?", to);
+		const more = { ...to, References: /Message-ID: (<[^>]+>)/.exec(raw)![1]! };
+		const again = (body: string) =>
+			gmail.arrive(mail("Marta Paz <marta.paz@cliente.example>", "Re: Plano nuevo", body, more));
+		gmail.arrive(raw);
+		await same(4);
+		await p.press("[data-inbox-row^='Contrato']");
+		await p.has("[data-mail-thread^=Contrato] [data-mail-body=text]");
+		await same(3);
+		await p.press("[data-inbox-row^='Plano']");
+		await p.has("[data-mail-thread^=Plano] [data-mail-body=text]");
+		await same(2);
+		await p.press("[data-inbox-row='Ana Ríos']");
+		await p.has("[data-wa-chat]");
+		await same(1);
+		again("¿Y?");
+		await same(2);
+		await p.press("[data-inbox-row^='Re: Plano']");
+		await same(1);
+		// The same, being the one in sight: pressed again, or left.
+		again("¿Hola?");
+		await same(2);
+		await p.press("[data-inbox-row^='Re: Plano']");
+		await same(1);
+		await p.press("[data-inbox-row='Ana Ríos']");
+		await p.has("[data-wa-chat]");
+		// Told by now that she looked.
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		await p.out.arrive(message(ANA, "¿Estás?", { ago: -5 }));
+		await same(2);
+		await p.press("[data-inbox-row^='¿Publico']");
+		await p.has("[data-inbox-request]");
+		await same(1);
+		assert.deepEqual(p.out.read, []);
+
+		// With a finger: no pointer comes near. Held, or dragged to a side, it says all that can be done.
+		await p.browser.size(PHONE);
+		await p.open();
+		await p.out.arrive(message(ANA, "Contestame", { ago: -9 }));
+		await same(2);
+		const touch = async (row: string, to?: number) => {
+			await p.browser.evaluate(`${q(`[data-inbox-row^='${row}']`)}.scrollIntoView({ block: "center" })`);
+			const { x, y } = await p.browser.box(`[data-inbox-row^='${row}']`);
+			const at = (dx: number) => [{ x: Math.round(x + 120 + dx), y: Math.round(y + 20) }];
+			await p.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+			if (to === undefined) await new Promise((resolve) => setTimeout(resolve, 650));
+			else
+				for (let step = 1; step <= 6; step += 1)
+					await p.browser.call("Input.dispatchTouchEvent", {
+						type: "touchMove",
+						touchPoints: at((to * step) / 6),
+					});
+			await p.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		};
+		assert.ok(await p.browser.evaluate(fits), "the list fits");
+		const size = await p.browser.box(done("Ana Ríos"));
+		assert.ok(size.width >= 44 && size.height >= 44, "a finger's size");
+		await p.shot("es-22-celular-listo", "[data-inbox-search]");
+		await touch("Tu resumen");
+		await p.has("[data-inbox-choices] [data-inbox-choice=read]");
+		assert.equal(await p.browser.evaluate(`${q("[data-inbox-conversation]")}`), null, "it isn't opened besides");
+		await p.shot("es-23-celular-opciones", "[data-inbox-choices]");
+		await p.press("[data-inbox-choice=read]");
+		await p.gone("[data-inbox-choices]");
+		await p.gone("[data-inbox-row^='Tu resumen'][data-unread]");
+		await touch("Ana Ríos", -110);
+		await p.has("[data-inbox-choices] [data-inbox-choice=done]");
+		await p.press("[data-inbox-choice=read]");
+		await same(1);
+		await touch("Ana Ríos", -110);
+		await p.press("[data-inbox-choice=unread]");
+		await same(2);
+		// A tap, as a finger does it.
+		const { x, y } = await p.browser.box(done("Ana Ríos"));
+		const finger = [{ x: Math.round(x + 20), y: Math.round(y + 20) }];
+		const waited = `${q("[data-inbox-row='Ana Ríos'][data-waits]")} !== null`;
+		// On a slow machine the finger may stay too long, and be no tap.
+		for (let tries = 0; tries < 5 && (await p.browser.evaluate(waited)); tries += 1) {
+			await p.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger });
+			await new Promise((resolve) => setTimeout(resolve, 60));
+			await p.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await new Promise((resolve) => setTimeout(resolve, 1_000));
+		}
+		await same(1);
+
+		// Back from a conversation, the list is where it was.
+		const scrolled = `(() => {
+			for (let at = ${q("[data-inbox-board]")}; at !== null; at = at.parentElement)
+				if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+			return document.scrollingElement;
+		})()`;
+		await p.browser.evaluate(`${scrolled}.scrollTo({ top: 40, behavior: "instant" })`);
+		await p.browser.wait(`${scrolled}.scrollTop === 40`);
+		await p.press("[data-inbox-row^='Para que sepas']");
+		await p.has("[data-mail-thread^='Para que sepas']");
+		await p.press("[data-inbox-back]");
+		await p.browser.wait(`${scrolled}.scrollTop === 40`);
+	});
+});
+
 it("on a phone", { skip: BROWSER_SKIP }, async () => {
 	const p = await start(ALL);
 	await during(p, async () => {
@@ -901,7 +1069,7 @@ for (const [what, file, from, to] of [
 		"const revision =",
 		"if (Date.now() > 0) throw new Error('changed');\n\tconst revision =",
 	],
-	["come short", "agents.tsx", "page.rows.map(rowOf)", "page.rows.slice(1).map(rowOf)"],
+	["come short", "agents.tsx", "return { count, rows };", "return { count, rows: rows.slice(1) };"],
 	[
 		"can't be drawn",
 		"agents.tsx",

@@ -129,7 +129,7 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 	return null;
 };
 
-const View: Source["View"] = ({ workspace, id, onClose }) => {
+const View: Source["View"] = ({ workspace, id, look = 1, onClose }) => {
 	const { t } = useMessages(messages);
 	const hold = useThing(DeskKind, workspace, useDesk(workspace) as IdOf<typeof DeskKind>, ONE);
 	const action = useAction();
@@ -179,7 +179,8 @@ const View: Source["View"] = ({ workspace, id, onClose }) => {
 						setDone(done);
 					}}
 					place="inbox"
-					seen
+					look={look}
+					seen={look > 0}
 					workspace={workspace}
 				/>
 			)}
