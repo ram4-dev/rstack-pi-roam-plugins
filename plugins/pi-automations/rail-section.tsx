@@ -5,20 +5,14 @@ import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useLinks, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
+import { asks } from "./asks.ts";
 import styles from "./automations.module.css";
-import { DeskKind, SeenAt, Troubled } from "./contract.ts";
+import { DeskKind, Troubled } from "./contract.ts";
+import { useElsewhere } from "./elsewhere.ts";
 import { AutomationIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { type Row, summaryOf } from "./rows.tsx";
 import { useSeenEntry } from "./seen-entry.ts";
-
-/** A failure the person has seen asks for nothing more; a pause or a wait does while it lasts. */
-function asks(row: Row): boolean {
-	if (row.attention === "needs-you" || summaryOf(row)?.state === "stopped") return true;
-	const seen = row.marks[SeenAt.name];
-	return row.touchedAt > (typeof seen === "number" ? seen : 0);
-}
 
 type Props = { readonly root: WorkspaceId; readonly model: RailModel };
 
@@ -41,7 +35,9 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	);
 	const current = model.state.useSelected(row);
 	const target = { kind: "thing", workspace: root, thing: desk } as const;
-	const asking = (list.kind === "ready" ? list.rows : []).filter(asks);
+	/** The Inbox says it: not twice. */
+	const elsewhere = useElsewhere();
+	const asking = (list.kind === "ready" && !elsewhere ? list.rows : []).filter(asks);
 	const failed = asking.filter(({ attention }) => attention === "failed").length;
 	const waiting = asking.length - failed;
 	const words = [

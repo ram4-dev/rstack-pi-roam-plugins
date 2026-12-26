@@ -10,8 +10,12 @@ import { CaptainIcon } from "./icon.tsx";
 import { captainRoute } from "./issue-route.ts";
 import { LOGBOOK_READ, LogbookSettings } from "./logbook-panel.tsx";
 import { messages } from "./messages.ts";
+import { SOURCE } from "./source.tsx";
+import { CaptainsSource } from "./source.web.ts";
 
 export default defineFacet((host, self) => {
+	host.serve(CaptainsSource, { compose: ([first]) => first?.value });
+	self.contribute(CaptainsSource, SOURCE);
 	host.serve(CaptainPanelParts, {
 		compose: (table, { report }) =>
 			[...collectedByKey(table, ({ part }) => part, report).values()]

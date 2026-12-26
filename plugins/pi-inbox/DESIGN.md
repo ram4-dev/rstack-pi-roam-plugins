@@ -34,7 +34,8 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 
 ## Salir de atención
 
-- **Correo y WhatsApp** guardan cada uno lo suyo. Un pedido no tiene dónde: sus identificadores van en una preferencia (`requests-aside`, `aside.ts`), igual en todas tus páginas. Se limpian solos cuando el pedido se cierra.
+- **Correo y WhatsApp** guardan cada uno lo suyo. Los que solo avisan no tienen dónde (`asides`): lo que pasaste a **Listo** va en una preferencia (`requests-aside`, `aside.ts`), igual en todas tus páginas. Vuelve solo si hay algo posterior (`mark`).
+- **Nueve segundos después,** cuando ya no se puede deshacer, el servicio se entera: una sesión queda leída en Pi y un aviso de Automatizaciones, visto.
 - **`look`** le dice a un servicio cuándo mirás una conversación: sube cada vez que la tocás y es 0 si su pestaña está oculta. Sin eso, un mail nuevo en una pestaña ya abierta quedaba pegado.
 - **Lo que necesita atención se pide aparte,** entero: puede ser más viejo que las primeras 50 filas.
 - **Deslizar a la derecha** es de Pi: abre su barra. Por eso las opciones salen hacia la izquierda.
@@ -48,11 +49,18 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 | Archivar o borrar cierra la pestaña, con deshacer | Igual |
 | Carpetas, filtro por cuenta o por dirección, traer más antiguos y buscar en el servidor | No están: **Correo** → **Abrir Correo** |
 
+## Lo mismo, una vez
+
+- **`about`** dice de qué es una fila (`session:<id>`). De varias sobre lo mismo se ve una: la primera de `FIRST` (`services.ts`) que espera. Con ella en **Listo**, las demás también (`once`, `notices.ts`).
+- **`origin`** es de quién es un aviso que se repite. Una persona no lo lleva: tres conversaciones con ella son tres.
+- **La barra y la lista** pasan por las mismas funciones, así que cuentan igual.
+- **Un collie que contestó no suma.** Pi no dice a quién le contestó, y la mayoría de las veces es a su rebaño.
+
 ## Sumar un servicio
 
 1. Copiar `source.web.ts` en su plugin y servir `sourceOf("<nombre>")` desde su `web.tsx`, con `compose: ([first]) => first?.value`, y contribuirle su `Source`.
 2. Mientras un `Feed` con `instead` esté dibujado, no mostrar su entrada de la barra (`elsewhere.ts` de WhatsApp).
-3. Sumarlo en `services.ts` y en `useServices`.
+3. Sumarlo en `services.ts` y en `useServices`. Si solo avisa, con `asides` y `href` alcanza: no guarda nada ni dibuja una conversación (`source.tsx` de Automatizaciones).
 
 Lo sirve el servicio, y no Inbox, porque contribuir a algo que nadie sirve deja un error en la página de quien no tiene Inbox. Los archivos se copian porque un plugin instalado solo no puede importar de otro.
 
@@ -68,5 +76,5 @@ El botón de Pi se oculta solo con `data-inbox-rail="whole"`, que exige que los 
 
 ## Falta
 
-- Marcar en su fila el borrador de un agente (`draft`): hoy hace volver la entrada de Correo.
+- Las pull requests que esperan algo de vos: hoy nadie las mira en segundo plano.
 - Filtrar por persona, y unir a mano a la misma persona en dos servicios. `person` y `people` ya están en el contrato.

@@ -3,8 +3,16 @@
 
 import { Button, IconButton, Notice, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ArchiveIcon, CheckIcon, CloseIcon, DeleteIcon, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, Fragment, useEffect, useRef, useState } from "react";
+import {
+	ArchiveIcon,
+	CheckIcon,
+	CloseIcon,
+	DeleteIcon,
+	KeyboardArrowDownIcon,
+	useLinks,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { PiInboxLink } from "./agents.tsx";
 import type { Answers, Apart, Service } from "./feeds.tsx";
 import { useHold } from "./hold.ts";
@@ -12,6 +20,7 @@ import { AttachFileIcon, FilterIcon, MarkEmailReadIcon, MarkEmailUnreadIcon, Mut
 import styles from "./inbox.module.css";
 import { merged, type Row } from "./merge.ts";
 import { messages } from "./messages.ts";
+import { type Drawn, grouped } from "./notices.ts";
 import { AGENTS, VIEWS, type View } from "./services.ts";
 import type { LaterAct, SourceAct } from "./source.web.ts";
 
@@ -130,6 +139,31 @@ export function List({
 				row={row}
 				service={title}
 			/>
+		);
+	};
+	/** Those of one origin that are open, one by one. */
+	const [spread, setSpread] = useState<ReadonlySet<string>>(new Set());
+	const shown = ({ key, rows }: Drawn<Row>) => {
+		const [first] = rows;
+		if (rows.length === 1) return drawn(first);
+		const { title, source } = byId.get(first.source)!;
+		const isOpen = spread.has(key);
+		return (
+			<GroupRow
+				Icon={source.Icon}
+				key={key}
+				onAll={() => onAll(rows)}
+				onSpread={() => {
+					const next = new Set(spread);
+					if (!next.delete(key)) next.add(key);
+					setSpread(next);
+				}}
+				open={isOpen}
+				rows={rows}
+				service={title}
+			>
+				{isOpen ? <ul className={styles.rows}>{rows.map(drawn)}</ul> : null}
+			</GroupRow>
 		);
 	};
 	return (
@@ -268,7 +302,7 @@ export function List({
 							</div>
 						)}
 					</header>
-					<ul className={styles.rows}>{waiting.map(drawn)}</ul>
+					<ul className={styles.rows}>{grouped(waiting).map(shown)}</ul>
 				</section>
 			)}
 			{view !== "waits" || firstCount === 0 ? null : (
@@ -279,13 +313,14 @@ export function List({
 				</details>
 			)}
 			<ul className={styles.rows}>
-				{rows.map((row, at) => {
-					const before = rows[at - 1];
-					const fresh = before === undefined || t("day", before.at) !== t("day", row.at);
+				{grouped(rows, (row) => t("day", row.at)).map((each, at, all) => {
+					const [{ at: now }] = each.rows;
+					const before = all[at - 1]?.rows[0].at;
+					const fresh = before === undefined || t("day", before) !== t("day", now);
 					return (
-						<Fragment key={`${row.source} ${row.id} ${row.reach ?? ""}`}>
-							{fresh ? <li className={styles.day}>{t("day", row.at)}</li> : null}
-							{drawn(row)}
+						<Fragment key={each.key}>
+							{fresh ? <li className={styles.day}>{t("day", now)}</li> : null}
+							{shown(each)}
 						</Fragment>
 					);
 				})}
@@ -325,6 +360,80 @@ export function List({
 						</p>
 					))}
 		</div>
+	);
+}
+
+/** Several of a program that repeats itself, as one: pressed, each shows under it. */
+function GroupRow({
+	rows,
+	Icon,
+	service,
+	open,
+	onSpread,
+	onAll,
+	children,
+}: {
+	readonly rows: readonly [Row, ...Row[]];
+	readonly Icon: ComponentType;
+	readonly service: string;
+	readonly open: boolean;
+	readonly onSpread: () => void;
+	readonly onAll: () => void;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const [{ who, subject = "", start, at, account }] = rows;
+	const waits = rows.some((row) => row.waits);
+	const unread = rows.some((row) => row.unread !== 0);
+	const name = t("some", rows.length, who);
+	return (
+		<li className={styles.item} data-inbox-group={rows.length} data-ready={waits ? "" : undefined}>
+			<button
+				aria-expanded={open}
+				className={styles.row}
+				data-inbox-origin={who}
+				data-unread={unread ? "" : undefined}
+				data-waits={waits ? "" : undefined}
+				onClick={onSpread}
+				title={t("showThem")}
+				type="button"
+			>
+				<span className={styles.dot}>
+					{unread || waits ? (
+						<span aria-label={t(waits ? "attention" : "notRead")} data-inbox-dot="" role="img" />
+					) : null}
+				</span>
+				<span className={styles.icon} title={service}>
+					<Icon />
+				</span>
+				<span className={styles.who}>
+					<span className={styles.name}>{name}</span>
+				</span>
+				<span className={styles.via}>{account?.name || service}</span>
+				<span className={styles.when}>{t("when", at)}</span>
+				<span className={styles.what}>
+					{subject === "" ? null : <span className={styles.subject}>{subject}</span>}
+					<span className={styles.start}>{start}</span>
+				</span>
+				<span className={styles.marks}>
+					<KeyboardArrowDownIcon aria-hidden="true" className={styles.chevron} />
+				</span>
+			</button>
+			{waits ? (
+				<button
+					aria-label={`${t("done")}: ${name}`}
+					className={styles.ready}
+					data-inbox-act="done"
+					data-waits=""
+					onClick={onAll}
+					type="button"
+				>
+					<CheckIcon />
+					<span>{t("done")}</span>
+				</button>
+			) : null}
+			{open ? <div className={styles.spread}>{children}</div> : null}
+		</li>
 	);
 }
 
@@ -370,7 +479,9 @@ function ListRow({
 		also = [],
 		note,
 	} = row;
-	const reason = row.reason ?? t(WHY[why]);
+	const words = row.reason ?? t(WHY[why]);
+	/** Said once, if that is all there is to say. */
+	const reason = words === subject ? undefined : words;
 	const { count = 0, starred, files, labels = [], got = "" } = row;
 	const isUnread = unread !== 0 && !muted;
 	/** Drawn from the first time somebody comes near: three buttons a row are most of what a list costs. */
@@ -393,6 +504,8 @@ function ListRow({
 	const every = [...(ready ? (["done"] as const) : []), ...known.filter((act) => act !== "done")];
 	const nameOf = (act: Act) => t(act !== "unread" ? act : row.source === AGENTS ? "asBefore" : "markUnread");
 	const hold = useHold(() => onAsk(!asked));
+	/** A link where it goes somewhere else, for whoever opens it in another tab. */
+	const Press = (row.href === undefined ? "button" : "a") as "button";
 	const via = row.account?.name || service;
 	const name = subject === "" ? who : subject;
 	return (
@@ -404,8 +517,9 @@ function ListRow({
 			onPointerEnter={() => setNear(true)}
 			ref={item}
 		>
-			<button
+			<Press
 				{...hold}
+				{...(row.href === undefined ? { type: "button" as const } : { href: row.href })}
 				aria-current={open ? "true" : undefined}
 				className={styles.row}
 				data-inbox-row={name}
@@ -414,7 +528,6 @@ function ListRow({
 				data-unread={isUnread ? "" : undefined}
 				data-waits={waits ? "" : undefined}
 				onClick={onOpen}
-				type="button"
 			>
 				<span className={styles.dot}>
 					{isUnread || waits ? (
@@ -429,7 +542,7 @@ function ListRow({
 					{count > 1 ? <span className={styles.size}>{count}</span> : null}
 				</span>
 				<span className={styles.via} title={[service, account, got].filter(Boolean).join(" · ")}>
-					{waits ? <b className={styles.told}>{reason} · </b> : null}
+					{waits && reason !== undefined ? <b className={styles.told}>{reason} · </b> : null}
 					{via}
 					<span className={styles.told}>
 						{[...told, got, ...labels].filter(Boolean).map((each) => ` · ${each}`)}
@@ -441,7 +554,7 @@ function ListRow({
 					<span className={styles.start}>{start}</span>
 				</span>
 				<span className={styles.marks}>
-					{waits ? <span className={styles.why}>{reason}</span> : null}
+					{waits && reason !== undefined ? <span className={styles.why}>{reason}</span> : null}
 					<span className={styles.chips}>
 						{told.map((each) => (
 							<span className={styles.chip} data-inbox-first={first === true ? "" : undefined} key={each}>
@@ -467,7 +580,7 @@ function ListRow({
 						</span>
 					)}
 				</span>
-			</button>
+			</Press>
 			<div className={styles.acts}>
 				{(near && !asked ? quick : []).map((act) => {
 					const ActIcon = ACT_ICONS[act];
