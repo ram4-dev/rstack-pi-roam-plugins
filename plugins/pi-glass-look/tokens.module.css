@@ -195,7 +195,7 @@
 	--semantic-color-text-on-inverse-fill: var(--glass-ground);
 
 	--semantic-color-text-positive: light-dark(#08481f, #7fdca2);
-	--semantic-color-text-warning: light-dark(#6b4200, #f6cf7a);
+	--semantic-color-text-warning: light-dark(#5c3800, #f6cf7a);
 	--semantic-color-text-negative: light-dark(#8a0d08, #ffa9a0);
 
 	--semantic-color-text-code: var(--glass-text);
