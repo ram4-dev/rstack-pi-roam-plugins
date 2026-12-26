@@ -152,6 +152,32 @@ describe("the Lobby's animals", () => {
 		assert.ok(waits!.waits && world.field.front.some(({ x, y }) => x === waits!.x && y === waits!.y));
 	});
 
+	it("stand apart from their flock once they failed, and the others don't come near", () => {
+		for (const [name, size] of Object.entries(VIEWS)) {
+			const world = new World(size, { random: seeded(3) });
+			const flocks = (more: readonly Sheep[]) => [
+				flock(0, ["negra", "pastando", "pastando", "dormida"]),
+				flock(1, ["pastando", "negra", ...more]),
+				flock(2, ["pastando", "casco"]),
+				flock(3, ["campana"]),
+			];
+			const check = () => {
+				const quiet = world.animals.filter(({ look }) => ["pastando", "dormida"].includes(look));
+				for (const black of world.animals.filter(({ look }) => look === "negra"))
+					for (const other of quiet.filter(({ flock }) => flock === black.flock))
+						assert.ok(
+							distance(black, other) > 75,
+							`${name}: ${other.id} at ${distance(black, other)} of ${black.id}`,
+						);
+			};
+			world.set(flocks([]));
+			check();
+			world.set(flocks(["dormida", "pastando"]));
+			run(world, 25);
+			check();
+		}
+	});
+
 	it("walk to what they start to do, alone: nobody else moves for it", () => {
 		const world = new World(view, { random: seeded(5) });
 		world.set(mixed());

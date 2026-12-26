@@ -18,6 +18,8 @@ function chance(seed: number): () => number {
 	};
 }
 
+const GRAINS = 5003;
+
 /** The ground of `field`, a pixel for each of the drawing's: the same for the same field. */
 export function groundOf(field: Field): HTMLCanvasElement {
 	const [width, height] = [field.width, Math.ceil(field.depth / 2)];
@@ -37,8 +39,11 @@ export function groundOf(field: Field): HTMLCanvasElement {
 		Math.min(...path.map(({ y }) => y)) / 2 - 20,
 		Math.max(...path.map(({ y }) => y)) / 2 + 20,
 	] as const;
+	// And a grain for each pixel: from a few thousand, each row from another one on.
+	const grains = Float32Array.from({ length: GRAINS }, next);
 	for (let row = 0; row < height; row++) {
 		const y = row * 2;
+		const start = Math.floor(next() * GRAINS);
 		const down = smooth((row % SQUARE) / SQUARE);
 		const first = Math.floor(row / SQUARE) * across;
 		const nearPath = row > pathRows[0] && row < pathRows[1];
@@ -49,7 +54,7 @@ export function groundOf(field: Field): HTMLCanvasElement {
 			const above = corners[corner]! * (1 - right) + corners[corner + 1]! * right;
 			const below = corners[corner + across]! * (1 - right) + corners[corner + across + 1]! * right;
 			const patch = above * (1 - down) + below * down;
-			const grain = next();
+			const grain = grains[(start + x) % GRAINS]!;
 			let color = patch < 0.28 + grain * 0.16 ? GRASS.dark : patch > 0.58 + grain * 0.16 ? GRASS.light : GRASS.plain;
 			if (nearPath && fromPath(path, x, y) < 15 + (patch - 0.5) * 16 + (grain - 0.5) * 9)
 				color = grain < 0.16 ? EARTH.dark : EARTH.plain;

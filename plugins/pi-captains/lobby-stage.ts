@@ -28,6 +28,8 @@ export type Shown = {
 const CALM_MS = 125;
 /** A frame that takes so long leaves the page little time: then every other one is drawn. */
 const SLOW_MS = 9;
+/** How long a size has to stay for the field to be made for it. */
+const SETTLES_MS = 120;
 /** A step is never longer, in seconds: after a while away they go on from where they were. */
 const STEP = 1 / 30;
 /** Above a collie's head, and above the mark of one that waits, in the drawing's pixels from its feet. */
@@ -46,8 +48,9 @@ export class Stage {
 	/** The field as it was last put on the page. */
 	#laid: World["field"] | undefined;
 	#sizeWas = "";
-	/** Of which flocks it was told last. */
-	#known: ReadonlySet<string> = new Set();
+	#settles: ReturnType<typeof setTimeout> | undefined;
+	/** Of which flocks it was told last; `undefined`: of none yet, and there is nothing to draw. */
+	#known: ReadonlySet<string> | undefined;
 	#request = 0;
 	#last = 0;
 	#cost = 0;
@@ -58,7 +61,11 @@ export class Stage {
 		this.#elements = elements;
 		this.#drawing = new Drawing(elements.canvas, sheets);
 		this.#world = new World(viewAt(this.#size(), 1));
-		this.#sized = new ResizeObserver(() => this.#resize());
+		// Once it stays: a window's edge being dragged has a hundred sizes, and each is a field.
+		this.#sized = new ResizeObserver(() => {
+			clearTimeout(this.#settles);
+			this.#settles = setTimeout(() => this.#resize(), SETTLES_MS);
+		});
 		this.#sized.observe(elements.field);
 		document.addEventListener("visibilitychange", this.#run);
 	}
@@ -66,13 +73,14 @@ export class Stage {
 	stop(): void {
 		cancelAnimationFrame(this.#request);
 		this.#sized.disconnect();
+		clearTimeout(this.#settles);
 		document.removeEventListener("visibilitychange", this.#run);
 	}
 
 	/** Who is there and what each does. */
 	tell(flocks: readonly FieldFlock[]): void {
 		// A flock that was there and is known only now makes the field anew, as when it opens.
-		const late = flocks.some(({ id, arrives }) => !arrives && !this.#known.has(id));
+		const late = flocks.some(({ id, arrives }) => !arrives && !this.#known?.has(id));
 		this.#known = new Set(flocks.map(({ id }) => id));
 		this.#world.set(flocks);
 		this.#names = [...this.#elements.names.children].map((each) => {
@@ -120,6 +128,7 @@ export class Stage {
 	}
 
 	#resize(anew = false): void {
+		if (this.#known === undefined) return;
 		const size = this.#size();
 		// Its box also changes with what the page puts under the field: that is no other size.
 		const is = [size.width, size.height, size.bottom, devicePixelRatio].join();
@@ -147,6 +156,7 @@ export class Stage {
 	}
 
 	#draw(): void {
+		if (this.#known === undefined) return;
 		const world = this.#world;
 		const anew = world.field !== this.#laid;
 		if (anew) {
