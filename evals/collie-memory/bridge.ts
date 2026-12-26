@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { contentText, getSystemMessageText, renderSystemMessageUpdate } from "@earendil-works/pi-ai/utils/text";
+import { emptyConfig, strange } from "./aislar.ts";
 import type { Reply } from "./provider/contract.ts";
 
 type Tool = { readonly name: string; readonly description: string; readonly parameters: object };
@@ -104,20 +105,28 @@ export async function openBridge(quota: Quota) {
 	};
 }
 
+/** The command line asks for the person's profile meanwhile: when it comes before the request, the run begins again. */
+const TRIES = 8;
+
 export class Talk {
 	readonly spent: Spent = { requests: 0, input: 0, cached: 0, output: 0, context: 0, usd: 0, ms: 0 };
 	/** The whole prompt of the model's first request, for looking at it. */
 	prompt = "";
 	/** The scripts it wrote, whole. */
 	readonly codes: string[] = [];
+	/** Rejects when a run can't count: at once, for Pi Roam would try again and again. */
+	readonly broken: Promise<never>;
+	#break: (error: Error) => void = () => {};
 	#cli: ChildProcess | undefined;
-	#folder: string | undefined;
 	#tools: readonly Tool[] = [];
 	/** Pi Roam's request waiting for what the model says. */
 	#waiting: ((reply: Reply) => void) | undefined;
 	#fail: ((error: Error) => void) | undefined;
 	#asked: Call[] = [];
 	#running: Call[] = [];
+	#config: string | undefined;
+	#given: readonly string[] = [];
+	#tries = 0;
 	#timer: NodeJS.Timeout | undefined;
 	/** The ids of this run in the prompt and what stands for them, so that equal prompts are equal. */
 	readonly #ids = new Map<string, string>();
@@ -134,6 +143,10 @@ export class Talk {
 		this.script = script;
 		this.summary = summary;
 		this.quota = quota;
+		this.broken = new Promise((_, reject) => {
+			this.#break = reject;
+		});
+		this.broken.catch(() => {});
 	}
 
 	answer(messages: readonly Said[]): Promise<Reply> {
@@ -184,8 +197,10 @@ export class Talk {
 				)
 				.join("\n\n"),
 		);
-		this.#folder = mkdtempSync(join(tmpdir(), "collie-eval-"));
-		const file = join(this.#folder, "system.txt");
+		const folder = mkdtempSync(join(tmpdir(), "ce-"));
+		this.#config = join(folder, "config");
+		this.#given = [this.prompt, said];
+		const file = join(folder, "system.txt");
 		writeFileSync(file, this.prompt);
 		const { model, effort } = this.model;
 		const began = Date.now();
@@ -193,14 +208,19 @@ export class Talk {
 			"claude",
 			[
 				...["-p", "--model", model, "--effort", effort, "--system-prompt-file", file, "--tools", ""],
-				...["--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"],
+				...["--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"],
 				...["--mcp-config", JSON.stringify({ mcpServers: { pi: { type: "http", url: this.url } } })],
 				...["--allowedTools", "mcp__pi", "--output-format", "stream-json", "--verbose"],
 			],
 			{
-				cwd: this.#folder,
+				cwd: folder,
 				// The real home, where its sign-in is: the server under test runs with one of its own.
-				env: { ...process.env, HOME: process.env.REAL_HOME ?? process.env.HOME, MCP_TOOL_TIMEOUT: "600000" },
+				env: {
+					...process.env,
+					HOME: process.env.REAL_HOME ?? process.env.HOME,
+					...emptyConfig(this.#config),
+					MCP_TOOL_TIMEOUT: "600000",
+				},
 				stdio: ["pipe", "pipe", "pipe"],
 			},
 		);
@@ -211,7 +231,9 @@ export class Talk {
 			errors += part;
 		});
 		cli.on("error", (error) => this.#fail?.(error));
+		const again = () => this.#start(messages);
 		const seen = new Set<string>();
+		let end: Extract<Event, { type: "result" }> | undefined;
 		createInterface({ input: cli.stdout }).on("line", (line) => {
 			let event: Event;
 			try {
@@ -219,6 +241,8 @@ export class Talk {
 			} catch {
 				return;
 			}
+			if (this.#cli !== cli) return;
+			if (event.type === "assistant" && this.#isMixed(again)) return;
 			if (event.type === "assistant" && !seen.has(event.message.id)) {
 				seen.add(event.message.id);
 				this.spent.requests++;
@@ -231,17 +255,39 @@ export class Talk {
 			this.spent.output = event.usage.output_tokens ?? 0;
 			this.spent.usd = event.total_cost_usd;
 			this.spent.ms = Date.now() - began;
-			if (event.is_error) this.#fail?.(new Error(`the model failed: ${String(event.result).slice(0, 300)}`));
-			else this.#waiting?.({ text: event.result === "" ? "(no text)" : event.result, calls: [] });
+			end = event;
+		});
+		// Once it ended its record is whole: only then is its answer taken.
+		cli.on("close", (code) => {
+			const isDone = this.#cli === cli && !this.#ended && !this.#isMixed(again, true);
+			rmSync(folder, { recursive: true, force: true });
+			if (!isDone) return;
+			if (end === undefined) this.#fail?.(new Error(`the command line ended with ${code}: ${errors.slice(-300)}`));
+			else if (end.is_error) this.#fail?.(new Error(`the model failed: ${String(end.result).slice(0, 300)}`));
+			else this.#waiting?.({ text: end.result === "" ? "(no text)" : end.result, calls: [] });
 			this.#waiting = undefined;
 		});
-		cli.on("exit", (code) => {
-			if (this.#folder !== undefined) rmSync(this.#folder, { recursive: true, force: true });
-			setTimeout(() => {
-				if (this.#waiting !== undefined && !this.#ended)
-					this.#fail?.(new Error(`the command line ended with ${code}: ${errors.slice(-300)}`));
-			}, 500);
-		});
+	}
+
+	/**
+	 * Whether something that is not the collie's got into its requests. Then the run begins again, or fails where its
+	 * tools already ran: it never counts. `whole`: its record has to be there.
+	 */
+	#isMixed(again: () => void, whole = false): boolean {
+		const found = strange(this.#config ?? "", this.#given) ?? (whole ? ["no record of its requests"] : []);
+		if (found.length === 0) return false;
+		this.#cli?.kill("SIGKILL");
+		this.#asked = [];
+		clearTimeout(this.#timer);
+		if (this.codes.length === 0 && ++this.#tries < TRIES) {
+			this.spent.requests = 0;
+			again();
+		} else {
+			const error = new Error(`something of outside in the request: ${found.map((text) => text.slice(0, 60))}`);
+			this.#break(error);
+			this.#fail?.(error);
+		}
+		return true;
 	}
 
 	#limits(info: Limits | undefined): void {

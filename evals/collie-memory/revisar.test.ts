@@ -1,6 +1,10 @@
 // What can be checked of the evals without a model: that the cases can be answered from their pages, and the marking.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { strange } from "./aislar.ts";
 import { ajuste } from "./casos/ajuste.ts";
 import { prueba } from "./casos/prueba.ts";
 import { holds, mark, markWriting } from "./corregir.ts";
@@ -86,4 +90,36 @@ describe("the marking", () => {
 		assert.deepEqual([twice.repeated, twice.lost], [1, ["- El timbre no anda."]]);
 		assert.equal(after("## Dos\nB-2\n").misplaced, 1);
 	});
+});
+
+describe("the isolation", () => {
+	const shape = (text: string, tools: string[] = ["mcp__pi__codemode"]) => ({
+		type: "api-request-shape",
+		shape: { system: [{ type: "text", text }], tools: tools.map((name) => ({ name })) },
+	});
+	const said = (text: string, role = "user") => ({
+		type: "api-request-blob",
+		message: { role, content: [{ type: "text", text }] },
+	});
+	const found = (...lines: object[]) => {
+		const folder = mkdtempSync(join(tmpdir(), "ce-"));
+		try {
+			mkdirSync(join(folder, "projects", "x"), { recursive: true });
+			writeFileSync(join(folder, "projects", "x", "1.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+			return strange(folder, ["The prompt.", "The question."]);
+		} finally {
+			rmSync(folder, { recursive: true });
+		}
+	};
+	it("takes what the collie and the model said, and nothing else", () => {
+		assert.deepEqual(found(shape("The prompt."), said("The question."), said("Anything.", "assistant")), []);
+		const mail = "<system-reminder># userEmail The user's email address is …</system-reminder>";
+		assert.deepEqual(found(shape("The prompt."), said(mail)), [mail]);
+		assert.deepEqual(found(shape("The prompt. And my rules.")), ["The prompt. And my rules."]);
+		assert.deepEqual(found(shape("The prompt.", ["Bash"])), ["tool Bash"]);
+		const context = { type: "attachment", attachment: { type: "session_context", context: { claudeMd: "…" } } };
+		assert.deepEqual(found(shape("The prompt."), context), ["context claudeMd"]);
+	});
+	it("does not take a run without a record for a clean one", () =>
+		assert.equal(found(said("The question.")), undefined));
 });

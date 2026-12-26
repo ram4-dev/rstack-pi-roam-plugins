@@ -46,12 +46,20 @@ Cada corrida agrega una línea al archivo, y con el mismo archivo sigue donde qu
 ## Cómo está hecho
 
 - `world.ts` levanta un Pi Roam de verdad con el plugin de cada versión, le da a cada collie su memoria por las mismas funciones que usan sus herramientas, y le habla.
-- `provider/` y `bridge.ts` le pasan cada pedido, tal como lo armó Pi Roam, a `claude`, sin ninguna herramienta ni instrucción de Claude Code. Las herramientas que pide el modelo las corre Pi Roam.
+- `provider/` y `bridge.ts` le pasan cada pedido, tal como lo armó Pi Roam, a `claude`, sin ninguna instrucción de Claude Code. Las herramientas que pide el modelo las corre Pi Roam.
 - `casos/` tiene los hechos y las preguntas, todos inventados; `relleno.ts`, las páginas que agrandan la memoria; `corregir.ts` marca las respuestas, sin ningún modelo.
+
+### Aislamiento
+
+`aislar.ts` le da a cada corrida una configuración vacía de `claude`: sin instrucciones, memoria, hooks, skills, correo, fecha ni carpeta. Después lee el registro de lo que `claude` mandó de verdad. Si hay algo que no sea del collie, la corrida **falla y no se guarda**, con el motivo en pantalla.
+
+La corrida del 26/12 es anterior a esto: ver sus [resultados](resultados/README.md#cuánto-creerle).
+
+Las respuestas crudas (`resultados/*.jsonl`) quedan solo en tu disco. El repo es público: subí el informe, no los crudos.
 
 ### Lo que no es igual a un collie real
 
-- `claude` agrega al pedido la fecha, la carpeta y el correo de la cuenta, igual en todas las variantes. Los casos transcurren entre diciembre de 2026 y enero de 2027: corridos mucho después, la fecha real los contradice. Para comparar versiones, corré las dos en los mismos días.
+- `claude` agrega una línea que dice que es un agente de Claude, un contador de tokens y una herramienta que nunca se usa. Nada más: ver «Aislamiento».
 - Lo que cambia del pedido a mitad de una corrida (el índice después de escribir, por ejemplo) le llega pegado al resultado de la herramienta.
 - Los ids de la sesión se reemplazan por otros fijos, para que pedidos iguales aprovechen el caché.
 - El collie no tiene máquina ni carpeta, así no puede buscar las respuestas en el disco. Las sesiones de su rebaño existen, pero no trabajan.

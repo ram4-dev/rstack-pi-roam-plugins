@@ -167,7 +167,7 @@ async function run(id: string, variant: Variant, memory: Memory, each: Pick<Case
 			if (variant !== "A" && variant !== "B") await collie.readBefore([...each.pages]);
 			await collie.compact();
 		}
-		const answer = await collie.ask(each.ask, LIMIT_MS);
+		const answer = await Promise.race([collie.ask(each.ask, LIMIT_MS), talk.broken]);
 		return {
 			answer: clean(answer),
 			calls: await collie.calls(),
