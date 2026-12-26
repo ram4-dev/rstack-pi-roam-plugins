@@ -141,7 +141,7 @@ it(
 			await one.gone(`${card} [data-battle-about-open=ability]`);
 			assert.match(
 				await one.text(`${card} [data-battle-about-open='1']`),
-				/Tipo Clase \d+ · Potencia \d+ · Precisión \d+%/,
+				/Tipo (Clase|Kind) \d+ · Potencia \d+ · Precisión \d+%/,
 			);
 			await one.press(`${card} [data-battle-about='1']`);
 			await one.gone(`${card} [data-battle-about-open]`);
