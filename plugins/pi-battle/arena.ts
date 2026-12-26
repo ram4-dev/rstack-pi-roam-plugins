@@ -50,6 +50,8 @@ export type Outside = {
 	 * `off`: there is none after all, because of whom it names.
 	 */
 	readonly pair?: (first: string, second: string) => Promise<Paired>;
+	/** Whether these two may play now; left out: always. */
+	readonly mayPair?: (one: string, other: string) => boolean;
 	readonly today: () => string;
 	readonly changed: () => void;
 	/** Something went wrong where nobody waits for it: it is told, and the game goes on. */
@@ -274,7 +276,9 @@ export class Arena {
 		) {
 			this.#dropAsks(person);
 			// Both asked for a battle: there it is. Not with who just said no to them.
-			const [rival] = [...this.#seeking].filter(([, { no, goneAt }]) => goneAt === 0 && !no.has(person));
+			const [rival] = [...this.#seeking].filter(
+				([id, { no, goneAt }]) => goneAt === 0 && !no.has(person) && this.#mayPair(person, id),
+			);
 			if (rival !== undefined) {
 				this.#begin(person, rival[0]);
 				return;
@@ -287,7 +291,7 @@ export class Arena {
 		const theirs = this.#seeking.get(to);
 		const canPlay = this.#here.has(person) && this.#isFree(person) && this.#teamOf(person) !== undefined;
 		if (person === to || !canPlay) return;
-		if (theirs === undefined || theirs.goneAt !== 0) {
+		if (theirs === undefined || theirs.goneAt !== 0 || !this.#mayPair(person, to)) {
 			this.#refused.set(person, "gone");
 			this.#told();
 			return;
@@ -298,6 +302,8 @@ export class Arena {
 			this.#told();
 			return;
 		}
+		// Asked already: it stands as it was.
+		if (this.#asks.some((each) => each.from === person && each.to === to)) return;
 		this.#refused.delete(person);
 		this.#asks = this.#asks.filter(({ from }) => from !== person);
 		this.#asks.push({ from: person, to, until: this.#out.now() + ASK_MS });
@@ -358,6 +364,7 @@ export class Arena {
 		if (playing === undefined || seat === undefined || playing.battle.end === null) return;
 		const rival = playing.seats[other(seat)];
 		if (rival.left || (rival.person !== "" && !this.#here.has(rival.person))) return;
+		if (rival.person !== "" && !this.#mayPair(person, rival.person)) return;
 		playing.seats[seat].again = true;
 		if (rival.person === "") {
 			this.#drop(playing);
@@ -386,6 +393,7 @@ export class Arena {
 		this.#told();
 	}
 
+	#mayPair = (one: string, other: string): boolean => this.#out.mayPair?.(one, other) ?? true;
 	#teamOf(person: string): Team | undefined {
 		const row = this.#people.get(person);
 		return (
@@ -669,7 +677,9 @@ export class Arena {
 			end: battle.end === null ? null : { won: battle.end.winner === mine, why: battle.end.why },
 			again: {
 				...{ you: seats[mine].again, rival: rival.again },
-				there: rival.person === "" || (!rival.left && this.#here.has(rival.person)),
+				there:
+					rival.person === "" ||
+					(!rival.left && this.#here.has(rival.person) && this.#mayPair(person, rival.person)),
 			},
 		};
 	}

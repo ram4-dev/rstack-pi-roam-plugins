@@ -49,7 +49,7 @@ function* steps(seed: number, creatures: readonly [Creature[], Creature[]], char
 		battle = next;
 	}
 }
-const CALM = { goneFor: 0, wasCut: false } as const;
+const CALM = { goneFor: 0, wasCut: false, turnFor: 0 } as const;
 
 it("thousands of battles by the rules, and not one is doubted", () => {
 	let turns = 0;
@@ -137,15 +137,39 @@ it("what wasn't seen isn't taken for true, nor for a lie", () => {
 	const [step] = steps(5, [ownTeam(5), ownTeam(6)], OWN_CHART, 0);
 	const { before, known } = step!;
 	const later = { ...before, turn: 9, happened: [] };
-	const cut = { pick: undefined, goneFor: 0, wasCut: true };
+	const cut = { pick: undefined, goneFor: 0, wasCut: true, turnFor: 0 };
 	assert.equal(follows(before, later, known, cut), "unseen");
 	assert.equal(follows(before, later, known, { ...cut, wasCut: false }), "wrong");
 	const left: FarMatch = { ...before, end: { winner: 0, why: "left" } };
 	assert.equal(follows(before, left, known, { ...CALM, pick: undefined }), "wrong");
 	assert.equal(follows(before, left, known, { ...CALM, pick: undefined, goneFor: 59_000 }), "ok");
+	assert.equal(follows(before, left, known, cut), "unseen");
+	assert.equal(follows(before, left, known, { ...cut, turnFor: 61_000 }), "ok", "they went while the line was cut");
 	assert.equal(follows(left, before, known, cut), "wrong", "ended is ended");
 	assert.equal(
 		follows(before, { ...before, end: { winner: 1, why: "gaveUp" } }, known, { ...CALM, pick: undefined }),
 		"wrong",
 	);
+});
+
+it("turns that went by with the line cut are believed if there was time for them, and only for what they may do", () => {
+	let [seen, ok] = [0, 0];
+	for (let seed = 1; seed <= 300; seed++) {
+		const all = [...steps(seed, [ownTeam(seed), ownTeam(seed * 7)], OWN_CHART, 0)];
+		for (const [at, { before, known }] of all.entries()) {
+			const last = all[Math.min(all.length - 1, at + 1)]!.after;
+			const cut = { pick: undefined, goneFor: 0, wasCut: true, turnFor: 61_000 };
+			seen++;
+			if (follows(before, last, known, cut) === "ok") ok++;
+			assert.notEqual(follows(before, last, known, cut), "wrong");
+			if (at < all.length - 1)
+				assert.equal(follows(before, last, known, { ...cut, turnFor: 5_000 }), "unseen", "no time for it");
+		}
+	}
+	assert.equal(ok, seen);
+	const [step] = steps(5, [ownTeam(5), ownTeam(6)], OWN_CHART, 0);
+	const { before, known } = step!;
+	const [mine, theirs] = before.sides;
+	const won: FarMatch = { ...before, sides: [mine, { ...theirs, hp: [0, 0] }], end: { winner: 0, why: "fainted" } };
+	assert.equal(follows(before, won, known, { pick: undefined, goneFor: 0, wasCut: true, turnFor: 31_000 }), "unseen");
 });

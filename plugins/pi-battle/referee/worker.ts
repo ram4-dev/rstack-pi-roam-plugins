@@ -57,7 +57,7 @@ export class BattleReferee extends DurableObject<Env> {
 			"CREATE TABLE IF NOT EXISTS today (one INTEGER PRIMARY KEY, day TEXT NOT NULL, salt TEXT NOT NULL, battles INTEGER NOT NULL)",
 		);
 		ctx.storage.sql.exec(
-			"CREATE TABLE IF NOT EXISTS addresses (print TEXT PRIMARY KEY, spent INTEGER NOT NULL, begun INTEGER NOT NULL) WITHOUT ROWID",
+			"CREATE TABLE IF NOT EXISTS addresses (print TEXT PRIMARY KEY, spent INTEGER NOT NULL) WITHOUT ROWID",
 		);
 	}
 
@@ -77,8 +77,8 @@ export class BattleReferee extends DurableObject<Env> {
 					sql.exec("INSERT OR REPLACE INTO today VALUES (1, ?, ?, ?)", day, salt, battles);
 					this.#cleanLater();
 				},
-				putAddress: (print, { spent, begun }) =>
-					void sql.exec("INSERT OR REPLACE INTO addresses VALUES (?, ?, ?)", print, spent, begun),
+				putAddress: (print, { spent }) =>
+					void sql.exec("INSERT OR REPLACE INTO addresses VALUES (?, ?)", print, spent),
 				limits: {
 					battles: Number(this.env.BATTLES_PER_DAY),
 					connections: Number(this.env.CONNECTIONS),
@@ -92,7 +92,7 @@ export class BattleReferee extends DurableObject<Env> {
 					.toArray()
 					.map(({ body }) => body),
 				day: sql.exec<Day>("SELECT day, salt, battles FROM today").toArray()[0],
-				addresses: sql.exec<Counted & { print: string }>("SELECT print, spent, begun FROM addresses").toArray(),
+				addresses: sql.exec<Counted & { print: string }>("SELECT print, spent FROM addresses").toArray(),
 			},
 		);
 	}

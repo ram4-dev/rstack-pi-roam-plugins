@@ -33,6 +33,8 @@ const HANDSHAKE_MS = 10_000;
 const HELLO_MS = 15_000;
 /** The referee waits a little more than this. */
 const LOOKUP_MS = 40_000;
+/** And how many of these may come of one thing the person did, as rivals go; after them, the plugin's own. */
+const LOOKUPS = 3;
 const PING_MS = 25_000;
 /** Between a try and the next; after the last, it waits for the person to ask. */
 const AGAIN_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 40_000, 60_000, 60_000] as const;
@@ -173,6 +175,10 @@ type Battle = {
 	pick: { turn: number; pick: Pick } | undefined;
 	/** Since when the rival is said to be gone, by this Pi's clock; 0: they are there. */
 	goneSince: number;
+	/** When it was last told of. */
+	toldAt: number;
+	/** Since when this turn is being played, by this Pi's clock. */
+	turnSince: number;
 	/** The line was cut since it was last told. */
 	wasCut: boolean;
 	/** Some of it went by unseen: it counts for nothing. */
@@ -195,10 +201,14 @@ class Link {
 	#behind = 0;
 	/** The person looks for a battle, also when the line comes back. */
 	#seeks = false;
+	/** How many were looked up since the person did something. */
+	#lookups = 0;
 	/** They were looking when what is being got ready began. */
 	#wasSeeking = false;
 	/** Until when a battle may begin: only of something the person did, and one for each. */
 	#mayBegin = 0;
+	/** Until when one that began as the person was going out of it may still come: it is left, too. */
+	#declines = 0;
 	/** Those they went out of: whatever is said of them comes late. */
 	readonly #over = new Set<string>();
 	/** The creatures that were looked up for a battle, by their seeds. */
@@ -292,6 +302,7 @@ class Link {
 		this.#key = undefined;
 		this.#seeks = false;
 		this.#mayBegin = 0;
+		this.#declines = 0;
 		this.#tries = 0;
 		this.#awayAt = 0;
 		this.#over.clear();
@@ -313,9 +324,11 @@ class Link {
 	}
 	/** The person did something that a battle may come of. */
 	#wants(forMs: number): void {
+		this.#lookups = 0;
 		this.#mayBegin = Math.max(this.#mayBegin, Date.now() + forMs);
 	}
 	seek(on: boolean): void {
+		this.#lookups = 0;
 		if (this.#seeks && !on) this.#mayBegin = Date.now() + LATE_MS;
 		this.#seeks = on;
 		this.#say({ t: "seek", on });
@@ -346,18 +359,28 @@ class Link {
 		battle.match = { ...battle.match, again: { ...battle.match.again, you: true } };
 		this.#say({ t: "again", id: battle.match.id });
 	}
-	/** Out of it, here and now: the referee is told, and isn't waited for. */
+	/**
+	 * Out of it, here and now: the referee is told, and isn't waited for. It is a defeat, also of one being got ready:
+	 * its creatures were drawn already.
+	 */
 	quit(): void {
 		const battle = this.#battle;
 		if (this.#preparing !== undefined) {
-			this.#say({ t: "quit", id: this.#preparing.id });
-			this.#over.add(this.#preparing.id);
+			const { id, name } = this.#preparing;
+			this.#say({ t: "quit", id });
+			this.#over.add(id);
 			this.#preparing = undefined;
 			this.#mayBegin = 0;
+			this.#declines = Date.now() + LATE_MS;
+			this.#out.ended(this.person, { rival: name, won: false, why: "gaveUp" });
 		} else if (battle !== undefined && battle.match.end === null) {
 			const { id, seat } = battle.match;
 			this.#say({ t: "quit", id });
-			this.#ended(battle, { ...battle.match, happened: [], end: { winner: seat === 0 ? 1 : 0, why: "gaveUp" } });
+			this.#ended(
+				battle,
+				{ ...battle.match, happened: [], end: { winner: seat === 0 ? 1 : 0, why: "gaveUp" } },
+				true,
+			);
 		}
 	}
 	leave(): void {
@@ -366,8 +389,22 @@ class Link {
 		if (battle.match.end === null) this.quit();
 		this.#say({ t: "leave", id: battle.match.id });
 		this.#over.add(battle.match.id);
+		// Another may be beginning right now, if it was asked for.
+		if (this.#mayBegin > Date.now()) this.#declines = Date.now() + LATE_MS;
 		this.#battle = undefined;
 		this.#mayBegin = 0;
+	}
+	/** Whether `id` is one that began as the person went: it is gone out of, and isn't the referee's fault. Once. */
+	#isDeclined(id: string): boolean {
+		if (this.#over.has(id)) return true;
+		const now = Date.now();
+		// Asked for again since: it is as good as another.
+		if (now > this.#declines || this.#seeks || now <= this.#mayBegin) return false;
+		this.#declines = 0;
+		this.#over.add(id);
+		this.#say({ t: "quit", id });
+		this.#say({ t: "leave", id });
+		return true;
 	}
 
 	#open(): void {
@@ -461,7 +498,7 @@ class Link {
 		clearTimeout(this.#wait);
 		this.#stage = "in";
 		this.line = "on";
-		if (this.#seeks) this.seek(true);
+		if (this.#seeks) this.#say({ t: "seek", on: true });
 		this.#out.changed();
 	}
 	#closed(code: number): void {
@@ -500,8 +537,8 @@ class Link {
 			// Called off by the other one: it goes on looking for whoever was.
 			if (match === null && this.#wasSeeking && state.seeking !== 0) this.#seeks = true;
 		} else if (prepare === null) this.#preparing = undefined;
-		else if (!this.#over.has(prepare.id)) this.#prepares(prepare);
-		if (match !== null && !this.#over.has(match.id)) this.#plays(match);
+		else if (!this.#isDeclined(prepare.id)) this.#prepares(prepare);
+		if (match !== null && (this.#battle?.match.id === match.id || !this.#isDeclined(match.id))) this.#plays(match);
 		else if (match === null && this.#battle !== undefined) {
 			// It knows nothing of it any more: nor does anybody.
 			if (this.#battle.match.end === null) this.#battle = undefined;
@@ -518,6 +555,11 @@ class Link {
 	}
 	#prepares({ id, name, seeds, sheet }: NonNullable<FarState["prepare"]>): void {
 		if (this.#preparing?.id === id) return;
+		if (this.#preparing !== undefined && this.#wasSeeking) {
+			// The other one went, and somebody else was there already.
+			this.#preparing = undefined;
+			this.#seeks = true;
+		}
 		if (this.#battle?.match.end === null || this.#preparing !== undefined) throw new Rude("two battles at once");
 		this.#wasSeeking = this.#seeks;
 		this.#begins();
@@ -530,14 +572,15 @@ class Link {
 	async #lookUp(id: string, seeds: readonly [number, number]): Promise<void> {
 		const isStill = () => this.#preparing?.id === id;
 		let timer: NodeJS.Timeout | undefined;
-		const teams = !this.#out.api()
-			? undefined
-			: await Promise.race([
-					Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
-					new Promise<undefined>((done) => {
-						timer = setTimeout(() => done(undefined), LOOKUP_MS);
-					}),
-				]);
+		const teams =
+			!this.#out.api() || ++this.#lookups > LOOKUPS
+				? undefined
+				: await Promise.race([
+						Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
+						new Promise<undefined>((done) => {
+							timer = setTimeout(() => done(undefined), LOOKUP_MS);
+						}),
+					]);
 		clearTimeout(timer);
 		if (!isStill()) return;
 		if (teams !== undefined) this.#looked = { seeds: seeds.join(), teams };
@@ -551,7 +594,16 @@ class Link {
 			if (!begins(match, knownOf(teams))) throw new Rude("a battle that doesn't begin");
 			this.#begins();
 			this.#preparing = undefined;
-			this.#battle = { match, teams, pick: undefined, goneSince: 0, wasCut: false, isLoose: false };
+			this.#battle = {
+				match,
+				teams,
+				pick: undefined,
+				goneSince: 0,
+				turnSince: Date.now(),
+				toldAt: Date.now(),
+				wasCut: false,
+				isLoose: false,
+			};
 			return;
 		}
 		// Ended here: only whether there will be another is news.
@@ -564,22 +616,27 @@ class Link {
 			pick: turn === battle.match.turn ? pick : undefined,
 			goneFor: battle.goneSince === 0 ? 0 : Date.now() - battle.goneSince,
 			wasCut: battle.wasCut,
+			turnFor: Date.now() - battle.turnSince,
 		});
 		if (verdict === "wrong") throw new Rude("not by the rules");
 		if (verdict === "unseen") battle.isLoose = true;
 		// Chosen as the line was cut, it may never have got there.
 		if (battle.wasCut && match.end === null && !match.chose && match.turn === turn && pick !== undefined)
 			this.#say({ t: "pick", id: match.id, turn, pick });
+		if (match.turn !== battle.match.turn) battle.turnSince = Date.now();
+		// While the line was cut they may have gone at any moment.
+		const { wasCut } = battle;
 		battle.wasCut = false;
-		battle.goneSince = match.goneAt === 0 ? 0 : battle.goneSince || Date.now();
+		battle.goneSince = match.goneAt === 0 ? 0 : battle.goneSince || (wasCut ? battle.toldAt : Date.now());
+		battle.toldAt = Date.now();
 		if (match.end !== null) this.#ended(battle, match);
 		else battle.match = { ...match, chose: match.chose || (match.turn === turn && pick !== undefined) };
 	}
-	/** The end of it, told once; and it counts if it was played, and seen from the beginning. */
-	#ended(battle: Battle, match: FarMatch): void {
+	/** The end of it, told once; and it counts if it was played, and seen from the beginning. `gaveUp`: it counts anyway. */
+	#ended(battle: Battle, match: FarMatch, gaveUp = false): void {
 		battle.match = match;
 		const { end, seat, sides, turn } = match;
-		if (end === null || battle.isLoose || turn < PLAYED_TURNS) return;
+		if (end === null || (!gaveUp && (battle.isLoose || turn < PLAYED_TURNS))) return;
 		this.#out.ended(this.person, {
 			...{ rival: sides[seat === 0 ? 1 : 0].name, won: end.winner === seat, why: end.why },
 		});
@@ -592,8 +649,13 @@ class Link {
 			return [own(seeds[0]), own(seeds[1])];
 		}
 		// Only those that this Pi looked up and told: nobody makes it look for others.
-		if (this.#looked?.seeds !== seeds.join()) throw new Rude("creatures that were never told");
-		return this.#looked.teams;
+		// Whose each two are is thrown after that, so they may come the other way round.
+		const [one, two] = this.#looked?.teams ?? [];
+		if (one !== undefined && two !== undefined) {
+			if (this.#looked?.seeds === seeds.join()) return [one, two];
+			if (this.#looked?.seeds === [seeds[1], seeds[0]].join()) return [two, one];
+		}
+		throw new Rude("creatures that were never told");
 	}
 
 	view(): FarView {
@@ -724,7 +786,11 @@ export class Far {
 		if (link === undefined || (on && clean === "")) return false;
 		link.far = { on, name: clean === "" ? link.far.name : clean };
 		if (on) link.renew();
-		else link.stop();
+		else {
+			// Off in the middle of one is giving it up.
+			link.quit();
+			link.stop();
+		}
 		this.#out.save(person, link.far);
 		this.#out.changed();
 		return true;

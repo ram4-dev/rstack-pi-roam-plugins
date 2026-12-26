@@ -13,6 +13,8 @@ export type Mine = {
 	readonly goneFor: number;
 	/** The line was cut since `before`: turns may have gone by unseen. */
 	readonly wasCut: boolean;
+	/** How long ago the turn of `before` began, by this Pi's clock. */
+	readonly turnFor: number;
 };
 /** `ok`: as it should be. `unseen`: it may be, but nobody here can tell. `wrong`: it can't. */
 export type Verdict = "ok" | "unseen" | "wrong";
@@ -53,12 +55,55 @@ export function follows(before: FarMatch, after: FarMatch, known: Known, mine: M
 	const { end } = after;
 	if (end !== null && (end.why === "left" || end.why === "gaveUp")) {
 		const still = after.turn === before.turn && same(after.sides, before.sides);
-		if (!still) return mine.wasCut ? "unseen" : "wrong";
-		if (end.winner !== after.seat) return mine.wasCut ? "unseen" : "wrong";
-		return end.why === "gaveUp" || mine.goneFor >= GONE_AT_LEAST_MS ? "ok" : mine.wasCut ? "unseen" : "wrong";
+		const doubt = mine.wasCut ? "unseen" : "wrong";
+		if (end.winner !== after.seat || (!still && !mine.wasCut)) return doubt;
+		if (!still && (after.turn < before.turn || after.turn > MOST_TURNS)) return "wrong";
+		if (!still && !couldBe(before, after, known, mine)) return "unseen";
+		const goneFor = mine.wasCut ? Math.max(mine.goneFor, mine.turnFor) : mine.goneFor;
+		return end.why === "gaveUp" || goneFor >= GONE_AT_LEAST_MS ? "ok" : doubt;
 	}
 	if (after.turn - before.turn + (end === null ? 0 : 1) === 1 && played(before, after, known, mine)) return "ok";
-	return mine.wasCut && after.turn >= before.turn && after.turn <= MOST_TURNS ? "unseen" : "wrong";
+	if (!mine.wasCut || after.turn < before.turn || after.turn > MOST_TURNS) return "wrong";
+	return couldBe(before, after, known, mine) ? "ok" : "unseen";
+}
+
+/** The shortest that a turn takes when one of the two doesn't choose, less what a clock may be off. */
+const TURN_AT_LEAST_MS = 28_000;
+/**
+ * Whether `after` may have come of `before` while the line was cut: no more turns than there was time for, as nobody
+ * chose here, and nobody hurt more than those turns allow.
+ */
+function couldBe(before: FarMatch, after: FarMatch, { creatures, chart }: Known, { pick, turnFor }: Mine): boolean {
+	const { end } = after;
+	const isGone = end !== null && (end.why === "left" || end.why === "gaveUp");
+	const turns = after.turn - before.turn + (end === null || isGone ? 0 : 1);
+	// One may have been chosen already.
+	if (turns > Math.floor(turnFor / TURN_AT_LEAST_MS) + (pick === undefined ? 0 : 1)) return false;
+	const side = (seat: Seat): Side => ({
+		...{ level: EVEN_LEVEL, active: 0, seen: [true, true] },
+		team: creatures[seat].map((creature): Fighter => {
+			const most = healthOf(creature.stats, EVEN_LEVEL);
+			return { creature, hp: most, most };
+		}),
+	});
+	const isOut = (seat: Seat) => after.sides[seat].hp.every((hp) => hp === 0);
+	if (end === null || isGone ? isOut(0) || isOut(1) : end.why !== "fainted" || !isOut(other(end.winner))) return false;
+	return SEATS.every((seat) => {
+		const [mine, theirs] = [side(seat), side(other(seat))];
+		const hits = theirs.team.flatMap((from) =>
+			movesOf(from.creature).flatMap((move) =>
+				mine.team.map((to) => (expected(chart, theirs, from, mine, to, move) / 0.925) * 1.5),
+			),
+		);
+		const [was, is] = [before.sides[seat].hp, after.sides[seat].hp];
+		const lost = was.reduce((sum, hp, slot) => sum + Math.max(0, hp - is[slot]!), 0);
+		const isBack = was.some((hp, slot) => hp === 0 && is[slot]! > 0);
+		return (
+			!isBack &&
+			lost <= Math.ceil(Math.max(...hits)) * turns &&
+			is.every((hp, slot) => hp <= after.sides[seat].most[slot]!)
+		);
+	});
 }
 
 /** Whether `after` is `before` and one turn more. */

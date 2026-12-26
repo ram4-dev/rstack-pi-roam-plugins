@@ -35,8 +35,8 @@ export type Limits = {
  * with it: tomorrow nobody can tell whose any of them was.
  */
 export type Day = { day: string; salt: string; battles: number };
-/** `spent`: battles that were begun or called off by whoever comes from there. `begun`: what their next creatures go by. */
-export type Counted = { spent: number; begun: number };
+/** `spent`: battles that were begun, or called off, by whoever comes from there. */
+export type Counted = { spent: number };
 export type Kept = {
 	readonly battles: readonly string[];
 	readonly day: Day | undefined;
@@ -66,8 +66,13 @@ const BURST = 20;
 const PER_SECOND = 2;
 /** And so many in all, for each connection: a hundred battles take fewer. */
 const MOST_MESSAGES = 5_000;
-/** An address that breaks the rules isn't let in for a while. */
+/** A challenge bothers somebody: it takes as much as so many words. */
+const ASK_COSTS = 4;
+/** Whoever breaks the rules is out; with this many lines of an address doing so, all of it is, for a while. */
+const OUT_AFTER = 3;
 const OUT_MS = 10 * 60_000;
+/** After one goes before anything is played, for how long these two aren't paired again. */
+const APART_MS = 2 * 60_000;
 const SHOWN = 20;
 /** What changes only for who looks around is told once a second. */
 const LOBBY_MS = 1_000;
@@ -103,7 +108,6 @@ type Preparing = {
 	readonly seeds: [number, number];
 	readonly sheets: Map<string, string>;
 	readonly done: (how: Paired) => void;
-	readonly own: () => Paired;
 };
 
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> =>
@@ -160,18 +164,22 @@ export class Referee {
 	readonly #players = new Set<Player>();
 	readonly #byKey = new Map<string, Player>();
 	readonly #preparing = new Set<Preparing>();
+	/** From where whoever just went came, while their battle is still here. */
+	readonly #from = new Map<string, string>();
 	#telling = false;
 	#day: Day;
 	readonly #counted = new Map<string, Counted>();
-	/** Until when an address isn't let in. Only here, and never kept. */
-	readonly #outUntil = new Map<string, number>();
+	/** How many lines of an address, and which keys, broke the rules, and until when it counts. Never kept. */
+	readonly #rude = new Map<string, { times: number; until: number }>();
+	/** Who isn't paired with whom, by where they come from, and until when. Never kept either. */
+	readonly #apart = new Map<string, number>();
 	/** Battles that are being got ready; those that wait for an answer are in `#preparing`. */
 	#pairing = 0;
 
 	constructor(out: Outside, kept: Kept) {
 		this.#out = out;
 		this.#day = kept.day ?? { day: "", salt: "", battles: 0 };
-		for (const { print, spent, begun } of kept.addresses) this.#counted.set(print, { spent, begun });
+		for (const { print, spent } of kept.addresses) this.#counted.set(print, { spent });
 		this.#arena = new Arena({
 			...{ now: out.now, random: out.random, today: () => "" },
 			draw: async () => ({ team: { creatures: ownTeam(0), types: {}, chart: {} }, api: false }),
@@ -179,12 +187,21 @@ export class Referee {
 				for (const { kind, id, body } of rows) {
 					// Of people nothing is kept, and of a battle, only while it lasts.
 					if (kind !== "battle") continue;
-					if ((JSON.parse(body) as Playing).battle.end === null) out.put(id, body);
-					else out.drop(id);
+					const { battle, seats } = JSON.parse(body) as Playing;
+					if (battle.end === null) {
+						out.put(id, body);
+						continue;
+					}
+					out.drop(id);
+					// Seen who comes against whom, and gone: nobody draws again like that.
+					if (battle.turn === 1 && (battle.end.why === "left" || battle.end.why === "gaveUp"))
+						this.#keepApart(seats[0].person, seats[1].person);
 				}
 			},
 			drop: (kind, id) => kind === "battle" && out.drop(id),
 			pair: (first, second) => this.#pair(first, second),
+			mayPair: (one, other) =>
+				!this.#isSame(one, other) && (this.#apart.get(this.#between(one, other)) ?? 0) <= out.now(),
 			changed: () => this.#tell(),
 			// Nothing is written down: whoever it happened to is let go where it happened.
 			failed: () => undefined,
@@ -209,7 +226,7 @@ export class Referee {
 		host: string,
 	): { message(text: unknown): void; closed(): void } | undefined {
 		const { connections, perAddress } = this.#out.limits;
-		if ((this.#outUntil.get(address) ?? 0) > this.#out.now()) {
+		if (this.#isOut(address, OUT_AFTER)) {
 			socket.close(CLOSED.fast, "come back later");
 			return undefined;
 		}
@@ -251,6 +268,11 @@ export class Referee {
 				const said = readToReferee(text);
 				if (said === undefined) {
 					this.#throwOut(player, CLOSED.bad, "not understood");
+					return;
+				}
+				if (said.t === "ask") player.tokens -= ASK_COSTS - 1;
+				if (player.tokens < 0) {
+					this.#throwOut(player, CLOSED.fast, "too many challenges");
 					return;
 				}
 				player.line = player.line
@@ -312,6 +334,7 @@ export class Referee {
 		if (!(await proven(key, proof, proofText(player.host, player.nonce, key))))
 			return this.#close(player, CLOSED.unproven, "not proven");
 		if (!player.open) return;
+		if (this.#isOut(key, 1)) return this.#close(player, CLOSED.fast, "come back later");
 		clearTimeout(player.timer);
 		player.timer = undefined;
 		// The same one again: a line that was cut and isn't known to be yet.
@@ -323,12 +346,33 @@ export class Referee {
 		this.#arena.levels(undefined, () => EVEN_LEVEL);
 		this.#here();
 	}
-	/** Whoever breaks the rules, with all that comes from there. */
+	/** Whoever breaks the rules, by their line and their key; and all of an address, once several of it did. */
 	#throwOut(player: Player, code: number, reason: string): void {
 		const now = this.#out.now();
-		for (const [address, until] of this.#outUntil) if (until <= now) this.#outUntil.delete(address);
-		if (this.#outUntil.size < 10_000) this.#outUntil.set(player.address, now + OUT_MS);
+		for (const [who, { until }] of this.#rude) if (until <= now) this.#rude.delete(who);
+		if (this.#rude.size < 10_000)
+			for (const who of [player.address, player.key])
+				if (who !== "") this.#rude.set(who, { times: (this.#rude.get(who)?.times ?? 0) + 1, until: now + OUT_MS });
 		this.#close(player, code, reason);
+	}
+	#isOut(who: string, after: number): boolean {
+		const rude = this.#rude.get(who);
+		return rude !== undefined && rude.until > this.#out.now() && rude.times >= after;
+	}
+	/** The same name from the same place: a line of theirs that isn't known to be cut yet. */
+	#isSame(one: string, other: string): boolean {
+		const [a, b] = [this.#byKey.get(one), this.#byKey.get(other)];
+		return a !== undefined && a.address === b?.address && a.name === b.name;
+	}
+	/** These two, by where they come from: another key is the same one. */
+	#between(one: string, other: string): string {
+		const from = (key: string) => this.#byKey.get(key)?.address ?? this.#from.get(key) ?? key;
+		return [from(one), from(other)].sort().join("\n");
+	}
+	#keepApart(one: string, other: string): void {
+		const now = this.#out.now();
+		for (const [pair, until] of this.#apart) if (until <= now) this.#apart.delete(pair);
+		this.#apart.set(this.#between(one, other), now + APART_MS);
 	}
 	/** Whoever has said nothing for the longest, and isn't playing, gives their place. */
 	#makeRoom(): void {
@@ -361,13 +405,12 @@ export class Referee {
 	async #countOf(address: string): Promise<{ print: string; counted: Counted }> {
 		const { salt } = this.#today();
 		const print = textOf((await printOf(salt, address)).slice(0, 12));
-		return { print, counted: this.#counted.get(print) ?? { spent: 0, begun: 0 } };
+		return { print, counted: this.#counted.get(print) ?? { spent: 0 } };
 	}
-	#count(print: string, more: Partial<Counted>, isKept = true): void {
-		const { spent, begun } = this.#counted.get(print) ?? { spent: 0, begun: 0 };
-		const counted = { spent: spent + (more.spent ?? 0), begun: begun + (more.begun ?? 0) };
+	#count(print: string, more: number): void {
+		const counted = { spent: (this.#counted.get(print)?.spent ?? 0) + more };
 		this.#counted.set(print, counted);
-		if (isKept) this.#out.putAddress(print, counted);
+		this.#out.putAddress(print, counted);
 	}
 	/** Every word that was heard has been dealt with, but for what somebody has to answer. */
 	async settled(): Promise<void> {
@@ -401,6 +444,7 @@ export class Referee {
 		this.#players.delete(player);
 		const { key } = player;
 		if (key === "" || this.#byKey.get(key) !== player) return;
+		this.#from.set(key, player.address);
 		this.#byKey.delete(key);
 		this.#preparingOf(key)?.done({ kind: "off", by: [key] });
 		this.#here();
@@ -409,9 +453,8 @@ export class Referee {
 	readonly #preparingOf = (key: string): Preparing | undefined =>
 		[...this.#preparing].find(({ keys }) => keys.includes(key));
 	/**
-	 * The creatures of a battle: PokéAPI's if both play with them and say the same of each, or else the plugin's own.
-	 * It counts from here, before anything is got ready. Each one's creatures go by where they come from and how many
-	 * battles were begun from there today: called off, the next ones are the same.
+	 * The creatures of a battle: PokéAPI's if both said that they play with them, or else the plugin's own. That is
+	 * settled before anything is drawn. It counts from here, too.
 	 */
 	async #pair(first: string, second: string): Promise<Paired> {
 		this.#pairing++;
@@ -422,58 +465,52 @@ export class Referee {
 		}
 	}
 	async #pairNow(keys: readonly [string, string]): Promise<Paired> {
-		const players = keys.map((key) => this.#byKey.get(key));
-		const [one, two] = players;
+		const gone = () => keys.filter((key) => !this.#byKey.has(key));
+		const [one, two] = keys.map((key) => this.#byKey.get(key));
 		const { battles, battlesPerAddress } = this.#out.limits;
-		if (one === undefined || two === undefined)
-			return { kind: "off", by: keys.filter((key) => !this.#byKey.has(key)) };
+		if (one === undefined || two === undefined) return { kind: "off", by: gone() };
 		const [a, b] = [await this.#countOf(one.address), await this.#countOf(two.address)];
 		const day = this.#today();
 		if (day.battles >= battles) return { kind: "off", by: keys };
-		const spent = [a, b].map(({ counted }) => counted.spent >= battlesPerAddress);
-		if (spent.includes(true)) return { kind: "off", by: keys.filter((_key, at) => spent[at]) };
+		const isSpent = [a, b].map(({ print }) => (this.#counted.get(print)?.spent ?? 0) >= battlesPerAddress);
+		if (isSpent.includes(true)) return { kind: "off", by: keys.filter((_key, at) => isSpent[at]) };
+		if (gone().length > 0) return { kind: "off", by: gone() };
 		day.battles += 1;
 		this.#out.putDay(day, false);
-		for (const { print } of [a, b]) this.#count(print, { spent: 1 }, false);
-		const seedOf = async ({ print, counted }: typeof a, which: number) => {
-			const hash = await printOf(day.salt, `${print} ${counted.begun} ${a.print === b.print ? which : 0}`);
-			return new DataView(hash.buffer).getUint32(0) >>> 1;
-		};
-		const seeds: [number, number] = [await seedOf(a, 0), await seedOf(b, 1)];
-		const own = (): Paired => ({
-			kind: "ready",
-			teams: [
-				{ creatures: ownTeam(seeds[0]), types: { ...OWN_TYPES }, chart: OWN_CHART },
-				{ creatures: ownTeam(seeds[1]), types: { ...OWN_TYPES }, chart: OWN_CHART },
-			],
-			drawn: { set: "own", seeds },
-		});
-		const areHere = keys.every((key) => this.#byKey.has(key));
-		const how = !areHere
-			? ({ kind: "off", by: keys.filter((key) => !this.#byKey.has(key)) } as const)
-			: one.api && two.api
-				? await this.#ask(keys, seeds, own)
-				: own();
-		if (how.kind === "ready") {
-			for (const { print } of [a, b]) this.#count(print, { begun: 1 });
-		} else {
-			// Whoever called it off spent it, and the other one didn't.
-			day.battles = Math.max(0, day.battles - 1);
-			this.#out.putDay(day, false);
-			for (const [at, { print }] of [a, b].entries())
-				this.#count(print, { spent: how.by.includes(keys[at]!) ? 0 : -1 });
-		}
+		for (const { print } of [a, b]) this.#count(print, 1);
+		const how = one.api && two.api ? await this.#ask(keys) : this.#own();
+		if (how.kind === "ready") return how;
+		// Whoever called it off spent it, and the other one didn't; and they had seen what was drawn.
+		day.battles = Math.max(0, day.battles - 1);
+		this.#out.putDay(day, false);
+		for (const [at, { print }] of [a, b].entries()) if (!how.by.includes(keys[at]!)) this.#count(print, -1);
+		this.#keepApart(...keys);
 		return how;
 	}
-	/** Asks both what the creatures of `seeds` are. */
-	async #ask(keys: readonly [string, string], seeds: [number, number], own: () => Paired): Promise<Paired> {
+	#seeds(): [number, number] {
+		const seed = () => Math.floor(this.#out.random() * 2 ** 31);
+		return [seed(), seed()];
+	}
+	/** The plugin's own, always of seeds that nobody has seen. */
+	#own(): Paired {
+		const seeds = this.#seeds();
+		const team = (seed: number) => ({ creatures: ownTeam(seed), types: { ...OWN_TYPES }, chart: OWN_CHART });
+		return { kind: "ready", teams: [team(seeds[0]), team(seeds[1])], drawn: { set: "own", seeds } };
+	}
+	/**
+	 * Asks both what the creatures of two seeds are. Whose each two are isn't told, nor known here: it is thrown once both
+	 * have answered. So whatever anybody does after seeing them, they gain nothing.
+	 */
+	async #ask(keys: readonly [string, string]): Promise<Paired> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let preparing: Preparing | undefined;
 		const how = await new Promise<Paired>((done) => {
 			const id = `p${textOf(crypto.getRandomValues(new Uint8Array(12)))}`;
-			preparing = { id, keys, seeds, sheets: new Map(), done, own };
+			const sheets = new Map<string, string>();
+			preparing = { id, keys, seeds: this.#seeds(), sheets, done };
 			this.#preparing.add(preparing);
-			timer = setTimeout(() => done(own()), SHEET_MS);
+			// A Pi that can't have them says so in time: whoever says nothing went.
+			timer = setTimeout(() => done({ kind: "off", by: keys.filter((key) => !sheets.has(key)) }), SHEET_MS);
 			this.#tell();
 		});
 		clearTimeout(timer);
@@ -484,7 +521,7 @@ export class Referee {
 		const preparing = this.#preparingOf(key);
 		if (preparing?.id !== id || preparing.sheets.has(key)) return;
 		if (sheet === null) {
-			preparing.done(preparing.own());
+			preparing.done(this.#own());
 			return;
 		}
 		preparing.sheets.set(key, JSON.stringify(sheet));
@@ -495,7 +532,7 @@ export class Referee {
 		}
 		// Neither can make theirs better: the other one, who loses by it, has to say so too.
 		if (one !== two) {
-			preparing.done(preparing.own());
+			preparing.done(this.#own());
 			return;
 		}
 		const chart = chartOf(sheet);
@@ -505,9 +542,12 @@ export class Referee {
 			types: {},
 			chart,
 		});
-		preparing.done({
-			...{ kind: "ready", teams: [team(first), team(second)], drawn: { set: "api", seeds: preparing.seeds } },
-		});
+		const [x, y] = preparing.seeds;
+		preparing.done(
+			this.#out.random() < 0.5
+				? { kind: "ready", teams: [team(first), team(second)], drawn: { set: "api", seeds: [x, y] } }
+				: { kind: "ready", teams: [team(second), team(first)], drawn: { set: "api", seeds: [y, x] } },
+		);
 	}
 
 	/** Tells everybody what changed for them, once for all that happened together. */
@@ -533,10 +573,10 @@ export class Referee {
 			const left = Math.max(0, player.busyAt + IDLE_MS - now);
 			player.timer = setTimeout(() => this.#close(player, CLOSED.idle, "idle"), left);
 		} else player.busyAt = now;
-		const { now: _now, seekers, ...own } = state;
-		const [mine, all] = [JSON.stringify(own), JSON.stringify([own, seekers])];
+		const { now: _now, seekers, asked, ...own } = state;
+		const [mine, all] = [JSON.stringify(own), JSON.stringify([own, seekers, asked])];
 		if (all === player.last) return;
-		// Who else is looking can wait a moment, as many come and go.
+		// What others do can wait a moment: however many they are, nobody is buried under it.
 		if (mine === player.lastOwn && now - player.toldAt < LOBBY_MS) {
 			player.soon ??= setTimeout(
 				() => {
@@ -553,7 +593,11 @@ export class Referee {
 	readonly #known = new Set<string>();
 	#forget(): void {
 		for (const key of this.#byKey.keys()) this.#known.add(key);
-		for (const key of this.#known) if (!this.#byKey.has(key) && this.#arena.forget(key)) this.#known.delete(key);
+		for (const key of this.#known)
+			if (!this.#byKey.has(key) && this.#arena.forget(key)) {
+				this.#known.delete(key);
+				this.#from.delete(key);
+			}
 	}
 	#send(player: Player, said: ToPi): void {
 		try {

@@ -1,7 +1,7 @@
 // A referee is somebody else's: whatever it says, or doesn't, Pi goes on, is out when it wants to, and believes only
 // what the rules allow.
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import type { FarView } from "../contract.ts";
 import { Unreachable } from "../dex.ts";
 import { dicer, healthOf } from "../engine.ts";
@@ -18,7 +18,7 @@ const until = async (is: () => boolean, what: string, ms = 5_000) => {
 
 type Ended = { rival: string; won: boolean; why: string };
 /** What the server of a Pi gives to its lines, with all of it noted. */
-function pi(address: string, api = false) {
+function pi(address: string, api = false, name = "Ana") {
 	const notes = { drawn: [] as number[], saved: 0, ended: [] as Ended[], failed: [] as unknown[], api, address };
 	const far = new Far({
 		draw: async (seed) => {
@@ -34,7 +34,7 @@ function pi(address: string, api = false) {
 		changed: () => undefined,
 		failed: (error) => void notes.failed.push(error),
 	});
-	const come = () => far.here(new Map([["ana", { on: true, name: "Ana" }]]));
+	const come = () => far.here(new Map([["ana", { on: true, name }]]));
 	const go = () => far.here(new Map());
 	const link = () => far.of("ana")!;
 	return { ...{ far, notes, come, go, link }, view: (): FarView => link().view() };
@@ -243,9 +243,13 @@ it("with PokéAPI off nobody makes this Pi ask for anything; on, two for each ba
 	for (let times = 0; times < 5; times++) on.end().say(state({ prepare }));
 	await until(() => on.end().said.some((text) => text.includes('"sheet"')), "an answer");
 	assert.deepEqual(on.notes.drawn, [5, 6]);
-	on.end().say(state({ prepare: { ...prepare, id: "q", seeds: [7, 8] } }));
-	await isCut(on, "another one on top");
-	assert.deepEqual(on.notes.drawn, [5, 6]);
+	// The rival went, and there is another at once: it goes on, but nobody makes it look for creatures without end.
+	for (let times = 0; times < 9; times++) {
+		on.end().say(state({ prepare: { ...prepare, id: `q${times}`, seeds: [7, 8] } }));
+		await until(() => on.end().said.some((text) => text.includes(`"q${times}"`)), "an answer");
+	}
+	assert.deepEqual([on.view().line, on.notes.drawn.length], ["on", 6]);
+	assert.match(on.end().said.at(-1)!, /"sheet":null/);
 });
 
 it("one that lets in and hangs up is called less and less, and then not at all until somebody asks", async () => {
@@ -260,7 +264,7 @@ it("one that lets in and hangs up is called less and less, and then not at all u
 
 it("two Pis and the real referee: whole battles by the rules, cut and gone on with, each counted once", async () => {
 	const line = await realReferee();
-	const [one, two] = [pi(line.address), pi(line.address)];
+	const [one, two] = [pi(line.address), pi(line.address, false, "Beto")];
 	open.push(one.far, two.far, line);
 	const random = dicer(4);
 	for (const each of [one, two]) {
@@ -352,4 +356,93 @@ it("a referee's address: a name on the internet and a lock; what is in here, onl
 		assert.equal(isOutside(address), false, address);
 	for (const address of ["1.1.1.1", "104.16.0.1", "2606:4700::6810:1", "::ffff:1.1.1.1"])
 		assert.equal(isOutside(address), true, address);
+});
+
+it("going out of one being got ready is a defeat; if it began meanwhile, it is gone out of, and the line goes on", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ prepare: { id: "p", name: "Otro", seeds: [5, 6], sheet: true } }));
+	await until(() => each.view().preparing !== null, "a battle");
+	each.far.act("ana", "p", "quit");
+	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: false, why: "gaveUp" }]);
+	// What it said last before hearing of it may be of between one thing and the other.
+	each.end().say(state());
+	each.end().say(state({ match: match("m") }));
+	await until(() => each.end().said.some((text) => text.includes('"leave"')), "to go out of it");
+	assert.deepEqual([each.view().line, each.view().match, each.notes.ended.length], ["on", null, 1]);
+	// Once, and only then.
+	each.end().say(state({ match: match("n") }));
+	await isCut(each, "another, that nobody asked for");
+});
+
+it("leaving as a rematch begins doesn't end the line either", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ match: match("m") }));
+	await until(() => each.view().match !== null, "a battle");
+	for (const act of ["quit", "again", "leave"] as const) each.far.act("ana", "m", act);
+	each.end().say(state({ match: match("n") }));
+	await until(() => each.end().said.filter((text) => text.includes('"leave"')).length === 2, "to go out of it");
+	assert.deepEqual([each.view().line, each.view().match], ["on", null]);
+});
+
+it("turning it off in the middle of a battle is giving it up", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	each.end().say(state({ match: match() }));
+	await until(() => each.view().match !== null, "a battle");
+	each.far.set("ana", false, "Ana");
+	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: false, why: "gaveUp" }]);
+});
+
+it("a victory counts though the rival went while this Pi's line was cut", async () => {
+	const each = await stranger();
+	each.link().seek(true);
+	const first = match("m");
+	each.end().say(state({ match: first }));
+	await until(() => each.view().match !== null, "a battle");
+	each.end().drop();
+	await until(() => each.view().line === "down", "the line to be missed");
+	await until(() => each.view().line === "on", "it to be back");
+	const [mine, theirs] = first.sides;
+	const later = { ...first, turn: 2, sides: [mine, theirs] as FarMatch["sides"], happened: [], goneAt: Date.now() };
+	mock.timers.enable({ apis: ["Date"], now: Date.now() + 31_000 });
+	try {
+		each.end().say(state({ match: later }));
+		await pause(50);
+		assert.equal(each.view().match?.turn, 2);
+		mock.timers.setTime(Date.now() + 25_000);
+		each.end().say(state({ match: { ...later, end: { winner: 0, why: "left" } } }));
+		await pause(50);
+	} finally {
+		mock.timers.reset();
+	}
+	assert.equal(each.view().line, "on");
+	assert.deepEqual(each.notes.ended, [{ rival: "Otro", won: true, why: "left" }]);
+});
+
+it("with PokéAPI in both, it begins whoever each two creatures turn out to be of", async () => {
+	const line = await realReferee();
+	open.push(line);
+	const orders = new Set<boolean>();
+	for (let times = 0; times < 24 && orders.size < 2; times++) {
+		const [one, two] = [pi(line.address, true, `Uno ${times}`), pi(line.address, true, `Dos ${times}`)];
+		open.push(one.far, two.far);
+		for (const each of [one, two]) {
+			each.come();
+			await until(() => each.view().line === "on", "being let in");
+		}
+		one.link().seek(true);
+		await pause(20);
+		two.link().seek(true);
+		for (const each of [one, two]) {
+			await until(() => each.view().match !== null || each.view().line === "rude", "a battle");
+			assert.deepEqual([each.view().line, each.view().set, each.notes.failed], ["on", "api", []]);
+		}
+		// They looked for the two of the first seat first.
+		const first = ownTeam(two.notes.drawn[0]!).map(({ name }) => name);
+		orders.add(JSON.stringify(one.view().theirs) === JSON.stringify(first));
+		for (const each of [one, two]) each.far.stop();
+	}
+	assert.equal(orders.size, 2, "both ways were seen");
 });

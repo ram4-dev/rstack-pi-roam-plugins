@@ -125,7 +125,7 @@ export const messages = battlePlugin.messages({
 		farCrowded: "The service is crowded. It is tried again by itself.",
 		farIdle: "Disconnected after a while without playing. Look for a battle to come back.",
 		farPreparing: (name: string) => `Battle with ${name}: getting the creatures ready…`,
-		farCancel: "Cancel",
+		farCancel: "Give up",
 		farTheirs: (name: string, one: string, two: string) =>
 			`${name} brings ${one} and ${two}. Both fight at level 30.`,
 		farOwn: "PokéAPI could not be used in both Pis: these are the plugin's own creatures.",
@@ -259,7 +259,7 @@ export const messages = battlePlugin.messages({
 		farCrowded: "El servicio está lleno. Se reintenta solo.",
 		farIdle: "Se desconectó por estar un rato sin jugar. Buscá partida para volver.",
 		farPreparing: (name: string) => `Partida con ${name}: preparando las criaturas…`,
-		farCancel: "Cancelar",
+		farCancel: "Rendirme",
 		farTheirs: (name: string, one: string, two: string) =>
 			`${name} trae a ${one} y ${two}. Los dos pelean en nivel 30.`,
 		farOwn: "No se pudo usar PokéAPI en los dos Pis: van las criaturas del plugin.",
