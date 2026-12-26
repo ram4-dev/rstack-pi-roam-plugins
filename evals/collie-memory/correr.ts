@@ -1,7 +1,7 @@
 // Runs cases with a real model and adds each result as a line to a file. It spends of the subscription the machine's
 // `claude` is signed in to: it says how much, and stops at the limits given. A file it finds there is gone on with.
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -128,10 +128,24 @@ process.env.REAL_HOME ??= process.env.HOME ?? "";
 process.env.HOME = join(work, "home");
 mkdirSync(process.env.HOME);
 
+/** More room for the index in that copy of the plugin, and as much more for all that always comes. */
+function moreRoom(folder: string): void {
+	const path = join(folder, "wiki-marks.ts");
+	const code = readFileSync(path, "utf8");
+	const changed = code
+		.replace("INDEX_MAX = 4_000", "INDEX_MAX = 13_000")
+		.replace("ALWAYS_MAX = 12_000", "ALWAYS_MAX = 21_000");
+	if (changed.match(/_MAX = (13|21)_000/g)?.length !== 2) throw new Error("wiki-marks.ts has other limits now");
+	writeFileSync(path, changed);
+}
+
 const quota: Quota = { fiveHour: 0, week: 0, overage: false };
 const bridge = await openBridge(quota);
 const before = variants.includes("B") ? await openWorld(join(work, "b"), BEFORE) : undefined;
-const now = variants.some((each) => each !== "B") ? await openWorld(join(work, "c"), undefined) : undefined;
+const roomy = variants.includes("I") ? await openWorld(join(work, "i"), undefined, moreRoom) : undefined;
+const now = variants.some((each) => each !== "B" && each !== "I")
+	? await openWorld(join(work, "c"), undefined)
+	: undefined;
 let [usd, failed, count] = [0, 0, 0];
 let stop: string | undefined;
 process.once("SIGINT", () => {
@@ -143,14 +157,14 @@ const LIMIT_MS = 300_000;
 
 /** One collie with `memory`, asked `each.ask`. */
 async function run(id: string, variant: Variant, memory: Memory, each: Pick<Case, "ask" | "compacted" | "pages">) {
-	const place = (variant === "B" ? before : now)!;
+	const place = (variant === "B" ? before : variant === "I" ? roomy : now)!;
 	const script = each.compacted === undefined ? [] : ["Listo, está todo anotado."];
 	const { url, talk, close } = bridge.talk(id, model, script, each.compacted ?? "");
 	const collie = await place.collie(id, url, memory);
 	try {
 		if (each.compacted !== undefined) {
 			await collie.ask({ from: "owner", text: "Corto acá. Dejá todo anotado, que seguimos después." }, LIMIT_MS);
-			if (variant === "C" || variant === "M") await collie.readBefore([...each.pages]);
+			if (variant !== "A" && variant !== "B") await collie.readBefore([...each.pages]);
 			await collie.compact();
 		}
 		const answer = await collie.ask(each.ask, LIMIT_MS);
@@ -261,7 +275,7 @@ try {
 	await Promise.all(Array.from({ length: atOnce }, lane));
 } finally {
 	bridge.close();
-	await Promise.allSettled([before?.close(), now?.close()]);
+	await Promise.allSettled([before?.close(), now?.close(), roomy?.close()]);
 	rmSync(work, { recursive: true, force: true });
 }
 console.log(

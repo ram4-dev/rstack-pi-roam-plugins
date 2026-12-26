@@ -8,7 +8,12 @@ export type Page = {
 	readonly pin?: boolean;
 };
 
-type Always = { readonly mission: string; readonly rules: string };
+type Always = {
+	readonly mission: string;
+	readonly rules: string;
+	/** The open issues of its logbook, their titles in every request too: it may have noted something there. */
+	readonly issues?: readonly { readonly title: string; readonly description: string }[];
+};
 export type Memory = Always & ({ readonly notes: string } | { readonly pages: readonly Page[] });
 
 /** `from`: `owner`, or the name of another session's agent. */

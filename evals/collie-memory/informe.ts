@@ -1,18 +1,28 @@
 // Reads a file of results and writes what it says, as Markdown: `node informe.ts resultados/x.jsonl [> x.md]`.
 
 import { readFileSync } from "node:fs";
+import { ajuste } from "./casos/ajuste.ts";
+import { prueba } from "./casos/prueba.ts";
 import type { Result } from "./correr.ts";
-import { SIZES, type Size, VARIANTS, type Variant } from "./memoria.ts";
+import { pagesOf, SIZES, type Size, VARIANTS, type Variant } from "./memoria.ts";
 import { FAMILIES } from "./types.ts";
 
 const file = process.argv[2];
 if (file === undefined) throw new Error("informe: which file of results?");
 const without = new Set(process.argv[3]?.replace("--sin=", "").split(",") ?? []);
+const known = new Set([
+	...[ajuste, prueba].flatMap((world) => pagesOf(world, "grande")).map(({ name }) => name),
+	"crew",
+	"rules",
+	"mission",
+]);
 const all = readFileSync(file, "utf8")
 	.split("\n")
 	.filter(Boolean)
 	.map((line) => JSON.parse(line) as Result)
-	.filter((each) => !without.has(each.case));
+	.filter((each) => !without.has(each.case))
+	// Only what is a page or a file of the logbook: a call with a wrong argument read none.
+	.map((each) => ({ ...each, read: each.read.filter((name) => known.has(name)) }));
 const sizes = Object.keys(SIZES) as Size[];
 const variants = (Object.keys(VARIANTS) as Variant[]).filter((each) => all.some(({ variant }) => variant === each));
 
@@ -138,6 +148,8 @@ const pairs = (
 		["C", "B"],
 		["M", "B"],
 		["C", "M"],
+		["I", "C"],
+		["I", "B"],
 	] as const
 ).filter(([a, b]) => variants.includes(a) && variants.includes(b));
 say(
@@ -184,7 +196,7 @@ say(
 	),
 );
 
-const paged = variants.filter((each) => each === "C" || each === "M");
+const paged = variants.filter((each) => each !== "A" && each !== "B");
 if (paged.length > 0) {
 	say("## Qué abrió, donde una página tenía la respuesta", "", "Sin los casos de escribir.", "");
 	say(

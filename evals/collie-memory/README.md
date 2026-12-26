@@ -29,7 +29,7 @@ npm run informe -- resultados/prueba-claude-opus-5-6.jsonl
 |---|---|---|
 | `--casos` | `ajuste`, para probar, o `prueba`, para el resultado | `ajuste` |
 | `--solo` | casos o familias, separados por comas | todos |
-| `--variantes` | `A,B,C,M` | `A,B,C` |
+| `--variantes` | `A,B,C,M`, o `I`: C con más lugar para el índice | `A,B,C` |
 | `--tamanos` | `chica,mediana,grande` | los tres |
 | `--repeticiones` | cuántas veces cada caso | 1 |
 | `--modelo`, `--esfuerzo` | los de `claude` | `claude-opus-5-6`, `medium` |

@@ -28,11 +28,15 @@ type Root = Ctx<PiRoamPrincipal>;
 const OWNER = "Nora";
 const PROVIDER = fileURLToPath(new URL("./provider/", import.meta.url));
 
-/** `commit`: the plugin as it was then; none: as it is in this clone, with what is not committed. */
-export async function openWorld(work: string, commit: string | undefined) {
+/**
+ * `commit`: the plugin as it was then; none: as it is in this clone, with what is not committed. `change`: made to that
+ * copy before it is loaded.
+ */
+export async function openWorld(work: string, commit: string | undefined, change?: (folder: string) => void) {
 	const code = pluginFolder(work);
 	if (commit === undefined) code.putNew();
 	else code.putOld(commit);
+	change?.(code.folder);
 	const { Captain, LogbookKind } = (await import(
 		pathToFileURL(join(code.folder, "contract.ts")).href
 	)) as unknown as Contract;
@@ -109,6 +113,9 @@ export async function openWorld(work: string, commit: string | undefined) {
 				if (pin) await lead((held, ctx) => held.editPage({ page, pin: true }, ctx));
 			}
 
+		for (const [n, { title, description }] of (memory.issues ?? []).entries())
+			await lead((held, ctx) => held.track({ title, description, call: `issue ${n}` }, ctx));
+
 		const conversation = (ctx: Root) => ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION });
 		let asked = 0;
 		const answers = () =>
@@ -155,8 +162,14 @@ export async function openWorld(work: string, commit: string | undefined) {
 			},
 			/** Its memory now: the text of old, or the pages. */
 			async memory(): Promise<Memory> {
-				const { mission, rules, notes } = await bookNow();
-				if ("notes" in memory) return { mission, rules, notes };
+				const { mission, rules, notes, issues: all } = await bookNow();
+				const issues: { title: string; description: string }[] = [];
+				for (const { id, title, status } of all)
+					if (status !== "done") {
+						const { description = "" } = await lead((held, ctx) => held.track({ id, call: `read ${id}` }, ctx));
+						issues.push({ title, description });
+					}
+				if ("notes" in memory) return { mission, rules, issues, notes };
 				const names = await root(async (ctx) => {
 					const held = withTicks(await book(ctx), "read") as unknown as Held;
 					return (await until(held.wiki, () => true, ctx)).pages.map((page) => page.name);
@@ -179,7 +192,7 @@ export async function openWorld(work: string, commit: string | undefined) {
 						...(pinned ? { pin: true } : {}),
 					});
 				}
-				return { mission, rules, pages };
+				return { mission, rules, issues, pages };
 			},
 			/** Puts it and its flock away, so its workers stop. */
 			close: () =>
@@ -211,6 +224,7 @@ type Held = {
 	readonly wiki: Parameters<typeof until<{ pages: readonly { name: string }[] }>>[0];
 	setFile(asked: { file: string; text: string }, ctx: Root): Promise<null>;
 	write(asked: { file: string; text: string }, ctx: Root): Promise<unknown>;
+	track(asked: object, ctx: Root): Promise<{ description?: string }>;
 	start(asked: { name: string; brief: string; call: string }, ctx: Root): Promise<{ session: SessionId }>;
 	putPage(asked: object, ctx: Root): Promise<{ kind: string }>;
 	editPage(asked: object, ctx: Root): Promise<{ kind: string }>;

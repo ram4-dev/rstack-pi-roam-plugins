@@ -13,13 +13,15 @@ export const BEFORE = "8c800ea0d7d127fe2f621ca4476f5f5e7dc6c3d3";
 
 /**
  * `A`: no notes. `B`: one text, in Collies 0.10.1. `C`: pages with their line in the index, as the collie is asked to
- * write them. `M`: the text of B as an update to pages cuts it, with nobody having described a page yet.
+ * write them. `M`: the text of B as an update to pages cuts it, with nobody having described a page yet. `I`: C on a copy
+ * of the plugin with more room for the index, to see what that alone does.
  */
 export const VARIANTS = {
 	A: "sin notas",
 	B: "texto único (0.10.1)",
 	C: "páginas con índice",
 	M: "páginas recién migradas, sin describir",
+	I: "como C, con lugar en el índice para 13.000 caracteres y no 4.000: una prueba, no lo que hay",
 } as const;
 export type Variant = keyof typeof VARIANTS;
 
