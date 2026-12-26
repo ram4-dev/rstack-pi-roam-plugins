@@ -3,6 +3,7 @@
 
 import type { CollieName } from "./avatar.ts";
 import type { Field, PropName, Spot } from "./lobby-field.ts";
+import { canvasOf, groundOf } from "./lobby-ground.ts";
 import type { Animal, World } from "./lobby-world.ts";
 import type { Sheep } from "./sheep.ts";
 
@@ -73,7 +74,6 @@ const LAMP = "rgb(255 196 104 / 26%)";
 
 export type Sheets = Readonly<Record<"collies" | "sheep" | "things", HTMLImageElement>>;
 type Picture = HTMLImageElement | HTMLCanvasElement;
-type Paint = CanvasRenderingContext2D;
 
 export type Look = {
 	readonly night: boolean;
@@ -83,13 +83,6 @@ export type Look = {
 	readonly from: number;
 	readonly to: number;
 };
-
-function canvasOf(width: number, height: number): readonly [HTMLCanvasElement, Paint] {
-	const canvas = document.createElement("canvas");
-	canvas.width = width;
-	canvas.height = height;
-	return [canvas, canvas.getContext("2d")!];
-}
 
 /** `picture` by night. */
 function byNight(picture: Picture): HTMLCanvasElement {
@@ -111,17 +104,8 @@ function ellipse(x: number, y: number, wide: number, high: number, row: (x: numb
 	}
 }
 
-/** The same numbers every time: a field doesn't change its grass. */
-function chance(seed: number): () => number {
-	let at = seed;
-	return () => {
-		at = (at * 16807) % 2147483647;
-		return at / 2147483647;
-	};
-}
-
 export class Drawing {
-	readonly #paint: Paint;
+	readonly #paint: CanvasRenderingContext2D;
 	readonly #day: Sheets;
 	#night: Record<keyof Sheets, HTMLCanvasElement> | undefined;
 	#field: Field | undefined;
@@ -151,6 +135,11 @@ export class Drawing {
 		const sheets = night ? this.#night! : this.#day;
 		const { width } = field;
 		const rows = to - from;
+		// Who is half in these rows leaves nothing in the others, which stay as they were.
+		paint.save();
+		paint.beginPath();
+		paint.rect(0, from, width, rows);
+		paint.clip();
 		paint.drawImage(night ? this.#groundByNight! : this.#ground!, 0, from, width, rows, 0, from, width, rows);
 
 		// A frame is taller than it is deep: who stands below the view may still show in it.
@@ -179,73 +168,23 @@ export class Drawing {
 				const [x, y, wide, high, left, up] = PIECES[each.id];
 				const [atX, atY] = [Math.round(each.x) - left, Math.round(each.y / 2) - up];
 				paint.drawImage(sheets.things, x, y, wide, high, atX, atY, wide, high);
-				if (night && each.id === "doghouse") this.#window(Math.round(each.x), Math.round(each.y / 2));
+				if (night && each.id === "doghouse") this.#door(Math.round(each.x), Math.round(each.y / 2));
 			}
 		}
 		if (night) this.#fireflies(width, from, to, time);
 		for (const each of animals) if (each.waits) this.#mark(each, time);
+		paint.restore();
 	}
 
-	/** The ground of `field`, drawn once: grass, the path, the pond and its shore. */
 	#lay(field: Field): void {
 		this.#field = field;
+		this.#ground = groundOf(field);
 		this.#groundByNight = undefined;
-		const [width, height] = [field.width, Math.ceil(field.depth / 2)];
 		const { canvas } = this.#paint;
-		canvas.width = width;
-		canvas.height = height;
+		canvas.width = this.#ground.width;
+		canvas.height = this.#ground.height;
+		// A canvas of another size forgets it.
 		this.#paint.imageSmoothingEnabled = false;
-		const [ground, paint] = canvasOf(width, height);
-		this.#ground = ground;
-		const image = paint.createImageData(width, height);
-		const pixels = new Uint32Array(image.data.buffer);
-		const next = chance(7);
-		const { pond, path } = field;
-
-		// Patches of grass: a chance at the corners of large squares, smooth between them.
-		const SQUARE = 34;
-		const across = Math.ceil(width / SQUARE) + 2;
-		const corners = Float32Array.from({ length: across * (Math.ceil(height / SQUARE) + 2) }, next);
-		const smooth = (part: number) => part * part * (3 - 2 * part);
-		const columns = Float32Array.from({ length: width }, (_, x) => smooth((x % SQUARE) / SQUARE));
-		const pathRows = [
-			Math.min(...path.map(({ y }) => y)) / 2 - 20,
-			Math.max(...path.map(({ y }) => y)) / 2 + 20,
-		] as const;
-		for (let row = 0; row < height; row++) {
-			const y = row * 2;
-			const down = smooth((row % SQUARE) / SQUARE);
-			const first = Math.floor(row / SQUARE) * across;
-			const nearPath = row > pathRows[0] && row < pathRows[1];
-			const nearPond = Math.abs(y - pond.y) < pond.r + 20;
-			for (let x = 0; x < width; x++) {
-				const corner = first + Math.floor(x / SQUARE);
-				const right = columns[x]!;
-				const above = corners[corner]! * (1 - right) + corners[corner + 1]! * right;
-				const below = corners[corner + across]! * (1 - right) + corners[corner + across + 1]! * right;
-				const patch = above * (1 - down) + below * down;
-				const grain = next();
-				let color =
-					patch < 0.28 + grain * 0.16 ? GRASS.dark : patch > 0.58 + grain * 0.16 ? GRASS.light : GRASS.plain;
-				if (nearPath && fromPath(path, x, y) < 15 + (patch - 0.5) * 16 + (grain - 0.5) * 9)
-					color = grain < 0.16 ? EARTH.dark : EARTH.plain;
-				if (nearPond) {
-					const out = Math.hypot(x - pond.x, y - pond.y) + (patch - 0.5) * 12;
-					if (out < pond.r + 5) color = EARTH.plain;
-					if (out < pond.r) color = out > pond.r - 5 || grain < 0.05 ? WATER.dark : WATER.plain;
-				}
-				pixels[row * width + x] = color;
-			}
-		}
-		paint.putImageData(image, 0, 0);
-		for (let tuft = 0; tuft < (width * height) / 900; tuft++) {
-			const [x, y] = [Math.floor(next() * width), Math.floor(next() * height)];
-			paint.fillStyle = next() < 0.7 ? "#4fb57f" : "#b5f0cd";
-			if (Math.hypot(x - pond.x, y * 2 - pond.y) < pond.r + 16) continue;
-			paint.fillRect(x, y, 1, 2);
-			paint.fillRect(x + 2, y - 1, 1, 3);
-			paint.fillRect(x + 4, y, 1, 2);
-		}
 	}
 
 	#fill(x: number, y: number, wide: number, high: number): void {
@@ -351,7 +290,7 @@ export class Drawing {
 	}
 
 	/** The doghouse's door, lit. */
-	#window(x: number, y: number): void {
+	#door(x: number, y: number): void {
 		this.#paint.fillStyle = "#ffc83d";
 		this.#paint.fillRect(x - 10, y - 1, 21, 13);
 		this.#paint.fillRect(x - 9, y - 4, 19, 3);
@@ -368,24 +307,3 @@ export class Drawing {
 		}
 	}
 }
-
-/** How far a pixel of the ground is from the path. */
-function fromPath(path: readonly Spot[], x: number, y: number): number {
-	let least = Number.POSITIVE_INFINITY;
-	for (let at = 1; at < path.length; at++) {
-		const [a, b] = [path[at - 1]!, path[at]!];
-		const [dx, dy] = [b.x - a.x, b.y - a.y];
-		const part = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
-		least = Math.min(least, Math.hypot(x - a.x - dx * part, y - a.y - dy * part));
-	}
-	return least;
-}
-
-/** A colour as a pixel of an image holds it: its bytes in the order every machine that shows this page has them. */
-const pixel = (color: string): number => {
-	const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16)) as [number, number, number];
-	return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-};
-const GRASS = { dark: pixel("#6ccb96"), plain: pixel("#7ed9a6"), light: pixel("#92e3b5") };
-const EARTH = { plain: pixel("#e8dcae"), dark: pixel("#d9ca94") };
-const WATER = { plain: pixel("#8ccbff"), dark: pixel("#6fb4f5") };

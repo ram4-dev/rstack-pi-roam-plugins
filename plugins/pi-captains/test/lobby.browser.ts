@@ -1,9 +1,10 @@
 // The Lobby in a real browser, over a flock with a session in each state: each is what the sidebar says it is, live, and
 // links to itself; and with the keyboard, on a phone, and for who asked for less motion. SHEEP_LOOK as in sheep.browser.ts.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -25,6 +26,8 @@ import { captainPage } from "./issue-page.ts";
 import { makeCollie } from "./more-collies.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const SPACES = fileURLToPath(new URL("../../pi-workspaces/", import.meta.url));
+const NO_SPACES = BROWSER_SKIP || (existsSync(join(SPACES, "plugin.json")) ? false : "no Workspaces beside");
 const LOOK = BESIDE.length === 0 ? "pi" : "ram4";
 /** The frames a page asks for, and what it loads: to tell that nothing goes on once the Lobby is left. */
 const WATCH = `
@@ -424,6 +427,38 @@ it("shows nobody a collie they can't see, nor how many sheep it has", { skip: BR
 		const own = await seen(page.as);
 		assert.deepEqual(own.collies, ["Correo", "Mobile", "Secreto"]);
 		assert.match(own.field, /3 (sheep|ovejas)/);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("shows every collie of Pi from its root, and in a workspace that one's own", { skip: NO_SPACES }, async () => {
+	const page = await captainPage(DESKTOP, ["ok"], {}, [SPACES]);
+	const { browser, server } = page;
+	try {
+		const { Spaces } = (await import(pathToFileURL(join(SPACES, "contract.ts")).href)) as {
+			Spaces: typeof import("../../pi-workspaces/contract.ts").Spaces;
+		};
+		const { space } = await server.host.root(
+			async (ctx) => (await ctx.get(Spaces, {})).create({ name: "Casa", icon: "home", color: "blue" }, ctx),
+			context,
+			{ principal: page.as },
+		);
+		await makeCollie(page, { name: "Correo", parent: space, sessions: [{ name: "Rebotes", does: "works" }] });
+		const seen = async (place: WorkspaceId) => {
+			await page.open(`/at/w/${place}?app=${CodingApp}`);
+			await browser.click("[data-captains-lobby]");
+			await browser.wait(READY);
+			await pause(1_500);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-captains-lobby]").ariaCurrent`), "page");
+			return browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-lobby-collie]")].map((each) => each.innerText.split("\\n")[0]).sort()`,
+			);
+		};
+		// The sidebar leaves out there those of the other workspaces: the Lobby is of all of Pi.
+		assert.deepEqual(await seen(await piOf(server)), ["Correo", "Mobile"]);
+		assert.deepEqual(await seen(space), ["Correo"]);
+		assert.deepEqual(errors(browser), []);
 	} finally {
 		await page.close(context);
 	}
