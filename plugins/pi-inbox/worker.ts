@@ -57,7 +57,7 @@ async function askOf(models: Models, question: Question, signal: AbortSignal): P
 			elsewhere = true;
 		},
 	});
-	const message = await models.completeSimple(
+	const asked = models.completeSimple(
 		model,
 		{
 			systemPrompt: question.rules,
@@ -73,6 +73,9 @@ async function askOf(models: Models, question: Question, signal: AbortSignal): P
 			onPayload: quiet,
 		},
 	);
+	// It says its failures in what it answers; one it throws is said the same way.
+	const message = await asked.catch((error: unknown) => (signal.aborted ? Promise.reject(error) : String(error)));
+	if (typeof message === "string") return { ...NONE, status, elsewhere, failed: message };
 	const { input, output, cacheRead, cacheWrite } = message.usage;
 	return {
 		...{ status, elsewhere, missing: false, stop: message.stopReason, failed: message.errorMessage ?? "" },

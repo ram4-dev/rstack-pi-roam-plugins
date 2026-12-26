@@ -1,11 +1,17 @@
 // What really goes out, byte by byte, through the real Mail and WhatsApp and Pi's own code for DeepSeek, to a machine
 // here in its place. All of it is invented. With SHOW=1 it prints it.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	until as untilOf,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Sorting } from "../contract.ts";
 import { EnginePlace } from "../engine.ts";
@@ -23,12 +29,30 @@ const HTML = { ...G, "Content-Type": "text/html; charset=utf-8" };
 const CLUB = "120363000000000009@g.us";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function start(answer: (said: { from: string; subject?: string; text: string }) => string = () => "news") {
+type More = {
+	/** Its code, copied where a test may change it. */ readonly copied?: true;
+	readonly beside?: readonly string[];
+};
+/** This plugin's own files in a folder that can be changed while it runs. */
+function copy(): string {
+	const folder = join(mkdtempSync(join(tmpdir(), "inbox-copy-")), "pi-inbox");
+	cpSync(join(PLUGINS, "pi-inbox"), folder, {
+		recursive: true,
+		filter: (from) => !/\/(?:node_modules|test)(?:\/|$)/.test(from.slice(PLUGINS.length)),
+	});
+	symlinkSync(join(PLUGINS, "pi-inbox/node_modules"), join(folder, "node_modules"));
+	return folder;
+}
+async function start(
+	answer: (said: { from: string; subject?: string; text: string }) => string = () => "news",
+	{ copied, beside = [] }: More = {},
+) {
 	const ai = await deepseek(answer);
 	const out = phone.outside();
 	const letters = await post.outside();
-	const plugins = ["pi-inbox", "pi-whatsapp", "pi-mail"].map((name) => join(PLUGINS, name));
-	let server = await testServer({ plugins: plugins }, context);
+	const own = copied === true ? copy() : join(PLUGINS, "pi-inbox");
+	const plugins = [own, ...["pi-whatsapp", "pi-mail", ...beside].map((name) => join(PLUGINS, name))];
+	let server = await testServer({ plugins }, context);
 	const wa = await phone.inside(server);
 	const provider = await endpoint(server, wa.pi, wa.owner, ai.host);
 	const to = { provider, model: MODEL, host: ai.host, zone: "America/Argentina/Buenos_Aires" };
@@ -63,6 +87,14 @@ async function start(answer: (said: { from: string; subject?: string; text: stri
 		}, context);
 	return {
 		dataDir: () => server.dataDir,
+		server: () => server,
+		/** Changes a file of it, and puts it in as `pi-roam apply` does, with whatever is under way. */
+		update: async (...files: string[]) => {
+			for (const file of files)
+				appendFileSync(join(own, file), `\nObject.assign(globalThis, { inboxUpdated: ${Date.now()} });\n`);
+			await untilOf(server.plugins, ({ dirty }) => dirty.length > 0, context);
+			return server.apply(context);
+		},
 		/** Its place and its session, while there are any. */
 		engine: async (): Promise<string[]> => {
 			const all = (await children(wa.pi)).filter(({ kind }) => kind === EnginePlace.name);
@@ -124,9 +156,10 @@ const run = (
 	name: string,
 	fn: (p: Awaited<ReturnType<typeof start>>) => Promise<void>,
 	answer?: Parameters<typeof start>[0],
+	more?: More,
 ) =>
 	it(name, async () => {
-		const p = await start(answer);
+		const p = await start(answer, more);
 		try {
 			await fn(p);
 		} finally {
@@ -383,6 +416,48 @@ run("asks from a session of its own, with the key only in what goes out, and not
 	assert.deepEqual(await p.engine(), []);
 	await p.until("its data gone", () => !existsSync(join(p.dataDir(), "workers", session)));
 });
+
+for (const [what, files] of [
+	["the session's own process", ["worker.ts"]],
+	["the server's part", ["sorter.ts"]],
+	["both", ["worker.ts", "sorter.ts"]],
+	["killed", []],
+] as const)
+	run(
+		`updated while one is out (${what}), it isn't sent again, nothing is told of it, and the next one goes`,
+		async (p) => {
+			await p.link();
+			await p.on();
+			const before = await p.engine();
+			const [ONE, TWO] = ["5491144400001@s.whatsapp.net", "5491144400002@s.whatsapp.net"];
+			p.ai.state.late = 6_000;
+			await p.out.arrive(message(ONE, "te escribo por la obra", { id: "U1" }));
+			await p.until("out", () => p.ai.got.length === 1);
+			if (files.length === 0) {
+				const [state] = Object.values(await p.server().workers(context)) as { pid?: number }[];
+				process.kill(state!.pid!, "SIGKILL");
+			}
+			const result = files.length === 0 ? "" : await p.update(...files);
+			if (process.env.SHOW !== undefined)
+				console.log(what, JSON.stringify(result).slice(0, 300), p.ai.heard.map(String));
+			p.ai.state.late = 0;
+			await wait(7_000);
+			if (process.env.SHOW !== undefined) console.log(what, await p.state(), p.ai.heard.map(String));
+			assert.equal(p.ai.got.length, 1, "once");
+			const { trouble, on } = await p.state();
+			assert.deepEqual([on, trouble], [true, ""], "an update is no trouble of the model's");
+			await p.out.arrive(message(TWO, "te mando novedades de la obra", { id: "U2", ago: -8 }));
+			await p.until("the next", () => p.ai.got.length === 2);
+			await p.until("sorted", async () => (await p.verdicts()).some(({ conversation }) => conversation === TWO));
+			assert.deepEqual(await p.engine(), before, "the same session");
+			assert.deepEqual(
+				p.sent().map(({ text }) => text),
+				["te escribo por la obra", "te mando novedades de la obra"],
+			);
+		},
+		undefined,
+		{ copied: true },
+	);
 
 run("off wins over an on that was pressed before, however they cross", async (p) => {
 	await p.link();

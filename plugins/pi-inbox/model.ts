@@ -18,7 +18,7 @@ import { engineOf } from "./engine.server.ts";
 import { Asking } from "./engine.ts";
 import type { Label } from "./labels.ts";
 import type { Sent } from "./private.ts";
-import { NotSent } from "./sorter.ts";
+import { Cut, NotSent } from "./sorter.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 export type Choice = { readonly provider: string; readonly model: string };
@@ -113,17 +113,22 @@ export async function sortOne(
 ): Promise<{ label: Label | undefined; micros: number | undefined }> {
 	const { model } = await modelOf(place, choice, signal, ctx);
 	if (host === "" || hostOf(model) !== host) throw new NotSent("host");
+	const within = withAbortSignal(signal, ctx);
+	// What a provider says, bad or good, is an answer: any other end is of Pi's own, as when it updates its plugins.
+	const cut = (error: unknown) => {
+		signal.throwIfAborted();
+		throw new Cut("inbox: cut", { cause: error });
+	};
 	const { session } = await engineOf(person, choice, ctx);
-	const asking = await ctx.get(Asking, { session });
+	const asking = await ctx.get(Asking, { session }).catch(cut);
 	// It can take a while to start: all of that is before the last look at the message.
-	if (!(await asking.ready(choice, withAbortSignal(signal, ctx)))) throw new NotSent("login");
+	if (!(await asking.ready(choice, within).catch(cut))) throw new NotSent("login");
 	const price = priceOf(model);
 	const text = asked(sent);
 	await may(Math.ceil(((RULES.length + text.length) / LETTERS) * price.input + MOST_TOKENS * price.output));
-	const said = await asking.ask(
-		{ ...choice, host, rules: RULES, text, most: MOST_TOKENS, waitMs: WAIT_MS },
-		withAbortSignal(signal, ctx),
-	);
+	const said = await asking
+		.ask({ ...choice, host, rules: RULES, text, most: MOST_TOKENS, waitMs: WAIT_MS }, within)
+		.catch(cut);
 	signal.throwIfAborted();
 	if (said.elsewhere) throw new NotSent("host");
 	if (said.missing) throw new NotSent("login");

@@ -5,7 +5,7 @@ import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { Incoming, IncomingSource } from "../incoming.ts";
 import type { Label } from "../labels.ts";
 import type { Sent } from "../private.ts";
-import { type Asks, DAILY, dayOf, type Keep, NotSent, nameOf, Sorter } from "../sorter.ts";
+import { type Asks, Cut, DAILY, dayOf, type Keep, NotSent, nameOf, Sorter } from "../sorter.ts";
 import type { Kept, Lesson, Setting, Spent, Told } from "../sorter-store.ts";
 
 const RAMA = "rama" as PersonId;
@@ -269,6 +269,36 @@ it("one that fails isn't sent again, the next waits, it is told once, and it goe
 	fails = undefined;
 	await sorter.look();
 	assert.ok(!texts(w.sent).slice(3).includes("¿ellos?"));
+});
+
+it("cut in the middle, as by an update: one that was out is never sent again, one that wasn't is, and it is no trouble", async () => {
+	const w = start(() => "question");
+	const how: ("before" | "after")[] = ["after", "before"];
+	const parts = {
+		...w.parts,
+		ask: (async (setting, one, signal, may) => {
+			const cut = how.shift();
+			if (cut === "before") throw new Cut();
+			const answer = await w.ask(setting, one, signal, may);
+			if (cut === "after") throw new Cut();
+			return answer;
+		}) as Asks,
+	};
+	const sorter = new Sorter(parts);
+	await sorter.start();
+	await sorter.turn(RAMA, TO);
+	w.arrive("¿uno?", { conversation: "a" });
+	w.arrive("¿vos?", { conversation: "b" });
+	await sorter.look();
+	assert.deepEqual([texts(w.sent), sorter.view(RAMA).trouble], [["¿uno?"], ""]);
+	await sorter.look();
+	assert.deepEqual([texts(w.sent), sorter.view(RAMA).trouble], [["¿uno?", "¿vos?"], ""]);
+	assert.deepEqual(await brief(sorter), [["b", true, "question"]]);
+	// Always, it is something else.
+	how.push("before", "before", "before");
+	w.arrive("¿ellos?");
+	for (let n = 0; n < 3; n += 1) await sorter.look();
+	assert.equal(sorter.view(RAMA).trouble, "model");
 });
 
 it("a sender whose messages get no good answer is let be that day, and nobody else waits for it", async () => {
