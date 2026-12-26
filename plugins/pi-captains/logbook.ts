@@ -49,6 +49,7 @@ import {
 import { sameRepo } from "./github-contract.ts";
 import { iconNamed, library } from "./library.ts";
 import { lines } from "./lines.ts";
+import { FROM_US, unlikeUs } from "./owed.ts";
 import { Oweds, owedOf, shownOwed } from "./owed-desk.ts";
 import { ownerFor } from "./owner.ts";
 import { type Desk, inTime, locationFor, machineOf, machinesHere, usualPlace } from "./places.ts";
@@ -741,7 +742,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 					const { name } = await asServer((root) => crewMember(home, captain, session, root), ctx);
 					// Kept first. Then told in a context of the server's own: the session's worker may stop as its run ends,
 					// while the captain's is still starting, and a call cut off with it would lose the report.
-					const whole = reportText(outcome, text);
+					const whole = unlikeUs(reportText(outcome, text));
 					const first = await owed.keep({ run, session, name, outcome, text, full: whole }, ctx);
 					const kept: Report = { session, outcome, text: cut(text, KEPT_REPORT), at: first.at };
 					await value.update((book) => {
@@ -765,8 +766,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 												reportError("collies: the board's news did not go with a report", error, root);
 												return "";
 											});
-							const added =
-								first.added === "" ? "" : `\n\n---\n(Not from the session, from Collies.) ${first.added}`;
+							const added = first.added === "" ? "" : `\n\n---\n${FROM_US} ${first.added}`;
 							const all = `${whole}${added}${heard}${news}`;
 							await owed.ready(run, all, root);
 							return all;
@@ -774,6 +774,9 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 						const all = first.ready ?? (await compose());
 						// Stopped, the collie isn't set to work by its flock either.
 						if (await isStopped(home, captain, root)) return owed.hold(run, root);
+						// One before it never arrived: they go together, in order.
+						const lost = first.behind && (await owed.lostBefore(captain, session, run, root).catch(() => false));
+						if (lost) return owed.hold(run, root);
 						await (await root.get(SessionControl, { session: captain })).send(
 							{
 								text: all,

@@ -60,10 +60,14 @@ export type Unseen = {
 /** `was`: how it fell, as `fellText` said it then. */
 export type Did =
 	| { readonly kind: "goesOn" | "fellAgain"; readonly was: string }
-	/** Its process runs, and what it holds can't be read. */
+	/** Its process runs, and it answered nothing for a long while. */
 	| { readonly kind: "unopened"; readonly was: string; readonly why: string }
+	/** It was told that it could not be opened, and it answers. */
+	| { readonly kind: "opened" }
 	/** It fell again within the hour of being started again: left as it is. */
 	| { readonly kind: "left" };
+
+const isGood = (did: Did | undefined) => did?.kind === "goesOn" || did?.kind === "opened";
 
 const doingOf = ({ busy }: Known) =>
 	busy.map(({ step, tools }) => (step === "tools" ? `running ${tools.join(", ")}` : step)).join("; ");
@@ -92,11 +96,16 @@ export function noSignText(all: readonly Unseen[], now: number): string {
 		const done = {
 			goesOn: `. It was started again, and ${known.busy.length > 0 ? "goes on with its work" : "has ended its work since"}`,
 			fellAgain: ". It was started again once, and is down again: it is left so",
-			unopened: `. It was started again, and can't be opened${did?.kind === "unopened" && did.why !== "" ? ` (${did.why})` : ""}`,
+			unopened: `. It was started again, and has not answered in 15 minutes${did?.kind === "unopened" && did.why !== "" ? ` (${did.why})` : ""}`,
+			opened: "",
 			left: ". It had been started again less than an hour before, so this time it is left so",
 		};
 		const said =
-			did === undefined ? what : `${did.kind === "left" ? "its process went down again" : did.was}${done[did.kind]}`;
+			did === undefined
+				? what
+				: did.kind === "opened"
+					? "you were told that it did not answer. It was only slow: it answers now, so go on with it and not with a new one"
+					: `${did.kind === "left" ? "its process went down again" : did.was}${done[did.kind]}`;
 		return `- ${JSON.stringify(name)} (session ${session}): ${said}. ${last}`;
 	});
 	return [
@@ -104,10 +113,10 @@ export function noSignText(all: readonly Unseen[], now: number): string {
 			? "No signs from a session of your flock that has work:"
 			: `No signs from ${all.length} sessions of your flock that have work:`,
 		...lines,
-		all.every(({ did }) => did?.kind === "goesOn")
+		all.every(({ did }) => isGood(did))
 			? "You are told once, and need do nothing."
 			: "You are told once. `read_crew({ session })` shows what it last said, and starts a process that is down: its work goes on where it was. Else tell it, stop it or release it." +
-				(all.some(({ did }) => did !== undefined && did.kind !== "goesOn")
+				(all.some(({ did }) => did !== undefined && !isGood(did))
 					? ` If it can't be started, ${NEW_SESSION}.`
 					: ""),
 	].join("\n");

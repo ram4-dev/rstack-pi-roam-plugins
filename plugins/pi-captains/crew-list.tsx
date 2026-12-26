@@ -62,7 +62,7 @@ export function CrewList({
 	const held = logbook.kind === "ready" ? logbook.held : undefined;
 	const waiting = held?.data.waiting ?? [];
 	const owed = held?.data.owed.rows ?? [];
-	const left = owed.filter(({ state }) => state === "open").length;
+	const left = owed.filter(({ state, after }) => state === "open" && after === null).length;
 	const edit = readOnly ? undefined : held?.can.edit;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (rows === undefined) return null;
@@ -106,7 +106,7 @@ export function CrewList({
 						mark={edit === undefined ? undefined : (run) => action.run((ctx) => edit.markAttended({ run }, ctx))}
 						onName={(session) => rows.find((each) => each.row === session)?.name ?? ""}
 						open={open}
-						owed={owed.find((each) => each.session === row.row)}
+						owed={owed.find((each) => each.session === row.row && each.after === null)}
 						role={roles.find((each) => each.session === row.row)?.role ?? null}
 						row={row}
 						tracker={tracker}

@@ -30,6 +30,7 @@ import { GithubFailed, openPulls } from "./github-cli.ts";
 import { parseRef, refOf, sameRepo } from "./github-contract.ts";
 import { lines } from "./lines.ts";
 import { Books, sessionsIn } from "./logbook.ts";
+import { FROM_US } from "./owed.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { stoppedNow } from "./signs-desk.ts";
 import { trackerOf } from "./tracker.ts";
@@ -419,7 +420,7 @@ export function boardOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				if (told?.run === run) return told.text;
 				if (notes.length === 0 || home === null || captain === null) return "";
 				const text = await words(notes, home, captain, session, root);
-				const added = text === undefined ? "" : `\n\n---\n(Not from the session, from Collies.) ${text}`;
+				const added = text === undefined ? "" : `\n\n---\n${FROM_US} ${text}`;
 				await change((kept) => {
 					kept.notes = without(kept.notes, notes);
 					kept.told = { run, text: added };

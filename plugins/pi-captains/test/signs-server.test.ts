@@ -215,6 +215,68 @@ it("says that one can't be started any more, and to go on in a new one", async (
 	assert.equal((await told()).length, 1);
 });
 
+it("says that one doesn't answer only after a long while, and takes it back when it does", async () => {
+	await close();
+	process.env.RAM4_COLLIES_ANSWER_MS = "400";
+	try {
+		await open([join(beside, "stall")]);
+		const { session } = await inCommand("Mute");
+		await kill(session);
+		await look(0);
+		await look(6);
+		await when(() => runs(session), "it is started");
+		await pause(2_000);
+		const worker = (await t.workers(context))[session];
+		assert.ok(worker !== undefined && "pid" in worker);
+		process.kill(worker.pid, "SIGSTOP");
+		try {
+			for (const minutes of [9, 12, 20]) await look(minutes);
+			assert.equal((await told()).length, 0, "it is looked at again first");
+			await look(23);
+			assert.match((await told())[0]!, /Mute[\s\S]*not answered in 15 minutes[\s\S]*new session/);
+		} finally {
+			process.kill(worker.pid, "SIGCONT");
+		}
+		await pause(1_000);
+		await look(29);
+		const [, back, ...more] = await told();
+		assert.match(back!, /Mute[\s\S]*It was only slow: it answers now/);
+		assert.equal(more.length, 0);
+		for (const minutes of [35, 50]) await look(minutes);
+		assert.equal((await told()).length, 2);
+	} finally {
+		delete process.env.RAM4_COLLIES_ANSWER_MS;
+	}
+});
+
+it("takes a slow answer for no failure", async () => {
+	const { session } = await inCommand("Slow");
+	await kill(session);
+	await look(0);
+	await look(6);
+	await when(() => runs(session), "it is started");
+	await pause(2_000);
+	// As a server or a disk that stands still: it is alive, and answers nothing for longer than a machine may take.
+	const pid = async () => {
+		const worker = (await t.workers(context))[session];
+		assert.ok(worker !== undefined && "pid" in worker);
+		return worker.pid;
+	};
+	const slow = await pid();
+	process.kill(slow, "SIGSTOP");
+	const goesOn = setTimeout(() => process.kill(slow, "SIGCONT"), 18_000);
+	try {
+		await look(9);
+	} finally {
+		clearTimeout(goesOn);
+		process.kill(slow, "SIGCONT");
+	}
+	const [text, ...more] = await told();
+	assert.match(text!, /Slow[\s\S]*started again, and goes on with its work/);
+	assert.doesNotMatch(text!, /new session/);
+	assert.equal(more.length, 0);
+});
+
 it("only tells where starting them is turned off", async () => {
 	const { session, free } = await inCommand("Left");
 	await set({ lift: false });

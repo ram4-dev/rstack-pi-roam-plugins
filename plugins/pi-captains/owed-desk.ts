@@ -22,7 +22,7 @@ import { LogbookKind, type Outcome } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { Books, nameOf, sessionsIn } from "./logbook.ts";
 import { MINUTE } from "./minute.ts";
-import { againText, dueAt, firstLines } from "./owed.ts";
+import { againText, dueNow, firstLines, fitting, isWanted } from "./owed.ts";
 import {
 	type Attend,
 	type Attended,
@@ -83,6 +83,12 @@ function close(kept: OwedAll, row: OwedKept, how: OwedPast["how"], note = row.no
 	].slice(-KEPT_PAST);
 }
 
+/** `row` is its session's newest no more: over if the collie had it; else it still goes to it, and is over then. */
+function leave(kept: OwedAll, row: OwedKept, how: NonNullable<OwedKept["after"]>): void {
+	if (row.got !== null) close(kept, row, how);
+	else if (row.after === null || how !== "replaced") row.after = how;
+}
+
 /** Back to the collie: what `row` waited for is over. */
 function reopen(row: OwedKept, now: EpochMs, soon: boolean): void {
 	Object.assign(row, { state: "open", since: now, on: null, until: null, times: 0, soon, carriers: [] });
@@ -141,10 +147,13 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				}
 				row.carriers = left;
 			}
+			for (const row of kept.rows.filter(({ after, got }) => after !== null && got !== null))
+				close(kept, row, row.after!);
 			return queued;
 		}, ctx);
 	};
-	const rowOf = (session: SessionId) => value.value.value.rows.find((each) => each.session === session);
+	const rowOf = (session: SessionId) =>
+		value.value.value.rows.find((each) => each.session === session && each.after === null);
 	/** The run of `session`'s report, if the collie has received it. */
 	const received = async (session: SessionId, ctx: Root): Promise<string | undefined> => {
 		const { captain } = book.value.value;
@@ -180,12 +189,25 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		const own = here.get(captain);
 		const works = (session: SessionId) => ["working", "needs-you"].includes(here.get(session)?.attention ?? "none");
 		const busy = works(captain);
+		const stopped = own !== undefined && stoppedNow(own);
+		// Its session reported again while an older version of the plugin was in use, which sent it on by itself.
+		const newerSent = (row: OwedKept) =>
+			row.after === null && reports.some(({ session, at }) => session === row.session && at > row.at);
+		// Of those that are about to end, or end once they arrived: whether they did.
+		const leaving = rows.filter(
+			(row) => row.got === null && (row.after !== null || !here.has(row.session) || newerSent(row)),
+		);
+		if (leaving.length > 0 && own !== undefined && !stopped && (await isUp(captain, busy, ctx)))
+			await settle(
+				captain,
+				leaving.map(({ run }) => run),
+				ctx,
+			);
 		const kept = await change((all) => {
 			const every = (all.every || DEFAULT_EVERY) * MINUTE;
 			for (const row of [...all.rows]) {
-				// Reported again while an older version of the plugin was in use, which sent it on by itself.
-				if (reports.some(({ session, at }) => session === row.session && at > row.at)) close(all, row, "replaced");
-				else if (!here.has(row.session)) close(all, row, "gone");
+				if (newerSent(row)) leave(all, row, "replaced");
+				else if (!here.has(row.session)) leave(all, row, "gone");
 				else if (row.state === "date" && row.until !== null && row.until <= now) reopen(row, now, true);
 				else if (row.state === "session" && row.on !== null) {
 					// Its report brings this one back at once; here, when none came: it left, or isn't at work at all.
@@ -196,7 +218,6 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			all.warned = all.warned.filter((run) => all.rows.some((row) => row.run === run && row.state === "open"));
 			return all;
 		}, ctx);
-		const stopped = own !== undefined && stoppedNow(own);
 		const waits = [REST_MS];
 		if (kept.held.length > 0 && own !== undefined) {
 			waits.push(MINUTE);
@@ -208,8 +229,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		}
 		const open = kept.rows.filter(({ state }) => state === "open");
 		// Its process fell: it reads nothing until something starts it.
-		const down =
-			busy && open.length > 0 && (await processOf(await runtime.value.runner(ctx), captain)).process !== "up";
+		const down = open.length > 0 && !(await isUp(captain, busy, ctx));
 
 		const late = kept.late * MINUTE;
 		if (late > 0 && open.length > 0 && kept.warned.length === 0) {
@@ -256,12 +276,16 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			}
 		}
 
-		if (open.length > 0 && kept.every > 0 && own !== undefined) {
-			const wait = await again(captain, open, { every: kept.every * MINUTE, busy, stopped, down, now }, ctx);
-			waits.push(wait);
-		}
+		if (own !== undefined)
+			waits.push(await again(captain, open, { on: kept.every > 0, busy, stopped, down, now }, ctx));
+		// Whether those arrived is looked at again.
+		if (value.value.value.rows.some(({ after }) => after !== null)) waits.push(5 * MINUTE);
 		return Math.max(MINUTE / 60, Math.min(...waits));
 	};
+
+	/** Whether the collie's process runs, or it needs none now. */
+	const isUp = async (captain: SessionId, busy: boolean, ctx: Root): Promise<boolean> =>
+		!busy || processOf(await runtime.value.runner(ctx), captain).process === "up";
 
 	/** One message for all that waited while it was stopped. Cut off, the same ones are placed once. */
 	const tellHeld = async (captain: SessionId, held: OwedAll["held"], ctx: Root): Promise<void> => {
@@ -286,16 +310,13 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 	const again = async (
 		captain: SessionId,
 		open: readonly OwedKept[],
-		{
-			every,
-			busy,
-			stopped,
-			down,
-			now,
-		}: Record<"busy" | "stopped" | "down", boolean> & { every: number; now: EpochMs },
+		{ on, busy, stopped, down, now }: Record<"on" | "busy" | "stopped" | "down", boolean> & { now: EpochMs },
 		ctx: Root,
 	): Promise<number> => {
-		const next = (rows: readonly OwedKept[]) => Math.max(0, Math.min(...rows.map((row) => dueAt(row, every))) - now);
+		// The first time a report goes doesn't depend on whether it is sent again.
+		const every = (value.value.value.every || DEFAULT_EVERY) * MINUTE;
+		const wanted = (rows: readonly OwedKept[]) => rows.filter((row) => isWanted(row, on));
+		const next = (rows: readonly OwedKept[]) => dueNow(wanted(rows), every, now).next;
 		// Only a look sends these, one at a time: one Pi didn't take by now was cut off.
 		const cut = (row: OwedKept) => row.carriers.some(({ id, sent }) => !sent && id.startsWith(AGAIN));
 		if (!open.some(cut) && next(open) > 0) return next(open);
@@ -316,23 +337,25 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			for (const row of all.rows) {
 				if (!cut(row) || queued.includes(row.run)) continue;
 				row.carriers = row.carriers.filter(({ id, sent }) => sent || !id.startsWith(AGAIN));
-				row.soon = true;
+				// It never went: not counted.
+				Object.assign(row, { soon: true, times: Math.max(0, row.times - 1) });
 			}
 			return all.rows.filter(({ run, state }) => state === "open" && runs.includes(run));
 		}, ctx)) as OwedKept[];
 		// What waits in its queue it will read by itself.
-		const ready = rows.filter(({ run }) => !queued.includes(run));
+		const ready = wanted(rows.filter(({ run }) => !queued.includes(run)));
 		if (ready.length === 0) return every;
-		if (next(ready) > 0) return next(ready);
-		// With what is due goes what would be soon: one message, not one for each.
-		const due = ready.filter((row) => dueAt(row, every) <= now || now - row.since >= every / 2);
+		const isFirst = (row: OwedKept) => row.got === null;
+		const due = fitting(dueNow(ready, every, now).due, isFirst);
+		if (due.length === 0) return next(ready);
 		const id = uuidv7();
-		const text = againText(due, now, (row) => row.got === null);
+		const text = againText(due, now, isFirst);
 		await change((all) => {
 			for (const row of all.rows) {
 				if (!due.some(({ run }) => run === row.run)) continue;
 				row.carriers = [...row.carriers, { id: `${AGAIN}${id}`, sent: false }];
-				Object.assign(row, { times: row.times + 1, last: now, soon: false });
+				// The first time is not again.
+				Object.assign(row, { times: row.got === null ? 0 : row.times + 1, last: now, soon: false });
 			}
 		}, ctx);
 		try {
@@ -369,6 +392,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		/**
 		 * Keeps the report of `run` before it is sent, once; `closed`: it needs no sending any more. `ready`: the text it
 		 * was about to go with. `added`: what this one means for other reports, for the collie to read with it.
+		 * `behind`: one before it of its session is not known to have arrived.
 		 */
 		keep: async (
 			report: {
@@ -386,18 +410,19 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 			const kept = await change((all) => {
 				const known = all.rows.find((each) => each.run === run);
 				if (known !== undefined)
-					return { at: known.at, closed: false, ready: known.ready ? known.full : null, added: "" };
+					return { at: known.at, closed: false, ready: known.ready ? known.full : null, added: "", behind: false };
 				const past = all.past.find((each) => each.run === run);
-				if (past !== undefined) return { at: past.at, closed: true, ready: null, added: "" };
+				if (past !== undefined) return { at: past.at, closed: true, ready: null, added: "", behind: false };
 				const added: string[] = [];
-				const before = all.rows.find((each) => each.session === session);
+				const before = all.rows.find((each) => each.session === session && each.after === null);
 				if (before !== undefined) {
 					if (before.state !== "open")
 						added.push(
 							`Its report before this one was set aside by you: ${JSON.stringify(before.note)}. This one takes its place.`,
 						);
-					close(all, before, "replaced");
+					leave(all, before, "replaced");
 				}
+				const behind = all.rows.some((each) => each.session === session);
 				const carrier = { id: reportCarrier(session, run), sent: false };
 				for (const row of all.rows) {
 					if (row.state !== "session" || row.on !== session) continue;
@@ -410,9 +435,9 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				all.rows.push({
 					...{ run, session, name, outcome, at: now, start: firstLines(text) },
 					...{ state: "open", note: "", since: now, on: null, until: null, full, ready: false },
-					...{ got: null, carriers: [carrier], times: 0, last: now, soon: false },
+					...{ got: null, carriers: [carrier], times: 0, last: now, soon: false, after: null },
 				});
-				return { at: now, closed: false, ready: null, added: added.join("\n") };
+				return { at: now, closed: false, ready: null, added: added.join("\n"), behind };
 			}, ctx);
 			poke();
 			return kept;
@@ -426,9 +451,21 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		/** Its collie is stopped: the report of `run` isn't sent now. It goes with the others once somebody wrote to it. */
 		hold: (run: string, ctx: Root) =>
 			change((all) => {
-				const row = all.rows.find((each) => each.run === run);
-				if (row !== undefined) row.soon = true;
+				const { session } = all.rows.find((each) => each.run === run) ?? {};
+				// With those before it of its session that never arrived, if there are: in order.
+				for (const row of all.rows) if (row.session === session && row.got === null) row.soon = true;
 			}, ctx),
+		/** Whether a report of `session` before that of `run` was lost on its way: this one then goes after it, with it. */
+		lostBefore: async (captain: SessionId, session: SessionId, run: string, ctx: Root): Promise<boolean> => {
+			const earlier = value.value.value.rows.filter((each) => each.session === session && each.run !== run);
+			const runs = earlier.map((each) => each.run);
+			const queued = await settle(captain, runs, ctx);
+			return change(
+				(all) =>
+					all.rows.some((each) => runs.includes(each.run) && !queued.includes(each.run) && each.got === null),
+				ctx,
+			);
+		},
 		/** Another message of this plugin's to a stopped collie, kept until somebody wrote to it. */
 		holdNote: async (id: string, text: string, ctx: Root) => {
 			await change((all) => {
@@ -446,8 +483,12 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 		told: (run: string, ctx: Root) => end([run], "told", ctx),
 		poke,
 		released: async (session: SessionId, ctx: Root) => {
-			const row = rowOf(session);
-			if (row !== undefined) await end([row.run], "released", ctx);
+			// Released before the collie had its report, it still gets it.
+			await received(session, ctx).catch(() => ctx.abortSignal?.throwIfAborted());
+			await change((all) => {
+				for (const row of all.rows.filter((each) => each.session === session)) leave(all, row, "released");
+			}, ctx);
+			poke();
 		},
 		mark: (run: string, ctx: Root) => end([run], "person", ctx),
 		times: async (times: { readonly every?: number | undefined; readonly late?: number | undefined }, ctx: Root) => {
@@ -471,7 +512,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 				return { session, ok: false, why: "`until` is a time to come, in ISO 8601 with its offset" };
 			const run = await received(session, ctx);
 			const said = await change((all): Attended => {
-				let row = all.rows.find((each) => each.session === session);
+				let row = all.rows.find((each) => each.session === session && each.after === null);
 				if (row !== undefined && row.run !== run)
 					return {
 						session,
@@ -479,7 +520,8 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 						why: "its newest report is still on its way to you: see to it when you have it",
 					};
 				if (row === undefined) {
-					const past = all.past.findLast((each) => each.session === session);
+					// The newest: one before it may have ended later.
+					const past = all.past.filter((each) => each.session === session).sort((a, b) => b.at - a.at)[0];
 					if (past === undefined) return { session, ok: false, why: "no report of it waits for you" };
 					// Said twice, it is said once. Told and then set to wait, it waits.
 					if (state === "done") return { session, ok: true, why: "it was seen to already" };
@@ -489,7 +531,7 @@ export function owedOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookKi
 					all.rows.push({
 						...facts,
 						...{ state: "open", since: now, on: null, until: null, full: null, ready: true },
-						...{ got: now, carriers: [], times: 0, last: now, soon: false },
+						...{ got: now, carriers: [], times: 0, last: now, soon: false, after: null },
 					});
 					row = all.rows.at(-1)!;
 				}
@@ -514,8 +556,8 @@ export const shownOwed = (
 	{ silent, lift }: { readonly silent: number; readonly lift: boolean },
 ): Owed => ({
 	...{ every, late, silent, lift },
-	rows: rows.map(({ run, session, name, outcome, at, start, state, note, since, on, until }) => ({
-		...{ run, session, name, outcome, at, start, state, note, since, on, until },
+	rows: rows.map(({ run, session, name, outcome, at, start, state, note, since, on, until, after }) => ({
+		...{ run, session, name, outcome, at, start, state, note, since, on, until, after },
 	})),
 });
 

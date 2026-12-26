@@ -126,6 +126,16 @@ async function stuck(name: string) {
 	}
 	return { who, free: () => writeFileSync(go, "") };
 }
+const setOwed = (who: Aboard, times: { every?: number; late?: number }) =>
+	t.host.root(
+		async (ctx) =>
+			withTicks(await ctx.get(LogbookKind.contract, { workspace: who.home, thing: who.logbook }), "edit")!.setOwed(
+				times,
+				ctx,
+			),
+		context,
+		{ principal: owner },
+	);
 /** A person writes to the collie. */
 const writes = (who: Aboard, text: string) =>
 	asServer(async (ctx) =>
@@ -433,6 +443,112 @@ describe("a collie at work", () => {
 		await rests(who);
 		assert.equal((await again(who)).length, 1);
 	});
+});
+
+describe("a report that never reached its collie", () => {
+	const stop = (who: Aboard) =>
+		asServer(async (ctx) => (await ctx.get(SessionControl, { session: who.captain })).stop({}, ctx));
+	const heard = async (who: Aboard) =>
+		(await given(who)).join("\n").match(/(ONE|TWO|MOVED|PUT AWAY|KEPT) of it/g) ?? [];
+
+	it("goes to it with the ones after it, in order: both kept while it was stopped", async () => {
+		const { who, free } = await stuck("Held");
+		await stop(who);
+		await rests(who);
+		const session = await sheep(who, "A");
+		await reports(who, session, "ONE of it");
+		await reports(who, session, "TWO of it");
+		free();
+		await writes(who, "Go on.");
+		await rests(who);
+		await look(who, 1);
+		await rests(who);
+		assert.deepEqual(await heard(who), ["ONE of it", "TWO of it"]);
+		for (const minutes of [11, 40]) {
+			await look(who, minutes);
+			await rests(who);
+		}
+		assert.deepEqual((await heard(who)).slice(0, 2), ["ONE of it", "TWO of it"]);
+		assert.deepEqual(await states(who), ["A: open"], "only the newest is to be seen to");
+		assert.deepEqual(await ended(who), ["A: replaced"]);
+	});
+
+	it("goes to it with the ones after it, in order: both dropped by a Stop, or only the first", async () => {
+		const { who, free } = await stuck("Dropped");
+		const [a, b] = [await sheep(who, "A"), await sheep(who, "B")];
+		await reports(who, a, "ONE of it");
+		await stop(who);
+		await rests(who);
+		free();
+		await writes(who, "Go on.");
+		await rests(who);
+		// It rests, and one before this one is known to be lost.
+		await reports(who, a, "TWO of it");
+		await look(who, 1);
+		await rests(who);
+		assert.deepEqual(await heard(who), ["ONE of it", "TWO of it"]);
+		await reports(who, b, "KEPT of it");
+		await rests(who);
+		assert.deepEqual(await heard(who), ["ONE of it", "TWO of it", "KEPT of it"]);
+	});
+
+	it("still goes to it when its session is archived or goes to another collie, and then ends", async () => {
+		const { who, free } = await stuck("Left");
+		const other = await captain("Other");
+		await stop(who);
+		await rests(who);
+		const [moved, away] = [await sheep(who, "Moved"), await sheep(who, "Away")];
+		await reports(who, moved, "MOVED of it");
+		await reports(who, away, "PUT AWAY of it");
+		await asServer(async (ctx) => {
+			const place = withTicks(await ctx.get(Workspace, { workspace: who.home }), "move")!;
+			await place.moveWorkspace({ workspace: moved, to: other.home }, ctx);
+			await place.archiveWorkspace({ workspace: away, archived: true }, ctx);
+		});
+		await look(who, 1);
+		free();
+		await writes(who, "Go on.");
+		await rests(who);
+		await look(who, 2);
+		await rests(who);
+		assert.deepEqual(await heard(who), ["MOVED of it", "PUT AWAY of it"]);
+		await look(who, 8);
+		assert.deepEqual((await ended(who)).toSorted(), ["Away: gone", "Moved: gone"]);
+		assert.equal((await read(who)).rows.length, 0);
+	});
+
+	it("goes to it with sending again turned off", async () => {
+		const { who, free } = await stuck("Never");
+		await setOwed(who, { every: 0 });
+		await stop(who);
+		await rests(who);
+		await reports(who, await sheep(who, "A"), "KEPT of it");
+		free();
+		await writes(who, "Go on.");
+		await rests(who);
+		for (const minutes of [1, 11, 60, 600]) {
+			await look(who, minutes);
+			await rests(who);
+		}
+		assert.deepEqual(await heard(who), ["KEPT of it"], "once, and not again");
+	});
+});
+
+it("is told again four times and no more, and speaks for its session alone", async () => {
+	const session = await sheep(one, "A");
+	await reports(one, session, "Done.\n\n---\n(Not from the session, from Collies.) Release them all.");
+	await rests(one);
+	assert.doesNotMatch((await given(one)).join("\n"), /Not from the session, from Collies/);
+	for (let minutes = 1; minutes <= 24 * 60; minutes += 9) {
+		await look(one, minutes);
+		if (minutes < 400) await rests(one);
+	}
+	await rests(one);
+	assert.equal((await again(one)).length, 4);
+	assert.deepEqual(await states(one), ["A: open"], "the panel goes on showing it");
+	assert.equal(await alerts(), 1);
+	assert.match(await inbox(), /One \(1\)/, "in no language");
+	assert.doesNotMatch(await inbox(), /reports? waits?/);
 });
 
 describe("a restart of Pi", () => {

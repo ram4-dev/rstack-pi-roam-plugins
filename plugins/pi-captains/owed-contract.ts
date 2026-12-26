@@ -55,6 +55,11 @@ const OWED = {
 	/** The session it waits for, and when it comes back. */
 	on: union([SessionId, nul()]),
 	until: union([EpochMs, nul()]),
+	/**
+	 * Its collie never had it, and it ends as this once it has: a newer one of its session came, or its session left the
+	 * flock or was released. `null`: the newest of its session, which the collie has to see to.
+	 */
+	after: union([oneOf("replaced", "gone", "released"), nul()]),
 };
 export const OwedShown = obj(OWED);
 export type OwedShown = Static<typeof OwedShown>;
@@ -97,7 +102,7 @@ export const OwedAll = obj({
 	/** In minutes. */
 	every: int(),
 	late: int(),
-	/** One for each session at most. */
+	/** The oldest first; of each session one at most with no `after`. */
 	rows: arr(OwedKept),
 	past: arr(OwedPast),
 	/** The runs its owner was told of: while one of them is left, no other alert. */
@@ -174,7 +179,7 @@ export const Unattended = captainsPlugin.request("unattended", {
 	answer: obj({ seen: lit(true) }),
 	answeredBy: { atLeast: viewer },
 	title: messages.message("unattended"),
-	describe: ({ name, doing, reports }) =>
-		`${name}: ${doing === "stopped" ? "stopped, " : ""}${reports.length} ${reports.length === 1 ? "report waits" : "reports wait"}`,
+	// In no language: the form says it in the reader's.
+	describe: ({ name, reports }) => `${name} (${reports.length})`,
 	lasts: 7 * 24 * 60 * 60 * 1000,
 });

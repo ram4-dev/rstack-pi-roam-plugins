@@ -72,10 +72,10 @@ describe("no sign of a session", () => {
 		assert.match(bad, /go on in a new session/);
 		assert.doesNotMatch(good, /new session/);
 		const shut = noSignText(
-			[{ ...one, known: down, sign, did: { kind: "unopened", was, why: "no answer in 15 s" } }],
+			[{ ...one, known: down, sign, did: { kind: "unopened", was, why: "no answer in 60 s" } }],
 			HOUR,
 		);
-		assert.match(shut, /can't be opened \(no answer in 15 s\)[\s\S]*new session/);
+		assert.match(shut, /has not answered in 15 minutes \(no answer in 60 s\)[\s\S]*new session/);
 	});
 	it("is not the time the server itself stood still", () => {
 		const still = known({ busy: [at("thinking")] });

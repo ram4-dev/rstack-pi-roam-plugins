@@ -45,9 +45,10 @@ const Kept = obj({
 	given: arr(obj({ session: SessionId, at: EpochMs })),
 	/** Told already, by the newest sign there was then: with a newer one it may be told again. */
 	told: arr(obj({ session: SessionId, last: EpochMs })),
-	/** Whether a fallen one is started again, and which were: `told`: its collie heard what came of it. */
+	/** Whether a fallen one is started again, and which were: `told`: its collie heard what came of it; `shut`:
+	 * that it didn't answer, which is taken back if it does. */
 	lift: bool(),
-	lifted: arr(obj({ session: SessionId, at: EpochMs, was: str(), told: bool() })),
+	lifted: arr(obj({ session: SessionId, at: EpochMs, was: str(), told: bool(), shut: bool() })),
 	/** On its way to the collie: sent again after a cut, it is placed once. */
 	sending: union([obj({ id: str(), text: str() }), nul()]),
 });
@@ -65,6 +66,11 @@ const FALLEN_MS = 5 * MINUTE;
 /** Started again, it is given so long to show whether it stays up; and within the hour it isn't started twice. */
 const PROVED_MS = 2 * MINUTE;
 const HOUR_MS = 60 * MINUTE;
+/** A server or a disk that stands still is slow to answer, for up to a minute: that is no failure. */
+const ANSWER_MS = Number(process.env.RAM4_COLLIES_ANSWER_MS ?? 60_000);
+/** Asked again all this while, one that never answered is told; and for so long it is seen whether it does after all. */
+const SHUT_MS = 15 * MINUTE;
+const AFTER_ALL_MS = 6 * HOUR_MS;
 /** How long what came of one waits for the others that fell with it, to be told in one message. */
 const TOGETHER_MS = 20 * MINUTE;
 /** Since when each was seen down. */
@@ -107,8 +113,8 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 		}, ctx);
 		return (said === undefined ? undefined : JSON.parse(said)) as T;
 	};
-	const asServer = <T>(work: (root: Root) => Promise<T>, ctx: Root): Promise<T> =>
-		inTime((context) => runtime.value.host.root(work, context), ctx);
+	const asServer = <T>(work: (root: Root) => Promise<T>, ctx: Root, most?: number): Promise<T> =>
+		inTime((context) => runtime.value.host.root(work, context), ctx, most);
 
 	/** As the server has it: nothing here reaches the session's process. */
 	const known = (session: SessionId, given: number | null, ctx: Root): Promise<Known> =>
@@ -135,7 +141,11 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 	/** Asks `session` anything, which starts its process if there is none; why it can't answer, `null`: it does. */
 	const unopened = async (session: SessionId, ctx: Root): Promise<string | null> => {
 		try {
-			await asServer(async (root) => (await root.get(CollieEar, { session })).fates({ ids: [] }, root), ctx);
+			await asServer(
+				async (root) => (await root.get(CollieEar, { session })).fates({ ids: [] }, root),
+				ctx,
+				ANSWER_MS,
+			);
 			return null;
 		} catch (error) {
 			ctx.abortSignal?.throwIfAborted();
@@ -197,6 +207,7 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				([session, { presence }]) =>
 					given.has(session) ||
 					lifted.get(session)?.told === false ||
+					lifted.get(session)?.shut === true ||
 					(presence.kind === "present" && presence.attention === "working"),
 			);
 			const after = kept.silent * MINUTE;
@@ -226,6 +237,18 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 				const sign = noSign(known, now, after, ranFor);
 				if (sign?.kind !== "down") downAt.delete(session);
 				const last = lifted.get(session);
+				if (last?.shut === true) {
+					waits.push(LOOK_MS);
+					// Its silence was told already. It is asked again, but for one that fell: that is told as any other fall.
+					if (sign?.kind !== "down") {
+						if (!mute && (known.busy.length === 0 || (await unopened(session, ctx)) === null))
+							unseen.push({
+								...{ session, name, known, did: { kind: "opened" } },
+								sign: { kind: "still", last: lastOf(known) || last.at },
+							});
+						continue;
+					}
+				}
 				if (last?.told === false) {
 					const left = PROVED_MS - ranFor(last.at);
 					if (left > 0) {
@@ -233,9 +256,14 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 						waits.push(left);
 					} else if (mute) waits.push(LOOK_MS);
 					else {
+						const why = sign?.kind === "down" || known.busy.length === 0 ? null : await unopened(session, ctx);
+						if (why !== null && ranFor(last.at) < SHUT_MS) {
+							unproved++;
+							waits.push(PROVED_MS);
+							continue;
+						}
 						const tell = async () => {
 							const { was } = last;
-							const why = sign?.kind === "down" || known.busy.length === 0 ? null : await unopened(session, ctx);
 							const did: Did =
 								sign?.kind === "down"
 									? { kind: "fellAgain", was }
@@ -310,22 +338,23 @@ export function signsOf(self: Self<PiRoamPrincipal>, thing: IdOf<typeof LogbookK
 					),
 					// Of one that goes on, what comes next is news.
 					...unseen
-						.filter(({ did }) => did?.kind !== "goesOn")
+						.filter(({ did }) => did?.kind !== "goesOn" && did?.kind !== "opened")
 						.map(({ session, sign }) => ({ session, last: sign.last as EpochMs })),
 				];
 				// Kept before they are started: cut off in between, what came of it is looked at all the same.
 				kept.lifted = [
 					...kept.lifted
 						.filter(
-							({ session, at, told }) =>
-								flock.has(session) && (!told || now - at < HOUR_MS) && !isLifted(session),
+							({ session, at, told, shut }) =>
+								flock.has(session) &&
+								(!told || now - at < (shut ? AFTER_ALL_MS : HOUR_MS)) &&
+								!isLifted(session),
 						)
-						.map((each) =>
-							unseen.some(({ session, did }) => session === each.session && did !== undefined)
-								? { ...each, told: true }
-								: each,
-						),
-					...lifts.map((each) => ({ ...each, at: now, told: false })),
+						.map((each) => {
+							const did = unseen.find(({ session }) => session === each.session)?.did;
+							return did === undefined ? each : { ...each, told: true, shut: did.kind === "unopened" };
+						}),
+					...lifts.map((each) => ({ ...each, at: now, told: false, shut: false })),
 				];
 				if (sending !== null) kept.sending = sending;
 			}, ctx);
