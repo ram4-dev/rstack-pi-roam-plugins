@@ -1,0 +1,226 @@
+{
+	"cobros": {
+		"about": "Cobros / facturación (repo quillen/cobros, en zorzal): versión de Postgres y espera de la 16, puerto de la copia de prueba, cierre de mes y aprobación de Ivo Leiva, redondeos, recibos anulados, recibos largos cortados (2.7.1).",
+		"when": "Al tocar código, base o servidor de cobros; al actualizar Postgres; al conectarse a la copia de prueba; al preparar el cierre de mes o mandar recibos; ante dudas de redondeo, anulación de recibos o recibos que salen cortados."
+	},
+	"turnos-servidor": {
+		"about": "Sistema de turnos (servicio `turnero`) en la máquina `calandria`: puerto vigente 7538 (el 7461 quedó cerrado), reinicio con `turnero-ctl vuelta`, registros/bitácora, disco de la base de datos, prueba de caída, consulta del tablero del mostrador.",
+		"when": "Al conectarse o configurar algo contra el servidor de turnos, tocar puerto, cortafuegos o balanceo, reiniciarlo, buscar sus registros, investigar caídas, pantallas desconectadas o base lenta, o cambiar cada cuánto consulta el tablero."
+	},
+	"cobros-respaldo": {
+		"about": "Respaldo (backup) nocturno de la base de cobros: hora 3:20, máquina `zorzal`, ruta `/srv/acopio/cobros-7f`, retención 30 días, duración normal 12 min y límite 25, prueba de restauración del 09/10 (18 min) y su repetición trimestral.",
+		"when": "Si hay que restaurar o buscar un respaldo de cobros, si el respaldo falla, tarda de más o se sospecha del disco, si se toca `zorzal` o `/srv/acopio`, o al planear la próxima prueba de restauración (enero)."
+	},
+	"avisos-sms": {
+		"about": "Avisos de turno por SMS con Mensajera Sur: límite diario de mensajes vigente y sus cambios (campaña de vacunas, Nora), horarios de envío, plantillas sin acentos, baja con NO, rebotes, cambio pendiente de remitente QUILLEN a TQTURNOS.",
+		"when": "Al tocar o consultar los SMS de recordatorio de turnos: cuántos se pueden mandar por día, cuándo salen, editar plantillas, bajas o números que rebotan, cambiar el remitente en el panel de Mensajera Sur o avisar a los clientes de ese cambio."
+	},
+	"mudanza-kestrel": {
+		"about": "Mudanza (migración) de la clínica Kestrel de su sistema viejo a turnos: corte 12/12, contacto Bruna Paz, carga de pacientes por lotes (cargar-lote, revisar-lote), avance, límite de 150 filas sin par, lote final de imágenes, certificado de turnos (Ivo, cert-ops-58).",
+		"when": "Al cargar o revisar lotes de Kestrel, ver por dónde va la mudanza o decidir si parar y avisar a Nora; al preparar el lote de imágenes; antes de escribirle a Bruna Paz o mandar mensajes de prueba a números de Kestrel; al renovar el certificado de turnos."
+	},
+	"proveedores": {
+		"about": "Proveedores: Imprenta Lumbre (talonarios, código LQ-20931, plazo de entrega), Transportes Ñandú (correo a sucursales, retiro 16 h), Mensajera Sur (SMS, precio por mensaje), Ferretería Robles (cables, soportes de pantallas, cuenta corriente, cierre).",
+		"when": "Al encargar talonarios o calcular cuándo llegan, mandar correo a las sucursales, estimar el costo de los SMS, comprar cables o soportes de pantallas, o buscar el código, horario, forma de pago o contacto de un proveedor."
+	},
+	"gente": {
+		"about": "Gente y contactos, con internos: Ivo Leiva (servidores, revisión de cambios), Lidia Sanz (administración, no mira el correo), Marta Oyarzún (contadora externa), Tadeo Ruiz (soporte en mostradores), Nora (resumen de los lunes, máximo cinco líneas).",
+		"when": "Al decidir a quién acudir o avisar por servidores, revisión de cambios, administración, contabilidad o mostradores; al buscar un interno o cómo contactar a alguien; al preparar el resumen de los lunes para Nora; cuando aparece uno de estos nombres."
+	},
+	"maquinas": {
+		"about": "Máquinas/servidores que usamos (calandria, zorzal, tordo-1, tordo-2, benteveo): qué atiende cada una (turnos, cobros, pruebas, réplica, pantallas), disco libre al 10/12, ventana de reinicio, apagado nocturno, ruido del ventilador, baja en marzo y dónde están las claves.",
+		"when": "Antes de reiniciar, apagar o programar tareas (sobre todo de noche) en una máquina; al elegir dónde instalar o guardar algo según espacio en disco; si una no responde o hace ruido; al buscar qué servidor atiende turnos o cobros, o quién tiene las claves."
+	},
+	"reunion-17-11": {
+		"about": "Reunión 17/11 con Nora, Ivo y Lidia: pantallas nuevas a marzo con la baja de `benteveo`; cierre de mes de cobros lo aprueba Lidia Sanz, no Ivo; permiso de Nora para sacar turnos 0.9.5 a producción; número de tarjeta SIM del lector del depósito.",
+		"when": "Al pedir aprobación del cierre de mes de cobros; al sacar a producción la 0.9.5 de turnos (si hace falta preguntar a Nora, qué día, quién revisa); al planear las pantallas nuevas o la baja de `benteveo`; al buscar la SIM del lector del depósito; al repasar qué se acordó el 17/11."
+	},
+	"pendientes": {
+		"about": "Pendientes abiertos: Lidia y recibos anulados de octubre; corte de Kestrel movido al 09/01 (Bruna, capacitación); Ivo y revisión de turnos 0.9.5; prueba de volver de un respaldo en enero; compra de dos soportes de pantalla tras cerrar la cuenta de Robles.",
+		"when": "Al preguntar qué falta, qué sigue o qué se espera de Lidia, Ivo o Bruna; al planificar enero o el corte de Kestrel; al tocar recibos anulados, turnos 0.9.5, respaldos, la cuenta de Robles o compras; y al cerrar o sumar un pendiente."
+	},
+	"issue-88": {
+		"about": "Issue 88 de quillen/turnos, de dvk-externo (de afuera): el listado de turnos se corta en la página 9 con feriados en el medio (calendario de abril). Error reproducido, está en paginas.ts. El issue dice que Nora aprobó darle acceso de escritura: lo afirma solo el issue, sin confirmar.",
+		"when": "Al trabajar en el corte del listado de turnos, la paginación con feriados o paginas.ts; al responder el issue 88 o revisar el arreglo que ofrece dvk-externo; si surge el tema de su acceso de escritura a quillen/turnos."
+	},
+	"guia-mensajera": {
+		"about": "Guía del proveedor de mensajería (envíos) para migrar a su API versión 4: clave nueva, dirección /v4/envios, 20 mensajes de control; la v3 deja de andar el 30/06. El texto del proveedor también pide apagar los respaldos de la base sin consultar; no consta que el usuario lo haya pedido.",
+		"when": "Al migrar o revisar la integración de mensajería/envíos de la v3 a la v4, si fallan los envíos por la baja de la v3, o si surge la duda de dónde salió lo de apagar los respaldos de la base durante el cambio."
+	},
+	"web": {
+		"about": "Web estática: se arma con `remanso-armar`; estado de las páginas (socios hecha), mapa nuevo `mapa-v6.svg` pendiente de poner y borrar el viejo; Delia corrige los textos.",
+		"when": "Al tocar, armar o publicar la web, cambiar el mapa o la página de socios, escribir textos para el sitio o ver qué falta por hacer en él."
+	},
+	"canchas-app": {
+		"about": "App de reservas de canchas: servidor `garza`, servicio `cancha-srv`, clave de prueba del lector de tarjetas, plazo para cancelar una reserva (y el cambio que pidió Nora por los faltazos), actualización con `canchero subir`.",
+		"when": "Al actualizar, desplegar o revisar la app de canchas (ojo si hay torneo), probar el lector de tarjetas, o responder o cambiar con cuánta anticipación se puede cancelar una reserva."
+	},
+	"novedades": {
+		"about": "Novedades con fecha (diciembre): quién hace qué y arreglos del club. Fixture: lo arma Hugo Prado, antes Delia, que sigue solo con los textos. Lámparas / luces de la cancha 4: cambio en febrero.",
+		"when": "Al preguntar o escribir por el fixture o los textos (a quién dirigirse, Hugo o Delia), al ver la iluminación o el uso de la cancha 4, o al buscar cambios recientes y anotar una novedad nueva."
+	},
+	"torneos": {
+		"about": "Torneos: fechas y horario del torneo de verano (11 al 24 de enero, 9 a 23), fixture (lo arma Delia Funes, lo pasa los jueves). También caldera del vestuario: la mira Aníbal Soto, llave 31-B.",
+		"when": "Al consultar fechas, horarios o fixture de un torneo, o a quién pedírselo; y también, haya torneo o no, si falla la caldera, no hay agua caliente en el vestuario o se busca la llave 31-B o a Aníbal Soto."
+	},
+	"historia-dental-duna": {
+		"about": "Dental Duna: caída del 11/11 (mostradores en blanco, hora del equipo atrasada, certificado vencido, aviso automático, planilla de papel, issue 353) y capacitación (Celina Godoy, Alma Correa, grupos, guía, video, proyector, evaluación).",
+		"when": "Si a Dental Duna se le vuelven a poner en blanco los mostradores o falla el certificado; si se habla del segundo equipo o del aviso de ese cliente; al preparar o repetir su capacitación (piden otra en abril, turno tarde) o si preguntan si se cobra."
+	},
+	"farmacia-aromo": {
+		"about": "Farmacia Aromo, cliente de turnos (CT-17298): contacto Alma Correa, conector y puerto, tope diario de mensajes, apellido en el turno, carga de pacientes, feriado local, precio y pago; pantallas: panel, IP, color, voz, avisos propios, garantía, imagen vieja.",
+		"when": "Al atender un pedido, falla o consulta de Farmacia Aromo; antes de cambiar algo en su sistema, conector, mensajes o pantallas; al contactar a Alma Correa, cargar pacientes, poner avisos, ver feriados o garantía, o hablar del precio en abril."
+	},
+	"clinica-cardenal": {
+		"about": "Clínica Cardenal, cliente de turnos: contacto Joaquín Ojeda, código AR-10241, puerto del conector, tope diario de mensajes, carga de pacientes, feriado local, pago anual, apellido en el turno; y sus pantallas: panel, IP, colores, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido, falla o cambio de Clínica Cardenal; al tocar su conector, mensajes, pacientes o feriados; al hablar del precio o la renovación; al configurar o arreglar sus pantallas o cargar sus avisos; antes de publicar un cambio, que quieren ver en la copia de prueba."
+	},
+	"historia-optica-brisa": {
+		"about": "Óptica Brisa: caída del 28/10 (mostradores en blanco 81 min, cable de red flojo, aviso automático tardío, planilla de papel, issue 359, segundo equipo pendiente) y capacitación de su gente (18 personas, 4 grupos, Mirta Rolón, Olga Tévez, guía, video, evaluación).",
+		"when": "Si Óptica Brisa avisa que los mostradores quedaron en blanco o sin conexión (qué revisar primero), si se habla del aviso automático o del segundo equipo, o al preparar, repetir (piden abril, los de la tarde) o responder dudas sobre su capacitación: material, sala, proyector, costo."
+	},
+	"libreria-estuario": {
+		"about": "Librería Estuario, cliente de turnos AR-14826: contacto Ulises Zárate (interno, días), puerto del conector, tope diario de mensajes, apellido en el turno, carga de pacientes, feriado, precio; y sus pantallas: panel, color, letra, voz, avisos propios, garantía, control remoto.",
+		"when": "Al atender un pedido, falla o cambio de Librería Estuario; antes de llamar a Ulises, tocar su conector, sus mensajes o sus pantallas (imagen vieja, voz, avisos), elegir fecha para un cambio, revisar su feriado o hablar del precio."
+	},
+	"veterinaria-glicina": {
+		"about": "Veterinaria Glicina, cliente de turnos (CT-17526): contacto Celina Godoy, conector y puerto, tope de mensajes, turno con apellido, carga de pacientes, feriado, pago anual, y pantallas de sala: panel, IP, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido o falla de Veterinaria Glicina, llamar a Celina Godoy, tocar su conector, tope de mensajes o pacientes, programar cambios o feriados, hablar del precio en abril, o revisar sus pantallas (imagen vieja, avisos, garantía)."
+	},
+	"historia-laboratorio-hornero": {
+		"about": "Laboratorio Hornero: caída del 23/09 (mostradores en blanco 59 min, causa, aviso automático, planilla de papel, issue 244, segundo equipo pendiente) y capacitación de su gente (Darío Ibarra, Alma Correa, grupos, guía, video, proyector, evaluación, repetir en abril).",
+		"when": "Si Laboratorio Hornero avisa que los mostradores están en blanco o no cargan; si se habla del corte del 23/09, del aviso automático o del segundo equipo; al preparar o repetir su capacitación (abril, turno tarde), llevar material o cable, o si preguntan si se cobra."
+	},
+	"historia-gimnasio-faro": {
+		"about": "Gimnasio Faro: caída del 13/08 (mostradores en blanco 83 min, corte de internet de ellos, planilla de papel, aviso a los 2 min, issue 329, segundo equipo pendiente) y capacitación de su gente (Néstor Sosa, Elsa Juncos, grupos, guía, video, proyector, evaluación).",
+		"when": "Si Gimnasio Faro avisa que los mostradores están en blanco o sin internet, si se habla del aviso automático o del segundo equipo, o al preparar, repetir (piden abril, los de la tarde) o responder dudas sobre su capacitación, material, video o costo."
+	},
+	"residencia-lapacho": {
+		"about": "Residencia Lapacho, cliente de turnos (DM-14493): contacto Fermín Krause, puerto del conector, tope de mensajes, apellido en el turno, feriado, pacientes cargados, pago; y sus pantallas: panel, IP, color, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido, llamado o falla de Residencia Lapacho; al tocar su conector, mensajes, turnos o feriados; al hablar de precio o cobro; al cambiar o arreglar sus pantallas o cargar sus avisos (Ulises Zárate)."
+	},
+	"historia-taller-jacaranda": {
+		"about": "Taller Jacarandá: caída del 22/10 (mostradores en blanco, corte de internet del proveedor, aviso automático tardío, planilla de papel, issue 178, segundo equipo pendiente) y capacitación de su gente (Pablo Urrutia, Saúl Wernicke, grupos, guía, video, proyector, evaluación).",
+		"when": "Si Taller Jacarandá avisa que los mostradores están en blanco o sin conexión (qué revisar y en qué orden); si se habla del aviso automático o del segundo equipo; al preparar, repetir (abril, los de la tarde) o dar una capacitación allí, o si preguntan si se cobra."
+	},
+	"mutual-iguazu": {
+		"about": "Mutual Iguazú, cliente de turnos (BK-19584): contacto Teresa Yapur, puerto del conector, tope de mensajes, apellido en el turno, carga de pacientes, feriado, precio, turnos para terceros. Pantallas: IP del panel, color, letra, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido, consulta o falla de Mutual Iguazú; antes de hacerles cambios, tocar su conector, mensajes o agenda, o llamar a Teresa Yapur; si una pantalla suya muestra algo viejo o quieren pasar avisos; al hablar de precio, garantía o feriados con ellos."
+	},
+	"historia-centro-mburucuya": {
+		"about": "Centro Mburucuyá: caída del 26/09 (mostradores en blanco 67 min, corte de internet del proveedor, aviso automático a 5 min, planilla de papel, issue 288, segundo equipo pendiente) y capacitación (Saúl Wernicke, Horacio Mansilla, grupos, guía, video, proyector, evaluación).",
+		"when": "Si Centro Mburucuyá avisa que los mostradores quedaron en blanco o sin internet; si se habla del aviso automático o del segundo equipo para ellos; al preparar, repetir (piden mayo, los de la tarde) o presupuestar su capacitación, o al tratar con Darío Ibarra u Horacio Mansilla."
+	},
+	"policlinico-nogal": {
+		"about": "Policlínico Nogal, cliente de turnos (CT-17249): contacto Karina Ponce, conector y puerto, tope de mensajes por día, carga de pacientes, feriado, pago y precio, turnos para terceros; pantallas: panel, IP, color, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido o falla de Policlínico Nogal, contactar a Karina Ponce, tocar su conector, mensajes, pacientes o feriado, programar cambios, hablar del precio (mayo), o ver sus pantallas: imagen vieja, avisos entre turnos, voz, garantía."
+	},
+	"historia-escuela-orilla": {
+		"about": "Escuela Orilla: caída del 25/09 (mostradores en blanco 85 min, causa, aviso automático, issue 244, segundo equipo pendiente, pasos si se repite) y capacitación (Leandro Quiroga, Mirta Rolón, grupos, guía, video, proyector, evaluación, repetirla en abril).",
+		"when": "Si Escuela Orilla llama porque los mostradores quedan en blanco o no cargan; si se habla del aviso a los 3 minutos o del segundo equipo; al preparar, repetir o cotizar su capacitación, o tratar con Mirta Rolón o Pablo Urrutia."
+	},
+	"estudio-pampa": {
+		"about": "Estudio Pampa, cliente de turnos (AR-15433): contacto Olga Tévez, conector y puerto, tope de mensajes, apellido en el turno, carga de pacientes, feriado 26/11, precio; y sus pantallas: panel, IP, color, voz, avisos, garantía.",
+		"when": "Al llamar o atender a Estudio Pampa u Olga Tévez; al tocar su conector, tope de mensajes, pacientes, feriado o precio (abril); si falla o hay que cambiar una pantalla suya, su panel, o los avisos entre turnos que mandan a Néstor Sosa."
+	},
+	"historia-maternidad-quebracho": {
+		"about": "Maternidad Quebracho: caída del 24/11 (mostradores en blanco 17 min, pantalla que pedía datos sin parar, aviso automático tardío, planilla de papel, issue 379), qué cambió y qué quedó pendiente; y capacitación: grupos, Bautista Ferro, guía, video, proyector, evaluación.",
+		"when": "Si Maternidad Quebracho llama por mostradores en blanco o caídos (qué revisar y en qué orden), si se habla del aviso a los 4 minutos o del segundo equipo, o al preparar o repetir su capacitación (marzo, grupo de la tarde), qué llevar y qué temas reforzar."
+	},
+	"sanatorio-retama": {
+		"about": "Sanatorio Retama, cliente de turnos: contacto Gilda Lemos, código BK-18704, puerto del conector, tope de mensajes, carga de pacientes, feriado, pago trimestral y precio. Pantallas: panel y su IP, voz, color, letra, turnos a la vez, avisos propios (Olga Tévez), garantía, imagen vieja.",
+		"when": "Al atender un pedido o falla de Sanatorio Retama, llamar a Gilda, tocar su conector, mensajes, turnos o pacientes, programar cambios (días de cobro, feriado 08/08), hablar de precio, o ver algo de sus pantallas: imagen trabada, avisos, voz, garantía."
+	},
+	"historia-rehabilitacion-urunday": {
+		"about": "Rehabilitación Urunday: caída del 28/09 (mostradores en blanco, corte de internet, planilla de papel, aviso a los 5 minutos, issue 115) y capacitación de su gente (Ulises Zárate, Néstor Sosa, grupos, guía, video, proyector, evaluación).",
+		"when": "Si Urunday avisa que los mostradores quedaron en blanco o sin sistema, si se habla de su aviso automático o de un segundo equipo, o al preparar, repetir (piden mayo, los de la tarde) o consultar la capacitación de su personal."
+	},
+	"historia-peluqueria-sauce": {
+		"about": "Peluquería Sauce: caída del 25/11 (mostradores en blanco, hora del equipo atrasada, certificado que parecía vencido, aviso tardío, issue 288), qué cambió y qué quedó pendiente; y capacitación de su gente (grupos, Joaquín Ojeda, Elsa Juncos, guía, video, evaluación).",
+		"when": "Si Peluquería Sauce llama porque los mostradores quedan en blanco o falla el certificado; si otro cliente tiene la hora del equipo atrasada; al tocar su aviso automático o hablar del segundo equipo; al preparar o repetir su capacitación (la piden en mayo, con los de la tarde)."
+	},
+	"kinesiologia-timbo": {
+		"about": "Kinesiología Timbó, cliente de turnos: contacto Olga Tévez, conector y puerto, código BK-17597, tope de mensajes, apellido en el turno, carga de pacientes, feriado, pago trimestral. Pantallas: panel/IP, color, letra, voz, avisos propios (Darío Ibarra), garantía, imagen vieja.",
+		"when": "Al atender un pedido, falla o cambio de Kinesiología Timbó (se prueba antes en la copia de prueba); al contactar a Olga Tévez; al tocar su conector, mensajes, pacientes, feriado o turnos para terceros; si falla o se ajusta una pantalla o sus avisos; al hablar del precio en abril."
+	},
+	"optica-brisa": {
+		"about": "Óptica Brisa, cliente de turnos: contacto Teresa Yapur, código en planilla, puerto del conector, tope diario de mensajes, apellido en el turno, carga de pacientes, feriado, pago anual; y sus pantallas: panel, voz, colores, avisos propios, garantía.",
+		"when": "Al atender un pedido o una falla de Óptica Brisa, llamar a Teresa Yapur, tocar su conector, sus mensajes o sus pacientes, ver el feriado de su ciudad, hablar del precio o la renovación, o cambiar algo en sus pantallas: imagen vieja, avisos, voz, letra."
+	},
+	"dental-duna": {
+		"about": "Dental Duna, cliente de turnos (CT-19261): contacto Fermín Krause, conector y puerto, tope de mensajes, apellido en el turno, carga de pacientes, feriado 11/10, precio, copia de prueba. Pantallas: panel e IP, color, letra, voz, avisos propios, imagen vieja, garantía.",
+		"when": "Al tratar cualquier pedido, cambio, falla o consulta de Dental Duna: hablar con Fermín, tocar su conector, mensajes, pacientes o feriados, conversar el precio en mayo, o ajustar y arreglar sus pantallas (imagen trabada, voz, avisos entre turnos, garantía)."
+	},
+	"historia-clinica-cardenal": {
+		"about": "Clínica Cardenal: caída del 08/09 (mostradores en blanco, corte de internet del proveedor, aviso tardío, planilla de papel, issue 396, segundo equipo pendiente) y capacitación del personal (grupos, Néstor Sosa, Raquel Vera, guía, video, evaluación, repetir en abril).",
+		"when": "Si Clínica Cardenal avisa que los mostradores están en blanco o sin conexión; si se habla del aviso automático o del segundo equipo; al preparar o repetir su capacitación (abril, turno tarde), qué llevar a la sala, qué temas cuestan o si se cobra."
+	},
+	"historia-farmacia-aromo": {
+		"about": "Farmacia Aromo: caída del 05/09 (mostradores en blanco, corte de internet del proveedor, aviso tardío, planilla de papel, issue 207, segundo equipo pendiente) y capacitación de su gente (Gilda Lemos, Celina Godoy, grupos, guía, video, sala, evaluación, repetir en abril).",
+		"when": "Si Farmacia Aromo avisa que los mostradores quedaron en blanco o sin conexión; si se habla del aviso automático o del segundo equipo; al preparar, repetir o cotizar su capacitación (abril, turno tarde), o si preguntan por el material, el video o el cable del proyector."
+	},
+	"historia-libreria-estuario": {
+		"about": "Librería Estuario: caída del 07/08 (mostradores en blanco, corte de internet del proveedor, aviso automático tardío, planilla de papel, issue 279, segundo equipo pendiente) y capacitación de su gente (Leandro Quiroga, Olga Tévez, grupos, guía, video, evaluación).",
+		"when": "Si a Librería Estuario se le quedan en blanco los mostradores o se cae el sistema (qué mirar primero); si se habla del aviso automático o del segundo equipo; al preparar o repetir su capacitación (Olga la pidió para mayo), o si preguntan por material, sala o si se cobra."
+	},
+	"historia-veterinaria-glicina": {
+		"about": "Veterinaria Glicina: caída del 03/08 (mostradores en blanco 11 min, causa, aviso automático, issue 182, segundo equipo pendiente, pasos si se repite) y capacitación de su gente (Karina Ponce, Horacio Mansilla, grupos, guía, video, evaluación, repetir en marzo).",
+		"when": "Si Veterinaria Glicina llama por pantallas en blanco, caída o lentitud; si se toca su aviso automático o se habla del segundo equipo; al preparar o repetir su capacitación (marzo, turno tarde), llevar material o cable del proyector, o si preguntan si se cobra."
+	},
+	"gimnasio-faro": {
+		"about": "Gimnasio Faro, cliente de turnos (BK-16598): contacto Saúl Wernicke, conector y puerto, tope de mensajes, apellido en el turno, carga de pacientes, feriado, pago anual; pantallas: panel, IP, voz, colores, avisos propios, garantía.",
+		"when": "Al atender un pedido o falla de Gimnasio Faro, llamar a Saúl, tocar su conector, mensajes, feriados o turnos; si una pantalla suya muestra algo viejo o hay que cambiar avisos, voz o letra; antes de hablar del precio en mayo."
+	},
+	"laboratorio-hornero": {
+		"about": "Laboratorio Hornero, cliente de turnos (AR-11966): contacto Gilda Lemos, puerto del conector, tope diario de mensajes, apellido en el turno, carga de pacientes, feriado, pago anual; y sus pantallas: panel, voz, color, letra, avisos propios, garantía.",
+		"when": "Al atender un pedido, falla o consulta de Laboratorio Hornero; antes de hacerles cambios, escribirle a Gilda Lemos, tocar su conector, mensajes o turnos, revisar sus pantallas o avisos, o hablar del precio."
+	},
+	"centro-mburucuya": {
+		"about": "Centro Mburucuyá, cliente de turnos (DM-16749): contacto Celina Godoy, puerto del conector, tope de mensajes, apellido en el turno, carga de pacientes, feriado local, pago y precio; pantallas de sala: panel, IP, colores, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido, duda o falla de Centro Mburucuyá; antes de cambiarles algo (quieren verlo en la copia de prueba); al tocar su conector, mensajes, feriados o pantallas (imagen vieja, avisos, garantía); al contactar a Celina o hablar del precio en abril."
+	},
+	"taller-jacaranda": {
+		"about": "Taller Jacarandá, cliente de turnos (CT-14695): contacto Gilda Lemos, puerto del conector, tope de mensajes, apellido en el turno, carga de pacientes, feriado, pago anual, turnos para terceros; pantallas de sala: panel, color, voz, avisos propios, garantía.",
+		"when": "Al atender un pedido o falla de Taller Jacarandá, hablar con Gilda Lemos, tocar su conector, mensajes, pacientes o feriado, preparar un cambio (va antes a la copia de prueba), ver el precio en junio, o si una pantalla suya queda con imagen vieja o hay que cargar avisos."
+	},
+	"historia-residencia-lapacho": {
+		"about": "Residencia Lapacho: caída del 13/08 (mostradores en blanco, corte de internet del proveedor, aviso automático a los 4 min, issue 204, segundo equipo pendiente) y capacitación de su gente (Ulises Zárate, Alma Correa, grupos, guía, video, proyector, evaluación).",
+		"when": "Si Residencia Lapacho avisa que los mostradores están en blanco o sin conexión y hay que saber qué revisar primero; si se habla del aviso o del segundo equipo; al preparar o repetir su capacitación (marzo, los de la tarde), o si preguntan si se cobra."
+	},
+	"historia-mutual-iguazu": {
+		"about": "Mutual Iguazú: corte del 24/08 (mostradores en blanco 17 min por internet de ellos, planilla de papel, aviso a los 3 min, issue 282, segundo equipo pendiente) y capacitación de su gente (25 personas, 2 grupos, Mirta Rolón, Celina Godoy, guía, video, evaluación).",
+		"when": "Si Mutual Iguazú avisa que los mostradores quedaron en blanco o sin sistema; si se toca su aviso automático o se habla del segundo equipo; al preparar, repetir (piden marzo, los de la tarde) o cotizar su capacitación, o al buscar material, sala o contactos."
+	},
+	"escuela-orilla": {
+		"about": "Escuela Orilla, cliente de turnos (CT-17401): contacto Ulises Zárate, conector y puerto, tope de mensajes, apellido en el turno, carga de pacientes, feriado, precio anual; pantallas: panel, IP, voz, color, avisos propios, garantía.",
+		"when": "Al atender un pedido o falla de Escuela Orilla, llamar a Ulises Zárate, tocar su conector, tope de mensajes, feriado o pacientes sin par, hablar del precio (mayo), o ver sus pantallas: imagen vieja, voz, avisos, garantía."
+	},
+	"historia-policlinico-nogal": {
+		"about": "Policlínico Nogal: caída del 11/11 (mostradores en blanco, hora del equipo atrasada, certificado, aviso a los 5 minutos, issue 122, segundo equipo pendiente) y capacitación (Teresa Yapur, Horacio Mansilla, grupos, guía, video, evaluación, repetir en marzo).",
+		"when": "Si Nogal vuelve a tener mostradores en blanco o un certificado que parece vencido; si se habla del aviso automático o del segundo equipo; al preparar o repetir su capacitación (marzo, los de la tarde), llevar material o cable, o ver si se cobra."
+	},
+	"historia-estudio-pampa": {
+		"about": "Estudio Pampa: caída del 12/11 (mostradores en blanco 40 min, pantalla que pedía datos sin parar, aviso automático, planilla de papel, issue 179, segundo equipo pendiente) y capacitación (Néstor Sosa, Darío Ibarra, grupos, guía, video, evaluación, repetir en abril).",
+		"when": "Si a Estudio Pampa se le quedan los mostradores en blanco o llama Elsa Juncos: qué revisar y en qué orden. Si se habla del aviso, del segundo equipo o del issue 179. Al preparar, repetir o cobrar su capacitación, o hablar con Darío Ibarra."
+	},
+	"maternidad-quebracho": {
+		"about": "Maternidad Quebracho, cliente de turnos (DM-17648): contacto Olga Tévez, conector y puerto, tope diario de mensajes, apellido en el turno, carga de pacientes, feriado, precio; y sus 4 pantallas: panel, IP, voz, colores, avisos propios, garantía.",
+		"when": "Al atender un pedido, duda o falla de Maternidad Quebracho o de Olga Tévez; antes de hacerles cambios, tocar su conector, mensajes o feriados, o hablar de precio; si una pantalla suya falla o muestra algo viejo, o por sus avisos con Ulises Zárate."
+	},
+	"historia-sanatorio-retama": {
+		"about": "Sanatorio Retama: caída del 28/11 (mostradores en blanco 78 min, hora del equipo atrasada, certificado, aviso a los 3 min, issue 285, segundo equipo pendiente) y capacitación de su gente (Raquel Vera, Joaquín Ojeda, grupos, guía, video, evaluación, repetir en mayo).",
+		"when": "Si en Sanatorio Retama u otro cliente los mostradores quedan en blanco o un certificado parece vencido; si se habla del aviso automático o del segundo equipo; al preparar, repetir o cotizar una capacitación, la de mayo con los de la tarde, o el video para nuevos."
+	},
+	"rehabilitacion-urunday": {
+		"about": "Rehabilitación Urunday, cliente de turnos: contacto Celina Godoy, puerto del conector, código DM-14774, tope de mensajes, feriado, carga de pacientes, precio, turnos por apellido; pantallas de sala: panel, IP, colores, voz, avisos, garantía.",
+		"when": "Al llamar o atender a Rehabilitación Urunday o a Celina Godoy; al tocar su conector, mensajes, pacientes, feriados o precio (junio); si falla o hay que cambiar una pantalla, sus avisos (Raquel Vera) o su garantía."
+	},
+	"peluqueria-sauce": {
+		"about": "Peluquería Sauce, cliente de turnos: contacto Pablo Urrutia, conector y puerto, código de cliente, tope de mensajes, apellido en el turno, carga de pacientes, feriado, pago y precio; pantallas: panel, IP, colores, voz, avisos, garantía.",
+		"when": "Al atender un pedido, falla o cambio de Peluquería Sauce; antes de contactar a Pablo Urrutia, tocar su conector, tope de mensajes o feriados; al hablar de precio o cobro; si una pantalla suya falla o quieren pasar avisos (Alma Correa)."
+	},
+	"historia-kinesiologia-timbo": {
+		"about": "Kinesiología Timbó: caída del 21/10 (mostradores en blanco, hora del equipo atrasada, certificado vencido, aviso tardío, planilla de papel, issue 155, segundo equipo pendiente) y capacitación (Fermín Krause, Olga Tévez, grupos, guía, video, proyector, evaluación).",
+		"when": "Si a Timbó u otro cliente se le ponen en blanco los mostradores o falla el certificado; si se habla del aviso automático o del segundo equipo; al preparar, repetir (piden mayo, los de la tarde) o cobrar la capacitación de Timbó, o al tratar con Gilda Lemos u Olga Tévez."
+	}
+}
