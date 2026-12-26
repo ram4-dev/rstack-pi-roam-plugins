@@ -442,3 +442,38 @@ it("opens a copy of 0.5.1 as it is, and goes back to it, to 0.5.0 and to 0.4.1",
 		await server.close();
 	}
 });
+
+it("gives the Inbox what isn't read since then: whom it is from, what was said of them, and if there is older", async () => {
+	const server = await imapServer({ certs });
+	const old = mail("Clara Gómez <clara@cliente.example>", "Plano", "Uno", { To: ME }, ago(24 * 10));
+	server.arrive(old);
+	server.arrive(mail("Banco <avisos@banco.example>", "Resumen", "Hola", { To: ME }, ago(24 * 9)), "INBOX", ["\\Seen"]);
+	const p = await follow(server, folder());
+	await p.asked();
+	const from = Date.now() - 3_600_000;
+	const fresh = () => p.index.fresh(p.acc, p.inbox(), from, 50);
+	assert.deepEqual(fresh(), []);
+	const add = (raw: string, flags?: string[]) => server.arrive(raw, "INBOX", flags);
+	add(mail("Clara Gómez <clara@cliente.example>", "Re: Plano", "Dos", { To: ME, References: root(old) }, ago(0.4)));
+	add(mail("Banco <avisos@banco.example>", "Aviso", "Tres", { To: ME, "Auto-Submitted": "auto-generated" }, ago(0.3)));
+	add(mail(`Nadie <${ME}>`, "Nota mía", "Cuatro", { To: ME }, ago(0.2)));
+	add(mail("Vera <vera@casa.example>", "Ya leído", "Cinco", { To: ME }, ago(0.1)), ["\\Seen"]);
+	p.index.tell(p.acc, "avisos@banco.example", "always");
+	await p.until("both", () => fresh().length === 2);
+	assert.deepEqual(
+		fresh().map(({ row, who, said, older }) => [row.subject, row.start.trim(), who, said, older]),
+		[
+			["Aviso", "Tres", "avisos@banco.example", "always", false],
+			["Re: Plano", "Dos", "clara@cliente.example", "", true],
+		],
+	);
+	const week = Date.now() - 7 * 86_400_000;
+	assert.deepEqual(
+		["avisos@banco.example", "vera@casa.example"].map((who) => p.index.wrote(p.acc, who, week)),
+		[true, false],
+	);
+	p.index.calm(p.acc, fresh()[1]!.row.thread, Date.now());
+	assert.equal(fresh().length, 1, "put aside");
+	await p.stop();
+	await server.close?.();
+});

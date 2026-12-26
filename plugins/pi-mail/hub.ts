@@ -1,7 +1,7 @@
 // Every account of this Pi: whose it is, its connection and its copy. Whoever asks says who they are, and nothing is
 // answered about another person's.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { gotAt, plain } from "./addresses.ts";
@@ -9,6 +9,7 @@ import type { Original } from "./answer.ts";
 import type { ACTIONS, Account, Message, Reason, Row, RowsAsk, Sender, Thread, WaitRow } from "./contract.ts";
 import { cidOf } from "./decode.ts";
 import * as google from "./google.ts";
+import type { Incoming } from "./inbox.contract.ts";
 import { Index, LIMITS, type Row as Mail, type Person, type Said, type Shape, type Waits } from "./index-db.ts";
 import { Letters, type LettersKeep, type Post } from "./letters.ts";
 import { connect, type Login, Mailbox } from "./mailbox.ts";
@@ -17,6 +18,7 @@ import { picturesOf } from "./pictures.ts";
 import { plainOf, tidy } from "./plain-text.ts";
 import type { Kind } from "./provider-kinds.ts";
 import { HOSTS, KEEPS, usersOf, WAYS } from "./providers.ts";
+import { threadId } from "./route.ts";
 import { bodyPage, cleaned } from "./safe-html.ts";
 import { type MailScope, scopeOf } from "./scope.ts";
 import type { Kept } from "./store.ts";
@@ -58,6 +60,9 @@ type Attempt = Asked & {
 /** How long an act can be taken back: until then the mail server is told nothing. */
 const UNDO_MS = 8_000;
 const REFRESH_MS = 10_000;
+/** The most the Inbox gets at once, of an account. */
+const FRESH = 200;
+const KNOWN_MS = 7 * 86_400_000;
 const ATTEMPT_MS = 15 * 60_000;
 const SHOWN_MS = 2 * 60_000;
 /** Opened by a program of the person's own, these may run what is in them. */
@@ -273,6 +278,24 @@ export class Hub {
 			.sort((a, b) => b.row.at - a.row.at)
 			.slice(0, limit)
 			.map(({ open, row }) => ({ ...this.#row(row, open), waits: false, address: row.addr }));
+	}
+	/** What isn't read since `since`, one by one, for the Inbox to say what needs the person (`inbox.contract.ts`). */
+	fresh(owner: PersonId, since: number): Incoming[] {
+		return this.#mine(owner, this.#root).flatMap((open) =>
+			this.#index.fresh(open.acc, this.#places(open, "inbox"), since, FRESH).map(({ row, who, said, older }) => ({
+				...{ conversation: threadId(open.row.id, row.thread), at: row.at, who, older, mail: true, group: false },
+				// Its own name when it has one: the copy can be made again, and it is the same mail.
+				message: createHash("sha256")
+					.update(`${open.row.id} ${row.msgid || row.id}`)
+					.digest("base64url"),
+				from: `${row.who.trim() || who.split("@")[0]} (${who.split("@")[1] ?? ""})`,
+				...{ subject: row.subject, text: row.start.trim(), said: said === "" ? ("" as const) : said },
+			})),
+		);
+	}
+	/** Whether `who` had written more than a week ago. */
+	wroteBefore(owner: PersonId, who: string): boolean {
+		return this.#mine(owner, this.#root).some(({ acc }) => this.#index.wrote(acc, who, Date.now() - KNOWN_MS));
 	}
 	/** Why each one needs attention. */
 	reasons(owner: PersonId, from: WorkspaceId): { account: string; thread: string; why: Reason }[] {

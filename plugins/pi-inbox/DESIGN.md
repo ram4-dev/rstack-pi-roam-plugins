@@ -56,6 +56,17 @@ Una sola para los tres servicios (`ListRow`, `list.tsx`). El servicio da datos, 
 - **La barra y la lista** pasan por las mismas funciones, así que cuentan igual.
 - **Un collie que contestó no suma.** Pi no dice a quién le contestó, y la mayoría de las veces es a su rebaño.
 
+## Ordenar con IA
+
+- **Quién hace qué:** cada servicio da lo que no se leyó, mensaje por mensaje (`incoming.ts`, copiado como `inbox.contract.ts`). `rules.ts` decide lo seguro, `private.ts` lo que no sale y cuánto del resto, `ask.ts` lo que se le dice al modelo, `model.ts` el pedido, y `sorter.ts` el orden, los topes y las fallas.
+- **El mensaje es de un desconocido.** El modelo no tiene herramientas, ve un mensaje por vez y solo puede contestar una palabra de `LABELS`; cualquier otra cosa se descarta. El motivo que se ve lo escribimos nosotros, así que nada de afuera se repite.
+- **Una vez:** se anota antes de mandarlo. Si falla después, no se manda de nuevo y queda la regla de su servicio.
+- **Ante la duda, no toca nada.** Una conversación con algo sin clasificar, o sin leer desde antes, sigue como la dejó su servicio. Con un solo mensaje importante alcanza para que entre.
+- **`careful`:** si el modelo ve un engaño pero ese remitente ya había escrito hace más de una semana, se muestra con un aviso. Eso lo sabe Correo y no se le manda al modelo.
+- **La página** pone lo dicho encima de lo que da cada servicio (`sorted.ts`), en la lista y en el número de la barra. Los servicios no cambian: apagado, todo es como era.
+- **Lo guardado** va por huella (`nameOf`): ni direcciones ni teléfonos.
+- **La plata:** se reserva antes lo más que puede costar, sin contar con la caché. Sin precio conocido se usa el de DeepSeek.
+
 ## Sumar un servicio
 
 1. Copiar `source.web.ts` en su plugin y servir `sourceOf("<nombre>")` desde su `web.tsx`, con `compose: ([first]) => first?.value`, y contribuirle su `Source`.

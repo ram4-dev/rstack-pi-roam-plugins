@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3]
+
+- Con **Ordenar con IA** prendido en Inbox 0.6.0, le pasa lo que no leíste desde ese momento. Apagado, nada cambia.
+
 ## [0.6.2]
 
 - **Listo** también marca el mail como leído, acá y en el servidor. **Deshacer** lo vuelve a no leído.

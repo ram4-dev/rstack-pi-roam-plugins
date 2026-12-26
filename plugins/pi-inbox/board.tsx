@@ -38,6 +38,7 @@ import { type InboxRoute, ofPane, paneName } from "./route.ts";
 import { useRowRoom } from "./row-room.ts";
 import { AGENTS, MAIL } from "./services.ts";
 import type { SourceAccount, SourceAsk } from "./source.web.ts";
+import { useSorting } from "./use-sorting.ts";
 
 type Stored = { readonly [key: string]: never } & { readonly tree: PaneNode };
 const Tabs = plugin(inboxPlugin.name).pageSlot<Stored>("tabs", { initial: { tree: paneTree([]) } as Stored });
@@ -51,6 +52,8 @@ const DID = {
 	always: "didAlways",
 	read: "didRead",
 	unread: "didUnread",
+	important: "didImportant",
+	unimportant: "didUnimportant",
 } as const;
 
 const ATTENTION: SourceAsk = { view: "waits", words: "", limit: 500, people: [] };
@@ -115,9 +118,15 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const narrowTo = (part: Partial<Filter>) => setFilter((before) => ({ ...before, limit: PAGE, ...part }));
 	const { view, words, limit } = filter;
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
-	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }));
+	const sorting = useSorting();
+	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }), sorting.verdicts);
 	/** Asked for apart: however old, all of it is on top. */
-	const { answers: attention, feeds: more } = useAnswers(workspace, services, () => ({ ask: ATTENTION }));
+	const { answers: attention, feeds: more } = useAnswers(
+		workspace,
+		services,
+		() => ({ ask: ATTENTION }),
+		sorting.verdicts,
+	);
 	/** Each row that was seen: what a tab is called and where its answer goes out, also once it left the list. */
 	const [known, setKnown] = useState<Readonly<Record<string, Row>>>({});
 	useEffect(() => {
@@ -177,7 +186,13 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	useEffect(() => {
 		if (shown !== undefined && !whole.current?.contains(document.activeElement)) whole.current?.focus();
 	}, [shown]);
-	const doIt = useDo(services, answers);
+	const doOther = useDo(services, answers);
+	const doIt = async (row: Row, what: Act): Promise<() => Promise<void>> => {
+		if (what !== "important" && what !== "unimportant") return doOther(row, what);
+		const say = (important: boolean) => sorting.correct({ source: row.source, conversation: row.id, important });
+		await say(what === "important");
+		return () => say(what !== "important");
+	};
 	const failed = (act: Act | "closed") => (error: unknown) =>
 		setDid({ act, says: error instanceof Error ? error.message : String(error) });
 	const act = (row: Row, what: Act) =>
@@ -247,6 +262,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 			}}
 			open={at.kind === "open" ? `${at.source} ${at.id}` : ""}
 			services={services}
+			sorting={sorting}
 			workspace={workspace}
 		/>
 	);

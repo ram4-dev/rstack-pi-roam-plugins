@@ -83,7 +83,7 @@ Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes n
 - **Una persona:** `signs.ts` separa avisos y listas por sus encabezados. `sender.ts` decide si quien nunca recibió un mail tuyo parece una persona, sumando señales: descarta con dos en contra, una de ellas propia de un programa; con menos, es un primer contacto. «Le escribiste» sale de Para y Cc de todos los Enviados, de todas tus cuentas.
 - **iCloud** no tiene una marca propia. No se intenta adivinar qué aviso importa: ningún encabezado lo dice, y el texto no se lee.
 - **Abrirlo** es el `\Seen` del servidor, venga de donde venga. Volver a marcarlo como no leído lo trae otra vez aunque sea viejo o estuviera en **Listo** (`risen`).
-- **Listo** no marca el mail como leído: solo se guarda acá (`calm`).
+- **Listo** se guarda acá (`calm`) y marca el mail como leído en el servidor.
 - **Se cuenta una vez** por cambio, para la barra y para todas las páginas.
 
 ## Cambiar la copia sin volver a bajarla
@@ -101,6 +101,8 @@ Lo importante sin abrir, y no lo que falta contestar: muchos mails importantes n
 ## Para el Inbox
 
 `source.web.ts` es una copia del contrato común de Inbox. El contrato del escritorio está en su versión 4, que solo suma; las anteriores se siguen aceptando. Lo que usan los agentes no cambió.
+
+`inbox.contract.ts` le da al servidor de Inbox lo que no se leyó, solo mientras la persona tiene prendido **Ordenar con IA** ahí. Correo no le manda nada a nadie.
 
 ## Servidor chico
 

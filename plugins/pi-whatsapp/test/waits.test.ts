@@ -213,3 +213,45 @@ it("finds a row by who, by words, and keeps all of it through a restart", async 
 	const carla = p.line().copy.row(CARLA)!;
 	assert.deepEqual([carla.waits, carla.unread, carla.since > 0], [false, 1, true]);
 });
+
+it("gives the Inbox each message not read since then, one by one, with no number, card or quote in it", async (t) => {
+	const p = await linked(t);
+	const from = Date.now() - 1_000;
+	const fresh = (since = from) => p.line().copy.fresh(since, 50);
+	assert.deepEqual(fresh(), [], "nothing of before");
+	const CLUB = "120363000000000009@g.us";
+	const named = { contextInfo: { mentionedJid: [ME] } };
+	await p.out.arrive(message(ANA, "¿Venís?", { id: "F1", ago: -1 }));
+	await p.out.arrive(message(CARLA, "Hola", { id: "F2", ago: -2 }));
+	await p.out.arrive(
+		message(
+			CLUB,
+			{ extendedTextMessage: { text: `@${ME.split("@")[0]} y @${BRUNO.split("@")[0]}, ¿van?`, ...named } },
+			{ who: ANA, id: "F3", ago: -3 },
+		),
+	);
+	const vcard = "BEGIN:VCARD\nTEL:+54 9 11 5555-0101\nEND:VCARD";
+	await p.out.arrive(message(CARLA, { contactMessage: { displayName: "Juan", vcard } }, { id: "F4", ago: -4 }));
+	// Muted, and archived: neither is given.
+	await p.out.arrive(message(GROUP, "¿Quién va?", { who: ANA, id: "F5", ago: -5 }));
+	await p.out.arrive(message(BRUNO, "¿Estás?", { id: "F6", ago: -6 }));
+	const all = fresh();
+	assert.deepEqual(
+		all.map(({ message, from, text, group, older }) => [message.split(" ")[1], from, text, group, older]),
+		[
+			["F4", "", "", false, false],
+			["F3", "Ana Ríos", "@you y @somebody, ¿van?", true, false],
+			["F2", "", "Hola", false, false],
+			// One from before isn't read there either.
+			["F1", "Ana Ríos", "¿Venís?", false, true],
+		],
+	);
+	assert.ok(all.every(({ mail, subject, said }) => !mail && subject === "" && said === ""));
+	p.line().settle(ANA, true);
+	assert.ok(!fresh().some(({ conversation }) => conversation === ANA), "put aside");
+	await p.line().mute(CARLA, Date.now() + 3_600_000);
+	assert.deepEqual(
+		fresh().map(({ conversation }) => conversation),
+		[CLUB],
+	);
+});

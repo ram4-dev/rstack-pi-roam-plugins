@@ -82,11 +82,13 @@ const Feed: Source["Feed"] = ({ workspace, ask, instead = false, onAnswer }) => 
 			also: [unread ? "read" : "unread", ...(waits || first ? (["always"] as const) : [])],
 		};
 	};
+	/** Read whatever else is so: it is asked for. */
+	const unsent = held?.data.letters.some(asksPerson) === true;
 	const loaded = ask.limit === 0 || accounts.length === 0 || page !== undefined;
 	const [first] = accounts;
 	const answer: SourceAnswer = {
 		// One that didn't go needs its person as much as an account does.
-		state: !loaded ? "starting" : held?.data.letters.some(asksPerson) ? "stopped" : stateOf(ready, accounts),
+		state: !loaded ? "starting" : unsent ? "stopped" : stateOf(ready, accounts),
 		...{ rows: page?.rows.map(rowOf) ?? [], more: page?.more ?? false, waits },
 		firsts: { count: held?.data.firsts ?? 0, rows: firstRows.map(rowOf) },
 		account: accounts.length === 1 ? { name: first!.name, address: first!.address } : { name: "", address: "" },

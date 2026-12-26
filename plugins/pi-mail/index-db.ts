@@ -816,6 +816,43 @@ export class Index {
 		this.#often = undefined;
 		return [...found.values()];
 	}
+	/**
+	 * What isn't read in `inbox` and came at `from` or later, with who it is by and whether something older isn't read in
+	 * its conversation. Left out: the person's own, what was put aside, and what is still being asked about (`sign`).
+	 */
+	fresh(
+		acc: number,
+		inbox: readonly number[],
+		from: number,
+		limit: number,
+	): readonly { readonly row: Row; readonly who: string; readonly said: Said; readonly older: boolean }[] {
+		const month = Date.now() - WAITS_MS;
+		return inbox
+			.flatMap((place) =>
+				this.#all<Row & { known: string | null; older: number }>(
+					`select msg.*, trace.who known, exists (
+						select 1 from msg old where old.place = msg.place and old.thread = msg.thread and old.seen = 0 and old.deleted = 0
+						and old.at < ?2 and old.at > max(?3, coalesce(calm.at, 0))
+					) older
+					from msg left join sign on sign.msg = msg.id left join trace on trace.msg = msg.id
+					left join calm on calm.acc = msg.acc and calm.thread = msg.thread
+					where place = ?1 and deleted = 0 and seen = 0 and msg.at >= ?2 and msg.at > coalesce(calm.at, 0)
+					and start <> '' and trace.who is not null and coalesce(by, '') <> 'own'
+					order by msg.at desc limit ?4`,
+					...[place, from, month, limit],
+				),
+			)
+			.map(({ known, older, ...row }) => {
+				const who = known ?? plain(row.addr);
+				return { row, who, said: this.said(acc, who), older: older === 1 };
+			});
+	}
+	/** Whether `who` had written to that account before `at`. */
+	wrote(acc: number, who: string, at: number): boolean {
+		return (
+			this.#get("select 1 from msg where acc = ? and lower(addr) = ? and at < ? limit 1", acc, who, at) !== undefined
+		);
+	}
 	/** How many mails, and conversations, of each who writes: only counted if somebody new did. */
 	#often: ReadonlyMap<string, { readonly mails: number; readonly threads: number }> | undefined;
 	#seems(

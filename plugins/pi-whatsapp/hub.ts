@@ -7,6 +7,7 @@ import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Line as Status } from "./contract.ts";
 import { Copy } from "./copy.ts";
+import type { Incoming } from "./inbox.contract.ts";
 import { Line, world } from "./line.ts";
 import type { Kept } from "./store.ts";
 import { type Trouble, WhatsappError } from "./trouble.ts";
@@ -21,6 +22,8 @@ export type Keep = {
 	readonly hide: (secret: Buffer) => Promise<string>;
 	readonly forget: (token: string) => Promise<void>;
 };
+/** The most the Inbox gets at once. */
+const FRESH = 200;
 type Open = { row: Kept; readonly line: Line };
 const NONE: Status = { state: "off", name: "", phone: "", unread: 0, filling: false };
 
@@ -90,6 +93,10 @@ export class Hub {
 	}
 	waiting(owner: PersonId): number {
 		return this.#open.get(owner)?.line.waiting ?? 0;
+	}
+	/** What isn't read since `since`, for the Inbox to say what needs the person (`inbox.contract.ts`). */
+	fresh(owner: PersonId, since: number): Incoming[] {
+		return this.#open.get(owner)?.line.copy.fresh(since, FRESH) ?? [];
 	}
 	line(owner: PersonId): Line {
 		const open = this.#open.get(owner);

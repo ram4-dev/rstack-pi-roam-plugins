@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, stat
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Chat, Found, Item, Kind, Row as Listed, RowsAsk, View } from "./contract.ts";
+import type { Incoming } from "./inbox.contract.ts";
 import { KEYS_SHAPE } from "./keys.ts";
 import { dropSpare, rescued, widen } from "./shape.ts";
 import { WhatsappError } from "./trouble.ts";
@@ -79,12 +80,16 @@ export type Message = Said & {
 	readonly named?: boolean;
 };
 type Row = Record<string, string | number | null>;
+/** Those whose words are of whoever sent them. */
+const WORDS: ReadonlySet<Kind> = new Set(["text", "image", "video", "document", "poll"]);
 
 export class Copy {
 	readonly db: DatabaseSync;
 	readonly #files: string;
 	readonly #path: string;
 	readonly #alias = new Map<string, string>();
+	/** The person's own name there, once it is known. */
+	me = "";
 	/** Whether what 0.2.0 adds is in the disk, and not only in memory. */
 	readonly whole: boolean;
 
@@ -461,6 +466,31 @@ export class Copy {
 		};
 	}
 
+	/**
+	 * Each message that isn't read, came at `since` or later and may need the person, for the Inbox to say so
+	 * (`inbox.contract.ts`). Nothing of a chat that is muted or archived, or was looked at here.
+	 */
+	fresh(since: number, limit: number): Incoming[] {
+		return this.#all(
+			`select * from (
+				select m.id, m.chat, m.at, m.n, m.sender, m.kind, m.text, w.since > 0 and w.since < ?1 and w.since > coalesce(w.settled, 0) as older,
+				c.unread, row_number() over (partition by m.chat order by m.at desc, m.n desc) as nth
+				from msg m join chat c on c.jid = m.chat left join wait w on w.jid = c.jid
+				where m.at >= ?1 and m.mine = 0 and m.at > coalesce(w.settled, 0) and c.unread <> 0 and c.archived = 0 and c.muted < ?2
+			) where unread < 0 or nth <= unread order by at desc, n desc limit ?3`,
+			...[since, Date.now(), limit],
+		).map((row): Incoming => {
+			const [chat, sender] = [row.chat as string, row.sender as string];
+			const name = this.nameOf(sender);
+			return {
+				...{ conversation: chat, message: `${chat} ${row.id}`, at: row.at as number, who: chat, subject: "" },
+				from: /^(?:\+\d|…$)/.test(name) ? "" : name,
+				// A card or a place is somebody's number or address.
+				text: WORDS.has(row.kind as Kind) ? this.#named(row.text as string, true) : "",
+				...{ mail: false, group: isGroup(chat), said: "", older: row.older === 1 },
+			};
+		});
+	}
 	row(chat: string): Listed | undefined {
 		const row = this.#get(`${COLUMNS} where c.jid = ?`, ...this.#now(), this.is(chat));
 		return row === undefined ? undefined : this.#row(row);
@@ -537,14 +567,18 @@ export class Copy {
 		};
 	}
 	/** `@5491100000000`, how a mention travels, as the name it stands for. */
-	#named(text: string): string {
+	#named(text: string, aside = false): string {
 		return text.replace(/@(\d{6,20})\b/g, (whole, digits: string) => {
+			if (aside) return this.#isMe(digits) ? "@you" : "@somebody";
 			for (const end of ["@s.whatsapp.net", "@lid"]) {
 				const jid = this.is(digits + end);
 				if (this.#get("select 1 from person where jid = ?", jid) !== undefined) return `@${this.nameOf(jid)}`;
 			}
 			return whole;
 		});
+	}
+	#isMe(digits: string): boolean {
+		return ["@s.whatsapp.net", "@lid"].some((end) => this.is(digits + end) === this.me);
 	}
 	about(jid: string): { name: string; archived: boolean; closed: boolean; fades: number } | undefined {
 		const row = this.#get("select archived, closed, fades from chat where jid = ?", this.is(jid));

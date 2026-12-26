@@ -215,11 +215,11 @@ it(
 					assert.equal((await answers(session, 2)).at(-1), "Sigo.");
 				}
 			}, context);
-			// Automations isn't here to read what it is offered; nor is Agent access until it is.
+			// Automations and the Inbox aren't here to read what they are offered; nor is Agent access until it is.
 			assert.deepEqual(
 				server.errors.filter(
 					(error) =>
-						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.)/.test(
+						!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|inbox\.incoming|agent-access\.)/.test(
 							inspect(error, { depth: 5 }),
 						),
 				),

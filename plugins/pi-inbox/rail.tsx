@@ -13,6 +13,7 @@ import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { AGENTS } from "./services.ts";
 import type { SourceAnswer } from "./source.web.ts";
+import { useSorting } from "./use-sorting.ts";
 
 /** Its mark is how the bar knows its row in the tree, to leave it out there. */
 export const DeskIcon = () => <InboxIcon data-inbox-icon="" />;
@@ -41,13 +42,14 @@ function Entry({ root, desk, model }: Props & { readonly desk: ThingId }) {
 	const links = useLinks();
 	const { services } = useServices(root);
 	const broke = useRequestsBroke();
-	const { answers, feeds } = useAnswers(root, services, (id, state) =>
+	const { verdicts } = useSorting();
+	const count = (id: string, state: SourceAnswer["state"] | undefined) =>
 		// What was put aside, or is said twice, is known by its rows.
 		services.find((each) => each.id === id)?.source.asides === true
 			? { ask: { ...COUNT, limit: REQUESTS }, instead: true }
 			: // One that needs its person keeps its entry: that is where it is put right.
-				{ ask: COUNT, instead: state !== "off" && state !== "stopped" },
-	);
+				{ ask: COUNT, instead: state !== "off" && state !== "stopped" };
+	const { answers, feeds } = useAnswers(root, services, count, verdicts);
 	/** The desk as a row of the bar would be: how the bar knows what the main area shows. */
 	const row = useMemo<RailRow>(
 		() => ({
