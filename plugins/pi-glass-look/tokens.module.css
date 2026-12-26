@@ -24,32 +24,75 @@
 	--glass-line: light-dark(#c6c6d8, #2b2d39);
 	--glass-edge-line: light-dark(#7c7d95, #74778c);
 	--glass-text: light-dark(#101018, #ffffff);
-	--glass-quiet: light-dark(#434556, #cdcfda);
-	--glass-blue: light-dark(#2413f0, #a9a4ff);
+	--glass-quiet: light-dark(#3a3c4b, #cdcfda);
+	--glass-blue: light-dark(#2413f0, #b5b1ff);
 	--glass-block: #2e1ff5;
 	--glass-block-lit: #4537ff;
 	--glass-waits: light-dark(#c4170f, #ff6b5e);
 	--glass-on-waits: light-dark(#ffffff, #1b0705);
 
 	/* A row not read yet, and one that waits: two steps of the same contrast. */
-	--glass-new: light-dark(#d9d6f5, #20212f);
-	--glass-needs: light-dark(#c9c5f6, #302f4d);
+	--glass-new: light-dark(rgb(84 68 255 / 0.07), rgb(150 144 255 / 0.11));
+	--glass-needs: light-dark(rgb(84 68 255 / 0.13), rgb(150 144 255 / 0.22));
+
+	/*
+	 * What is behind everything, so there is something to see through: four lights over the ground. Every text reads over
+	 * them at any point of the window (`tokens.test.ts`).
+	 */
+	--glass-glow-blue: light-dark(rgb(132 120 255 / 0.42), rgb(78 62 255 / 0.42));
+	--glass-glow-sky: light-dark(rgb(108 196 255 / 0.4), rgb(0 138 190 / 0.27));
+	--glass-glow-violet: light-dark(rgb(196 140 255 / 0.34), rgb(146 64 230 / 0.27));
+	--glass-glow-plum: light-dark(rgb(255 168 214 / 0.34), rgb(196 62 160 / 0.23));
+	--glass-ambient:
+		radial-gradient(52% 62% at 0% 0%, var(--glass-glow-blue), transparent),
+		radial-gradient(46% 58% at 4% 104%, var(--glass-glow-sky), transparent),
+		radial-gradient(50% 56% at 104% -6%, var(--glass-glow-violet), transparent),
+		radial-gradient(58% 52% at 72% 110%, var(--glass-glow-plum), transparent);
 
 	/* The piece itself: what tints it, how much, and the firm color of the same glass with nothing behind. */
-	--glass-tint: light-dark(rgb(252 252 255 / 0.8), rgb(21 22 31 / 0.74));
+	--glass-tint: light-dark(rgb(252 252 255 / 0.76), rgb(19 20 30 / 0.72));
+	/* The field is thinner than a menu or a window: it has few words, and a chat going by. */
+	--glass-tint-thin: light-dark(rgb(250 250 255 / 0.6), rgb(19 20 30 / 0.62));
 	--glass-panel: light-dark(#fafafe, #14151d);
+	/* The words on it: the less it tints, the further from it they have to be. */
+	--glass-quiet-on: light-dark(#2b2c3b, #f0f1f8);
+	--glass-blue-on: light-dark(#1a0db0, #cbc8ff);
+	--glass-negative-on: light-dark(#8f0f09, #ffbab2);
+	--glass-positive-on: light-dark(#084a26, #8fe8b1);
+	/* The rail and the panels: nothing moves behind them, so they let the lights through with no filter. */
+	--glass-pane: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
+	--glass-pane-lit: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.055));
+	/* What is read in a block of its own, over the lights. */
+	--glass-sheet: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.05));
 	--glass-fill: light-dark(rgb(24 20 80 / 0.07), rgb(255 255 255 / 0.1));
 	--glass-fill-more: light-dark(rgb(24 20 80 / 0.12), rgb(255 255 255 / 0.17));
 	--glass-seat: light-dark(#ffffff, rgb(255 255 255 / 0.18));
-	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.5));
+	--glass-lit: light-dark(#ffffff, rgb(255 255 255 / 0.62));
 	--glass-side: light-dark(rgb(58 50 140 / 0.16), rgb(255 255 255 / 0.09));
-	--glass-back: light-dark(rgb(58 50 140 / 0.34), rgb(255 255 255 / 0.24));
+	--glass-back: light-dark(rgb(58 50 140 / 0.34), rgb(255 255 255 / 0.32));
+	/*
+	 * The rim: the light comes in above, to the left, runs along the edge, gathers inside it and leaves below, to the
+	 * right. Painted once, with no filter: where the browser can't bend what is behind, this is what says "thick glass".
+	 */
+	--glass-rim:
+		inset 0 0 0 0.5px var(--glass-side), inset 1.5px 1.5px 1px -1px var(--glass-lit),
+		inset -1.5px -1.5px 1px -1px var(--glass-back), inset 4px 5px 6px -5px var(--glass-lit),
+		inset -4px -5px 6px -5px var(--glass-back),
+		inset 0 0 7px 1px light-dark(rgb(70 60 160 / 0.1), rgb(0 0 0 / 0.24)),
+		inset 0 0 22px 2px light-dark(rgb(255 255 255 / 0.75), rgb(196 192 255 / 0.13));
 	--glass-shadow:
 		0 1px 2px light-dark(rgb(40 34 110 / 0.13), rgb(0 0 0 / 0.4)), 0 14px 40px -12px
 		light-dark(rgb(40 34 110 / 0.3), rgb(0 0 0 / 0.8));
 	--glass-shadow-high:
 		0 2px 6px light-dark(rgb(40 34 110 / 0.15), rgb(0 0 0 / 0.4)), 0 30px 80px -16px
 		light-dark(rgb(40 34 110 / 0.5), rgb(0 0 0 / 0.95));
+
+	/*
+	 * What a piece does to what is behind it: frosts it, and gives it light and color. The gain is cut at white before
+	 * the tint goes on, so the worst that a word can have behind it is the tint over white, with gain or without. On the
+	 * light theme the same, upside down: the gain is on what is dark.
+	 */
+	--glass-gain: saturate(1.7) invert(1) brightness(2) invert(1);
 
 	/* RAM4's look, where it is on too: its corners and the colors it keeps for its own pieces. */
 	--ram4-corner: 14px;
@@ -138,9 +181,9 @@
 	--semantic-color-background-fill-inverse: var(--glass-text);
 	--semantic-color-text-on-inverse-fill: var(--glass-ground);
 
-	--semantic-color-text-positive: light-dark(#0b5c2f, #7fdca2);
+	--semantic-color-text-positive: light-dark(#0a552b, #7fdca2);
 	--semantic-color-text-warning: light-dark(#6b4200, #f6cf7a);
-	--semantic-color-text-negative: light-dark(#a3130c, #ff9d93);
+	--semantic-color-text-negative: light-dark(#96100a, #ffa9a0);
 
 	--semantic-color-text-code: var(--glass-text);
 	--semantic-color-text-code-comment: var(--glass-quiet);
@@ -157,6 +200,16 @@
 
 	accent-color: var(--glass-block);
 	background: var(--glass-ground);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:root:root:root:root:not([data-color-scheme="light"]) {
+		--glass-gain: saturate(1.7) brightness(2.2);
+	}
+}
+
+:root:root:root:root:root[data-color-scheme="dark"] {
+	--glass-gain: saturate(1.7) brightness(2.2);
 }
 
 @media (prefers-contrast: more) {

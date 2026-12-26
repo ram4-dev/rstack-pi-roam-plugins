@@ -26,35 +26,83 @@ function color(name: string, theme: 0 | 1): { readonly rgb: Rgb; readonly alpha:
 const TEXTS = ["glass-text", "glass-quiet", "glass-blue", "semantic-color-text-negative"];
 const STATES = ["semantic-color-text-positive", "semantic-color-text-warning"];
 const CODE = ["keyword", "function", "string", "number", "type"].map((name) => `semantic-color-text-code-${name}`);
+/** What says something on a menu, a window or the band, and on the field, which is thinner. */
+const ON_GLASS = ["quiet-on", "blue-on", "negative-on", "positive-on"].map((name) => `glass-${name}`);
+const ON_THICK = ["glass-text", "glass-quiet", "semantic-color-text-warning", ...ON_GLASS];
+const ON_THIN = ["glass-text", "glass-quiet-on"];
+const PURE = [0, 255].flatMap((r) => [0, 255].flatMap((g) => [0, 255].map((b): Rgb => [r, g, b])));
+
+/** The page's lights (`--glass-ambient`): each an ellipse of a color that goes out evenly to its edge. */
+const LIGHTS = [
+	...TOKENS.matchAll(
+		/radial-gradient\(([\d.]+)% ([\d.]+)% at (-?[\d.]+)% (-?[\d.]+)%, var\(--([\w-]+)\), transparent\)/g,
+	),
+].map(([, w, h, x, y, name = ""]) => ({ w: Number(w), h: Number(h), x: Number(x), y: Number(y), name }));
+
+/** The ground at every point of a window, the first light on top. */
+function grounds(theme: 0 | 1): readonly Rgb[] {
+	const lights = LIGHTS.map((each) => ({ ...each, ...color(each.name, theme) })).reverse();
+	const steps = Array.from({ length: 41 }, (_, n) => n * 2.5);
+	return steps.flatMap((x) =>
+		steps.map((y) =>
+			lights.reduce<Rgb>((under, { rgb, alpha, ...at }) => {
+				const out = Math.hypot((x - at.x) / at.w, (y - at.y) / at.h);
+				return over(rgb, alpha * Math.max(0, 1 - out), under);
+			}, color("glass-ground", theme).rgb),
+		),
+	);
+}
 
 for (const [theme, name] of [
 	[0, "light"],
 	[1, "dark"],
 ] as const) {
+	const reads = (text: string, ground: Rgb, where: string) => {
+		const found = contrast(color(text, theme).rgb, ground);
+		assert.ok(found >= 4.5, `${text} on ${where} (${ground.map(Math.round)}): ${found.toFixed(2)}`);
+	};
+
 	it(`every text reads on every firm ground, ${name}`, () => {
 		for (const ground of ["glass-ground", "glass-firm", "glass-panel"])
-			for (const text of [...TEXTS, ...STATES, ...CODE]) {
-				const reads = contrast(color(text, theme).rgb, color(ground, theme).rgb);
-				assert.ok(reads >= 4.5, `${text} on ${ground}: ${reads.toFixed(2)}`);
-			}
-		for (const text of ["glass-text", "glass-quiet"]) {
-			const reads = contrast(color(text, theme).rgb, color("glass-raised", theme).rgb);
-			assert.ok(reads >= 4.5, `${text} on glass-raised: ${reads.toFixed(2)}`);
-		}
+			for (const text of [...TEXTS, ...STATES, ...CODE]) reads(text, color(ground, theme).rgb, ground);
+		for (const text of ["glass-text", "glass-quiet"]) reads(text, color("glass-raised", theme).rgb, "glass-raised");
 		const waits = contrast(color("glass-on-waits", theme).rgb, color("glass-waits", theme).rgb);
 		assert.ok(waits >= 4.5, `what waits: ${waits.toFixed(2)}`);
 	});
 
-	// The frost gives an even color, never a purer one than what is behind: the pure ones are the worst there is.
+	it(`every text reads over the page's lights, alone and on what lets them through, ${name}`, () => {
+		assert.equal(LIGHTS.length, 4);
+		for (const ground of grounds(theme)) {
+			for (const text of [...TEXTS, ...STATES]) reads(text, ground, "the lights");
+			for (const [veils, texts] of [
+				[["glass-pane"], [...TEXTS, ...STATES]],
+				[
+					["glass-pane", "glass-pane-lit"],
+					[...TEXTS, ...STATES],
+				],
+				[["glass-sheet"], ["glass-text", "glass-quiet", ...CODE]],
+				[["glass-new"], ["glass-text", "glass-quiet"]],
+				[["glass-needs"], ["glass-text", "glass-quiet"]],
+			] as const) {
+				const veiled = veils.reduce(
+					(under, veil) => over(color(veil, theme).rgb, color(veil, theme).alpha, under),
+					ground,
+				);
+				for (const text of texts) reads(text, veiled, veils.join(" and "));
+			}
+		}
+	});
+
+	// The frost gives an even color, never a purer one than what is behind: the pure ones are the worst there is. The gain
+	// (`--glass-gain`) is cut at them too, before the tint goes on.
 	it(`the words on glass read over any color, ${name}`, () => {
-		const tint = color("glass-tint", theme);
-		for (const r of [0, 255])
-			for (const g of [0, 255])
-				for (const b of [0, 255])
-					for (const text of ["glass-text", "glass-quiet"]) {
-						const reads = contrast(color(text, theme).rgb, over(tint.rgb, tint.alpha, [r, g, b]));
-						assert.ok(reads >= 4.5, `${text} over ${r} ${g} ${b}: ${reads.toFixed(2)}`);
-					}
+		for (const [tint, texts] of [
+			["glass-tint", ON_THICK],
+			["glass-tint-thin", ON_THIN],
+		] as const)
+			for (const behind of PURE)
+				for (const text of texts)
+					reads(text, over(color(tint, theme).rgb, color(tint, theme).alpha, behind), `${tint} over ${behind}`);
 	});
 }
 

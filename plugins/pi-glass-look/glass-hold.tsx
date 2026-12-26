@@ -2,7 +2,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useState } from "react";
 import { GlassAmount } from "./amount.ts";
 import { type Step, watchFrames } from "./budget.ts";
-import { placeGlass } from "./place-glass.ts";
+import { canBend, placeGlass } from "./place-glass.ts";
 
 /** Who asked the system for less transparency or more contrast has none, whatever the setting says. */
 const FIRM = "(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)";
@@ -18,14 +18,7 @@ export function GlassHold() {
 			setStep("lens");
 			return;
 		}
-		let now: Step = "lens";
-		return watchFrames(
-			() => now,
-			(next) => {
-				now = next;
-				setStep(next);
-			},
-		);
+		return watchFrames(canBend(), setStep);
 	}, [amount, solid]);
 	const worn = solid ? "solid" : step;
 	useEffect(() => placeGlass(worn), [worn]);
