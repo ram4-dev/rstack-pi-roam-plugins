@@ -115,13 +115,10 @@ it(
 			);
 			assert.equal(machines[ovh]!.priority, "high");
 			assert.deepEqual(await changed(), []);
-			// A place kept before the update still counts, and a machine can be given its own limit.
+			// A place kept before the update still counts, and a machine let in has no number of its own: its CPU and RAM say.
 			assert.equal((await listed()).find(({ name }) => name === "ovh")!.sessions, 1);
 			await allow(untouched);
-			await eventually(
-				"its limit",
-				async () => (await listed()).find(({ name }) => name === "untouched")!.limit === 8,
-			);
+			assert.equal((await listed()).find(({ name }) => name === "untouched")!.limit, null);
 		});
 	},
 );

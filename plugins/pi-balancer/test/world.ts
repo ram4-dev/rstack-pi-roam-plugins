@@ -136,7 +136,8 @@ export const ask = (asked: OpenArgs = {}) =>
 	asAgents(asker, (use, ctx) => use.open({ workspace: home, name: "Asked", ...asked }, ctx));
 /** Opens a session as the asker's agents, or not at all. */
 export const open = async (asked: OpenArgs = {}): Promise<Opened> => {
-	const answer = await ask({ name: "Opened", queue: false, ...asked });
+	// One from before the queue doesn't know of it, and says no at once anyway.
+	const answer = await ask({ name: "Opened", ...(kind === BalancerKind ? { queue: false } : {}), ...asked });
 	if (answer.opened === "queued") throw new Error("it waits");
 	return answer;
 };
