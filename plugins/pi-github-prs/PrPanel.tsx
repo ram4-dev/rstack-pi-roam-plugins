@@ -1,5 +1,5 @@
 import { Dropdown, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
-import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type EpochMs } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ChevronRightIcon,
@@ -7,17 +7,30 @@ import {
 	OpenInNewIcon,
 	RefreshIcon,
 	SheetFrame,
+	useHost,
 	useMessageText,
+	useRegistry,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AskSession } from "./AskSession.tsx";
+import { AskerRegistry } from "./asker.web.ts";
 import { CallError, type Texts, useCall, useT, wordsOf } from "./calls.ts";
-import type { Draft, MergeArgs, Merged, Readiness, Ref, Snapshot, Submitted } from "./contract.ts";
+import {
+	type Draft,
+	type MergeArgs,
+	type Merged,
+	PrReviewText,
+	type Readiness,
+	type Ref,
+	type Snapshot,
+	type Submitted,
+} from "./contract.ts";
 import { commentLine, parsePatch, startsFor } from "./diff.ts";
 import { keptSnapshot } from "./kept.ts";
 import { MergeCard } from "./MergeCard.tsx";
+import { messages } from "./messages.ts";
 import styles from "./panel.module.css";
 import { Act, capital, Prose, StateIcon, toneOf } from "./parts.tsx";
 import { type PrRef, parsePr, prName } from "./pr-route.ts";
@@ -51,6 +64,7 @@ const tabs = ["tabOverview", "tabChecks", "tabFiles"] as const;
 type Tab = (typeof tabs)[number];
 type File = Snapshot["files"][number];
 type Comment = Snapshot["comments"][number];
+const REVIEWED = [{ id: "reviewed", says: messages.message("idea_reviewed") }] as const;
 const overviewAnchor: Anchor = { path: null, startLine: null, line: null, side: null };
 const number = Intl.NumberFormat();
 /** How long a load goes on before it says that it is slow. */
@@ -576,6 +590,8 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 		sent?: string;
 	} | null>(null);
 	const sheet = useSheet();
+	const host = useHost();
+	const asker = useRegistry(AskerRegistry);
 	// The sent review being handed to a session.
 	const [asking, setAsking] = useState("");
 	// The pending comment whose new line is being chosen.
@@ -1132,7 +1148,27 @@ function PrView({ pr, load, last, send, publish, review, reviewProblem, readines
 						</section>
 					)}
 					{reviewing && reviewBar}
-					{review && sheet.isOpen("ask") && (
+					{review && asker !== undefined && sheet.isOpen("ask") && (
+						<asker.Sheet
+							about={{ source: "prs", id: prName(pr), who: `${pr.repo} #${pr.number}`, subject: snapshot.title }}
+							give={async () => {
+								const { text, url } = await host.root(async (ctx) => {
+									const held = await ctx.get(PrReviewText, pr);
+									try {
+										return await held.of({ submission: asking }, ctx);
+									} finally {
+										held.release();
+									}
+								}, BACKGROUND_CONTEXT);
+								return { text, link: url };
+							}}
+							ideas={REVIEWED}
+							onClose={sheet.close}
+							onSent={(message) => setNotice({ message })}
+						/>
+					)}
+					{/* Without the Inbox there is no other way to ask: this one. */}
+					{review && asker === undefined && sheet.isOpen("ask") && (
 						<SheetFrame title={t("askTitle")} onClose={sheet.close}>
 							<AskSession
 								current={review.session}

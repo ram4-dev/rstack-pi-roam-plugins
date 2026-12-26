@@ -2,41 +2,33 @@
 // before it goes. In Pi's own sheet, so it is the same in a phone. Only a person's press sends it.
 
 import { Button, Input, Switch } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { PI_WORKSPACE, uuidv7 } from "@earendil-works/pi-roam/v1";
 import {
 	CloseIcon,
 	ErrorLine,
 	SheetFrame,
-	useHost,
 	useMessages,
 	useMessageText,
 	useSelection,
 } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import type { AskerProps } from "./asker.web.ts";
 import { Askable } from "./contract.ts";
 import { EnginePlace } from "./engine.ts";
 import styles from "./errand.module.css";
+import type { Whom } from "./errand-contract.ts";
 import type { Row } from "./merge.ts";
 import { messages } from "./messages.ts";
 import { inboxPlugin } from "./plugin.ts";
 import { isPrivate } from "./private.ts";
-import type { Given, Idea, Source, SourceAnswer } from "./source.web.ts";
+import type { Given, Idea, Source } from "./source.web.ts";
+import { useErrands } from "./use-errands.ts";
 
-/** Whom it is asked of: a session, by itself or a collie's; `""`: one made for it. */
-export type Who = { readonly to: "new" | "session" | "collie"; readonly id: string; readonly name: string };
-export type Errand = {
-	readonly who: Who;
-	/** What the person wants, as they said it. */
-	readonly wants: string;
-	readonly draft: boolean;
-	readonly given: Given;
-	readonly title: string;
-	/** The same for as long as the sheet is open: pressed twice, it is one. */
-	readonly once: string;
-};
+type Who = Whom;
 const NEW: Who = { to: "new", id: "", name: "" };
 /** As many as fit without looking for one. */
 const FEW = 3;
+const MOST_IDEAS = 3;
 const IDEAS: Readonly<Record<"tells" | "failed", readonly Idea[]>> = {
 	tells: [
 		{ id: "see", says: messages.message("idea_see") },
@@ -48,16 +40,19 @@ const IDEAS: Readonly<Record<"tells" | "failed", readonly Idea[]>> = {
 	],
 };
 const TELLS_FAILURES = new Set(["automations", "sessions"]);
-export const ideasOf = ({ id, ideas }: Source): readonly Idea[] =>
-	ideas ?? IDEAS[TELLS_FAILURES.has(id) ? "failed" : "tells"];
+/** Three at most: what this one is about first. */
+export const ideasOf = ({ id, ideas }: Source, row: Row): readonly Idea[] => {
+	const all = [...(row.ideas ?? []), ...(ideas ?? IDEAS[TELLS_FAILURES.has(id) ? "failed" : "tells"])];
+	return all.filter((each, at) => all.findIndex((other) => other.id === each.id) === at).slice(0, MOST_IDEAS);
+};
 /** Of one that says nothing more of itself: what the person sees in its row. */
 export const rowGiven = ({ who, subject = "", start, reason = "", href }: Row): Given => ({
 	text: [...new Set([who, subject, start, reason])].filter((each) => each !== "").join("\n"),
 	...(href === undefined ? {} : { link: new URL(href, location.origin).href }),
 });
 
-function useWhom(workspace: WorkspaceId): readonly Who[] {
-	const list = useSelection(Askable, { workspace, screen: inboxPlugin.id("askable") });
+function useWhom(): readonly Who[] {
+	const list = useSelection(Askable, { workspace: PI_WORKSPACE, screen: inboxPlugin.id("askable") });
 	return useMemo(() => {
 		if (list.kind !== "ready") return [];
 		const places = new Map(list.rows.map((row) => [row.row as string, row]));
@@ -72,32 +67,16 @@ function useWhom(workspace: WorkspaceId): readonly Who[] {
 	}, [list]);
 }
 
-export function ErrandSheet({
-	row,
-	source,
-	answer,
-	workspace,
-	last = NEW,
-	onSend,
-	onClose,
-}: {
-	readonly row: Row;
-	readonly source: Source;
-	readonly answer: SourceAnswer | undefined;
-	readonly workspace: WorkspaceId;
-	/** Whom the last one of its kind was asked of. */
-	readonly last?: Who | undefined;
-	readonly onSend: (errand: Errand) => Promise<void>;
-	readonly onClose: () => void;
-}) {
+export function ErrandSheet({ about, ideas, give, whole: more = false, onClose, onSent }: AskerProps) {
 	const { t } = useMessages(messages);
 	const say = useMessageText();
-	const host = useHost();
-	const ideas = ideasOf(source);
-	const [once] = useState(() => crypto.randomUUID());
+	const errands = useErrands();
+	const last = errands.last(about.source) ?? NEW;
+	/** The same for as long as the sheet is open: pressed twice, it is one. */
+	const [once] = useState(() => uuidv7());
 	const [idea, setIdea] = useState<Idea | undefined>(ideas[0]);
 	const [words, setWords] = useState("");
-	const whom = useWhom(workspace);
+	const whom = useWhom();
 	const [picked, setPicked] = useState<Who>();
 	const who = picked ?? (last.to === "new" || whom.some(({ id }) => id === last.id) ? last : NEW);
 	const [finding, setFinding] = useState(false);
@@ -106,25 +85,20 @@ export function ErrandSheet({
 	const [given, setGiven] = useState<Given | "late">();
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState<string>();
-	const latest = useRef(answer);
-	latest.current = answer;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: what is read once stays as it was shown.
+	const latest = useRef(give);
+	latest.current = give;
 	useEffect(() => {
 		let old = false;
-		const { give } = latest.current ?? {};
-		if (give === undefined) return setGiven(rowGiven(row));
 		setGiven(undefined);
-		host
-			.root(() => give(row.id, whole), BACKGROUND_CONTEXT)
-			.then(
-				(now) => old || setGiven(now),
-				() => old || setGiven("late"),
-			);
+		latest.current(whole).then(
+			(now) => old || setGiven(now),
+			() => old || setGiven("late"),
+		);
 		return () => {
 			old = true;
 		};
-	}, [host, row.id, whole]);
-	const what = given === "late" ? rowGiven(row) : given;
+	}, [whole]);
+	const what = given === "late" ? { text: [about.who, about.subject].filter(Boolean).join("\n") } : given;
 	const secret = what !== undefined && isPrivate(what.text);
 	const wants = [idea === undefined ? "" : say(idea.says), words.trim()].filter(Boolean).join("\n\n");
 	const nameOf = (one: Who) =>
@@ -137,8 +111,15 @@ export function ErrandSheet({
 		setSending(true);
 		setError(undefined);
 		try {
-			const title = [row.who, row.subject ?? ""].filter(Boolean).join(": ");
-			await onSend({ who, wants, draft: idea?.draft === true, given: what, title, once });
+			if (errands.give === undefined) throw new Error(t("askGone"));
+			const { source, id, who: from, subject } = about;
+			const { text, link, files = [] } = what;
+			const { name } = await errands.give({
+				...{ id: once, source, conversation: id, whom: who, who: from, subject, wants },
+				draft: idea?.draft === true,
+				given: { text, files: [...files], ...(link === undefined ? {} : { link }) },
+			});
+			onSent(t("didAsk", name));
 			onClose();
 		} catch (failed) {
 			// All that was written stays as it was, to press again.
@@ -154,7 +135,7 @@ export function ErrandSheet({
 	return (
 		<SheetFrame onClose={onClose} title={t("ask")}>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: a short way to its button. */}
-			<div className={styles.sheet} data-inbox-errand={row.source} onKeyDown={pressed}>
+			<div className={styles.sheet} data-inbox-errand={about.source} onKeyDown={pressed}>
 				<fieldset className={styles.part}>
 					<legend className={styles.name}>{t("askWhat")}</legend>
 					<div className={styles.picks}>
@@ -242,7 +223,7 @@ export function ErrandSheet({
 				<section aria-label={t("askGives")} className={styles.part}>
 					<div className={styles.head}>
 						<h3 className={styles.name}>{t("askGives")}</h3>
-						{source.whole !== true ? null : (
+						{!more ? null : (
 							// biome-ignore lint/a11y/noLabelWithoutControl: the switch is in it.
 							<label className={styles.whole}>
 								{t("askWhole")}

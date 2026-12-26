@@ -16,6 +16,7 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AccessCaptainsRegistry } from "./agent-access.contract.ts";
 import { AutomationHosts, type CaptainThere } from "./automations.contract.ts";
 import { type Book, LogbookKind } from "./contract.ts";
+import { ErrandCaptains } from "./inbox.contract.ts";
 import { crewOf, nameOf } from "./logbook.ts";
 import { captainsPlugin } from "./plugin.ts";
 
@@ -49,6 +50,7 @@ export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("automations"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(AccessCaptainsRegistry, { captainAt });
+		self.contribute(ErrandCaptains, { captainAt });
 		self.contribute(AutomationHosts, {
 			captainAt,
 			placeOf: async (session, root) => {

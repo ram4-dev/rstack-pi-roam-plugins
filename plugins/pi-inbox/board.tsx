@@ -1,12 +1,13 @@
 // The section: the list at one side and what is open at the other, in Pi's own tabs. On a phone, one or the other.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	plugin,
 	SmartToyIcon,
 	type ThingViewProps,
+	useHost,
 	useMessages,
 	useNarrowViewport,
 	usePageSlot,
@@ -29,7 +30,7 @@ import { type ComponentProps, type KeyboardEvent, useEffect, useLayoutEffect, us
 import { PiInboxLink } from "./agents.tsx";
 import { requestsBroke } from "./broken.ts";
 import type { DeskKind } from "./contract.ts";
-import { ErrandSheet } from "./errand.tsx";
+import { ErrandSheet, ideasOf, rowGiven } from "./errand.tsx";
 import { ErrandBar } from "./errand-bar.tsx";
 import { type Service, useAnswers, useDo, useServices } from "./feeds.tsx";
 import { Guard } from "./guard.tsx";
@@ -126,6 +127,7 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const ask = useMemo<SourceAsk>(() => ({ view, words, limit, people: [] }), [view, words, limit]);
 	const sorting = useSorting();
 	const errands = useErrands();
+	const host = useHost();
 	const { answers, feeds } = useAnswers(workspace, services, () => ({ ask }), sorting.verdicts);
 	/** Asked for apart: however old, all of it is on top. */
 	const { answers: attention, feeds: more } = useAnswers(
@@ -223,24 +225,16 @@ export function Board({ workspace, route }: ThingViewProps<typeof DeskKind, read
 	const asked =
 		asking === undefined || askedOf === undefined || !sheet.isOpen("inbox-errand") ? null : (
 			<ErrandSheet
-				answer={answers[asking.source]}
+				about={{ source: asking.source, id: asking.id, who: asking.who, subject: asking.subject ?? "" }}
+				give={async (whole) =>
+					(await host.root(async () => answers[asking.source]?.give?.(asking.id, whole), BACKGROUND_CONTEXT)) ??
+					rowGiven(asking)
+				}
+				ideas={ideasOf(askedOf.source, asking)}
 				key={`${asking.source} ${asking.id}`}
 				onClose={sheet.close}
-				last={errands.last(asking.source)}
-				onSend={async ({ who: whom, once, ...rest }) => {
-					if (errands.give === undefined) throw new Error(t("askGone"));
-					const { source, id: conversation, who, subject = "" } = asking;
-					const { text, link, files = [] } = rest.given;
-					const { name } = await errands.give({
-						...{ id: once, source, conversation, whom, who, subject },
-						...{ wants: rest.wants, draft: rest.draft },
-						given: { text, files: [...files], ...(link === undefined ? {} : { link }) },
-					});
-					setDid({ act: "closed", says: t("didAsk", name) });
-				}}
-				row={asking}
-				source={askedOf.source}
-				workspace={workspace}
+				onSent={(says) => setDid({ act: "closed", says })}
+				whole={askedOf.source.whole === true}
 			/>
 		);
 	const act = (row: Row, what: Act) => (what === "ask" ? askFor(row) : actOn(row, what));

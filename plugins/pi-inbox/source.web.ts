@@ -57,6 +57,8 @@ export type SourceRow = {
 	readonly mark?: number;
 	readonly acts: readonly SourceAct[];
 	readonly also?: readonly LaterAct[];
+	/** What people ask an agent of this very one, before what its source says of any (`Source.ideas`). */
+	readonly ideas?: readonly Idea[];
 	/** Found by a message's words: which one, for `View`. */
 	readonly reach?: string;
 	/** Its own, where the service has several (`SourceAnswer.account`). */

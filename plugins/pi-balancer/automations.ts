@@ -28,3 +28,7 @@ export const AutomationPlacers = plugin("ram4.automations").registry<AutomationP
 	"placers",
 	{ version: 1 },
 );
+/** The same for what a person asks of an agent from the Inbox: a registry of that plugin's, bound the same way. */
+export const ErrandPlacers = plugin("ram4.inbox").registry<AutomationPlacer, AutomationPlacer | undefined>("placers", {
+	version: 1,
+});

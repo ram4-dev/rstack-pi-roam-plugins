@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "./calls.ts";
 import { type Needs, PrNeeds } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type PrRef, parsePr, prName } from "./pr-route.ts";
+import { type PrRef, parsePr, prName, prUrl } from "./pr-route.ts";
 import type { Source, SourceAnswer, SourceRow } from "./source.web.ts";
 import { Viewer } from "./Viewer.tsx";
 
@@ -51,10 +51,11 @@ const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
 	const rows = (needs?.prs ?? [])
 		.map((pr): SourceRow => {
 			const [first, ...rest] = pr.why.map((why) => t(`need_${why}`));
+			const ideas = pr.why.map((why) => ({ id: why, says: messages.message(`idea_${why}`) }));
 			return {
 				...{ id: prName(pr), who: `${pr.repo} #${pr.number}`, person: "", group: false, at: pr.at, unread: 1 },
 				...{ waits: true, muted: false, why: "agent", acts: ["done"] },
-				...{ subject: pr.title, start: "", reason: [first, ...rest].join(" · ") },
+				...{ subject: pr.title, start: "", reason: [first, ...rest].join(" · "), ideas },
 			};
 		})
 		.filter(({ id, subject }) => ask.people.length === 0 && `${id} ${subject}`.toLowerCase().includes(sought));
@@ -63,6 +64,12 @@ const Feed: Source["Feed"] = ({ ask, onAnswer }) => {
 		state: starting ? "starting" : needs?.late ? "late" : "on",
 		...{ rows, more: false, waits: rows.length, account: { name: "", address: "" } },
 		act: async () => async () => undefined,
+		give: async (id) => {
+			const row = rows.find((each) => each.id === id);
+			const pr = parsePr(id);
+			const text = [row?.who ?? id, row?.subject, row?.reason].filter(Boolean).join("\n");
+			return { text, ...(pr === undefined ? {} : { link: prUrl(pr) }) };
+		},
 	};
 	const latest = useRef({ answer, onAnswer });
 	latest.current = { answer, onAnswer };
@@ -78,4 +85,5 @@ const View: Source["View"] = ({ id }) => {
 };
 export const SOURCE: Source = {
 	...{ id: "prs", name: messages.message("needTitle"), Icon: CallSplitIcon, asides: true, Feed, View },
+	ideas: [{ id: "sum", says: messages.message("idea_sum") }],
 };
