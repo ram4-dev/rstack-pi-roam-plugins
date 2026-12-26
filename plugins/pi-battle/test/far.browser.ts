@@ -314,7 +314,7 @@ it(
 			await two.has("[data-battle-end=won]");
 
 			// Nobody can have the creatures: there is no battle, and nobody lost.
-			for (const hand of all) await hand.press("[data-battle-back]").catch(() => undefined);
+			await two.press("[data-battle-back]");
 			await one.press("[data-battle-far] [role=switch]");
 			await one.has("[data-battle-far=on]");
 			const lost = await one.text("[data-battle-past] p");
