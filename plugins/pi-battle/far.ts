@@ -31,9 +31,10 @@ const HANDSHAKE_MS = 10_000;
 /** From the first word to being let in. */
 const HELLO_MS = 15_000;
 /** The referee waits a little more than this. */
-const LOOKUP_MS = 16_000;
-/** And how many of these may come of one thing the person did, as rivals go; after them, it isn't played. */
+const LOOKUP_MS = 26_000;
+/** So many of these at once, as rivals go, and then one each so long: nobody makes this Pi ask without end. */
 const LOOKUPS = 3;
+const LOOKUP_EACH_MS = 10_000;
 const PING_MS = 25_000;
 /** Between a try and the next; after the last, it waits for the person to ask. */
 const AGAIN_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 40_000, 60_000, 60_000] as const;
@@ -199,8 +200,8 @@ class Link {
 	#behind = 0;
 	/** The person looks for a battle, also when the line comes back. */
 	#seeks = false;
-	/** How many were looked up since the person did something. */
-	#lookups = 0;
+	/** How many may be looked up now, and when that was last counted. */
+	#lookups = { left: LOOKUPS, at: 0 };
 	/** They were looking when what is being got ready began. */
 	#wasSeeking = false;
 	/** What was being got ready was called off by the other one, and they go on looking once the referee says so. */
@@ -325,12 +326,10 @@ class Link {
 	}
 	/** The person did something that a battle may come of. */
 	#wants(forMs: number): void {
-		this.#lookups = 0;
 		this.#mayBegin = Math.max(this.#mayBegin, Date.now() + forMs);
 	}
 	seek(on: boolean): void {
 		this.#goesOn = false;
-		this.#lookups = 0;
 		if (this.#seeks && !on) this.#mayBegin = Date.now() + LATE_MS;
 		this.#seeks = on;
 		this.#say({ t: "seek", on });
@@ -576,20 +575,31 @@ class Link {
 		this.#mayBegin = Date.now() + LOOKUP_MS + 2 * LATE_MS;
 		if (sheet) this.#lookUp(id, seeds).catch((error) => this.#broke(error));
 	}
+	/** In how long the next one may be looked up. */
+	#lookupIn(): number {
+		const now = Date.now();
+		const { left, at } = this.#lookups;
+		const more = Math.min(LOOKUPS, left + (now - at) / LOOKUP_EACH_MS);
+		this.#lookups = { left: more, at: now };
+		return more >= 1 ? 0 : Math.ceil((1 - more) * LOOKUP_EACH_MS) + 1;
+	}
 	/** What the creatures of `seeds` are, once for each battle. `null`: they can't be had, and it isn't played. */
 	async #lookUp(id: string, seeds: readonly [number, number]): Promise<void> {
 		const isStill = () => this.#preparing?.id === id;
-		let timer: NodeJS.Timeout | undefined;
-		const teams =
-			++this.#lookups > LOOKUPS
-				? undefined
-				: await Promise.race([
-						Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]).catch(() => undefined),
-						new Promise<undefined>((done) => {
-							timer = setTimeout(() => done(undefined), LOOKUP_MS);
-						}),
-					]);
-		clearTimeout(timer);
+		const timers: NodeJS.Timeout[] = [];
+		const after = (ms: number) =>
+			new Promise<undefined>((done) => {
+				timers.push(setTimeout(() => done(undefined), ms));
+			});
+		const look = async () => {
+			// Rivals who went one after another: it waits a little, and isn't refused.
+			for (let wait = this.#lookupIn(); wait > 0; wait = this.#lookupIn()) await after(wait);
+			if (!isStill()) return undefined;
+			this.#lookups.left -= 1;
+			return Promise.all([this.#out.draw(seeds[0]), this.#out.draw(seeds[1])]);
+		};
+		const teams = await Promise.race([look().catch(() => undefined), after(LOOKUP_MS)]);
+		for (const timer of timers) clearTimeout(timer);
 		if (this.#preparing === undefined || !isStill()) return;
 		if (teams !== undefined) this.#looked = { seeds: seeds.join(), teams };
 		this.#preparing.answered = teams !== undefined;

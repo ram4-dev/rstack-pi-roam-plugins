@@ -266,10 +266,13 @@ it("only what a battle asked for needs is looked up, and not without end; what c
 	// The rival went, and there is another at once: it goes on, but nobody makes it look for creatures without end.
 	for (let times = 0; times < 9; times++) {
 		on.end().say(state({ prepare: { ...prepare, id: `q${times}`, seeds: [7, 8] } }));
-		await until(() => on.end().said.some((text) => text.includes(`"q${times}"`)), "an answer");
+		await pause(20);
 	}
 	assert.deepEqual([on.view().line, on.notes.drawn.length], ["on", 6]);
-	assert.match(on.end().said.at(-1)!, /"sheet":null/);
+	// The last one isn't refused: it has to wait a little.
+	await until(() => on.end().said.some((text) => text.includes('"q8"')), "an answer", 12_000);
+	assert.doesNotMatch(on.end().said.at(-1)!, /"sheet":null/);
+	assert.equal(on.notes.drawn.length, 8);
 });
 
 it("one that lets in and hangs up is called less and less, and then not at all until somebody asks", async () => {

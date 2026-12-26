@@ -449,3 +449,18 @@ it("nobody plays who isn't there: neither on the list, nor asked, nor against th
 	await waiting;
 	assert.equal(w.view("ana").match, null);
 });
+
+it("an ended battle that both went from is there to see when they come back, here", async () => {
+	w.arena.seek("ana", true);
+	w.arena.seek("beto", true);
+	const { id } = w.match("ana");
+	w.arena.giveUp("ana", id);
+	w.go("ana");
+	w.go("beto");
+	mock.timers.tick(5_000);
+	await w.come("ana");
+	assert.deepEqual([w.match("ana").id, w.match("ana").end?.won], [id, false]);
+	mock.timers.tick(11 * 60_000);
+	assert.equal(w.view("ana").match, null);
+	assert.ok(![...w.kept.keys()].some((key) => key.startsWith("battle")));
+});

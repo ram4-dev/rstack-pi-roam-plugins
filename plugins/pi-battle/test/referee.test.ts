@@ -275,7 +275,7 @@ it("the same creatures in both Pis, or no battle; the referee never knows more t
 	const quiet = await paired(false);
 	const { id, seeds } = quiet.one.state().prepare!;
 	await quiet.one.say({ t: "sheet", id, sheet: sheetFor(seeds) });
-	mock.timers.tick(21_000);
+	mock.timers.tick(31_000);
 	await settle();
 	assert.ok(quiet.one.state().seeking > 0 && quiet.two.state().seeking === 0);
 	await isOff(quiet);
@@ -731,4 +731,64 @@ it("whatever comes is understood or dropped, never thrown", () => {
 		assert.equal(readToReferee(text), undefined);
 		assert.equal(readToPi(text), undefined);
 	}
+});
+
+it("three rivals in a row who spoil it: the fourth, that this one can't answer, costs nothing and they look on", async () => {
+	const one = await w.join("Uno", { from: "casa" });
+	await one.say({ t: "seek", on: true });
+	const comes = async (times: number) => {
+		const rival = await w.join(`Rival ${times}`);
+		await rival.say({ t: "seek", on: true });
+		assert.ok(one.state().prepare !== null);
+		return rival;
+	};
+	const spent = () => [...w.addresses.values()][0]?.spent;
+	for (let times = 0; times < 3; times++) {
+		const rival = await comes(times);
+		await ready(one);
+		rival.cut();
+		await settle();
+		assert.ok(one.state().seeking > 0);
+	}
+	const print = [...w.addresses.entries()];
+	assert.ok(print.length >= 4 && spent() !== undefined);
+	const before = JSON.stringify([...w.addresses.values()].map((each) => each.spent));
+	await comes(3);
+	await one.say({ t: "sheet", id: one.state().prepare!.id, sheet: null });
+	assert.deepEqual([one.state().refused, one.state().seeking > 0], ["unready", true]);
+	const after = [...w.addresses.values()].map((each) => each.spent);
+	assert.equal(JSON.stringify(after), JSON.stringify([...JSON.parse(before), 0]), "nobody paid");
+	// Once: from here on it is theirs again.
+	await comes(4);
+	await one.say({ t: "sheet", id: one.state().prepare!.id, sheet: null });
+	assert.equal(one.state().seeking, 0);
+});
+
+it("battles that both left aren't kept, nor gone through: as fast with hundreds of them behind", async () => {
+	w.referee.close();
+	w = world({ battles: 1_000, battlesPerAddress: 1_000 });
+	const live = await paired();
+	const cost = async () => {
+		const from = performance.now();
+		for (let times = 0; times < 60; times++) {
+			await live.one.say({ t: "pick", id: "none", turn: 1, pick: "0" });
+			mock.timers.tick(600);
+		}
+		return performance.now() - from;
+	};
+	const { id } = live.one.match();
+	await cost();
+	const before = await cost();
+	for (let times = 0; times < 300; times++) {
+		const { one, two } = await paired();
+		await one.say({ t: "quit", id: one.match().id });
+		one.cut();
+		two.cut();
+	}
+	await settle();
+	assert.equal(w.stored.size <= 1, true);
+	const after = await cost();
+	console.log({ before, after });
+	assert.ok(after < before * 4 + 50, `${before} ms before, ${after} after`);
+	assert.ok(live.one.match().id === id || live.one.state().match === null);
 });

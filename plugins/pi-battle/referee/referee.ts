@@ -55,7 +55,9 @@ export type Outside = {
 
 const HELLO_MS = 8_000;
 /** Both have to look their creatures up, the first time in somebody else's service. */
-const SHEET_MS = 20_000;
+const SHEET_MS = 30_000;
+/** After so many in a row that others spoilt, one that this Pi can't answer costs it nothing, and it looks on. */
+const SPOILT = 3;
 /** Without a word, but in a battle: looking for one doesn't keep a place for ever. */
 const IDLE_MS = 15 * 60_000;
 /** With everything taken, whoever has said nothing for this long leaves their place. */
@@ -91,6 +93,8 @@ type Player = {
 	/** Challenges, and when they were last counted. */
 	asks: number;
 	askedAt: number;
+	/** Battles in a row that somebody else called off as they were got ready. */
+	spoilt: number;
 	/** In which order they came, of all lines. */
 	came: number;
 	at: number;
@@ -255,7 +259,7 @@ export class Referee {
 		const nonce = textOf(crypto.getRandomValues(new Uint8Array(24)));
 		const player: Player = {
 			...{ socket, address, host, nonce, key: "", name: "", tokens: BURST, at: now, busyAt: now },
-			...{ asks: ASK_BURST, askedAt: now, came: ++this.#comers },
+			...{ asks: ASK_BURST, askedAt: now, spoilt: 0, came: ++this.#comers },
 			...{ last: "", lastOwn: "", toldAt: 0, soon: undefined, said: 0, open: true, timer: undefined },
 			line: Promise.resolve(),
 		};
@@ -510,17 +514,25 @@ export class Referee {
 		this.#out.putDay(day, false);
 		for (const { print } of [a, b]) this.#count(print, 1);
 		const how = await this.#ask(keys);
-		if (how.kind === "ready") return how;
+		if (how.kind === "ready") {
+			one.spoilt = 0;
+			two.spoilt = 0;
+			return how;
+		}
+		const isExcused = (at: number) => how.isUnready === true && [one, two][at]!.spoilt >= SPOILT;
+		const by = how.by.filter((key) => !isExcused(keys.indexOf(key)));
+		for (const [at, player] of [one, two].entries())
+			player.spoilt = how.by.includes(keys[at]!) ? 0 : player.spoilt + 1;
 		// Whoever it was called off by spent it, and the other one didn't. What was drawn had been seen, so they aren't
 		// paired again at once: a Pi that says that it can't have them doesn't get to choose either.
 		day.battles = Math.max(0, day.battles - 1);
 		this.#out.putDay(day, false);
 		for (const [at, { print }] of [a, b].entries())
-			if (how.isFree === true || !how.by.includes(keys[at]!)) this.#count(print, -1);
+			if (how.isFree === true || !by.includes(keys[at]!)) this.#count(print, -1);
 		// With nobody to tell who it was, both.
-		for (const [by, rival] of [keys, [keys[1], keys[0]] as const])
-			if (how.by.length === 0 || how.by.includes(by)) this.#keepApart(by, rival);
-		return how;
+		for (const [who, rival] of [keys, [keys[1], keys[0]] as const])
+			if (how.by.length === 0 || how.by.includes(who)) this.#keepApart(who, rival);
+		return { ...how, by };
 	}
 	#seeds(): [number, number] {
 		const seed = () => Math.floor(this.#out.random() * 2 ** 31);

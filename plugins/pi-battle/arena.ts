@@ -78,6 +78,10 @@ export class Arena {
 	#asks: Asked[] = [];
 	readonly #refused = new Map<string, string>();
 	readonly #playing = new Map<string, Playing>();
+	/** The same ones, by who plays them: what is asked of one person doesn't go through everybody's. */
+	readonly #playingBy = new Map<string, Set<Playing>>();
+	/** Before this, time changes nothing in any of them; it may be too early, never too late. */
+	#dueAt = Number.POSITIVE_INFINITY;
 	readonly #drawing = new Set<string>();
 	/** Who came back while theirs, called off, was on its way. */
 	readonly #redraw = new Set<string>();
@@ -102,7 +106,7 @@ export class Arena {
 			for (const seated of each.seats)
 				if (seated.person !== "" && !this.#here.has(seated.person)) seated.goneAt = now;
 			each.endsAt = Math.max(each.endsAt, now + TURN_MS);
-			this.#playing.set(each.id, each);
+			this.#add(each);
 		}
 		this.#told();
 	}
@@ -132,6 +136,8 @@ export class Arena {
 			if (seek !== undefined) seek.goneAt = at;
 			this.#seatOf(person, (seated, playing) => {
 				if (playing.battle.end === null) seated.goneAt = at;
+				else if (this.#isDone(playing)) this.#drop(playing);
+				this.#touch(playing);
 			});
 		}
 		// What was being drawn for whoever comes next was called off with the last one.
@@ -388,7 +394,7 @@ export class Arena {
 		const [playing, seat] = this.#at(person, id) ?? [];
 		if (playing === undefined || seat === undefined || playing.battle.end === null) return;
 		playing.seats[seat].left = true;
-		if (playing.seats.every(({ person, left }) => left || person === "")) this.#drop(playing);
+		if (this.#isDone(playing)) this.#drop(playing);
 		this.#told();
 	}
 
@@ -396,7 +402,7 @@ export class Arena {
 	#teamOf = (person: string): Team | undefined => this.#people.get(person)?.team ?? undefined;
 	#levelOf = (person: string): number => this.#levels.get(person)?.level ?? LOWEST;
 	#playingOf(person: string): Playing | undefined {
-		const all = [...this.#playing.values()].filter(({ seats }) =>
+		const all = [...(this.#playingBy.get(person) ?? [])].filter(({ seats }) =>
 			seats.some((each) => each.person === person && !each.left),
 		);
 		return all.find(({ battle }) => battle.end === null) ?? all.at(-1);
@@ -412,7 +418,7 @@ export class Arena {
 	}
 	/** Who is there isn't kept: after a stop, everybody's minute begins again. */
 	#seatOf(person: string, change: (seated: Seated, playing: Playing) => void): void {
-		for (const playing of this.#playing.values())
+		for (const playing of [...(this.#playingBy.get(person) ?? [])])
 			for (const seated of playing.seats) if (seated.person === person) change(seated, playing);
 	}
 	#seat = (person: string): Seated => ({
@@ -479,7 +485,7 @@ export class Arena {
 				if (to === person && !seats.some((each) => each.person === from)) this.#refused.set(from, "gone");
 			this.#asks = this.#asks.filter(({ from, to }) => from !== person && to !== person);
 			// The one before, still on the page of this one.
-			for (const before of [...this.#playing.values()])
+			for (const before of [...(this.#playingBy.get(person) ?? [])])
 				if (before.battle.end !== null) {
 					for (const each of before.seats) if (each.person === person) each.left = true;
 					if (before.seats.every((each) => each.left || each.person === "")) this.#drop(before);
@@ -494,7 +500,7 @@ export class Arena {
 			...{ choices: [null, null], at: now, endsAt: now + TURN_MS },
 			...(drawn === undefined ? {} : { drawn }),
 		};
-		this.#playing.set(playing.id, playing);
+		this.#add(playing);
 		this.#putPlaying(playing);
 		this.#told();
 	}
@@ -515,6 +521,7 @@ export class Arena {
 		playing.at = this.#out.now();
 		// What happened is seen first; the time to choose is counted after.
 		playing.endsAt = playing.at + lengthOf(playing.battle.happened) + TURN_MS;
+		this.#touch(playing);
 		if (playing.battle.end !== null) this.#finish(playing);
 		else this.#putPlaying(playing);
 	}
@@ -523,6 +530,7 @@ export class Arena {
 		if (battle.end === null) return;
 		playing.at = this.#out.now();
 		playing.endsAt = playing.at + KEPT_MS;
+		this.#touch(playing);
 		const rows: Person[] = [];
 		for (const seat of [0, 1] as const) {
 			const row = this.#people.get(seats[seat].person);
@@ -540,8 +548,37 @@ export class Arena {
 			{ kind: "battle", id: playing.id, body: JSON.stringify(playing) },
 		]);
 	}
-	#drop(playing: Playing): void {
+	/** Nobody will look at it again. Where people are paired, whoever went has it no more; here, they may come back to see. */
+	#isDone({ seats }: Playing): boolean {
+		return seats.every(
+			({ person, left }) => left || person === "" || (this.#out.pair !== undefined && !this.#here.has(person)),
+		);
+	}
+	#add(playing: Playing): void {
+		this.#playing.set(playing.id, playing);
+		for (const { person } of playing.seats) {
+			if (person === "") continue;
+			const theirs = this.#playingBy.get(person) ?? new Set();
+			this.#playingBy.set(person, theirs.add(playing));
+		}
+		this.#touch(playing);
+	}
+	#remove(playing: Playing): void {
 		this.#playing.delete(playing.id);
+		for (const { person } of playing.seats) {
+			const theirs = this.#playingBy.get(person);
+			theirs?.delete(playing);
+			if (theirs?.size === 0) this.#playingBy.delete(person);
+		}
+	}
+	/** When time next changes something in it. */
+	#touch({ battle, seats, endsAt }: Playing): void {
+		this.#dueAt = Math.min(this.#dueAt, endsAt);
+		if (battle.end !== null) return;
+		for (const { goneAt } of seats) if (goneAt !== 0) this.#dueAt = Math.min(this.#dueAt, goneAt + GONE_MS);
+	}
+	#drop(playing: Playing): void {
+		this.#remove(playing);
 		this.#out.drop("battle", playing.id);
 	}
 	#putPerson = (row: Person) => this.#out.put([{ kind: "person", id: row.person, body: JSON.stringify(row) }]);
@@ -551,7 +588,7 @@ export class Arena {
 	/** What the time that went by does to a battle. */
 	#pass(playing: Playing, now: number): void {
 		if (playing.battle.end !== null) {
-			if (playing.endsAt <= now) this.#drop(playing);
+			if (playing.endsAt <= now || this.#isDone(playing)) this.#drop(playing);
 			return;
 		}
 		// Both gone: whoever went first.
@@ -561,6 +598,7 @@ export class Arena {
 		if (gone !== undefined) {
 			playing.battle = endFor(playing.battle, gone, "left");
 			this.#finish(playing);
+			if (this.#out.pair !== undefined && this.#isDone(playing)) this.#drop(playing);
 		} else if (playing.endsAt <= now) this.#play(playing);
 	}
 
@@ -572,22 +610,22 @@ export class Arena {
 		this.#asks = this.#asks.filter(({ until }) => until > now);
 		for (const [person, { goneAt }] of [...this.#seeking])
 			if (goneAt !== 0 && goneAt + BLINK_MS <= now) this.#seeking.delete(person);
-		for (const playing of [...this.#playing.values()])
-			try {
-				this.#pass(playing, now);
-			} catch (error) {
-				// One that can't be played on is dropped, and the others go on.
-				this.#playing.delete(playing.id);
-				this.#out.failed(error);
-				this.#out.drop("battle", playing.id);
-			}
+		if (this.#dueAt <= now) {
+			for (const playing of [...this.#playing.values()])
+				try {
+					this.#pass(playing, now);
+				} catch (error) {
+					// One that can't be played on is dropped, and the others go on.
+					this.#out.failed(error);
+					this.#drop(playing);
+				}
+			this.#dueAt = Number.POSITIVE_INFINITY;
+			for (const playing of this.#playing.values()) this.#touch(playing);
+		}
 		const next = [
 			...this.#asks.map(({ until }) => until),
 			...[...this.#seeking.values()].flatMap(({ goneAt }) => (goneAt === 0 ? [] : [goneAt + BLINK_MS])),
-			...[...this.#playing.values()].flatMap(({ battle, seats, endsAt }) => [
-				endsAt,
-				...(battle.end === null ? seats.flatMap(({ goneAt }) => (goneAt === 0 ? [] : [goneAt + GONE_MS])) : []),
-			]),
+			...(this.#playing.size === 0 ? [] : [this.#dueAt]),
 		];
 		clearTimeout(this.#timer);
 		this.#timer =
