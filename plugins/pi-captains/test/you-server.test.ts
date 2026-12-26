@@ -5,6 +5,7 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { person } from "@earendil-works/pi-roam/v1/testing";
+import { deliver, mayWrite } from "../you-post.ts";
 import { MOST_PIECES, MOST_TALK } from "../you-store.ts";
 import { type Aboard, asServer, captain, close, one, owner, restart, start, t } from "./world.ts";
 import {
@@ -36,11 +37,13 @@ const shut = async () => {
 };
 const allSent = (what: string, who?: Aboard) => talkWhen((all) => all.every(({ sent }) => sent), what, who);
 
-/** Archives the collie's own session, so that nothing reaches it, or brings it back. */
+/** Archives the collie's own session, so that nothing reaches it, or brings it back; once that shows. */
 const archive = (archived: boolean, { home, captain }: Aboard = one) =>
 	asServer(async (ctx) => {
 		const place = await ctx.get(Workspace, { workspace: home });
 		await withTicks(place, "move")!.archiveWorkspace({ workspace: captain, archived }, ctx);
+		while ((await mayWrite(captain, owner.person, ctx)) === archived)
+			await new Promise((resolve) => setTimeout(resolve, 20));
 	});
 
 describe("the owner's chat", () => {
@@ -374,7 +377,9 @@ describe("what a person says", () => {
 		await archive(false);
 		await allSent("all sent after the restart");
 		await restart();
-		await allSent("all sent still");
+		// Cut off after one was sent and before that was written down, it is sent again: the collie has it once.
+		const [last] = await allSent("all sent still");
+		await asServer((ctx) => deliver(captain, last!, ctx));
 		assert.deepEqual(
 			(await heard(2)).map(({ data }) => data.text),
 			["Publicar", "Y avisame."],

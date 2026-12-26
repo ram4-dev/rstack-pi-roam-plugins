@@ -13,7 +13,6 @@ import {
 	isChordError,
 	num,
 	obj,
-	oneOf,
 	opt,
 	type PiRoamPrincipal,
 	reportError,
@@ -21,7 +20,14 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
-import { chord, defineExtension, type EntryId, GenerationTask, hook } from "@earendil-works/pi-roam/v1/worker";
+import {
+	chord,
+	defineExtension,
+	type EntryId,
+	GenerationTask,
+	hook,
+	StringEnum,
+} from "@earendil-works/pi-roam/v1/worker";
 import { defineTool, HarnessPlugins, type HeldThing, HeldThings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { LogbookKind } from "./contract.ts";
 import { CaptainToolSets } from "./contract.worker.ts";
@@ -48,27 +54,27 @@ export const showTool = (own: () => Held | undefined) =>
 		scope: "main",
 		description: DESCRIPTION,
 		parameters: obj({
-			id: described(str(), "Yours; the same id replaces the piece"),
-			kind: oneOf(...KINDS),
+			id: str(),
+			kind: StringEnum(KINDS),
 			title: opt(str()),
 			text: opt(str()),
-			stage: opt(described(oneOf(...STAGES), "job")),
+			stage: opt(described(StringEnum(STAGES), "job")),
 			session: opt(described(str(), "The flock session behind it")),
 			files: opt(
 				described(
 					arr(obj({ path: str(), label: opt(str()) })),
-					"Images or a video on your machine. compare: before, after; choice: one each; decision, question, try, trouble, text: may have one image",
+					"On your machine. compare: before, after; choice: one each; decision, question, try, trouble, text: one image at most",
 				),
 			),
-			actions: opt(described(arr(str()), "The buttons. decision, question: 2 or 3; try: 1")),
+			actions: opt(described(arr(str()), "Buttons. decision, question: 2 or 3; try: 1")),
 			pick: opt(described(int(), "choice: the one you recommend, from 1")),
 			spends: opt(described(bool(), "decision: costs money or can't be undone")),
-			value: opt(described(str(), "number, trouble: short, with its unit")),
+			value: opt(described(str(), "number, trouble")),
 			series: opt(described(arr(obj({ label: str(), value: num() })), "number: 2 to 8")),
 			url: opt(described(str(), "try: https")),
-			report: opt(described(str(), "Where the detail is: the flock message or file")),
-			short: opt(described(str(), 'How you call it in passing: "the logo"')),
-			about: opt(described(str(), 'text: answers what your owner wrote about that piece, or about "chat"')),
+			report: opt(described(str(), "Where the detail is")),
+			short: opt(described(str(), 'Its name in passing: "the logo"')),
+			about: opt(described(str(), 'text: the piece whose message it answers, or "chat"')),
 		}),
 		// The same piece again changes nothing.
 		replay: "safe",

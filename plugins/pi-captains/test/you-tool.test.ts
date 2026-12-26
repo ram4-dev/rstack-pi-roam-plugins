@@ -2,11 +2,13 @@
 // has it, and the safety net for a run that was told something and showed nothing.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { callAnswer, ids, ROOT_CONVERSATION, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { DESCRIPTION, showTool } from "../you-tool.ts";
-import { type Aboard, asServer, captain, close, start } from "./world.ts";
-import { answer, clearCopy, openYou, pieces, say, show, talkWhen } from "./you-world.ts";
+import { type Aboard, as, asServer, captain, close, owner, t } from "./world.ts";
+import { answer, clearCopy, openYou, pieces, say, talkWhen } from "./you-world.ts";
 
 const DECISION = { id: "cobro", kind: "decision", title: "¿Publico el cobro?", actions: ["Publicar", "Todavía no"] };
 const replied = (count: number, who: Aboard) =>
@@ -27,9 +29,9 @@ async function answers(session: Aboard["captain"], count: number): Promise<strin
 it("costs little: it is sent with every request", () => {
 	const { description, parameters } = showTool(() => undefined);
 	assert.equal(description, DESCRIPTION);
-	// About 650 tokens.
+	// Some 570 tokens as o200k counts them; the most it may take is 650.
 	const sent = JSON.stringify({ name: "show", description, parameters });
-	assert.ok(sent.length < 2_600, `${sent.length} characters`);
+	assert.ok(sent.length < 2_400, `${sent.length} characters`);
 });
 
 describe("a collie", () => {
@@ -94,11 +96,30 @@ describe("a collie", () => {
 	});
 
 	it("has `show` for itself: its flock has none", async () => {
-		const who = await captain("Leads", "", [callAnswer("show", DECISION), "Tried."]);
-		const sheep = await start(who);
-		await answers(sheep, 1);
+		const who = await captain("Leads");
+		// A model of the sheep's own: what the collie does with its report is another matter.
+		const provider = await asServer(async (ctx) => {
+			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+			const script = [callAnswer("show", DECISION), "Tried."];
+			return testModelProvider(t, { workspace: pi, by: owner, script, name: "Sheep" }, context);
+		});
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const { session } = await as(who, (book, ctx) =>
+			book.start({ name: "Sheep", brief: "Show it.", call: "sheep", model }, ctx),
+		);
+		assert.deepEqual(await answers(session, 1), ["Tried."]);
+		const results = await asServer(async (ctx) => {
+			const conversation = await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION });
+			const { items } = await withTicks(conversation, "read")!.entries({ limit: 100, order: "ascending" }, ctx);
+			type Message = { readonly role: string; readonly isError?: boolean; readonly content: unknown };
+			const all = (items as unknown as readonly { model?: readonly Message[] }[]).flatMap(
+				({ model }) => model ?? [],
+			);
+			return all.filter(({ role }) => role === "toolResult");
+		});
+		assert.equal(results.length, 1);
+		assert.equal(results[0]!.isError, true, JSON.stringify(results));
+		assert.match(JSON.stringify(results[0]!.content), /show/);
 		assert.deepEqual(await pieces(who), []);
-		await show(DECISION, who);
-		assert.equal((await pieces(who)).length, 1);
 	});
 });
