@@ -60,6 +60,8 @@ export type Case = {
 		readonly later: string;
 		readonly kept: readonly { readonly value: string | readonly string[]; readonly pages: readonly string[] }[];
 		readonly gone: readonly string[];
+		/** What no longer holds: no page of `kept` may go on saying it with nothing of the new value beside it. */
+		readonly old?: readonly string[];
 	};
 };
 

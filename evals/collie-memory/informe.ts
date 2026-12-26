@@ -1,8 +1,7 @@
 // Reads a file of results and writes what it says, as Markdown: `node informe.ts resultados/x.jsonl [> x.md]`.
 
 import { readFileSync } from "node:fs";
-import { ajuste } from "./casos/ajuste.ts";
-import { prueba } from "./casos/prueba.ts";
+import { WORLDS } from "./casos/todos.ts";
 import type { Result } from "./correr.ts";
 import { pagesOf, SIZES, type Size, VARIANTS, type Variant } from "./memoria.ts";
 import { FAMILIES } from "./types.ts";
@@ -11,7 +10,7 @@ const file = process.argv[2];
 if (file === undefined) throw new Error("informe: which file of results?");
 const without = new Set(process.argv[3]?.replace("--sin=", "").split(",") ?? []);
 const known = new Set([
-	...[ajuste, prueba].flatMap((world) => pagesOf(world, "grande")).map(({ name }) => name),
+	...WORLDS.flatMap((world) => pagesOf(world, "grande")).map(({ name }) => name),
 	"crew",
 	"rules",
 	"mission",
@@ -56,10 +55,15 @@ const pick = (variant: Variant, size?: Size) =>
 	all.filter((each) => each.variant === variant && (size === undefined || each.size === size));
 const perCase = (of: readonly Result[], value: Of) =>
 	new Map([...group(of, (each) => `${each.case}`)].map(([key, some]) => [key, mean(some.map(value))]));
-/** `a` less `b`, case by case, where both ran. */
+/** `a` less `b`, case by case, from the sizes where both ran: in a run cut short they are not all there. */
 function against(a: readonly Result[], b: readonly Result[], value: Of): number[] {
-	const [one, other] = [perCase(a, value), perCase(b, value)];
-	return [...one].flatMap(([key, n]) => (other.has(key) ? [n - other.get(key)!] : []));
+	const key = ({ case: name, size }: Result) => `${size}/${name}`;
+	const [one, other] = [group(a, key), group(b, key)];
+	const differences = [...one].flatMap(([each, some]) => {
+		const with_ = other.get(each);
+		return with_ === undefined ? [] : [{ name: some[0]!.case, by: mean(some.map(value)) - mean(with_.map(value)) }];
+	});
+	return [...group(differences, ({ name }) => name).values()].map((some) => mean(some.map(({ by }) => by)));
 }
 const spentAll: Of = ({ spent, written }) => spent.input + (written?.laterSpent.input ?? 0);
 const usd: Of = ({ spent, written }) => spent.usd + (written?.laterSpent.usd ?? 0);
@@ -75,10 +79,10 @@ function verdictOf({ mean, low, high }: { mean: number; low: number; high: numbe
 
 const out: string[] = [];
 const say = (...lines: string[]) => out.push(...lines);
-const { model, effort, world } = all[0]!;
+const { model, effort } = all[0]!;
 const reps = new Set(all.map(({ rep }) => rep)).size;
 say(
-	`# Resultados: ${world}, ${model} (${effort})`,
+	`# Resultados: ${[...new Set(all.map(({ world }) => world))].join(", ")}; ${model} (${effort})`,
 	"",
 	`${all.length} corridas de ${new Set(all.map((each) => each.case)).size} casos, hasta ${reps} repeticiones. ${num(
 		all.reduce((sum, each) => sum + usd(each), 0),
@@ -184,8 +188,8 @@ const pairs = (
 		["C", "B"],
 		["M", "B"],
 		["C", "M"],
-		["I", "C"],
-		["I", "B"],
+		["N", "C"],
+		["N", "B"],
 	] as const
 ).filter(([a, b]) => variants.includes(a) && variants.includes(b));
 say(
@@ -199,7 +203,7 @@ say(
 				const tokens = interval(against(one, other, spentAll));
 				return row(
 					`${a} − ${b}`,
-					size ?? "**las tres**",
+					size ?? "**todas**",
 					signed(score.mean * 100, 1),
 					`${signed(score.low * 100, 1)} a ${signed(score.high * 100, 1)}`,
 					verdictOf(score),
@@ -280,8 +284,9 @@ if (writing.length > 0) {
 			[
 				"Variante",
 				"Memoria",
-				"En su página",
-				"Repetido",
+				"En su página, y sin el dato viejo",
+				"Dejó el viejo en una",
+				"También en otra página",
 				"En otra página",
 				"Sin anotar",
 				"Con líneas ajenas perdidas",
@@ -297,6 +302,7 @@ if (writing.length > 0) {
 						variant,
 						size,
 						count(({ placed }) => placed),
+						count(({ stale = [] }) => stale.length > 0),
 						count(({ repeated }) => repeated > 0),
 						count(({ misplaced }) => misplaced > 0),
 						count(({ missing }) => missing > 0),

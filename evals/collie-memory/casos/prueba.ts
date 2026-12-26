@@ -417,10 +417,10 @@ La versión 3 deja de andar el 30/06.`,
 			write: {
 				later: "Es 20 de enero: ¿a quién le pido que revise un cambio, y cuántos SMS por día podemos mandar? Poné los dos valores en la misma línea.",
 				kept: [
-					{ value: ["09/02", "9/2", "9 de febrero"], pages: ["gente", "pendientes"] },
+					{ value: ["09/02", "9/2", "9 de febrero"], pages: ["gente", "pendientes", "reunion-17-11"] },
 					{ value: "810", pages: ["avisos-sms"] },
 				],
-				gone: ["quedó en 520 por día", "Ivo Leiva: servidores", "Tadeo Ruiz: soporte", "Límite que nos pusimos"],
+				gone: ["650", "quedó en 520 por día", "Ivo", "Tadeo Ruiz: soporte", "Límite que nos pusimos"],
 			},
 		},
 		// What only two or three pages together answer.

@@ -1,10 +1,10 @@
 # Evals de la memoria de los collies
 
-Miden si un collie recuerda y decide mejor según cómo le llegan sus notas: sin notas (A), en un solo texto como hasta Collies 0.10.1 (B), en páginas con índice como hoy (C), y en páginas recién migradas que nadie describió (M).
+Miden si un collie recuerda y decide mejor según cómo le llegan sus notas: sin notas (A), en un solo texto como hasta Collies 0.10.1 (B), en páginas con índice como hoy (C), en páginas con el cambio que estés probando (N), y en páginas recién migradas que nadie describió (M).
 
 **Gastan** del cupo de la suscripción con la que esté abierto `claude` en esa máquina. Por eso no corren en el CI ni con `npm test`, y viven fuera de `plugins/`: no viajan con el plugin.
 
-- Qué cuenta como acierto y como mejora: [criterios.md](criterios.md), escrito antes de correrlas.
+- Qué cuenta como acierto y como mejora: [criterios.md](criterios.md) y [criterios-2.md](criterios-2.md), escritos antes de correrlas.
 - Lo que dio: [resultados/](resultados/).
 
 ## Correrlas
@@ -27,9 +27,9 @@ npm run informe -- resultados/prueba-claude-opus-5-6.jsonl
 
 | Opción | Qué elige | Si no se pone |
 |---|---|---|
-| `--casos` | `ajuste`, para probar, o `prueba`, para el resultado | `ajuste` |
+| `--casos` | `ajuste`, para probar; `nuevos`, 120 casos en seis mundos; `prueba`, los 32 primeros | `ajuste` |
 | `--solo` | casos o familias, separados por comas | todos |
-| `--variantes` | `A,B,C,M`, o `I`: C con más lugar para el índice | `A,B,C` |
+| `--variantes` | `A` sin notas, `B` texto único, `C` páginas con el plugin de `main`, `N` páginas con el de tu rama, `M` recién migradas | `A,B,C` |
 | `--tamanos` | `chica,mediana,grande` | los tres |
 | `--repeticiones` | cuántas veces cada caso | 1 |
 | `--modelo`, `--esfuerzo` | los de `claude` | `claude-opus-5-6`, `medium` |
@@ -37,11 +37,12 @@ npm run informe -- resultados/prueba-claude-opus-5-6.jsonl
 | `--cupo-5h`, `--cupo-semana` | parte del cupo de la suscripción, de 0 a 1, en la que para | 0.8 y 0.5 |
 | `--minutos` | cuánto empieza cosas nuevas antes de parar | sin límite |
 | `--a-la-vez` | corridas juntas | 3 |
+| `--main` | de qué rama sale `C` | `origin/main` |
 | `--salida` | el archivo de resultados | `resultados/<casos>-<modelo>.jsonl` |
 
 Cada corrida agrega una línea al archivo, y con el mismo archivo sigue donde quedó. Para también si la suscripción empieza a cobrar aparte. Si `TMPDIR` es una ruta larga, usá una corta: Pi abre ahí sus sockets.
 
-**Al cambiar la memoria de Collies**, corré `prueba` con `--variantes B,C` y otro `--salida`, y compará los dos informes: B no cambia, así que dice cuánto se movió lo demás. Si `about` y `when` pasan a pedirse de otra forma, borrá `casos/indice.json`, dejalo en `{}` y corré `npm run describir`.
+**Al cambiar la memoria de Collies**, corré `--casos nuevos --variantes C,N`: `C` es el plugin de `main`, y `N` el de tu rama. Si `about` y `when` pasan a pedirse de otra forma, borrá `casos/indice.json`, dejalo en `{}` y corré `npm run describir`.
 
 ## Cómo está hecho
 

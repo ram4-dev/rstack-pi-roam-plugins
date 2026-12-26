@@ -28,15 +28,11 @@ type Root = Ctx<PiRoamPrincipal>;
 const OWNER = "Nora";
 const PROVIDER = fileURLToPath(new URL("./provider/", import.meta.url));
 
-/**
- * `commit`: the plugin as it was then; none: as it is in this clone, with what is not committed. `change`: made to that
- * copy before it is loaded.
- */
-export async function openWorld(work: string, commit: string | undefined, change?: (folder: string) => void) {
+/** `commit`: the plugin as it was then; none: as it is in this clone, with what is not committed. */
+export async function openWorld(work: string, commit: string | undefined) {
 	const code = pluginFolder(work);
 	if (commit === undefined) code.putNew();
 	else code.putOld(commit);
-	change?.(code.folder);
 	const { Captain, LogbookKind } = (await import(
 		pathToFileURL(join(code.folder, "contract.ts")).href
 	)) as unknown as Contract;

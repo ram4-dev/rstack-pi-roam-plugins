@@ -71,38 +71,48 @@ export function partsOf(memory: Memory): Part[] {
 }
 
 export type Written = {
-	/** Each new value is in one page alone, and a right one. */
+	/** Each new value is in a right page, and none of those goes on saying the old one. */
 	readonly placed: boolean;
-	/** Values that are in no page; in more than one; in one alone, but not a right one. */
+	/** New values that are in no page; in some, but no right one; and, only to know, in another besides. */
 	readonly missing: number;
-	readonly repeated: number;
 	readonly misplaced: number;
+	readonly repeated: number;
+	/** The right pages that still say what no longer holds. */
+	readonly stale: readonly string[];
 	/** Lines there were before, not touched by the news, that are gone. */
 	readonly lost: readonly string[];
 };
 
 const wordsOf = (text: string) => new Set(plain(text).match(/[\p{L}\p{N}]+/gu) ?? []);
 
-export function markWriting(before: Memory, after: Memory, { kept, gone }: NonNullable<Case["write"]>): Written {
+export function markWriting(
+	before: Memory,
+	after: Memory,
+	{ kept, gone, old: over = [] }: NonNullable<Case["write"]>,
+): Written {
 	const old = partsOf(before);
 	const now = partsOf(after);
-	const names = new Set(old.map(({ name }) => name));
+	const textBefore = new Map(old.map(({ name, text }) => [name, text]));
 	let [missing, repeated, misplaced] = [0, 0, 0];
+	const stale = new Set<string>();
 	for (const { value, pages } of kept) {
-		const where = now.filter(({ text }) => any(text, value));
+		const isRight = ({ name }: Part) => pages.some((page) => (page === "+" ? !textBefore.has(name) : page === name));
+		// Where it is now and was not before: a number may be in another page by chance.
+		const where = now.filter(({ name, text }) => any(text, value) && !any(textBefore.get(name) ?? "", value));
 		if (where.length === 0) missing++;
-		else if (where.length > 1) repeated++;
-		else if (!pages.some((page) => (page === "+" ? !names.has(where[0]!.name) : page === where[0]!.name)))
-			misplaced++;
+		else if (!where.some(isRight)) misplaced++;
+		else if (!where.every(isRight)) repeated++;
+		for (const page of now.filter(isRight))
+			if (over.some((each) => page.text.includes(each)) && !any(page.text, value)) stale.add(page.name);
 	}
 	const lines = now.flatMap(({ text }) => text.split("\n")).map(wordsOf);
 	const lost = old
 		.flatMap(({ text }) => text.split("\n"))
-		.filter((line) => line.trim() !== "" && !gone.some((each) => line.includes(each)))
+		.filter((line) => line.trim() !== "" && ![...gone, ...over].some((each) => line.includes(each)))
 		// Most of its words in one line: it may have been put in other words, or added to.
 		.filter((line) => {
 			const words = [...wordsOf(line)];
 			return !lines.some((each) => words.filter((word) => each.has(word)).length >= words.length * 0.8);
 		});
-	return { placed: missing + repeated + misplaced === 0, missing, repeated, misplaced, lost };
+	return { placed: missing + misplaced + stale.size === 0, missing, misplaced, repeated, stale: [...stale], lost };
 }

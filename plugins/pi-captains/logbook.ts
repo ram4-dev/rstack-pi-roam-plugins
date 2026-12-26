@@ -158,6 +158,7 @@ export function serveLogbook(host: FacetHost<PiRoamPrincipal>): void {
 			// Only added to since.
 			8: {},
 			9: {},
+			10: {},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const icon = input.icon === undefined ? undefined : iconNamed(input.icon);

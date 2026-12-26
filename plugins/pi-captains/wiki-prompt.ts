@@ -6,9 +6,10 @@ import type { Book } from "./contract.ts";
 import type { WikiIndex } from "./wiki-contract.ts";
 import { indexText, isOver, pinnedText, wholePages } from "./wiki-marks.ts";
 
-export function memoryPrompt(book: Book, wiki: WikiIndex, now: number): string {
+/** `used`: the pages whose lines come first where there is no room for all (`usedBefore`). */
+export function memoryPrompt(book: Book, wiki: WikiIndex, now: number, used: readonly string[] = []): string {
 	return [
-		indexText(wiki, now, wholePages(book, wiki, now)),
+		indexText(wiki, now, wholePages(book, wiki, now), used),
 		"- crew: the rules every flock session gets | Read when: you change them, or your brief may repeat or contradict them",
 		...(isOver(book)
 			? [
@@ -46,6 +47,17 @@ export function usedPrompt(key: string, { used }: WikiIndex, shown: Readonly<Rec
 			? "Pages you were using before this context: none."
 			: `Pages you were using before this context, newest first: ${used.join(", ")}. If their text is not above, you no longer have it: read those you need again before you rely on them.`)
 	);
+}
+
+/** The same pages, by name, for the index: as they were when the context began, so reading a page changes no line. */
+export function usedBefore(
+	key: string,
+	{ used }: WikiIndex,
+	shown: Readonly<Record<string, string>>,
+): readonly string[] {
+	const before = shownText(shown, key);
+	if (before === undefined) return used;
+	return /newest first: ([^\n]*?)\. If/.exec(before)?.[1]?.split(", ") ?? [];
 }
 
 export const fileText = (text: string, empty: string) => (text.trim() === "" ? empty : text);

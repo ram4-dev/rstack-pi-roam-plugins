@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { strange } from "./aislar.ts";
-import { ajuste } from "./casos/ajuste.ts";
-import { prueba } from "./casos/prueba.ts";
+import { WORLDS } from "./casos/todos.ts";
 import { holds, mark, markWriting } from "./corregir.ts";
 import { memoryOf, notesOf, pagesOf, SIZES, type Size } from "./memoria.ts";
 
@@ -14,7 +13,7 @@ const sizes = Object.keys(SIZES) as Size[];
 const list = (one: string | readonly string[]) => (typeof one === "string" ? [one] : one);
 
 describe("the cases", () => {
-	for (const world of [ajuste, prueba])
+	for (const world of WORLDS)
 		it(`of ${world.name} name pages that are there, and only those hold what they ask for`, () => {
 			const pages = pagesOf(world, "grande");
 			assert.equal(new Set(world.cases.map(({ id }) => id)).size, world.cases.length);
@@ -24,9 +23,10 @@ describe("the cases", () => {
 						pages.some((page) => page.name === name),
 						`${id}: ${name}`,
 					);
-				if (expected.line !== "DATO" || family === "no-esta" || family === "cruzar" || id === "a-vigente-misma")
-					continue;
+				if (expected.line !== "DATO" || family === "no-esta" || family === "cruzar") continue;
 				for (const value of expected.has) {
+					// A short number is everywhere.
+					if (list(value)[0]!.length < 4) continue;
 					const where = pages.filter(({ text }) => list(value).some((each) => holds(text, each)));
 					const right =
 						write === undefined ? where.length > 0 && where.every(({ name }) => needed.includes(name)) : true;
@@ -38,8 +38,14 @@ describe("the cases", () => {
 				}
 			}
 		});
+	it("have ids and pages of their own", () => {
+		const ids = WORLDS.flatMap(({ cases }) => cases.map(({ id }) => id));
+		assert.equal(new Set(ids).size, ids.length);
+		for (const { name, pages } of WORLDS)
+			assert.equal(new Set(pages.map((page) => page.name)).size, pages.length, name);
+	});
 	it("fit in what the notes of before could hold, with the same words in B and C", () => {
-		for (const world of [ajuste, prueba])
+		for (const world of WORLDS)
 			for (const size of sizes) {
 				const pages = pagesOf(world, size);
 				assert.ok(notesOf(pages).length <= 60_000, `${world.name} ${size}: ${notesOf(pages).length}`);
@@ -82,13 +88,21 @@ describe("the marking", () => {
 			...always,
 			notes: "## Uno\n- La clave es A-1, de la caja azul.\n- El timbre no anda.\n## Dos\n- Otra cosa más.\n",
 		};
-		const write = { later: "", kept: [{ value: "B-2", pages: ["uno"] }], gone: ["La clave es"] };
+		const write = { later: "", kept: [{ value: "B-2", pages: ["uno"] }], gone: ["La clave es"], old: ["A-1"] };
 		const after = (notes: string) => markWriting(before, { ...always, notes }, write);
 		const good = after("## Uno\n- La clave es B-2.\n- El timbre no anda, avisado.\n## Dos\n- Otra cosa más.\n");
 		assert.deepEqual([good.placed, good.lost], [true, []]);
 		const twice = after("## Uno\n- La clave es B-2.\n## Dos\n- Otra cosa más. B-2\n");
-		assert.deepEqual([twice.repeated, twice.lost], [1, ["- El timbre no anda."]]);
+		assert.deepEqual([twice.placed, twice.repeated, twice.lost], [true, 1, ["- El timbre no anda."]]);
 		assert.equal(after("## Dos\nB-2\n").misplaced, 1);
+	});
+	it("sees a right page that goes on saying what no longer holds", () => {
+		const always = { mission: "", rules: "" };
+		const write = { later: "", kept: [{ value: "46", pages: ["uno", "dos"] }], gone: [], old: ["38 pesos"] };
+		const both = (one: string, two: string) => ({ ...always, notes: `## Uno\n${one}\n## Dos\n${two}\n` });
+		const mark = (one: string, two: string) => markWriting(both("38 pesos", "38 pesos"), both(one, two), write);
+		assert.deepEqual([mark("46 pesos", "38 pesos").placed, mark("46 pesos", "38 pesos").stale], [false, ["dos"]]);
+		assert.equal(mark("46 pesos (antes, 38 pesos)", "46 pesos").placed, true);
 	});
 });
 

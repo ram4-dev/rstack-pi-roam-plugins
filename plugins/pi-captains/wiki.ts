@@ -20,7 +20,7 @@ import {
 	type Wiki,
 	type WikiIndex,
 } from "./wiki-contract.ts";
-import { ALWAYS_MAX } from "./wiki-marks.ts";
+import { PINNED_MAX } from "./wiki-marks.ts";
 
 export const EMPTY_WIKI: Wiki = { next: 1, pages: [], past: [], files: [], known: [], used: [], notes: null };
 
@@ -440,7 +440,7 @@ export function indexOf(wiki: Wiki): WikiIndex {
 				sources: [...sources],
 				like: like.get(key) ?? null,
 				pinned,
-				text: pinned && sources.length === 0 && text.length <= ALWAYS_MAX ? text : null,
+				text: pinned && sources.length === 0 && text.length <= PINNED_MAX ? text : null,
 			};
 		}),
 		gone: [...gone.values()].reverse(),

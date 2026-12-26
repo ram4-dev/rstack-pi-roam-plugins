@@ -104,6 +104,36 @@ describe("a captain's pages", () => {
 		assert.equal((await sent()).length, before);
 	});
 
+	it("are looked through, and a change shows where else it was said", async () => {
+		captain = await captainServer(ROOT, { mission: "" }, [
+			code(
+				`await $.write_page({ page: "imprenta", text: "Cada afiche sale 90 pesos.", about: "La imprenta" });` +
+					`await $.write_page({ page: "gastos", text: "Del mes.\\n- Afiches: 90 pesos cada uno.", about: "Gastos" });` +
+					`const { rev } = (await $.read_pages({ pages: ["imprenta"] })).pages[0];` +
+					`const { note } = await $.edit_page({ page: "imprenta", rev, edits: [{ old: "90", new: "120" }] });` +
+					`const [found] = await $.find_text({ texts: ["afiche pesos"] });` +
+					`await $.write({ file: "crew", text: JSON.stringify({ note, found }) });`,
+			),
+			"Done.",
+		]);
+		await ask("Go.");
+		const { note, found } = JSON.parse((await captain.bookWhen(() => true, "what it got")).crew);
+		assert.match(
+			note,
+			/Other pages say something of this too[\s\S]*\n- gastos, line 2: - Afiches: 90 pesos cada uno\./,
+		);
+		assert.deepEqual(
+			found.lines.map(({ page, line }: { page: string; line: number }) => [page, line]),
+			[
+				["imprenta", 1],
+				["gastos", 2],
+			],
+		);
+		// Looking is not reading: the pages in use are those it read or wrote.
+		const wiki = await captain.edit(async (held, ctx) => until(held.wiki, () => true, ctx));
+		assert.deepEqual(wiki.used, ["imprenta", "gastos"]);
+	});
+
 	it("are not written over: the script fails with what the owner wrote meanwhile", async () => {
 		captain = await captainServer(ROOT, { mission: "" }, [
 			code(
