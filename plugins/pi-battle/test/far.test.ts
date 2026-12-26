@@ -96,7 +96,8 @@ const PREPARE = { id: "p0", name: "Otro", seeds: [1, 2] as [number, number], she
 async function begin(each: Awaited<ReturnType<typeof stranger>>, first: FarMatch = match()): Promise<void> {
 	each.end().say(state({ prepare: PREPARE }));
 	await until(() => each.end().said.some((text) => text.includes('"sheet"')), "an answer");
-	await begin(each, first);
+	each.end().say(state({ match: first }));
+	await until(() => each.view().match !== null, "a battle");
 }
 /** Out, not for a moment but until somebody asks. */
 async function isCut({ view, ends }: Awaited<ReturnType<typeof stranger>>, what: string): Promise<void> {
@@ -331,7 +332,7 @@ it("two Pis and the real referee: whole battles by the rules, cut and gone on wi
 		assert.notEqual(a.won, b.won);
 	}
 	for (const each of [one, two]) {
-		assert.deepEqual([each.notes.failed, each.notes.saved, each.notes.drawn], [[], 0, []]);
+		assert.deepEqual([each.notes.failed, each.notes.saved, each.notes.drawn.length], [[], 0, 8]);
 		assert.equal(each.view().line, "on");
 	}
 });
@@ -414,8 +415,7 @@ it("a victory counts though the rival went while this Pi's line was cut", async 
 	const each = await stranger();
 	each.link().seek(true);
 	const first = match("m");
-	each.end().say(state({ match: first }));
-	await until(() => each.view().match !== null, "a battle");
+	await begin(each, first);
 	each.end().drop();
 	await until(() => each.view().line === "down", "the line to be missed");
 	await until(() => each.view().line === "on", "it to be back");
