@@ -64,6 +64,7 @@ pi-roam plugin install ./rstack-pi-roam-plugins/plugins/pi-machine-usage
 npm install --ignore-scripts
 npm run check
 npm test
+sh test/bash32.sh /tmp/bash32 && BASH32_BIN=/tmp/bash32/bash npm test   # con el sh de macOS
 CHROMIUM_BIN=/ruta/a/chromium npm run test:browser
 CHROMIUM_BIN=/ruta/a/chromium npm run cost
 ```
