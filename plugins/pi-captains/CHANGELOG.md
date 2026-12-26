@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.0]
+
+- With Balancer 0.3.0, a session there is no machine for now waits in its queue instead of being refused: `start` answers `queued`, with its place and why. It opens by itself with its brief, its role and its issue, and the collie gets a message then, or when it can't open any more.
+- The flock shows those that wait, on a phone too. The collie lists them with `list_waiting` and takes one out with `cancel_waiting`.
+- `start` takes `ramGb`, what the work will need, and `priority`. Without a balancer they do nothing.
+
 ## [0.14.0]
 
 - When a pull request is merged, the issue it closes, or the one its session was on, is closed by itself. The collie gets one message for all that happened together: what was merged, what was closed, and which sessions it may release.

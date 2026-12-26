@@ -46,6 +46,34 @@ export const CrewPlacers = captainsPlugin.registry<CrewPlacer, CrewPlacer | unde
 	version: 1,
 });
 
+/** What a balancer with a queue plugs into besides. */
+export type CrewQueue = {
+	/**
+	 * As `CrewPlacer.place`, but where there is no room now the session waits under its `ticket`: `queued`, nothing was
+	 * run. As its turn comes the balancer tells (`Waiters`, a registry of its own, `waiting.ts`), and asked again with
+	 * the same ticket it runs `make`. Rejects in words when no machine may ever take it. `null`: not set up.
+	 */
+	place(
+		asked: CrewAsked & {
+			readonly ticket: {
+				readonly id: string;
+				/** The session's name, and who asks for it, as people read them in the queue. */
+				readonly name: string;
+				readonly by: string;
+				readonly urgent?: boolean | undefined;
+			};
+			readonly ramGb?: number | undefined;
+		},
+		make: (location: LocationChoiceInput) => Promise<SessionId>,
+		root: Ctx<PiRoamPrincipal>,
+	): Promise<CrewPlaced | { readonly queued: { readonly place: number; readonly why: string } } | null>;
+	/** Takes it out of the queue, with nobody told. */
+	cancel(ticket: string, root: Ctx<PiRoamPrincipal>): Promise<void>;
+};
+
+/** Contributor: a balancer with a queue; consumer: Captains' `startOrWait`. */
+export const CrewQueues = captainsPlugin.registry<CrewQueue, CrewQueue | undefined>("crew-queue", { version: 1 });
+
 /** A crew session's answered run, as its captain is about to hear of it. */
 export type CrewEnd = {
 	/** The run that ended: asked again after a restart, it is the same. */

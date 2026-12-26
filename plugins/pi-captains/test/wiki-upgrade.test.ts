@@ -156,7 +156,7 @@ async function upgrade(commit: string) {
 		assert.deepEqual(
 			t.errors.filter(
 				(error) =>
-					!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.captains)/.test(
+					!/jsonCost[\s\S]*Derive\.deliver|ram4\.(automations\.hosts|agent-access\.captains|balancer\.waiters)/.test(
 						inspect(error, { depth: 5 }),
 					),
 			),

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+- With Balancer 0.3.0, a run that opens a session and finds no room waits in the balancer's queue, in order with those of collies and agents. The run says its number there and why.
+- A run that waited a day for room fails, and its owner is told. That doesn't count towards pausing it.
+- An automation made in the first moments of a new Pi no longer makes it look like a copy, with none running until a person confirmed it.
+
 ## [0.2.3]
 
 - The sidebar's entry shows with the sidebar when Pi is opened again, without waiting for the server.

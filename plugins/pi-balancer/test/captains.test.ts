@@ -1,4 +1,4 @@
-// With the Captains plugin beside it (its folder in CAPTAINS_DIR, else ../pi-captains-balancer; skipped without it): a
+// With the Captains plugin beside it (its folder in CAPTAINS_DIR, else ../pi-captains; skipped without it): a
 // captain's `start` goes where the balancer says, the captain itself taking no place.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -7,9 +7,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	epochNow,
 	idOf,
 	type KindName,
+	type PiRoamPrincipal,
 	type SessionId,
 	ThingsList,
 	until,
@@ -17,6 +20,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import {
 	allow,
@@ -29,6 +33,8 @@ import {
 	machine,
 	open,
 	owner,
+	restart,
+	says,
 	sessionsOn,
 	start,
 	t,
@@ -36,8 +42,11 @@ import {
 	writeDispatch,
 } from "./world.ts";
 
+// Read as the plugin is loaded: the queue looks as often as a test can wait.
+process.env.RAM4_BALANCER_LOOK_MS = "150";
+
 const { CAPTAINS_DIR } = process.env;
-const CAPTAINS = CAPTAINS_DIR ?? fileURLToPath(new URL("../../pi-captains-balancer/", import.meta.url));
+const CAPTAINS = CAPTAINS_DIR ?? fileURLToPath(new URL("../../pi-captains/", import.meta.url));
 const SKIP = existsSync(join(CAPTAINS, "contract.server.ts")) ? false : "no Captains plugin beside this one";
 
 /** Its copy, below this repository so that both use one Pi Roam. */
@@ -61,6 +70,21 @@ afterEach(async () => {
 	await rm(COPY, { recursive: true, force: true });
 });
 
+type Started = {
+	session?: SessionId;
+	placed?: { machine: string };
+	queued?: { id: string; place: number; why: string };
+};
+type Work = {
+	startOrWait(asked: object, ctx: object): Promise<Started>;
+	cancelWaiting(asked: { id: string }, ctx: object): Promise<null>;
+	listCrew(
+		asked: object,
+		ctx: object,
+	): Promise<{ session: SessionId; name: string; role: string | null; machine: string }[]>;
+	waiting: { value: { id: string; name: string; place: number; why: string; issue: string | null }[] };
+};
+
 /** A captain in the test's place, and a way to call its logbook as its agents. */
 async function captain(name: string) {
 	// biome-ignore lint/suspicious/noExplicitAny: another plugin's contract, loaded from its folder.
@@ -82,8 +106,21 @@ async function captain(name: string) {
 		return (await until(read.captain, (id) => id !== null, within("the captain", ctx))) as SessionId;
 	});
 	let calls = 0;
+	/** Calls the logbook as the captain's agents. */
+	const work = <T>(fn: (work: Work, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		t.host.root(
+			async (ctx) => {
+				// biome-ignore lint/suspicious/noExplicitAny: as above.
+				const held = (await ctx.get(LogbookKind.contract, { workspace: session, thing })) as any;
+				return fn(withTicks(held, "work" as never) as unknown as Work, ctx);
+			},
+			context,
+			{ principal: { kind: "worker", session } },
+		);
 	return {
 		session,
+		place,
+		work,
 		start: (asked: Record<string, unknown> = {}) =>
 			t.host.root(
 				async (ctx) => {
@@ -139,3 +176,60 @@ it("places a captain's crew over every captain, the captains taking no place", {
 	assert.equal(change.kind, "delivered", JSON.stringify(change));
 	assert.equal((await two.start({ role: "worker", repo: "acme/tienda" })).placed, undefined);
 });
+
+/** The messages a session got from Collies itself, once it answered them. */
+const heardFrom = (session: SessionId, name: string) =>
+	asServer(async (ctx) => {
+		const read = await (await ctx.get(SessionControl, { session })).answer({ entries: 50 }, ctx);
+		return read.answers.filter(({ author }) => author != null && "name" in author && author.name === name).length;
+	});
+
+it(
+	"lets a flock session wait, opens it with its brief, role and issue, and tells the collie",
+	{ skip: SKIP },
+	async (test) => {
+		const one = await captain("One");
+		await finish();
+		const mini = await machine("mini", { ramGb: 1 });
+		await writeDispatch({ machines: { mini: { roles: ["worker"] } }, queue: { pauseSeconds: 0 } });
+		const ask = (name: string, asked: object = {}) =>
+			one.work((work, ctx) => work.startOrWait({ name, brief: "Work.", call: name, role: "worker", ...asked }, ctx));
+		const { queued, session } = await ask("Build", { ramGb: 3 });
+		assert.equal(session, undefined);
+		assert.equal(queued!.place, 1);
+		assert.match(queued!.why, /mini: 1 GB of RAM available, needs 4.5: 3 for it/);
+		// The same call again is the same one.
+		assert.equal((await ask("Build", { ramGb: 3 })).queued!.id, queued!.id);
+		const second = (await ask("Second")).queued!;
+		const third = (await ask("Third")).queued!;
+		assert.deepEqual([second.place, third.place], [2, 3]);
+		await one.work((work, ctx) => work.cancelWaiting({ id: second.id }, ctx));
+		await assert.rejects(ask("Look", { role: "validation" }), /takes no validation/);
+		const listed = () =>
+			one.work(async (work, ctx) => {
+				const all = await until(work.waiting as never, () => true, ctx as never);
+				return (all as unknown as Work["waiting"]["value"]).map(({ name, place }) => [name, place]);
+			});
+		await eventually("its place moved", async () => JSON.stringify(await listed()) === '[["Build",1],["Third",2]]');
+		await restart();
+		assert.deepEqual(await listed(), [
+			["Build", 1],
+			["Third", 2],
+		]);
+		let now = epochNow() as number;
+		test.mock.timers.enable({ apis: ["Date"], now });
+		says(mini, { ramGb: 12 });
+		now += 31_000;
+		test.mock.timers.setTime(now);
+		await eventually("both are open", async () => (await listed()).length === 0);
+		const crew = await one.work((work, ctx) => work.listCrew({}, ctx));
+		assert.deepEqual(crew.map(({ name, role, machine }) => [name, role, machine]).sort(), [
+			["Build", "worker", "mini"],
+			["Third", "worker", "mini"],
+		]);
+		// Two that come together it answers at once.
+		await eventually("the collie heard of them", async () => (await heardFrom(one.session, "Collies")) >= 1);
+		for (const { session } of crew)
+			await eventually("it got its brief", async () => (await heardFrom(session, "One")) === 1);
+	},
+);

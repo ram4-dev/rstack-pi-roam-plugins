@@ -7,10 +7,11 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
-import { BalancerKind, type MachineNow } from "../contract.ts";
+import { BalancerKind, BalancerKindV6, type MachineNow } from "../contract.ts";
 import {
 	allow,
 	asAgents,
+	ask,
 	asker,
 	asOwner,
 	becomes,
@@ -186,6 +187,33 @@ it(
 			assert.equal(config.separateVerifier, true);
 			assert.deepEqual(config.repos, [{ repo: "acme/tienda", machines: { [ovh]: "low" } }]);
 			assert.equal((await opened()).machine, "ovh");
+		});
+	},
+);
+
+it(
+	"from 0.2.1: the settings stay, and who still holds that version is told no where there is no room",
+	{
+		skip: without("52f1c71"),
+	},
+	async () => {
+		await from("52f1c71", async (update) => {
+			const mini = await machine("mini", { ramGb: 1 });
+			await writeDispatch({ machines: { mini: { roles: ["worker"] } } });
+			assert.equal((await listed()).find(({ name }) => name === "mini")!.rule.receives, "on");
+			await allow(mini, { priority: "high" }).catch(() =>
+				asOwner((edit, ctx) => edit.setMachine({ machine: mini, rule: { priority: "high" } }, ctx)),
+			);
+			await update();
+			// Its own file gave no minimum: the usual one holds from now on.
+			const now = (await listed()).find(({ name }) => name === "mini")!;
+			assert.deepEqual([now.rule.priority, now.rule.minRamGb], ["high", 1.5]);
+			assert.equal((await ask()).opened, "queued");
+			through(BalancerKindV6 as unknown as typeof BalancerKind);
+			assert.equal((await ask()).opened, "no");
+			assert.equal("promisedGb" in (await listed()).find(({ name }) => name === "mini")!.measured!, false);
+			const file = await asOwner(async (edit) => edit.file.value);
+			assert.deepEqual(file!.dispatch!.machines, [{ name: "mini", roles: ["worker"], maxSessions: null }]);
 		});
 	},
 );

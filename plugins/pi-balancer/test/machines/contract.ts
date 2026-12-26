@@ -17,8 +17,15 @@ export type Says = {
 	pressure: number;
 	/** The last minute's share waiting for CPU, in percent. */
 	waiting: number;
+	totalGb: number;
+	swapGb: number;
+	swapUsedGb: number;
+	/** The lines of `heavy-turn --report`, and those of the programs that take the most memory. */
+	heavy: string;
+	programs: string;
 };
-export const ROOMY: Omit<Says, "id"> = { cpuPercent: 10, ramGb: 12, diskGb: 100, pressure: 0, waiting: 0 };
+const MORE = { totalGb: 16, swapGb: 0, swapUsedGb: 0, heavy: "", programs: "" };
+export const ROOMY: Omit<Says, "id"> = { cpuPercent: 10, ramGb: 12, diskGb: 100, pressure: 0, waiting: 0, ...MORE };
 
 /** What the test's process and the plugin's server, in it, share: how each machine connects and what it says, by id. */
 export type TestMachines = {

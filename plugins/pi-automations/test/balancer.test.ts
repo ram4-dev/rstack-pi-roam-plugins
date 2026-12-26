@@ -12,12 +12,12 @@ let w: World;
 afterEach(() => w?.close());
 const ended = (card: Card) => card.runs.length > 0 && !["waiting", "starting", "running"].includes(card.runs[0]!.state);
 
-it("asks Balancer for a person's", { timeout: 120_000 }, async () => {
+it("asks Balancer for a person's, and waits in its queue while there is no room", { timeout: 180_000 }, async () => {
 	w = await world([BALANCER]);
 	const { BalancerKind } = await import(new URL("contract.ts", `file://${BALANCER}`).href);
 	const balancer = await w.thingAt(w.pi, BalancerKind);
 	const machine = (await w.thingAt(w.pi, ThisDevice)).thing;
-	const rule = (receives: "on" | "never") =>
+	const rule = (receives: "on" | "never", minDiskGb = 0) =>
 		w.as(w.owner, async (ctx) => {
 			const held = await ctx.get(BalancerKind.contract, {
 				workspace: w.pi,
@@ -26,7 +26,7 @@ it("asks Balancer for a person's", { timeout: 120_000 }, async () => {
 			const edit = withTicks(held as never, "edit" as never) as never as {
 				setMachine: (args: object, ctx: object) => Promise<null>;
 			};
-			await edit.setMachine({ machine, rule: { receives, minRamGb: 0, minDiskGb: 0, brake: false } }, ctx);
+			await edit.setMachine({ machine, rule: { receives, minRamGb: 0, minDiskGb, brake: false } }, ctx);
 		});
 	await rule("never");
 	const auto = await w.automation({ act: { kind: "session", name: "Deps", brief: "Go." } });
@@ -35,6 +35,11 @@ it("asks Balancer for a person's", { timeout: 120_000 }, async () => {
 	const waiting = await w.card(auto, (card) => card.runs[0]?.note === "room", "no machine");
 	assert.match(waiting.runs[0]!.text, /excluded/);
 	const opened = async () => (await w.childrenOf(w.pi)).filter(({ name }) => name.startsWith("Deps · ")).length;
+	assert.equal(await opened(), 0);
+	// Let in, but with no room now: it waits in the balancer's queue, once, however often it is tried.
+	await rule("on", 100_000);
+	const queued = await w.card(auto, (card) => /in the queue/.test(card.runs[0]?.text ?? ""), "the queue");
+	assert.match(queued.runs[0]!.text, /number 1 in the queue: .*GB of disk free, needs 100000/);
 	assert.equal(await opened(), 0);
 	await rule("on");
 	assert.equal((await w.card(auto, ended, "the run")).runs[0]!.state, "done");

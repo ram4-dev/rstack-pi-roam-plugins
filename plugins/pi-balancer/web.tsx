@@ -1,8 +1,9 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { MemoryIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { BalancerKind } from "./contract.ts";
+import { MemoryIcon, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { BalancerKind, Strained } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BalancerSettings } from "./settings.tsx";
+import { StrainedForm, StrainedLine } from "./strained.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, BalancerKind, {
@@ -12,5 +13,6 @@ export default defineFacet((_host, self) => {
 		configuration: true,
 		settings: { component: BalancerSettings },
 	});
+	requestForm(self, Strained, StrainedForm, { icon: MemoryIcon, description: StrainedLine });
 	self.contribute(Translations, messages.translations);
 });

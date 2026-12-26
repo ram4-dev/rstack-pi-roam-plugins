@@ -4,6 +4,7 @@
 
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
 	type Ctx,
 	foldName,
 	idOf,
@@ -38,7 +39,8 @@ import { Gauge, inTime, rowsFor, rowsOfPi, type Server, why } from "./gauge.ts";
 import { governed } from "./governed.ts";
 import { limitOf } from "./limits.ts";
 import { lines } from "./lines.ts";
-import { BalancerStore } from "./store.ts";
+import type { Heavy, Told } from "./measure.ts";
+import { BalancerStore, type Kept } from "./store.ts";
 import { takenNow, workplaceOf } from "./taken.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -47,6 +49,8 @@ type Root = Ctx<PiRoamPrincipal>;
 export type Asker = { readonly principal: PiRoamPrincipal; readonly workspace: WorkspaceId };
 
 export type PlaceAsked = Wanted & {
+	/** What its work will need, in GB. */
+	readonly ramGb?: number | undefined;
 	readonly machine?: string | undefined;
 	readonly folder?: string | undefined;
 	/** Where the asker's sessions start, used when its machine is chosen; else a new folder. */
@@ -62,114 +66,272 @@ export type Placed =
 			readonly why: string;
 			readonly discarded: readonly Discarded[];
 	  }
-	| { readonly opened: false; readonly why: string; readonly discarded: readonly Discarded[] };
+	| {
+			readonly opened: false;
+			readonly why: string;
+			/** It waits: its place in the queue, 1 for the next. */
+			readonly place?: number;
+			readonly discarded: readonly Discarded[];
+	  };
+
+/** How a session that may wait is known in the queue; `extra`: what its `origin` keeps with it. */
+export type Ticket = {
+	readonly id: string;
+	readonly origin: string;
+	readonly name: string;
+	readonly by: string;
+	readonly urgent?: boolean | undefined;
+	readonly extra?: string;
+};
+
+type Picking = {
+	/** Keeps its place on the machine chosen; answers the place's id. */
+	readonly keep: (best: Machine, why: string) => Promise<string>;
+	/** Those before it. */
+	readonly others?: readonly Kept[];
+	readonly held?: ReadonlyMap<string, string>;
+};
+type Picked =
+	| {
+			readonly best: Machine;
+			readonly kept: string;
+			readonly location: LocationChoiceInput;
+			readonly why: string;
+			readonly discarded: readonly Discarded[];
+	  }
+	| {
+			readonly best: undefined;
+			readonly discarded: readonly Discarded[];
+			readonly later: readonly MachineId[];
+			/** What it waits for: why each machine it may use can't take it now; with none, why each never may. */
+			readonly why: string;
+	  };
+
+/** Why nothing takes one, in a line. */
+export const whyOf = (discarded: readonly Discarded[]): string =>
+	discarded.map(({ machine, why }) => `${machine}: ${why}`).join("; ") || "no machine here may take it";
+
+/** Where the row at `index` of those waiting is. */
+export const placeOf = (waiting: readonly Kept[], index: number) => ({
+	place: index + 1,
+	why: waiting[index]!.why,
+});
 
 const machineIn = (location: LocationChoiceInput): MachineId =>
 	location.kind === "folder" ? location.location.machine : location.machine;
 
 /** How long a machine may take to say whether it has a folder. */
 const FOLDER_MS = 8_000;
+/** How long a machine where a session could not be opened takes no other. */
+const REST_MS = 5 * 60_000;
 
 export class Placer {
 	readonly #gauge = new Gauge();
 	readonly #line = lines<"choice">();
+	readonly #resting = new Map<MachineId, number>();
 	readonly #server: () => Server;
+	/** Whether one that waits goes before those that come now: not while whoever would make it isn't here. */
+	readonly #counts: (row: Kept) => boolean;
 
-	constructor(server: () => Server) {
+	constructor(server: () => Server, counts: (row: Kept) => boolean = () => true) {
 		this.#server = server;
+		this.#counts = counts;
 	}
 
-	/** Runs `make` where `asked` fits best, its place kept from before; nothing is run when it fits nowhere. */
+	/**
+	 * Runs `make` where `asked` fits best, its place kept from before; nothing is run when it fits nowhere. With a
+	 * `ticket`, one that only lacks room waits in the queue, and one given its machine there is made on it.
+	 */
 	async place(
 		asker: Asker,
 		asked: PlaceAsked,
 		make: (location: LocationChoiceInput) => Promise<SessionId>,
 		root: Root,
+		ticket?: Ticket,
 	): Promise<Placed> {
 		check(asked);
-		const { usual, folder } = asked;
 		const store = await root.get(BalancerStore, {});
+		if (ticket !== undefined) {
+			const waiting = await store.waiting({}, root);
+			const at = waiting.findIndex((row) => row.id === ticket.id);
+			const row = waiting[at];
+			if (row !== undefined && row.machine === "") return { opened: false, ...placeOf(waiting, at), discarded: [] };
+			if (row !== undefined) {
+				const machine = row.machine as MachineId;
+				const { all } = await this.#machines(asker, root);
+				const best = all.find((one) => one.ids.includes(machine));
+				if (best === undefined) throw new Error("its machine is gone");
+				const location = await this.#locationOn(asker, asked, best, root);
+				const placed = await this.#makeOn(best, row.id, location, asked, make, root);
+				await store.unqueue({ id: row.id, held: true }, root);
+				return { opened: true, ...placed, why: row.reason, discarded: [] };
+			}
+		}
+		const picked = await this.pick(asker, asked, root, {
+			keep: async (best) => {
+				const id = uuidv7();
+				await store.hold({ id, machine: best.ids[0]!, ramGb: asked.ramGb ?? 0 }, root);
+				return id;
+			},
+			// Whoever waits for a machine this one could take goes first.
+			others: (await store.waiting({}, root)).filter((row) => row.machine === "" && this.#counts(row)),
+		});
+		if (picked.best === undefined) {
+			const why =
+				asked.machine === undefined ? "no machine can take it now" : `"${asked.machine}" can't take it now`;
+			const { discarded, later } = picked;
+			if (ticket === undefined || later.length === 0) return { opened: false, why, discarded };
+			await store.enqueue(
+				{
+					row: {
+						...{ id: ticket.id, origin: ticket.origin, name: ticket.name, by: ticket.by },
+						...{ asker: JSON.stringify(asker), asked: JSON.stringify(asked), extra: ticket.extra ?? "" },
+						...{ urgent: ticket.urgent === true, why: picked.why, fits: [...later] },
+					},
+				},
+				root,
+			);
+			const waiting = await store.waiting({}, root);
+			const at = waiting.findIndex((row) => row.id === ticket.id);
+			return { opened: false, ...placeOf(waiting, at), discarded };
+		}
+		const { best, kept, location, why, discarded } = picked;
+		const placed = await this.#makeOn(best, kept, location, asked, make, root);
+		return { opened: true, ...placed, why, discarded };
+	}
+
+	/**
+	 * The machine `asked` fits best now, kept with `keep` in the same turn; one whose folder isn't there is out. `later`:
+	 * with none, the machines it may use once they have room. `held`: why some take nothing for it now, by id.
+	 */
+	async pick(
+		asker: Asker,
+		asked: PlaceAsked,
+		root: Root,
+		{ keep, others = [], held = new Map() }: Picking,
+	): Promise<Picked> {
 		const discarded: Discarded[] = [];
 		const tried = new Set<MachineId>();
 		for (;;) {
 			// Measured before its turn: a slow machine holds up nobody else's choice. Fresh for 30 seconds, so the turn
 			// itself reads what this read.
 			await this.#machines(asker, root);
-			const kept = await this.#line("choice", async () => {
+			const { choice, best, kept } = await this.#line("choice", async () => {
 				root.abortSignal?.throwIfAborted();
 				const { all, config } = await this.#machines(asker, root);
 				const worker = asked.workerMachine === undefined ? [] : machineNamed(all, asked.workerMachine).ids;
 				const only = asked.machine === undefined ? undefined : machineNamed(all, asked.machine);
-				const left = all.filter(
-					(one) => (only === undefined || one === only) && !one.ids.some((id) => tried.has(id)),
-				);
+				const now = Date.now();
+				const left = all
+					.filter((one) => (only === undefined || one === only) && !one.ids.some((id) => tried.has(id)))
+					.map((one) => {
+						const first = others.find((row) => row.fits.some((id) => one.ids.includes(id)));
+						const failed = one.ids.some((id) => (this.#resting.get(id) ?? 0) > now);
+						const why =
+							one.ids.map((id) => held.get(id)).find((each) => each !== undefined) ??
+							(first !== undefined
+								? `"${first.name}" waits for it first`
+								: failed
+									? "a session could not be opened there a moment ago"
+									: undefined);
+						return why === undefined ? one : { ...one, held: why };
+					});
 				const choice = choose(config, left, asked, worker);
 				const best = choice.ranked[0];
-				if (best === undefined) return { choice, best: undefined, id: "" };
-				const id = uuidv7();
-				await store.hold({ id, machine: best.ids[0]! }, root);
-				return { choice, best, id };
+				if (best === undefined) return { choice, best: undefined, kept: "" };
+				return { choice, best, kept: await keep(best, reason(choice)) };
 			});
-			const { choice, best, id } = kept;
-			const others = () => [...discarded, ...choice.discarded];
-			if (best === undefined)
+			if (best === undefined) {
+				const all = [...discarded, ...choice.discarded];
+				const mayUse = all.filter(({ machine }) => choice.later.some(({ name }) => name === machine));
 				return {
-					opened: false,
-					why: asked.machine === undefined ? "no machine can take it now" : `"${asked.machine}" can't take it now`,
-					discarded: others(),
+					best: undefined,
+					discarded: all,
+					later: choice.later.flatMap(({ ids }) => [...ids]),
+					why: whyOf(mayUse.length === 0 ? all : mayUse),
 				};
-			const giveBack = () =>
-				this.#server()
-					.host.root(
-						async (ctx) => (await ctx.get(BalancerStore, {})).drop({ ids: [id] }, ctx),
-						BACKGROUND_CONTEXT,
-					)
-					.catch((error: unknown) =>
-						reportError("balancer: a place not used is kept until it expires", error, BACKGROUND_CONTEXT),
-					);
-			const machine = best.ids[0]!;
-			let location: LocationChoiceInput = { kind: "scratch", machine };
-			if (folder !== undefined) {
-				try {
-					location = {
-						kind: "folder",
-						location: await inTime(
-							FOLDER_MS,
-							(context) => placedLocation(asker.workspace, { machine, folder }, root, context),
-							root,
-						),
-					};
-				} catch (error) {
-					await giveBack();
-					root.abortSignal?.throwIfAborted();
-					discarded.push({ machine: best.name, why: `can't open ${folder}: ${why(error)}` });
-					for (const each of best.ids) tried.add(each);
-					continue;
-				}
-			} else if (usual != null && best.ids.includes(machineIn(usual))) location = usual;
-			let session: SessionId;
-			try {
-				session = await make(location);
-			} catch (error) {
-				await giveBack();
-				throw error;
 			}
-			await store.made({ id, session }, root);
-			if (asked.role === "architect") await store.lead({ session }, root);
-			const at = await workplaceOf(session, root);
-			return {
-				opened: true,
-				session,
-				machine: best.name,
-				folder: at?.folder ?? null,
-				why: reason(choice),
-				discarded: others(),
-			};
+			try {
+				const location = await this.#locationOn(asker, asked, best, root);
+				return { best, kept, location, why: reason(choice), discarded: [...discarded, ...choice.discarded] };
+			} catch (error) {
+				await this.#giveBack(kept);
+				root.abortSignal?.throwIfAborted();
+				discarded.push({ machine: best.name, why: `can't open ${asked.folder}: ${why(error)}` });
+				for (const each of best.ids) tried.add(each);
+			}
 		}
 	}
 
+	/** In a context of the server's own, or `principal`'s. */
+	asServer<T>(fn: (root: Root) => Promise<T>, context: Context, principal?: PiRoamPrincipal): Promise<T> {
+		const { host } = this.#server();
+		return (principal === undefined ? host.root(fn, context) : host.root(fn, context, { principal })) as Promise<T>;
+	}
+
+	/** What `script` says on one of Pi's machines. */
+	async run(machine: MachineId, script: string, root: Root): Promise<string> {
+		const pi = await (await root.get(Things, {})).pi({}, root);
+		return this.#gauge.run(this.#server(), pi, machine, script, root);
+	}
+
+	/** Takes nothing for a while: what was to open there failed. */
+	rest(machine: MachineId): void {
+		this.#resting.set(machine, Date.now() + REST_MS);
+	}
+
+	#giveBack(id: string): Promise<unknown> {
+		return this.#server()
+			.host.root(async (ctx) => (await ctx.get(BalancerStore, {})).drop({ ids: [id] }, ctx), BACKGROUND_CONTEXT)
+			.catch((error: unknown) =>
+				reportError("balancer: a place not used is kept until it expires", error, BACKGROUND_CONTEXT),
+			);
+	}
+
+	async #locationOn(
+		asker: Asker,
+		{ folder, usual }: PlaceAsked,
+		{ ids }: Machine,
+		root: Root,
+	): Promise<LocationChoiceInput> {
+		const machine = ids[0]!;
+		if (folder !== undefined)
+			return {
+				kind: "folder",
+				location: await inTime(
+					FOLDER_MS,
+					(context) => placedLocation(asker.workspace, { machine, folder }, root, context),
+					root,
+				),
+			};
+		return usual != null && ids.includes(machineIn(usual)) ? usual : { kind: "scratch", machine };
+	}
+
+	/** Makes it on `best`, where its place is held under `id`. */
+	async #makeOn(
+		best: Machine,
+		id: string,
+		location: LocationChoiceInput,
+		asked: PlaceAsked,
+		make: (location: LocationChoiceInput) => Promise<SessionId>,
+		root: Root,
+	) {
+		const store = await root.get(BalancerStore, {});
+		let session: SessionId;
+		try {
+			session = await make(location);
+		} catch (error) {
+			await this.#giveBack(id);
+			throw error;
+		}
+		await store.made({ id, session }, root);
+		if (asked.role === "architect") await store.lead({ session }, root);
+		const at = await workplaceOf(session, root);
+		return { session, machine: best.name, folder: at?.folder ?? null };
+	}
+
 	/** The asker's machines as they are now, each with why it wouldn't take what is `wanted`. */
-	async now(asker: Asker, wanted: Wanted, root: Root): Promise<MachinesNow> {
+	async now(asker: Asker, wanted: Wanted & Pick<PlaceAsked, "ramGb">, root: Root): Promise<MachinesNow> {
 		check(wanted);
 		const { all, config, file, unmatched } = await this.#machines(asker, root);
 		const worker = wanted.workerMachine === undefined ? [] : machineNamed(all, wanted.workerMachine).ids;
@@ -189,6 +351,13 @@ export class Placer {
 		return { file: { path, status, problem, unmatched: [...unmatched] }, machines };
 	}
 
+	/** Pi's own machines, as its owner sees them: each with what it has and what is on it. */
+	async everywhere(root: Root): Promise<Seen> {
+		const things = await root.get(Things, {});
+		const [workspace, person] = await Promise.all([things.pi({}, root), things.owner({}, root)]);
+		return this.#machines({ principal: { kind: "person", person, name: "" }, workspace }, root);
+	}
+
 	/** Every id of the machine `asked` names, by id or name, among those `asker` sees: the one to open on first. */
 	async idsOf(asker: Asker, asked: string, root: Root): Promise<readonly MachineId[]> {
 		return machineNamed((await this.#machines(asker, root)).all, asked).ids;
@@ -196,20 +365,13 @@ export class Placer {
 
 	/** Where a session of Pi's owner made with no machine chosen is to start now; `null`: This device. */
 	async start(root: Root): Promise<MachineId | null> {
-		const things = await root.get(Things, {});
-		const [workspace, person] = await Promise.all([things.pi({}, root), things.owner({}, root)]);
-		const { all, config } = await this.#machines(
-			{ principal: { kind: "person", person, name: "" }, workspace },
-			root,
-		);
+		const { all, config } = await this.everywhere(root);
 		return anyway(config, all)?.ids[0] ?? null;
 	}
 
 	/** Asks every machine of Pi who it is, so a change shows before anyone asks for a place. */
 	async confirm(root: Root): Promise<void> {
-		const things = await root.get(Things, {});
-		const [workspace, person] = await Promise.all([things.pi({}, root), things.owner({}, root)]);
-		await this.#machines({ principal: { kind: "person", person, name: "" }, workspace }, root);
+		await this.everywhere(root);
 	}
 
 	/** Notes that `session` leads others, so it takes no place. */
@@ -232,7 +394,7 @@ export class Placer {
 		]);
 		const rows = new Map([...ofPi, ...seen].map((row) => [row.machine, row]));
 		const { file } = set;
-		const { config: before, barred, unmatched } = governed(set.config, file, ofPi);
+		const { config: before, barred, unmatched, most } = governed(set.config, file, ofPi);
 		const isSeen = (id: MachineId) => seen.some((row) => row.machine === id);
 		// Those not let in are asked who they are too: one may be an excluded machine under another name.
 		const ids = [...rows.keys()];
@@ -295,7 +457,8 @@ export class Placer {
 			const rules = group.map(ruleOf);
 			const receives = rules.some((rule) => rule.receives === "never") ? "never" : ruleOf(way).receives;
 			const measured = reads.get(way);
-			const sum = (of: "sessions" | "fresh") => group.reduce((all, id) => all + (taken.get(id)?.[of] ?? 0), 0);
+			const sum = (of: "sessions" | "fresh" | "needed") =>
+				group.reduce((all, id) => all + (taken.get(id)?.[of] ?? 0), 0);
 			return [
 				{
 					ids: [...ways, ...group.filter((id) => !ways.includes(id))],
@@ -312,6 +475,9 @@ export class Placer {
 					problem: measured?.problem ?? null,
 					sessions: sum("sessions"),
 					fresh: sum("fresh"),
+					promised: promisedOn(sum("needed"), measured?.told ?? null),
+					most: most[way],
+					heavy: measured?.told?.heavy ?? [],
 				},
 			];
 		});
@@ -319,7 +485,7 @@ export class Placer {
 	}
 }
 
-type Seen = {
+export type Seen = {
 	readonly all: readonly Machine[];
 	/** The settings as they apply. */
 	readonly config: Config;
@@ -327,7 +493,19 @@ type Seen = {
 	readonly unmatched: readonly string[];
 };
 
-type Machine = Candidate<MachineId> & { readonly names: readonly string[]; readonly alsoAs: readonly string[] };
+export type Machine = Candidate<MachineId> & {
+	readonly names: readonly string[];
+	readonly alsoAs: readonly string[];
+	/** The heavy commands on it now. */
+	readonly heavy: readonly Heavy[];
+};
+
+/** What is promised there and not used yet: by the sessions' word, but for what heavy commands use of it already. */
+function promisedOn(needed: number, told: Told | null): number {
+	if (told === null) return needed;
+	const used = told.heavy.reduce((sum, { usedGb }) => sum + usedGb, 0);
+	return Math.max(told.measured.promisedGb, needed - used);
+}
 
 /** The machine `asked` names: by any of its ids, or by a name only it has. */
 function machineNamed(all: readonly Machine[], asked: string): Machine {

@@ -18,6 +18,7 @@ export default defineFacet((host) => {
 				return {
 					host: {
 						env: saying(() => {
+							if (how.get(machine) === "fails") throw new Error("connection refused");
 							asked.push(machine);
 							return says.get(machine)!;
 						}),
@@ -39,8 +40,12 @@ function saying(says: () => Says): NodeExecutionEnv {
 	const env = new NodeExecutionEnv({ cwd: "/" });
 	const exec = env.exec.bind(env);
 	env.exec = async (command, options, context) => {
+		if (String(command).includes("rss=")) {
+			options?.onOutput?.(says().programs, context, { stream: "stdout" });
+			return { ok: true, value: { exitCode: 0 } };
+		}
 		if (!String(command).includes("@pressure")) return exec(command, options, context);
-		const { id, cpuPercent, ramGb, diskGb, pressure, waiting } = says();
+		const { id, cpuPercent, ramGb, diskGb, pressure, waiting, totalGb, swapGb, swapUsedGb, heavy } = says();
 		const text = `@os
 Linux
 @host
@@ -59,13 +64,15 @@ some avg10=0.00 avg60=${pressure.toFixed(2)} avg300=0.00 total=0
 @waiting
 some avg10=0.00 avg60=${waiting.toFixed(2)} avg300=0.00 total=0
 @memory
-MemTotal: ${16 * 1024 ** 2} kB
+MemTotal: ${totalGb * 1024 ** 2} kB
 MemAvailable: ${Math.round(ramGb * 1024 ** 2)} kB
-SwapTotal: 0 kB
-SwapFree: 0 kB
+SwapTotal: ${swapGb * 1024 ** 2} kB
+SwapFree: ${(swapGb - swapUsedGb) * 1024 ** 2} kB
 @cpu
 cpu 0 0 0 0 0 0 0 0 0 0
 cpu ${cpuPercent} 0 0 ${100 - cpuPercent} 0 0 0 0 0 0
+@heavy
+${heavy}
 `;
 		options?.onOutput?.(text, context, { stream: "stdout" });
 		return { ok: true, value: { exitCode: 0 } };

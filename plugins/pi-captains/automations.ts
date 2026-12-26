@@ -74,8 +74,9 @@ export function serveForAutomations(host: FacetHost<PiRoamPrincipal>): void {
 								workspace: captain,
 								thing: found.thing as never,
 							});
-							const { session } = await withTicks(book, "work")!.start({ name, brief: "-", call }, own);
-							return { opened: true as const, session };
+							// With no machine for it now it waits in the queue under this call, and `full` says so.
+							const { session } = await withTicks(book, "work")!.startOrWait({ name, brief: "-", call }, own);
+							return { opened: true as const, session: session! };
 						},
 						root,
 						{ principal: { kind: "worker", session: captain } },

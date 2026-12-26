@@ -4,21 +4,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { anyway, type Candidate, choose, fullness, reason } from "../choose.ts";
-import {
-	type Config,
-	type FileView,
-	type MachineRule,
-	type Measured,
-	NEW_MACHINE,
-	NO_CONFIG,
-	type Wanted,
-} from "../contract.ts";
+import { anyway, type Candidate, choose, fullness, reason, type Wanted } from "../choose.ts";
+import { type Config, type FileView, type MachineRule, type Measured, NEW_MACHINE, NO_CONFIG } from "../contract.ts";
 import { dispatchPath, parseDispatch, readDispatch, viewOf } from "../dispatch.ts";
 import { governed } from "../governed.ts";
 import { fromV1 } from "../limits.ts";
 import { lines } from "../lines.ts";
 import { isAnother, readMeasure } from "../measure.ts";
+import { whoTakes } from "../watch.ts";
 
 const ON: MachineRule = { ...NEW_MACHINE, receives: "on" };
 const one = (
@@ -45,10 +38,13 @@ const one = (
 			loadPerCore: 0.1,
 			cpuWaitPercent: 0,
 			diskGb: 100,
+			swapTotalGb: 0,
+			promisedGb: 0,
 		},
 		problem: null,
 		sessions: 0,
 		fresh: 0,
+		promised: 0,
 		...rest,
 	};
 };
@@ -69,7 +65,7 @@ describe("the choice", () => {
 			["high", "a", "b", "last"],
 		);
 		// A free CPU doesn't make up for no memory, nor for no places left.
-		assert.deepEqual(names([one("no memory", {}, { cpu: 0, ram: 2 }), one("busy", {}, { cpu: 60 })]), [
+		assert.deepEqual(names([one("no memory", {}, { cpu: 0, ram: 3 }), one("busy", {}, { cpu: 60 })]), [
 			"busy",
 			"no memory",
 		]);
@@ -88,15 +84,52 @@ describe("the choice", () => {
 		assert.equal(whyNot(one("a", { roles: ["worker"] }), { role: "verifier" }), "takes no verifier");
 		assert.equal(whyNot(one("a", { maxSessions: 2 }, { sessions: 3 })), "full: 3 of 2 sessions");
 		assert.equal(whyNot(one("a", {}, { measured: null, problem: "no answer in 8 s" })), "no answer in 8 s");
-		assert.match(whyNot(one("a", { minRamGb: 4 }, { ram: 3 }))!, /3 GB of RAM available, needs 4/);
+		assert.match(
+			whyNot(one("a", { minRamGb: 4 }, { ram: 3 }))!,
+			/^3 GB of RAM available, needs 5: 1 for it and 4 left free$/,
+		);
 		assert.match(whyNot(one("a", { minDiskGb: 200 }))!, /100 GB of disk free, needs 200/);
 		assert.match(whyNot(one("a", { maxCpuPercent: 50 }, { cpu: 51 }))!, /CPU at 51%/);
 		const short = one("a");
 		assert.match(whyNot({ ...short, measured: { ...short.measured!, memoryPressure: true } })!, /short of memory/);
 	});
 
+	it("keeps room for what was promised and what is asked for, and tells no room now from never", () => {
+		const mini = (has: Partial<Candidate>, ram = 5.5) => {
+			const { measured, ...rest } = one("mini", {}, { ram, ...has });
+			return { ...rest, measured: { ...measured!, ramTotalGb: 8 } };
+		};
+		const later = (it: Candidate, wanted: Parameters<typeof choose>[2]) =>
+			choose(NO_CONFIG, [it], wanted, []).later.length === 1;
+		// A build that will need 5 GB, on a machine of 8 with 5.5 available and 1.5 to be left free.
+		assert.equal(whyNot(mini({}), { ramGb: 5 }), "5.5 GB of RAM available, needs 6.5: 5 for it and 1.5 left free");
+		assert.equal(later(mini({}), { ramGb: 5 }), true);
+		assert.equal(whyNot(mini({}, 6.5), { ramGb: 5 }), undefined);
+		// With it running and 4 GB of it not used yet, no session comes in on what it was promised.
+		assert.match(whyNot(mini({ promised: 4 }))!, /^1.5 GB of RAM available of 5.5, the rest promised, needs 2.5/);
+		assert.equal(whyNot(mini({}), { ramGb: 7 }), "7 GB never fit there: it has 8 and keeps 1.5 free");
+		assert.equal(later(mini({}), { ramGb: 7 }), false);
+		assert.equal(later(one("a", { paused: true }), {}), false);
+		assert.equal(later(one("a", {}, { measured: null }), {}), true, "one that doesn't answer may later");
+	});
+
+	it("leaves out a machine that swaps, but not for swap it no longer needs", () => {
+		const swaps = (ramGb: number, swapUsedGb: number, swapPercent = 50) => {
+			const it = one("a", { brake: false });
+			const most = { swapPercent, cpuWaitPercent: 60 };
+			return { ...it, most, measured: { ...it.measured!, ramGb, swapUsedGb, swapTotalGb: 2 } };
+		};
+		assert.equal(whyNot(swaps(3, 1.5)), "75% of its swap in use, up to 50%, with 3 GB of RAM available");
+		assert.equal(whyNot(swaps(3, 1)), undefined);
+		assert.equal(whyNot(swaps(9, 2)), undefined, "it has plenty now");
+		assert.equal(whyNot(swaps(3, 2, 0)), undefined, "not looked at");
+	});
+
 	it("counts a session just opened as load no measure shows yet", () => {
-		assert.match(whyNot(one("a", { minRamGb: 4 }, { ram: 5, fresh: 2 }))!, /3 GB of RAM/);
+		assert.match(
+			whyNot(one("a", { minRamGb: 4 }, { ram: 6, fresh: 2 }))!,
+			/4 GB of RAM available of 6, the rest promised/,
+		);
 		assert.deepEqual(names([one("a", {}, { fresh: 2 }), one("b", {}, { cpu: 30 })]), ["b", "a"]);
 	});
 
@@ -131,7 +164,7 @@ describe("the choice", () => {
 			whyNot(mac(20, 5.8, { busy: [{ cpuPercent: null, ramGb: 7 }] })),
 			"busy: 5.8 GB of RAM available (under 7)",
 		);
-		assert.equal(whyNot(mac(100, 2, { busy: [{ cpuPercent: null, ramGb: null }] })), undefined);
+		assert.equal(whyNot(mac(100, 3, { busy: [{ cpuPercent: null, ramGb: null }] })), undefined);
 		// Of a machine with more than one id, any one's rule.
 		assert.match(whyNot(mac(62, 5.8, { busy: [{ cpuPercent: 90, ramGb: null }, ...busy] }))!, /^busy/);
 	});
@@ -283,7 +316,7 @@ describe("rstack's file over the settings", () => {
 			roles: ["worker", "verifier"],
 			maxSessions: 4,
 			minRamGb: 4,
-			minDiskGb: null,
+			minDiskGb: 3,
 		});
 		assert.deepEqual([priority, paused, maxCpuPercent, brake], ["high", true, 70, false]);
 		assert.deepEqual(
@@ -304,6 +337,24 @@ describe("rstack's file over the settings", () => {
 		const { config } = governed(set, view("ok", '{"machines":{"taller":{"roles":["worker"]}}}'), rows);
 		const { taller } = config.machines;
 		assert.equal(taller!.maxSessions, "auto");
+	});
+
+	it("says each machine's own limits, and the usual ones where it says none", () => {
+		const machines = {
+			taller: { roles: ["worker"], minFree: { ramGb: 3 }, max: { swapPercent: 20 } },
+			patio: { roles: ["worker"] },
+		};
+		const text = JSON.stringify({ machines, minFree: { diskGb: 0 }, queue: { hours: 6 } });
+		const { config, most } = governed(NO_CONFIG, view("ok", text), rows);
+		assert.deepEqual([config.machines.taller!.minRamGb, config.machines.taller!.minDiskGb], [3, 0]);
+		assert.equal(config.machines.patio!.minRamGb, 1.5);
+		assert.deepEqual(most.taller, { swapPercent: 20, cpuWaitPercent: 60 });
+		assert.deepEqual(viewOf(text).queue, { hours: 6, pauseSeconds: 60 });
+		const bad = '{"machines":{"a":{"roles":["worker"],"max":{"swap":1}}},"queue":{"hours":0}}';
+		assert.throws(() => parseDispatch(bad), {
+			message:
+				/unknown key "swap"[\s\S]*queue\.hours: must be above 0|queue\.hours: must be above 0[\s\S]*unknown key "swap"/,
+		});
 	});
 
 	it("holds with what it said last, and closes all when it never was valid", () => {
@@ -353,6 +404,7 @@ describe("a measure", () => {
 			"@cpu\nCPU usage: 1.0% user, 1.0% sys, 98.0% idle\nCPU usage: 15.1% user, 7.20% sys, 77.77% idle\n";
 		assert.deepEqual(readMeasure(output), {
 			identity: "ABC-1",
+			heavy: [],
 			measured: {
 				cores: 10,
 				cpuPercent: 22.2,
@@ -363,6 +415,8 @@ describe("a measure", () => {
 				loadPerCore: 0.2,
 				cpuWaitPercent: null,
 				diskGb: 10,
+				swapTotalGb: 0,
+				promisedGb: 0,
 			},
 		});
 	});
@@ -376,6 +430,7 @@ describe("a measure", () => {
 	it("reads Linux: memory available, its pressure, and the load when it says more than the CPU's sample", () => {
 		assert.deepEqual(readMeasure(linux("0.10 0.10 0.10 1/99 5", "some avg10=0.00 avg60=9.90 avg300=0.00 total=1")), {
 			identity: "abc|box",
+			heavy: [],
 			measured: {
 				cores: 4,
 				cpuPercent: 25,
@@ -386,6 +441,8 @@ describe("a measure", () => {
 				loadPerCore: 0,
 				cpuWaitPercent: null,
 				diskGb: 10,
+				swapTotalGb: 2,
+				promisedGb: 0,
 			},
 		});
 		const { measured } = readMeasure(
@@ -409,6 +466,38 @@ describe("a measure", () => {
 		assert.equal(isAnother("ABC|mac.local", "def|pi-roam"), true);
 		assert.equal(isAnother("ABC", ""), true);
 		assert.equal(isAnother("", "abc|box"), false);
+	});
+
+	it("reads what heavy commands were let have and don't use yet", () => {
+		const report =
+			"@heavy\nheavy-turn\t1\t7800\t5500\t1536\nrun\t12\t60\t5120\t5120\t1024\td\tcargo build\t/work/a\n" +
+			"run\t13\t60\t2048\t4096\t3072\tu\tnpm test\t/work/b\nwait\t14\t5\t2048\t2048\t0\td\tmake\t/work/c\n";
+		const { heavy, measured } = readMeasure(linux("0 0 0 1/9 5", "") + report);
+		assert.deepEqual(heavy, [
+			{ what: "cargo build", folder: "/work/a", usedGb: 1, pendingGb: 4 },
+			{ what: "npm test", folder: "/work/b", usedGb: 3, pendingGb: 0 },
+		]);
+		assert.equal(measured.promisedGb, 4);
+	});
+
+	it("doesn't believe a machine that says what can't be", () => {
+		assert.throws(() => readMeasure(linux("0 0 0 1/9 5", "", 99_999_999)), /it says what can't be: 95.4 GB/);
+	});
+
+	it("tells what takes the most memory, and of which session where it can", () => {
+		const working = [
+			{ session: "one" as never, folder: "/work/a" },
+			{ session: "two" as never, folder: "/work/b" },
+			{ session: "three" as never, folder: "/work/b" },
+		];
+		const heavy = [{ what: "cargo build", folder: "/work/a/sub", usedGb: 4.8, pendingGb: 0 }];
+		const programs =
+			"5000000\t/usr/bin/rustc\t/work/a/sub\n1048576\tnode\t/work/a\n1048576\tnode\t/work/a\n900000\tpython\t/work/b\nx\ty\n";
+		assert.deepEqual(whoTakes(programs, heavy, working), [
+			{ what: "cargo build", ramGb: 4.8, session: "one" },
+			{ what: "node", ramGb: 2, session: "one" },
+			{ what: "python", ramGb: 0.9, session: null },
+		]);
 	});
 
 	it("says what is missing instead of guessing", () => {

@@ -34,7 +34,7 @@ import { plainStart } from "./plain.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { useLogbook } from "./use-logbook.ts";
 
-export const LOGBOOK_READ = ["book", "tracker"] as const;
+export const LOGBOOK_READ = ["book", "tracker", "waiting"] as const;
 const BOARD_READ = ["board"] as const;
 
 /** The files in the setup; the notes are the memory's pages. */
@@ -133,7 +133,7 @@ function Panel({
 					view={view}
 				/>
 			) : tab === "crew" ? (
-				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} />
+				<CrewList book={book} crew={crew} open={open} tracker={held.data.tracker} waiting={held.data.waiting} />
 			) : tab === "memory" ? (
 				<Memory home={home}>
 					{(memory) => (

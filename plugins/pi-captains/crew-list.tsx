@@ -13,6 +13,7 @@ import { plainStart } from "./plain.ts";
 import drawn from "./sheep.module.css";
 import { factOf, seenAs } from "./sheep.ts";
 import { useAsking } from "./use-asking.ts";
+import type { Waiting } from "./waiting-contract.ts";
 
 const ROLES = ["roles"] as const;
 
@@ -38,7 +39,10 @@ export function CrewList({
 	book,
 	tracker,
 	open,
+	waiting,
 }: {
+	/** Those with no machine yet, the next one first. */
+	readonly waiting: readonly Waiting[];
 	readonly crew: Crew;
 	readonly book: Book;
 	readonly tracker: Tracker;
@@ -51,7 +55,7 @@ export function CrewList({
 	const roles = posts.kind === "ready" ? posts.held.data.roles : [];
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (rows === undefined) return null;
-	if (rows.length === 0)
+	if (rows.length === 0 && waiting.length === 0)
 		return (
 			<EmptyState.Root>
 				<EmptyState.Body>
@@ -65,6 +69,19 @@ export function CrewList({
 	return (
 		<>
 			<ul className={styles.rows}>
+				{waiting.map(({ id, name, place, why, at }) => (
+					<li className={`${styles.row} ${styles.crewRow}`} data-captain-waiting={id} key={id}>
+						<span aria-hidden="true" className={drawn.sheep} data-sheep="dormida" />
+						<span className={styles.rowBody}>
+							<span>{name}</span>
+							<span className={styles.rowMeta}>
+								<span className={styles.crewState}>{t("inQueue", place)}</span>
+								<TimeAgo at={at} />
+							</span>
+							<span className={styles.rowText}>{why}</span>
+						</span>
+					</li>
+				))}
 				{rows.map((row) => (
 					<CrewItem
 						asks={asking.has(row.row)}

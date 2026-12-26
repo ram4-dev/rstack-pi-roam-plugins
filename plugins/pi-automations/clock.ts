@@ -26,7 +26,7 @@ import { raiseAsServer, setRowFacts, Things } from "@earendil-works/pi-roam/v1/s
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type LocationChoiceInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { asPerson, check, NotAllowed, receiver } from "./access.ts";
-import type { AutomationHost, AutomationPlacer } from "./contract.server.ts";
+import type { AutomationHost, AutomationPlacer, AutomationQueue } from "./contract.server.ts";
 import {
 	type AutomationId,
 	AutomationKind,
@@ -47,6 +47,8 @@ export type ClockParts = {
 	readonly host: () => Pick<Host<PiRoamPrincipal>, "root">;
 	readonly captains: () => AutomationHost | undefined;
 	readonly placer: () => AutomationPlacer | undefined;
+	/** Where a session there is no room for keeps its place; with none, it is tried again now and then. */
+	readonly queue?: () => AutomationQueue | undefined;
 	/** Why the machine Pi runs on can't wake an agent now; `null`: it can. */
 	readonly room: () => Promise<string | null>;
 	readonly now?: () => number;
@@ -60,6 +62,8 @@ const PACE = {
 	againMs: 30_000,
 	/** How long one may wait for room before its owner is told. */
 	tellAfterMs: 30 * 60_000,
+	/** How long one waits for room at all. */
+	giveUpMs: 24 * 60 * 60_000,
 	/** How long a run goes on before its session is asked, when it seems to do nothing. */
 	askAfterMs: 2 * 60_000,
 	/** The longest a session may take to start and take the message. */
@@ -93,6 +97,22 @@ export class Clock {
 	poke(): void {
 		this.#poked.resolve();
 		this.#poked = Promise.withResolvers<void>();
+	}
+
+	/** The balancer has a machine for the session of run `id`: it is tried now. */
+	async granted(id: string, root: Root): Promise<void> {
+		const run = await (await root.get(Store, {})).run({ id }, root);
+		// It ended, or a cut left its session made.
+		if (run === null || run.session !== null || run.ended !== null) return this.#leaveQueue(id, root);
+		this.#again.delete(id);
+		this.poke();
+	}
+
+	async #leaveQueue(id: string, root: Root): Promise<void> {
+		await this.#parts
+			.queue?.()
+			?.cancel(id, root)
+			.catch((error: unknown) => reportError("automations: a run was left in the queue", error, root));
 	}
 
 	async run(ctx: Root): Promise<void> {
@@ -217,7 +237,10 @@ export class Clock {
 			const place = await root.get(Workspace, { workspace: at.place });
 			const { rows } = await until(place.children, () => true, root);
 			const left = rows.find((row) => row.kind === SessionWorkspace.name && row.name === full);
-			if (left !== undefined) return { session: sessionOf(left.workspace) };
+			if (left !== undefined) {
+				await this.#leaveQueue(run.id, root);
+				return { session: sessionOf(left.workspace) };
+			}
 		} else if ((await store.put({ id: run.id, now: this.now(), state: "starting", note: "" }, root)) === null)
 			throw new Error("it had ended");
 		if (owner.kind === "captain") {
@@ -239,7 +262,32 @@ export class Clock {
 				{ principal: asPerson(owner.person) },
 			);
 		const { location: usual } = await nearestDefaults(at.place, root);
-		const placed = await this.#parts.placer()?.place({ home: at.place, owner: owner.person, usual }, make, root);
+		const asked = { home: at.place, owner: owner.person, usual };
+		const queue = this.#parts.queue?.();
+		if (queue !== undefined) {
+			let making = false;
+			const ticket = { id: run.id, name: full, by: at.name };
+			const placed = await queue
+				.place(
+					{ ...asked, ticket },
+					(location) => {
+						making = true;
+						return make(location);
+					},
+					root,
+				)
+				.catch((error: unknown) => {
+					root.abortSignal?.throwIfAborted();
+					// No machine may take it by the rules there are now: it waits for a person to change them.
+					if (!making) return { refused: error instanceof Error ? error.message : String(error) };
+					throw error;
+				});
+			if (placed !== null && "refused" in placed) return { full: placed.refused };
+			if (placed !== null && "queued" in placed)
+				return { full: `number ${placed.queued.place} in the queue: ${placed.queued.why}` };
+			return { session: placed?.session ?? (await make(undefined)) };
+		}
+		const placed = await this.#parts.placer()?.place(asked, make, root);
 		if (typeof placed === "string") return { full: placed };
 		return { session: placed?.session ?? (await make(undefined)) };
 	}
@@ -264,6 +312,10 @@ export class Clock {
 
 	/** No room now: it is tried again, and its owner told once it has waited long. */
 	async #wait(run: KeptRun, job: Job, at: Found, why: string, root: Root): Promise<void> {
+		if (this.now() - run.made >= this.#pace.giveUpMs) {
+			await this.ended(run.id, "failed", why, root, "room");
+			return;
+		}
 		const store = await root.get(Store, {});
 		this.#again.set(run.id, this.now() + this.#pace.againMs - 1_000);
 		const long = !run.told && this.now() - run.made >= this.#pace.tellAfterMs;
@@ -294,6 +346,7 @@ export class Clock {
 		const ended = await store.end({ id, now: this.now(), state, note, text: text.slice(0, TEXT_KEPT) }, root);
 		this.#again.delete(id);
 		if (ended === null) return;
+		if (ended.run.session === null) await this.#leaveQueue(id, root);
 		const { automation, session } = ended.run;
 		const job = await store.get({ automation }, root);
 		const at = (await placesOf(root)).get(automation);

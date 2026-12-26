@@ -5,6 +5,7 @@ import {
 	admin,
 	arr,
 	bool,
+	EpochMs,
 	int,
 	lit,
 	map,
@@ -190,12 +191,20 @@ const MEASURED = {
 	diskGb: num(),
 };
 const MeasuredV1 = obj(MEASURED);
-export const Measured = obj({
+const MEASURED_V3 = {
 	...MEASURED,
 	/** What runs and waits per core, over the last minute. */
 	loadPerCore: num(),
 	/** Linux: the share of the last minute, in percent, some work stood waiting for CPU; `null`: it doesn't tell. */
 	cpuWaitPercent: union([num(), nul()]),
+};
+const MeasuredV3 = obj(MEASURED_V3);
+export const Measured = obj({
+	...MEASURED_V3,
+	/** Linux: how much swap there is; 0: none, or it grows by itself (macOS). */
+	swapTotalGb: num(),
+	/** What heavy commands (rstack's `heavy-turn`) were let have there and don't use yet, in GB. */
+	promisedGb: num(),
 });
 export type Measured = Static<typeof Measured>;
 
@@ -215,10 +224,13 @@ const NOW_V3 = {
 	rule: MachineRule,
 	/** How many sessions it takes at once, `auto` worked out; `null`: no limit, or not known yet. */
 	limit: union([int(), nul()]),
-	measured: union([Measured, nul()]),
+	measured: union([MeasuredV3, nul()]),
 };
+/** Any one of these is enough; empty: it has no such rule. */
+const MachineNowV6 = obj({ ...NOW_V3, busy: arr(Busy) });
 export const MachineNow = obj({
 	...NOW_V3,
+	measured: union([Measured, nul()]),
 	/** When it isn't used because it is busy: any one of these is enough; empty: it has no such rule. */
 	busy: arr(Busy),
 });
@@ -281,19 +293,27 @@ export type Hardware = Static<typeof Hardware>;
 
 const CHANGE = { ...CHANGE_V1, maxSessions: opt(RULE.maxSessions), brake: opt(RULE.brake) };
 
-/** What rstack's file says, as `dispatch.ts` reads it. */
-export const DispatchView = obj({
-	machines: arr(
-		obj({
-			name: str(),
-			roles: arr(oneOf("captain", "worker", "verifier", "validation")),
-			maxSessions: union([int(), nul()]),
-		}),
-	),
+const DISPATCH_MACHINE = {
+	name: str(),
+	roles: arr(oneOf("captain", "worker", "verifier", "validation")),
+	maxSessions: union([int(), nul()]),
+};
+const DISPATCH = {
 	minRamGb: union([num(), nul()]),
 	minDiskGb: union([num(), nul()]),
 	separateMachine: bool(),
 	repos: arr(obj({ repo: str(), machines: map(Complexity) })),
+};
+const DispatchViewV3 = obj({ machines: arr(obj(DISPATCH_MACHINE)), ...DISPATCH });
+/** What a machine may have in use and still take sessions, in percent (`limits.ts`). */
+export const Most = obj({ swapPercent: num(), cpuWaitPercent: num() });
+export type Most = Static<typeof Most>;
+/** What rstack's file says, as `dispatch.ts` reads it: each machine with its own minimums, or the file's. */
+export const DispatchView = obj({
+	machines: arr(obj({ ...DISPATCH_MACHINE, minRamGb: num(), minDiskGb: num(), most: Most })),
+	...DISPATCH,
+	/** How long a session waits for room, and how long after one opened the next does. */
+	queue: obj({ hours: num(), pauseSeconds: num() }),
 });
 export type DispatchView = Static<typeof DispatchView>;
 
@@ -303,6 +323,7 @@ const FILE = {
 	status: oneOf("ok", "invalid", "missing"),
 	problem: union([str(), nul()]),
 };
+const FileViewV3 = obj({ ...FILE, dispatch: union([DispatchViewV3, nul()]) });
 /** rstack's file, once there was one: it decides. */
 export const FileView = obj({
 	...FILE,
@@ -314,6 +335,7 @@ export type FileView = Static<typeof FileView>;
 /** `null`: no file, the rules are set in the Settings. */
 const FileNow = union([obj({ ...FILE, unmatched: arr(str()) }), nul()]);
 const MachinesNowV3 = obj({ file: FileNow, machines: arr(obj(NOW_V3)) });
+const MachinesNowV6 = obj({ file: FileNow, machines: arr(MachineNowV6) });
 export const MachinesNow = obj({ file: FileNow, machines: arr(MachineNow) });
 export type MachinesNow = Static<typeof MachinesNow>;
 
@@ -323,7 +345,7 @@ const BalancerKindV3 = BalancerKindV2.evolve((e) =>
 		/** As people set it here; `governed.ts` puts the file over it. */
 		.state("config", Config)
 		.addState("hardware", arr(Hardware))
-		.addState("file", union([FileView, nul()]))
+		.addState("file", union([FileViewV3, nul()]))
 		.args("setMachine", obj({ machine: MachineId, rule: obj(CHANGE) }))
 		/** Once the file is gone: what is set here decides again. */
 		.addMethod("forgetFile", obj({}), nul())
@@ -358,10 +380,103 @@ export const BalancerKindV5 = BalancerKindV4.evolve((e) =>
 );
 
 /** Version 6: agents see and say when a machine is too busy; the rest stays people's. */
-export const BalancerKind = BalancerKindV5.evolve((e) =>
+export const BalancerKindV6 = BalancerKindV5.evolve((e) =>
 	e
 		/** An agent's `machine` is an id or a name, among those it sees; a person's, an id. */
 		.args("setBusy", obj({ machine: Name, when: Busy }))
-		.result("machines", MachinesNow)
+		.result("machines", MachinesNowV6)
 		.changeTick("use", { gives: ["read", "open", "machines", "setBusy"] }),
 );
+
+/** What a session waiting for room may ask besides; all optional. */
+const ROOM = {
+	/** What its work will need, in GB: its machine keeps it for it. */
+	ramGb: opt(num({ min: 0, max: 10_000 })),
+};
+export const WANTED_NOW = { ...WANTED, ...ROOM };
+/** `high`: before the others that wait. */
+export const Urgency = oneOf("normal", "high");
+export type Urgency = Static<typeof Urgency>;
+export const OPEN_NOW = {
+	...OPEN,
+	...ROOM,
+	priority: opt(Urgency),
+	/** `false`: refused at once where there is no room, as before there was a queue. */
+	queue: opt(bool()),
+};
+/** Where one waits: `place`, 1 for the next; `why`: what is missing now. */
+const IN_QUEUE = { id: str(), place: int(), why: str() };
+export const InQueue = obj(IN_QUEUE);
+export type InQueue = Static<typeof InQueue>;
+export const OpenedNow = union([
+	Opened,
+	/** Nothing was made yet: it opens by itself, and whoever asked gets a message. */
+	obj({ opened: oneOf("queued"), ...IN_QUEUE, discarded: arr(Discarded) }),
+]);
+export type OpenedNow = Static<typeof OpenedNow>;
+
+/** A session waiting for a machine, as the Settings show it. */
+export const Waiting = obj({
+	...IN_QUEUE,
+	name: str(),
+	/** Who asked: a collie, an automation or an agent's session, by name. */
+	by: str(),
+	repo: union([str(), nul()]),
+	ramGb: union([num(), nul()]),
+	urgent: bool(),
+	at: EpochMs,
+	/** It has its machine and is being opened. */
+	opening: bool(),
+});
+export type Waiting = Static<typeof Waiting>;
+const QueueId = str({ min: 1, max: 300 });
+
+/** Version 7: where there is no room a session waits in a queue; rstack's file says each machine's own limits. */
+export const BalancerKind = BalancerKindV6.evolve((e) =>
+	e
+		.state("file", union([FileView, nul()]))
+		.addState("queue", arr(Waiting))
+		.method("open", obj(OPEN_NOW), OpenedNow)
+		.method("machines", obj({ workspace: opt(WorkspaceId), ...WANTED_NOW }), MachinesNow)
+		.addMethod("moveWaiting", obj({ id: QueueId, to: oneOf("first", "up", "down") }), nul())
+		/** A person's: any; an agent's: one its own session asked for. */
+		.addMethod("cancelWaiting", obj({ id: QueueId }), nul())
+		/** The calling session's own that wait. */
+		.addMethod("myWaiting", obj({}), arr(Waiting))
+		// The names of others' sessions: for who sets the balancer up alone.
+		.changeTick("edit", {
+			gives: [
+				"read",
+				"setMachine",
+				"setSeparateVerifier",
+				"setRepo",
+				"forgetFile",
+				"setSpread",
+				"setBusy",
+				"queue",
+				"moveWaiting",
+				"cancelWaiting",
+			],
+		})
+		.changeTick("use", { gives: ["read", "open", "machines", "setBusy", "cancelWaiting", "myWaiting"] }),
+);
+
+/**
+ * A machine with sessions passed its limits: told to Pi's owner, once until it is well again. `who`: what takes the
+ * most there, each with the session it is of where that can be told.
+ */
+export const Strained = balancerPlugin.request("strained", {
+	version: 1,
+	input: obj({
+		machine: MachineId,
+		name: str(),
+		why: str(),
+		sessions: int(),
+		who: arr(obj({ what: str(), ramGb: num(), session: union([SessionId, nul()]), of: str() })),
+	}),
+	answer: obj({ seen: lit(true) }),
+	answeredBy: { atLeast: viewer },
+	title: messages.message("strained"),
+	describe: ({ name, why }) => `${name}: ${why}`,
+	lasts: 7 * 24 * 60 * 60 * 1000,
+});

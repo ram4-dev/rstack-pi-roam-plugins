@@ -40,6 +40,7 @@ import {
 	REPO_PATTERN,
 	type Receives,
 	type RepoRule,
+	type Waiting,
 } from "./contract.ts";
 import { type Barred, governed } from "./governed.ts";
 import { CPU_WAIT_PERCENT, limitOf } from "./limits.ts";
@@ -70,6 +71,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	const machines = useMachines(info?.present === true ? info.workspace : workspace);
 	const edit = readOnly ? undefined : held.can.edit;
+	const waiting = useWatch(held.can.edit?.queue);
 	const action = useAction(held);
 	const [open, setOpen] = useState<string>();
 	const [repo, setRepo] = useState<RepoRule | "new">();
@@ -110,6 +112,7 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 					<Notice.Detail>{t("stillAllowedNote")}</Notice.Detail>
 				</Notice.Root>
 			)}
+			{waiting === undefined ? null : <WaitingList edit={edit} waiting={waiting} />}
 			<RowHeading>{t("machines")}</RowHeading>
 			{machines.kind === "failed" ? <ErrorLine text={machines.error} /> : null}
 			{machines.kind === "unavailable" ? <RowNote>{machines.why ?? t("noMachines")}</RowNote> : null}
@@ -193,6 +196,101 @@ export function BalancerSettings({ held, readOnly, workspace }: ThingSettingsPro
 				/>
 			)}
 		</Stack>
+	);
+}
+
+/** The sessions that wait for a machine, the next one first; one pressed is moved or cancelled. */
+function WaitingList({ waiting, edit }: { readonly waiting: readonly Waiting[]; readonly edit: Edit | undefined }) {
+	const t = useWords();
+	const action = useAction(edit);
+	const [open, setOpen] = useState<string>();
+	const chosen = waiting.find((each) => each.id === open);
+	const lineOf = ({ by, repo, ramGb, at, urgent, opening }: Waiting) =>
+		[
+			opening ? t("opening") : t("since", Math.max(0, Math.floor((Date.now() - at) / 60_000))),
+			...(urgent ? [t("urgent")] : []),
+			by,
+			...(repo === null ? [] : [repo]),
+			...(ramGb === null ? [] : [t("needs", t("gb", ramGb))]),
+		].join(" · ");
+	const move = (to: "first" | "up" | "down") =>
+		chosen !== undefined && edit !== undefined
+			? void action.run((ctx) => edit.moveWaiting({ id: chosen.id, to }, ctx))
+			: undefined;
+	return (
+		<>
+			<RowHeading>{t("queue")}</RowHeading>
+			<RowNote>{t(waiting.length === 0 ? "queueEmpty" : "queueNote")}</RowNote>
+			{waiting.length === 0 ? null : (
+				<RowList>
+					{waiting.map((each) => (
+						<ValueRow
+							data={{ "data-balancer-waiting": each.id }}
+							description={lineOf(each)}
+							key={each.id}
+							label={`${each.place}. ${each.name}`}
+							onChoose={() => setOpen(each.id)}
+						/>
+					))}
+				</RowList>
+			)}
+			{chosen === undefined ? null : (
+				<RowSheet
+					data={{ "data-balancer-waiting-sheet": chosen.id }}
+					Icon={MemoryIcon}
+					line={lineOf(chosen)}
+					onClose={() => setOpen(undefined)}
+					title={chosen.name}
+				>
+					{({ close }) => (
+						<Stack align="stretch" gap="xxSmall">
+							<RowHeading>{t("waitingWhy")}</RowHeading>
+							<RowNote>{chosen.why}</RowNote>
+							{edit === undefined || chosen.opening ? null : (
+								<RowList>
+									{chosen.place === 1 ? null : (
+										<>
+											<ActionRow
+												data={{ "data-balancer-move": "first" }}
+												disabled={action.pending}
+												label={t("moveFirst")}
+												onChoose={() => move("first")}
+											/>
+											<ActionRow
+												data={{ "data-balancer-move": "up" }}
+												disabled={action.pending}
+												label={t("moveUp")}
+												onChoose={() => move("up")}
+											/>
+										</>
+									)}
+									{chosen.place === waiting.length ? null : (
+										<ActionRow
+											data={{ "data-balancer-move": "down" }}
+											disabled={action.pending}
+											label={t("moveDown")}
+											onChoose={() => move("down")}
+										/>
+									)}
+									<ActionRow
+										danger
+										data={{ "data-balancer-cancel": "" }}
+										disabled={action.pending}
+										label={t("cancelWaiting")}
+										onChoose={() =>
+											void action
+												.run((ctx) => edit.cancelWaiting({ id: chosen.id }, ctx))
+												.then((done) => done.kind === "done" && close())
+										}
+									/>
+								</RowList>
+							)}
+							<ErrorLine text={action.error} />
+						</Stack>
+					)}
+				</RowSheet>
+			)}
+		</>
 	);
 }
 
