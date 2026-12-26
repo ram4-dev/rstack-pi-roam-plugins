@@ -93,6 +93,11 @@ el acto. Una colgada de verdad tarda 5 minutos en cortarse, no 30 segundos.
 
 `bash mirar-freno.sh <pid del servidor>` dice en qué espera el servidor cuando se frena. Solo lee.
 
+En una medición de casi dos horas en un equipo con disco mecánico, el hilo principal esperó al disco en el 2 % de los
+segundos, con dos tercios de esas esperas juntas en 20 minutos. La peor racha, de 20 segundos, fue sin nada del servidor
+en swap y sin traer páginas de memoria: era el disco saturado, no el swap del servidor. El swap creció después, dentro
+del mismo rato. SQLite corre en ese hilo, así que cualquier espera del disco frena a todo el servidor.
+
 ## Los arreglos
 
 | Falla | 1.10.0 | 1.11.0 | 1.12.0 |
