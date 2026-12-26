@@ -41,7 +41,7 @@ npm run informe -- resultados/prueba-claude-opus-5-6.jsonl
 
 Cada corrida agrega una línea al archivo, y con el mismo archivo sigue donde quedó. Para también si la suscripción empieza a cobrar aparte. Si `TMPDIR` es una ruta larga, usá una corta: Pi abre ahí sus sockets.
 
-**Al cambiar la memoria de Collies**, corré `prueba` con `--variantes C` y otro `--salida`, y comparalo con el resultado guardado. Si `about` y `when` pasan a pedirse de otra forma, borrá `casos/indice.json`, dejalo en `{}` y corré `npm run describir`.
+**Al cambiar la memoria de Collies**, corré `prueba` con `--variantes B,C` y otro `--salida`, y compará los dos informes: B no cambia, así que dice cuánto se movió lo demás. Si `about` y `when` pasan a pedirse de otra forma, borrá `casos/indice.json`, dejalo en `{}` y corré `npm run describir`.
 
 ## Cómo está hecho
 
@@ -51,7 +51,7 @@ Cada corrida agrega una línea al archivo, y con el mismo archivo sigue donde qu
 
 ### Lo que no es igual a un collie real
 
-- `claude` agrega al pedido la fecha, la carpeta y el correo de la cuenta, igual en todas las variantes.
+- `claude` agrega al pedido la fecha, la carpeta y el correo de la cuenta, igual en todas las variantes. Los casos transcurren entre diciembre de 2026 y enero de 2027: corridos mucho después, la fecha real los contradice. Para comparar versiones, corré las dos en los mismos días.
 - Lo que cambia del pedido a mitad de una corrida (el índice después de escribir, por ejemplo) le llega pegado al resultado de la herramienta.
 - Los ids de la sesión se reemplazan por otros fijos, para que pedidos iguales aprovechen el caché.
 - El collie no tiene máquina ni carpeta, así no puede buscar las respuestas en el disco. Las sesiones de su rebaño existen, pero no trabajan.

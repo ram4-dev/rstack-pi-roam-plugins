@@ -63,3 +63,5 @@ Modelo principal `claude-opus-5-6`, esfuerzo `medium`; 3 repeticiones de cada ca
 2. `escribir-dos-temas` está mal hecho. Marca como repetida la fecha de la licencia si el collie la pone en `gente` y también al lado del pendiente que cambia de manos, que es razonable; y como perdida la historia de un límite que el collie resumió. Falla en todas las variantes. El caso no se retoca: el resultado se da con él y sin él.
 
 **26/12, con A, B y C terminadas y antes de correr lo que sigue.** Se suman, en las memorias mediana y grande, M y una variante nueva, I: C con lugar en el índice para 13.000 caracteres y no 4.000, en una copia del plugin. Con 4.000, en la mediana quedan 60 caracteres de cada descripción y en la grande solo los nombres. I es exploratoria: se eligió después de ver dónde fallaba C, no cambia la respuesta a la pregunta y solo dice si vale la pena probar ese cambio.
+
+**26/12, antes de ver ninguna respuesta suya.** Se corre también `claude-haiku-5-5` con A, B y C, para ver si la diferencia depende del modelo. La respuesta principal sigue siendo la de Opus 5.6.
